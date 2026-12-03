@@ -1,0 +1,360 @@
+export type ScreenMode =
+  | 'title'
+  | 'playing'
+  | 'draft'
+  | 'merchant'
+  | 'shrine'
+  | 'paused'
+  | 'victory'
+  | 'gameover';
+
+export type WeaponId = 'wand' | 'scattergun' | 'lance';
+export type BiomeId = 'crypt' | 'catacombs' | 'sanctum';
+export type RoomType = 'combat' | 'merchant' | 'shrine' | 'cursed' | 'boss';
+export type BossVariant = 'warden' | 'shade' | 'seraph';
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  tagline: string;
+  desc: string;
+  fireRate: number;
+  damage: number;
+  projectileSpeed: number;
+  projectiles: number;
+  spread: number;
+  range: number;
+  pierce: number;
+  knockback: number;
+  heatPerShot: number;
+  color: string;
+}
+
+export interface PlayerStats {
+  moveSpeed: number;
+  fireRate: number;
+  damage: number;
+  projectileSpeed: number;
+  extraProjectiles: number;
+  pierce: number;
+  bounces: number;
+  homingEveryN: number;
+  dashCooldown: number;
+  dashNova: boolean;
+  vampiricThreshold: number;
+  magnetRadius: number;
+  chainTargets: number;
+  critChance: number;
+  knockback: number;
+  heatPerShot: number;
+  heatGainMult: number;
+  heatCoolRate: number;
+  overdriveMin: number;
+  flareRadius: number;
+  flareFreeze: boolean;
+  torchTurret: boolean;
+  lightRadiusMult: number;
+  cursedDamageMult: number;
+  cursedStartHeat: number;
+  duskSpeedBonus: number;
+  emberSiphon: boolean;
+  ashVeil: boolean;
+  weaponSpread: number;
+  weaponProjectiles: number;
+  weaponRange: number;
+}
+
+export interface Afterimage {
+  x: number;
+  y: number;
+  alpha: number;
+  facing: number;
+}
+
+export interface Player {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  aimAngle: number;
+  facing: number;
+  hp: number;
+  maxHp: number;
+  dashCharges: number;
+  maxDashCharges: number;
+  dashTimer: number;
+  dashCooldownTimer: number;
+  dashDirX: number;
+  dashDirY: number;
+  invulnTimer: number;
+  fireTimer: number;
+  xp: number;
+  xpToNext: number;
+  level: number;
+  gold: number;
+  kills: number;
+  vampiricCounter: number;
+  score: number;
+  shotCount: number;
+  animTime: number;
+  moving: boolean;
+  flashTimer: number;
+  weaponId: WeaponId;
+  heat: number;
+  burnoutTimer: number;
+  heatCoolDelay: number;
+  inLightPool: boolean;
+  inOverdrive: boolean;
+  runTime: number;
+  ascensionLevel: number;
+  rerolls: number;
+  // Visual juice timers
+  recoilTimer: number;
+  stepDustTimer: number;
+  hurtVignetteTimer: number;
+  burnoutFlashTimer: number;
+  stats: PlayerStats;
+  relics: Record<string, number>;
+  relicOrder: string[];
+  afterimages: Afterimage[];
+}
+
+export type EnemyKind = 'slime' | 'mini_slime' | 'skeleton' | 'imp' | 'brute' | 'shade' | 'boss';
+
+export type EnemyState = 'spawning' | 'chase' | 'windup' | 'attack' | 'recover';
+
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  bossVariant?: BossVariant;
+  name?: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  xpValue: number;
+  scoreValue: number;
+  state: EnemyState;
+  stateTimer: number;
+  spawnDuration: number;
+  telegraphDuration: number;
+  telegraphX: number;
+  telegraphY: number;
+  chargeDirX: number;
+  chargeDirY: number;
+  flashTimer: number;
+  animTime: number;
+  facing: number;
+  bossPhase: number;
+  bossPatternIndex: number;
+  slowTimer: number;
+  blinkCooldown: number;
+  targetTorchId?: number;
+}
+
+export interface Projectile {
+  id: number;
+  owner: 'player' | 'enemy';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  knockback: number;
+  color: string;
+  coreColor: string;
+  pierceLeft: number;
+  bouncesLeft: number;
+  homing: boolean;
+  life: number;
+  isCrit: boolean;
+  hitIds: Set<number>;
+  trail: Vec2[];
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  gravity?: number;
+  kind?: 'spark' | 'dust' | 'smoke' | 'debris';
+}
+
+export interface MuzzleFlash {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface LightningArc {
+  points: Vec2[];
+  life: number;
+  maxLife: number;
+}
+
+export interface FlareRing {
+  x: number;
+  y: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export type PickupKind = 'xp' | 'gold' | 'heart';
+
+export interface Pickup {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  value: number;
+  bobPhase: number;
+  life: number;
+}
+
+export type PropKind = 'urn' | 'crate' | 'torch' | 'merchant' | 'shrine';
+
+export interface Prop {
+  id: number;
+  kind: PropKind;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  destructible: boolean;
+  lit?: boolean;
+  turretTimer?: number;
+  used?: boolean;
+}
+
+export interface Decal {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  alpha: number;
+}
+
+export interface DoorOption {
+  rect: Rect;
+  label: string;
+  roomType: RoomType;
+  accent: string;
+  isFloorAdvance?: boolean;
+}
+
+export interface MerchantItem {
+  id: string;
+  kind: 'relic' | 'heal' | 'max_hp' | 'reroll';
+  name: string;
+  desc: string;
+  cost: number;
+  icon: string;
+  upgradeId?: string;
+  sold: boolean;
+}
+
+export interface ShrineOption {
+  id: string;
+  name: string;
+  costLabel: string;
+  desc: string;
+  icon: string;
+  affordable: boolean;
+  apply: (player: Player) => void;
+}
+
+export interface RoomState {
+  floor: number;
+  roomIndex: number;
+  biome: BiomeId;
+  biomeName: string;
+  roomType: RoomType;
+  isBossRoom: boolean;
+  templateName: string;
+  cols: number;
+  rows: number;
+  tileSize: number;
+  floorVariants: number[][];
+  obstacles: Rect[];
+  doors: DoorOption[];
+  gateLocked: boolean;
+  cleared: boolean;
+  bossRewardGiven: boolean;
+  bossName: string;
+  shrineUsed: boolean;
+  merchantItems: MerchantItem[];
+  cursedRewardPending: boolean;
+}
+
+export interface UpgradeDef {
+  id: string;
+  name: string;
+  tag: string;
+  desc: string;
+  icon: string;
+  maxStacks: number;
+  cursed?: boolean;
+  apply: (player: Player) => void;
+}
+
+export interface InputState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  firing: boolean;
+  dashPressed: boolean;
+  flarePressed: boolean;
+  interactPressed: boolean;
+  mouseX: number;
+  mouseY: number;
+}
+
+export interface SaveRecords {
+  bestScore: number;
+  bestFloor: number;
+  winsByWeapon: Record<WeaponId, number>;
+  fastestClearSec: number | null;
+  unlockedAscension: number;
+}

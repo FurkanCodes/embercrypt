@@ -1,0 +1,55 @@
+import { PALETTE } from './palette';
+import { WeaponDef, WeaponId } from './types';
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  wand: {
+    id: 'wand',
+    name: 'Ember Wand',
+    tagline: 'Balanced · Steady Heat',
+    desc: 'Crisp single bolts with reliable cadence and smooth Heat control.',
+    fireRate: 3.8,
+    damage: 12,
+    projectileSpeed: 240,
+    projectiles: 1,
+    spread: 0.14,
+    range: 1.45,
+    pierce: 0,
+    knockback: 115,
+    heatPerShot: 8,
+    color: PALETTE.EMBER,
+  },
+  scattergun: {
+    id: 'scattergun',
+    name: 'Ash Scattergun',
+    tagline: 'Burst · Fast Heat',
+    desc: '4-pellet cinder blast. Builds Heat rapidly for frequent Flare Novas.',
+    fireRate: 1.9,
+    damage: 7,
+    projectileSpeed: 220,
+    projectiles: 4,
+    spread: 0.14,
+    range: 0.56,
+    pierce: 0,
+    knockback: 145,
+    heatPerShot: 18,
+    color: PALETTE.EMBER_BRIGHT,
+  },
+  lance: {
+    id: 'lance',
+    name: 'Pyre Lance',
+    tagline: 'Piercing · Overdrive',
+    desc: 'Heavy +2 piercing beam-bolt that thrives inside Overdrive.',
+    fireRate: 1.55,
+    damage: 26,
+    projectileSpeed: 340,
+    projectiles: 1,
+    spread: 0.1,
+    range: 1.5,
+    pierce: 2,
+    knockback: 155,
+    heatPerShot: 24,
+    color: PALETTE.CYAN,
+  },
+};
+
+export const WEAPON_LIST: WeaponDef[] = [WEAPONS.wand, WEAPONS.scattergun, WEAPONS.lance];
