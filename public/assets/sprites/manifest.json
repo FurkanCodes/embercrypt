@@ -1,0 +1,907 @@
+{
+  "version": 1,
+  "rigs": {
+    "wand": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/wand_cape.png",
+          "normalFile": "/assets/sprites/wand_cape-normal.png",
+          "pxW": 38,
+          "pxH": 44,
+          "w": 16.72,
+          "h": 19.36,
+          "ox": 0,
+          "oy": 9,
+          "oz": -0.6
+        },
+        "footL": {
+          "file": "/assets/sprites/wand_footL.png",
+          "normalFile": "/assets/sprites/wand_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": -3.2,
+          "oy": 2.3,
+          "oz": 0.12
+        },
+        "footR": {
+          "file": "/assets/sprites/wand_footR.png",
+          "normalFile": "/assets/sprites/wand_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": 3.2,
+          "oy": 2.3,
+          "oz": 0.22
+        },
+        "torso": {
+          "file": "/assets/sprites/wand_torso.png",
+          "normalFile": "/assets/sprites/wand_torso-normal.png",
+          "pxW": 34,
+          "pxH": 36,
+          "w": 14.96,
+          "h": 15.84,
+          "ox": 0,
+          "oy": 9.2,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/wand_head.png",
+          "normalFile": "/assets/sprites/wand_head-normal.png",
+          "pxW": 34,
+          "pxH": 34,
+          "w": 14.96,
+          "h": 14.96,
+          "ox": 0,
+          "oy": 17.5,
+          "oz": 0.3
+        },
+        "weapon": {
+          "file": "/assets/sprites/wand_weapon.png",
+          "normalFile": "/assets/sprites/wand_weapon-normal.png",
+          "pxW": 46,
+          "pxH": 22,
+          "w": 20.24,
+          "h": 9.68,
+          "ox": 5.5,
+          "oy": 9.2,
+          "oz": 0.72
+        }
+      }
+    },
+    "scattergun": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/scattergun_cape.png",
+          "normalFile": "/assets/sprites/scattergun_cape-normal.png",
+          "pxW": 38,
+          "pxH": 44,
+          "w": 16.72,
+          "h": 19.36,
+          "ox": 0,
+          "oy": 9,
+          "oz": -0.6
+        },
+        "footL": {
+          "file": "/assets/sprites/scattergun_footL.png",
+          "normalFile": "/assets/sprites/scattergun_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": -3.2,
+          "oy": 2.3,
+          "oz": 0.12
+        },
+        "footR": {
+          "file": "/assets/sprites/scattergun_footR.png",
+          "normalFile": "/assets/sprites/scattergun_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": 3.2,
+          "oy": 2.3,
+          "oz": 0.22
+        },
+        "torso": {
+          "file": "/assets/sprites/scattergun_torso.png",
+          "normalFile": "/assets/sprites/scattergun_torso-normal.png",
+          "pxW": 34,
+          "pxH": 36,
+          "w": 14.96,
+          "h": 15.84,
+          "ox": 0,
+          "oy": 9.2,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/scattergun_head.png",
+          "normalFile": "/assets/sprites/scattergun_head-normal.png",
+          "pxW": 34,
+          "pxH": 34,
+          "w": 14.96,
+          "h": 14.96,
+          "ox": 0,
+          "oy": 17.6,
+          "oz": 0.3
+        },
+        "weapon": {
+          "file": "/assets/sprites/scattergun_weapon.png",
+          "normalFile": "/assets/sprites/scattergun_weapon-normal.png",
+          "pxW": 48,
+          "pxH": 22,
+          "w": 21.12,
+          "h": 9.68,
+          "ox": 5.5,
+          "oy": 9,
+          "oz": 0.72
+        }
+      }
+    },
+    "lance": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/lance_cape.png",
+          "normalFile": "/assets/sprites/lance_cape-normal.png",
+          "pxW": 38,
+          "pxH": 44,
+          "w": 17.1,
+          "h": 19.8,
+          "ox": 0,
+          "oy": 9.2,
+          "oz": -0.6
+        },
+        "footL": {
+          "file": "/assets/sprites/lance_footL.png",
+          "normalFile": "/assets/sprites/lance_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.2,
+          "h": 6.3,
+          "ox": -3.5,
+          "oy": 2.3,
+          "oz": 0.12
+        },
+        "footR": {
+          "file": "/assets/sprites/lance_footR.png",
+          "normalFile": "/assets/sprites/lance_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.2,
+          "h": 6.3,
+          "ox": 3.5,
+          "oy": 2.3,
+          "oz": 0.22
+        },
+        "torso": {
+          "file": "/assets/sprites/lance_torso.png",
+          "normalFile": "/assets/sprites/lance_torso-normal.png",
+          "pxW": 36,
+          "pxH": 36,
+          "w": 16.2,
+          "h": 16.2,
+          "ox": 0,
+          "oy": 9.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/lance_head.png",
+          "normalFile": "/assets/sprites/lance_head-normal.png",
+          "pxW": 34,
+          "pxH": 36,
+          "w": 15.3,
+          "h": 16.2,
+          "ox": 0,
+          "oy": 18.2,
+          "oz": 0.3
+        },
+        "weapon": {
+          "file": "/assets/sprites/lance_weapon.png",
+          "normalFile": "/assets/sprites/lance_weapon-normal.png",
+          "pxW": 56,
+          "pxH": 20,
+          "w": 25.2,
+          "h": 9,
+          "ox": 6.2,
+          "oy": 9.5,
+          "oz": 0.72
+        }
+      }
+    },
+    "slime": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/slime_cape.png",
+          "normalFile": "/assets/sprites/slime_cape-normal.png",
+          "pxW": 32,
+          "pxH": 20,
+          "w": 13.44,
+          "h": 8.4,
+          "ox": 0,
+          "oy": 2.5,
+          "oz": -0.5
+        },
+        "footL": {
+          "file": "/assets/sprites/slime_footL.png",
+          "normalFile": "/assets/sprites/slime_footL-normal.png",
+          "pxW": 14,
+          "pxH": 10,
+          "w": 5.88,
+          "h": 4.2,
+          "ox": -3.2,
+          "oy": 1.5,
+          "oz": 0.1
+        },
+        "footR": {
+          "file": "/assets/sprites/slime_footR.png",
+          "normalFile": "/assets/sprites/slime_footR-normal.png",
+          "pxW": 14,
+          "pxH": 10,
+          "w": 5.88,
+          "h": 4.2,
+          "ox": 3.2,
+          "oy": 1.5,
+          "oz": 0.2
+        },
+        "torso": {
+          "file": "/assets/sprites/slime_torso.png",
+          "normalFile": "/assets/sprites/slime_torso-normal.png",
+          "pxW": 38,
+          "pxH": 32,
+          "w": 15.96,
+          "h": 13.44,
+          "ox": 0,
+          "oy": 5.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/slime_head.png",
+          "normalFile": "/assets/sprites/slime_head-normal.png",
+          "pxW": 28,
+          "pxH": 22,
+          "w": 11.76,
+          "h": 9.24,
+          "ox": 0,
+          "oy": 8.8,
+          "oz": 0.35
+        },
+        "weapon": null
+      }
+    },
+    "mini_slime": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/mini_slime_cape.png",
+          "normalFile": "/assets/sprites/mini_slime_cape-normal.png",
+          "pxW": 21,
+          "pxH": 13,
+          "w": 7.98,
+          "h": 4.94,
+          "ox": 0,
+          "oy": 1.625,
+          "oz": -0.5
+        },
+        "footL": {
+          "file": "/assets/sprites/mini_slime_footL.png",
+          "normalFile": "/assets/sprites/mini_slime_footL-normal.png",
+          "pxW": 14,
+          "pxH": 10,
+          "w": 5.32,
+          "h": 3.8,
+          "ox": -2.08,
+          "oy": 0.9750000000000001,
+          "oz": 0.1
+        },
+        "footR": {
+          "file": "/assets/sprites/mini_slime_footR.png",
+          "normalFile": "/assets/sprites/mini_slime_footR-normal.png",
+          "pxW": 14,
+          "pxH": 10,
+          "w": 5.32,
+          "h": 3.8,
+          "ox": 2.08,
+          "oy": 0.9750000000000001,
+          "oz": 0.2
+        },
+        "torso": {
+          "file": "/assets/sprites/mini_slime_torso.png",
+          "normalFile": "/assets/sprites/mini_slime_torso-normal.png",
+          "pxW": 25,
+          "pxH": 21,
+          "w": 9.5,
+          "h": 7.98,
+          "ox": 0,
+          "oy": 3.575,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/mini_slime_head.png",
+          "normalFile": "/assets/sprites/mini_slime_head-normal.png",
+          "pxW": 18,
+          "pxH": 14,
+          "w": 6.84,
+          "h": 5.32,
+          "ox": 0,
+          "oy": 5.720000000000001,
+          "oz": 0.35
+        },
+        "weapon": null
+      }
+    },
+    "skeleton": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/skeleton_cape.png",
+          "normalFile": "/assets/sprites/skeleton_cape-normal.png",
+          "pxW": 34,
+          "pxH": 38,
+          "w": 14.62,
+          "h": 16.34,
+          "ox": 0,
+          "oy": 8.5,
+          "oz": -0.55
+        },
+        "footL": {
+          "file": "/assets/sprites/skeleton_footL.png",
+          "normalFile": "/assets/sprites/skeleton_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 6.88,
+          "h": 6.02,
+          "ox": -3.1,
+          "oy": 2.1,
+          "oz": 0.12
+        },
+        "footR": {
+          "file": "/assets/sprites/skeleton_footR.png",
+          "normalFile": "/assets/sprites/skeleton_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 6.88,
+          "h": 6.02,
+          "ox": 3.1,
+          "oy": 2.1,
+          "oz": 0.22
+        },
+        "torso": {
+          "file": "/assets/sprites/skeleton_torso.png",
+          "normalFile": "/assets/sprites/skeleton_torso-normal.png",
+          "pxW": 32,
+          "pxH": 34,
+          "w": 13.76,
+          "h": 14.62,
+          "ox": 0,
+          "oy": 9,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/skeleton_head.png",
+          "normalFile": "/assets/sprites/skeleton_head-normal.png",
+          "pxW": 32,
+          "pxH": 32,
+          "w": 13.76,
+          "h": 13.76,
+          "ox": 0,
+          "oy": 17,
+          "oz": 0.3
+        },
+        "weapon": {
+          "file": "/assets/sprites/skeleton_weapon.png",
+          "normalFile": "/assets/sprites/skeleton_weapon-normal.png",
+          "pxW": 42,
+          "pxH": 20,
+          "w": 18.06,
+          "h": 8.6,
+          "ox": 5.5,
+          "oy": 9,
+          "oz": 0.65
+        }
+      }
+    },
+    "imp": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/imp_cape.png",
+          "normalFile": "/assets/sprites/imp_cape-normal.png",
+          "pxW": 48,
+          "pxH": 36,
+          "w": 20.16,
+          "h": 15.12,
+          "ox": 0,
+          "oy": 10.5,
+          "oz": -0.6
+        },
+        "footL": {
+          "file": "/assets/sprites/imp_footL.png",
+          "normalFile": "/assets/sprites/imp_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 6.72,
+          "h": 5.88,
+          "ox": -2.8,
+          "oy": 2.2,
+          "oz": 0.12
+        },
+        "footR": {
+          "file": "/assets/sprites/imp_footR.png",
+          "normalFile": "/assets/sprites/imp_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 6.72,
+          "h": 5.88,
+          "ox": 2.8,
+          "oy": 2.2,
+          "oz": 0.22
+        },
+        "torso": {
+          "file": "/assets/sprites/imp_torso.png",
+          "normalFile": "/assets/sprites/imp_torso-normal.png",
+          "pxW": 30,
+          "pxH": 30,
+          "w": 12.6,
+          "h": 12.6,
+          "ox": 0,
+          "oy": 9,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/imp_head.png",
+          "normalFile": "/assets/sprites/imp_head-normal.png",
+          "pxW": 34,
+          "pxH": 34,
+          "w": 14.28,
+          "h": 14.28,
+          "ox": 0,
+          "oy": 16.2,
+          "oz": 0.3
+        },
+        "weapon": {
+          "file": "/assets/sprites/imp_weapon.png",
+          "normalFile": "/assets/sprites/imp_weapon-normal.png",
+          "pxW": 34,
+          "pxH": 18,
+          "w": 14.28,
+          "h": 7.56,
+          "ox": 5,
+          "oy": 9.2,
+          "oz": 0.65
+        }
+      }
+    },
+    "brute": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/brute_cape.png",
+          "normalFile": "/assets/sprites/brute_cape-normal.png",
+          "pxW": 48,
+          "pxH": 46,
+          "w": 23.04,
+          "h": 22.08,
+          "ox": 0,
+          "oy": 12,
+          "oz": -0.7
+        },
+        "footL": {
+          "file": "/assets/sprites/brute_footL.png",
+          "normalFile": "/assets/sprites/brute_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.68,
+          "h": 6.72,
+          "ox": -5.2,
+          "oy": 2.6,
+          "oz": 0.15
+        },
+        "footR": {
+          "file": "/assets/sprites/brute_footR.png",
+          "normalFile": "/assets/sprites/brute_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.68,
+          "h": 6.72,
+          "ox": 5.2,
+          "oy": 2.6,
+          "oz": 0.25
+        },
+        "torso": {
+          "file": "/assets/sprites/brute_torso.png",
+          "normalFile": "/assets/sprites/brute_torso-normal.png",
+          "pxW": 48,
+          "pxH": 44,
+          "w": 23.04,
+          "h": 21.12,
+          "ox": 0,
+          "oy": 11.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/brute_head.png",
+          "normalFile": "/assets/sprites/brute_head-normal.png",
+          "pxW": 40,
+          "pxH": 38,
+          "w": 19.2,
+          "h": 18.24,
+          "ox": 0,
+          "oy": 22.5,
+          "oz": 0.35
+        },
+        "weapon": {
+          "file": "/assets/sprites/brute_weapon.png",
+          "normalFile": "/assets/sprites/brute_weapon-normal.png",
+          "pxW": 58,
+          "pxH": 30,
+          "w": 27.84,
+          "h": 14.4,
+          "ox": 8.5,
+          "oy": 11.5,
+          "oz": 0.8
+        }
+      }
+    },
+    "shade": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/shade_cape.png",
+          "normalFile": "/assets/sprites/shade_cape-normal.png",
+          "pxW": 42,
+          "pxH": 44,
+          "w": 18.48,
+          "h": 19.36,
+          "ox": 0,
+          "oy": 10.5,
+          "oz": -0.6
+        },
+        "footL": {
+          "file": "/assets/sprites/shade_footL.png",
+          "normalFile": "/assets/sprites/shade_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": -2.8,
+          "oy": 2.5,
+          "oz": 0.1
+        },
+        "footR": {
+          "file": "/assets/sprites/shade_footR.png",
+          "normalFile": "/assets/sprites/shade_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 7.04,
+          "h": 6.16,
+          "ox": 2.8,
+          "oy": 2.5,
+          "oz": 0.2
+        },
+        "torso": {
+          "file": "/assets/sprites/shade_torso.png",
+          "normalFile": "/assets/sprites/shade_torso-normal.png",
+          "pxW": 34,
+          "pxH": 38,
+          "w": 14.96,
+          "h": 16.72,
+          "ox": 0,
+          "oy": 10.2,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/shade_head.png",
+          "normalFile": "/assets/sprites/shade_head-normal.png",
+          "pxW": 34,
+          "pxH": 34,
+          "w": 14.96,
+          "h": 14.96,
+          "ox": 0,
+          "oy": 19,
+          "oz": 0.32
+        },
+        "weapon": {
+          "file": "/assets/sprites/shade_weapon.png",
+          "normalFile": "/assets/sprites/shade_weapon-normal.png",
+          "pxW": 48,
+          "pxH": 28,
+          "w": 21.12,
+          "h": 12.32,
+          "ox": 6,
+          "oy": 10.2,
+          "oz": 0.7
+        }
+      }
+    },
+    "bossWarden": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/bossWarden_cape.png",
+          "normalFile": "/assets/sprites/bossWarden_cape-normal.png",
+          "pxW": 64,
+          "pxH": 58,
+          "w": 35.84,
+          "h": 32.48,
+          "ox": 0,
+          "oy": 16,
+          "oz": -0.9
+        },
+        "footL": {
+          "file": "/assets/sprites/bossWarden_footL.png",
+          "normalFile": "/assets/sprites/bossWarden_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": -7,
+          "oy": 3.2,
+          "oz": 0.15
+        },
+        "footR": {
+          "file": "/assets/sprites/bossWarden_footR.png",
+          "normalFile": "/assets/sprites/bossWarden_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": 7,
+          "oy": 3.2,
+          "oz": 0.25
+        },
+        "torso": {
+          "file": "/assets/sprites/bossWarden_torso.png",
+          "normalFile": "/assets/sprites/bossWarden_torso-normal.png",
+          "pxW": 60,
+          "pxH": 56,
+          "w": 33.6,
+          "h": 31.36,
+          "ox": 0,
+          "oy": 15.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/bossWarden_head.png",
+          "normalFile": "/assets/sprites/bossWarden_head-normal.png",
+          "pxW": 52,
+          "pxH": 52,
+          "w": 29.12,
+          "h": 29.12,
+          "ox": 0,
+          "oy": 30.5,
+          "oz": 0.4
+        },
+        "weapon": {
+          "file": "/assets/sprites/bossWarden_weapon.png",
+          "normalFile": "/assets/sprites/bossWarden_weapon-normal.png",
+          "pxW": 64,
+          "pxH": 32,
+          "w": 35.84,
+          "h": 17.92,
+          "ox": 12,
+          "oy": 15.5,
+          "oz": 0.9
+        }
+      }
+    },
+    "bossShade": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/bossShade_cape.png",
+          "normalFile": "/assets/sprites/bossShade_cape-normal.png",
+          "pxW": 64,
+          "pxH": 58,
+          "w": 35.84,
+          "h": 32.48,
+          "ox": 0,
+          "oy": 16,
+          "oz": -0.9
+        },
+        "footL": {
+          "file": "/assets/sprites/bossShade_footL.png",
+          "normalFile": "/assets/sprites/bossShade_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": -7,
+          "oy": 3.2,
+          "oz": 0.15
+        },
+        "footR": {
+          "file": "/assets/sprites/bossShade_footR.png",
+          "normalFile": "/assets/sprites/bossShade_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": 7,
+          "oy": 3.2,
+          "oz": 0.25
+        },
+        "torso": {
+          "file": "/assets/sprites/bossShade_torso.png",
+          "normalFile": "/assets/sprites/bossShade_torso-normal.png",
+          "pxW": 60,
+          "pxH": 56,
+          "w": 33.6,
+          "h": 31.36,
+          "ox": 0,
+          "oy": 15.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/bossShade_head.png",
+          "normalFile": "/assets/sprites/bossShade_head-normal.png",
+          "pxW": 52,
+          "pxH": 52,
+          "w": 29.12,
+          "h": 29.12,
+          "ox": 0,
+          "oy": 30.5,
+          "oz": 0.4
+        },
+        "weapon": {
+          "file": "/assets/sprites/bossShade_weapon.png",
+          "normalFile": "/assets/sprites/bossShade_weapon-normal.png",
+          "pxW": 64,
+          "pxH": 32,
+          "w": 35.84,
+          "h": 17.92,
+          "ox": 12,
+          "oy": 15.5,
+          "oz": 0.9
+        }
+      }
+    },
+    "bossSeraph": {
+      "parts": {
+        "cape": {
+          "file": "/assets/sprites/bossSeraph_cape.png",
+          "normalFile": "/assets/sprites/bossSeraph_cape-normal.png",
+          "pxW": 64,
+          "pxH": 58,
+          "w": 35.84,
+          "h": 32.48,
+          "ox": 0,
+          "oy": 16,
+          "oz": -0.9
+        },
+        "footL": {
+          "file": "/assets/sprites/bossSeraph_footL.png",
+          "normalFile": "/assets/sprites/bossSeraph_footL-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": -7,
+          "oy": 3.2,
+          "oz": 0.15
+        },
+        "footR": {
+          "file": "/assets/sprites/bossSeraph_footR.png",
+          "normalFile": "/assets/sprites/bossSeraph_footR-normal.png",
+          "pxW": 16,
+          "pxH": 14,
+          "w": 8.96,
+          "h": 7.84,
+          "ox": 7,
+          "oy": 3.2,
+          "oz": 0.25
+        },
+        "torso": {
+          "file": "/assets/sprites/bossSeraph_torso.png",
+          "normalFile": "/assets/sprites/bossSeraph_torso-normal.png",
+          "pxW": 60,
+          "pxH": 56,
+          "w": 33.6,
+          "h": 31.36,
+          "ox": 0,
+          "oy": 15.5,
+          "oz": 0
+        },
+        "head": {
+          "file": "/assets/sprites/bossSeraph_head.png",
+          "normalFile": "/assets/sprites/bossSeraph_head-normal.png",
+          "pxW": 52,
+          "pxH": 52,
+          "w": 29.12,
+          "h": 29.12,
+          "ox": 0,
+          "oy": 30.5,
+          "oz": 0.4
+        },
+        "weapon": {
+          "file": "/assets/sprites/bossSeraph_weapon.png",
+          "normalFile": "/assets/sprites/bossSeraph_weapon-normal.png",
+          "pxW": 64,
+          "pxH": 32,
+          "w": 35.84,
+          "h": 17.92,
+          "ox": 12,
+          "oy": 15.5,
+          "oz": 0.9
+        }
+      }
+    }
+  },
+  "props": {
+    "torch_lit_0": {
+      "file": "/assets/sprites/prop_torch_lit_0.png",
+      "normalFile": "/assets/sprites/prop_torch_lit_0-normal.png",
+      "pxW": 32,
+      "pxH": 48,
+      "w": 13,
+      "h": 19
+    },
+    "torch_lit_1": {
+      "file": "/assets/sprites/prop_torch_lit_1.png",
+      "normalFile": "/assets/sprites/prop_torch_lit_1-normal.png",
+      "pxW": 32,
+      "pxH": 48,
+      "w": 13,
+      "h": 19
+    },
+    "torch_unlit": {
+      "file": "/assets/sprites/prop_torch_unlit.png",
+      "normalFile": "/assets/sprites/prop_torch_unlit-normal.png",
+      "pxW": 32,
+      "pxH": 48,
+      "w": 13,
+      "h": 19
+    },
+    "brazier_0": {
+      "file": "/assets/sprites/prop_brazier_0.png",
+      "normalFile": "/assets/sprites/prop_brazier_0-normal.png",
+      "pxW": 56,
+      "pxH": 56,
+      "w": 22,
+      "h": 22
+    },
+    "brazier_1": {
+      "file": "/assets/sprites/prop_brazier_1.png",
+      "normalFile": "/assets/sprites/prop_brazier_1-normal.png",
+      "pxW": 56,
+      "pxH": 56,
+      "w": 22,
+      "h": 22
+    },
+    "urn": {
+      "file": "/assets/sprites/prop_urn.png",
+      "normalFile": "/assets/sprites/prop_urn-normal.png",
+      "pxW": 32,
+      "pxH": 38,
+      "w": 13,
+      "h": 15
+    },
+    "crate": {
+      "file": "/assets/sprites/prop_crate.png",
+      "normalFile": "/assets/sprites/prop_crate-normal.png",
+      "pxW": 38,
+      "pxH": 38,
+      "w": 15,
+      "h": 15
+    },
+    "barrel": {
+      "file": "/assets/sprites/prop_barrel.png",
+      "normalFile": "/assets/sprites/prop_barrel-normal.png",
+      "pxW": 36,
+      "pxH": 42,
+      "w": 14,
+      "h": 17
+    },
+    "merchant": {
+      "file": "/assets/sprites/prop_merchant.png",
+      "normalFile": "/assets/sprites/prop_merchant-normal.png",
+      "pxW": 44,
+      "pxH": 54,
+      "w": 18,
+      "h": 22
+    },
+    "shrine": {
+      "file": "/assets/sprites/prop_shrine.png",
+      "normalFile": "/assets/sprites/prop_shrine-normal.png",
+      "pxW": 56,
+      "pxH": 64,
+      "w": 22,
+      "h": 26
+    }
+  }
+}

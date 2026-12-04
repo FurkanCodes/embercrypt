@@ -1,0 +1,782 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GameEngine } from './engine';
+import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
+import { HudOverlay3D } from './hd2d/hudOverlay';
+import { LightingRig } from './hd2d/lighting';
+import { RigPool } from './hd2d/rigAnimator';
+import { RigAssetBank } from './hd2d/rigManifest';
+import { buildRoom3D, Room3DHandle } from './hd2d/roomGeometry';
+import { ThreeTextureCache } from './hd2d/textures';
+import { ShaderVfxPool } from './hd2d/vfxPool';
+import { PALETTE } from './palette';
+import { perf } from './perf';
+import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
+import { getSprites, SpriteBank } from './sprites';
+
+const CAM_FOV = 36;
+const CAM_PITCH_RAD = (46 * Math.PI) / 180;
+const CAM_DIST = 266;
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+function isMenuBgMode(mode: GameEngine['mode']): boolean {
+  return (
+    mode === 'title' ||
+    mode === 'heroes' ||
+    mode === 'coop' ||
+    mode === 'records' ||
+    mode === 'lobby'
+  );
+}
+
+export class ThreeHD2DRenderer {
+  private readonly sprites: SpriteBank = getSprites();
+  private readonly texCache = new ThreeTextureCache();
+  private readonly rigBank = new RigAssetBank();
+  private renderer!: THREE.WebGLRenderer;
+  private scene!: THREE.Scene;
+  private camera!: THREE.PerspectiveCamera;
+  private composer: EffectComposer | null = null;
+
+  private lighting!: LightingRig;
+  private billboardPool!: UprightBillboardPool;
+  private rigPool!: RigPool;
+  private fxPool!: UnlitFxPool;
+  private vfxPool!: ShaderVfxPool;
+  private hudOverlay!: HudOverlay3D;
+
+  private readonly worldGroup = new THREE.Group();
+  private readonly entityGroup = new THREE.Group();
+  private readonly fxGroup = new THREE.Group();
+  private readonly lineGroup = new THREE.Group();
+  private readonly lineGeometries: THREE.BufferGeometry[] = [];
+  private readonly lineMaterials: THREE.LineBasicMaterial[] = [];
+
+  private readonly floorCanvas: HTMLCanvasElement;
+  private readonly normalCanvas: HTMLCanvasElement;
+  private readonly minimapCanvas: HTMLCanvasElement;
+  private roomHandle: Room3DHandle | null = null;
+  private cachedRoomVersion = -1;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  private readonly rayHit = new THREE.Vector3();
+  private lastCamFocusX = WORLD_W / 2;
+  private lastCamFocusZ = WORLD_H / 2;
+  private lastRenderTime = performance.now();
+
+  private readonly skyBolts: Array<{ id: number; x: number; z: number; life: number; maxLife: number; color: string }> = [];
+  private readonly seenEruptions = new Set<number>();
+  private readonly seenShockwaves = new Set<number>();
+
+  constructor() {
+    this.floorCanvas = document.createElement('canvas');
+    this.normalCanvas = document.createElement('canvas');
+    this.minimapCanvas = document.createElement('canvas');
+  }
+
+  public async init(canvas: HTMLCanvasElement, cssW: number, cssH: number): Promise<void> {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(cssW, cssH, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    this.scene = new THREE.Scene();
+    this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup, this.lineGroup);
+
+    this.camera = new THREE.PerspectiveCamera(CAM_FOV, CANVAS_W / CANVAS_H, 20, 1200);
+    this.updateCameraTransform(WORLD_W / 2, WORLD_H / 2);
+
+    this.lighting = new LightingRig(this.scene);
+    this.billboardPool = new UprightBillboardPool(this.entityGroup, 72);
+    this.rigPool = new RigPool(this.entityGroup, 40);
+    this.fxPool = new UnlitFxPool(this.fxGroup, 260);
+    this.vfxPool = new ShaderVfxPool(this.fxGroup);
+
+    await this.rigBank.load().catch((err) => console.warn('Rig asset bank warning:', err));
+
+    this.hudOverlay = new HudOverlay3D(canvas.parentElement ?? document.body);
+    this.hudOverlay.resize(cssW, cssH, dpr);
+
+    try {
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(dpr);
+      composer.setSize(cssW, cssH);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(cssW, cssH), 0.28, 0.38, 0.84));
+      composer.addPass(new OutputPass());
+      this.composer = composer;
+    } catch {
+      this.composer = null;
+    }
+  }
+
+  public resize(cssW: number, cssH: number): void {
+    if (!this.renderer) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(cssW, cssH, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(cssW, cssH);
+    }
+    this.hudOverlay?.resize(cssW, cssH, dpr);
+  }
+
+  private updateCameraTransform(focusX: number, focusZ: number): void {
+    this.lastCamFocusX = focusX;
+    this.lastCamFocusZ = focusZ;
+    const offsetY = Math.sin(CAM_PITCH_RAD) * CAM_DIST;
+    const offsetZ = Math.cos(CAM_PITCH_RAD) * CAM_DIST;
+    this.camera.position.set(focusX, offsetY, focusZ + offsetZ);
+    this.camera.lookAt(focusX, 0, focusZ);
+    this.camera.updateMatrixWorld();
+  }
+
+  public screenToWorld(sx: number, sy: number): { x: number; y: number } {
+    if (!this.camera) return { x: WORLD_W / 2, y: WORLD_H / 2 };
+    this.ndc.set((sx / CANVAS_W) * 2 - 1, -(sy / CANVAS_H) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(FLOOR_PLANE, this.rayHit);
+    return hit ? { x: hit.x, y: hit.z } : { x: this.lastCamFocusX, y: this.lastCamFocusZ };
+  }
+
+  public describePerf(engine: GameEngine): string[] {
+    return [
+      `renderer ThreeJS HD-2D Pixel Art (46° pitch)`,
+      `rigsReady ${this.rigBank.ready}  pillars ${this.roomHandle?.pillars.length ?? 0}`,
+      `enemies ${engine.enemies.length}  proj ${engine.projectiles.length}  particles ${engine.particles.length}`,
+    ];
+  }
+
+  private clearLines(): void {
+    while (this.lineGroup.children.length > 0) {
+      this.lineGroup.remove(this.lineGroup.children[0]);
+    }
+    for (const g of this.lineGeometries) g.dispose();
+    for (const m of this.lineMaterials) m.dispose();
+    this.lineGeometries.length = 0;
+    this.lineMaterials.length = 0;
+  }
+
+  private drawFloorLine(points: THREE.Vector3[], color: string | number, alpha = 1): void {
+    if (points.length < 2) return;
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: alpha < 1, opacity: alpha });
+    this.lineGeometries.push(geo);
+    this.lineMaterials.push(mat);
+    this.lineGroup.add(new THREE.Line(geo, mat));
+  }
+
+  private drawRingFloor(x: number, z: number, r: number, color: string | number, alpha: number, y = 0.28): void {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      pts.push(new THREE.Vector3(x + Math.cos(a) * r, y, z + Math.sin(a) * r));
+    }
+    this.drawFloorLine(pts, color, alpha);
+  }
+
+  private tickSkyBolts(engine: GameEngine, dt: number): void {
+    for (let i = this.skyBolts.length - 1; i >= 0; i--) {
+      this.skyBolts[i].life -= dt;
+      if (this.skyBolts[i].life <= 0) this.skyBolts.splice(i, 1);
+    }
+    for (const pil of engine.pyrePillars) {
+      if (pil.erupted && !this.seenEruptions.has(pil.id)) {
+        this.seenEruptions.add(pil.id);
+        this.skyBolts.push({
+          id: pil.id,
+          x: pil.x,
+          z: pil.y,
+          life: 0.34,
+          maxLife: 0.34,
+          color: pil.empowered ? PALETTE.CYAN : '#3de8ff',
+        });
+      }
+    }
+    for (const sw of engine.shockwaves) {
+      if (sw.maxRadius >= 55 && !this.seenShockwaves.has(sw.id)) {
+        this.seenShockwaves.add(sw.id);
+        this.skyBolts.push({
+          id: sw.id,
+          x: sw.x,
+          z: sw.y,
+          life: 0.3,
+          maxLife: 0.3,
+          color: sw.color === PALETTE.EMBER || sw.color === PALETTE.EMBER_BRIGHT ? PALETTE.CYAN : sw.color,
+        });
+      }
+    }
+    if (this.seenEruptions.size > 64) this.seenEruptions.clear();
+    if (this.seenShockwaves.size > 64) this.seenShockwaves.clear();
+  }
+
+  public render(engine: GameEngine): void {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
+    this.lastRenderTime = now;
+
+    if (this.cachedRoomVersion !== engine.roomVersion) {
+      perf.begin('bake');
+      if (this.roomHandle) {
+        this.worldGroup.remove(this.roomHandle.group);
+        this.roomHandle.dispose();
+      }
+      this.roomHandle = buildRoom3D(
+        engine.room,
+        this.sprites,
+        this.texCache,
+        this.floorCanvas,
+        this.normalCanvas,
+        this.minimapCanvas
+      );
+      this.worldGroup.add(this.roomHandle.group);
+      this.cachedRoomVersion = engine.roomVersion;
+      perf.end('bake');
+    }
+
+    let shakeX = 0;
+    let shakeZ = 0;
+    if (engine.shakeTimer > 0) {
+      const mag = engine.shakeIntensity * (engine.shakeTimer / 0.25);
+      shakeX = (Math.random() - 0.5) * 2 * Math.min(mag, 5);
+      shakeZ = (Math.random() - 0.5) * 2 * Math.min(mag, 5);
+    }
+    const focusX = engine.camX + CANVAS_W / 2 + shakeX + engine.camKickX;
+    const focusZ = engine.camY + CANVAS_H / 2 + shakeZ + engine.camKickY;
+    this.updateCameraTransform(focusX, focusZ);
+
+    perf.begin('lightmap');
+    if (this.roomHandle) {
+      this.roomHandle.updateDynamicState(engine.room.gateLocked, engine.time, dt);
+      this.roomHandle.updatePillarCutaway(engine.player.x, engine.player.y, dt);
+      this.lighting.update(engine, this.roomHandle.lightSpots, focusX, focusZ);
+    }
+    perf.end('lightmap');
+
+    perf.begin('entities');
+    this.tickSkyBolts(engine, dt);
+    this.renderSceneEntities(engine);
+    perf.end('entities');
+
+    perf.begin('present');
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+    perf.end('present');
+
+    perf.begin('hud');
+    this.hudOverlay.render(engine, this.sprites, this.minimapCanvas, this.camera);
+    perf.end('hud');
+  }
+
+  private drawProp(
+    key: string,
+    x: number,
+    z: number,
+    fallbackCanvas: HTMLCanvasElement,
+    rotZ = 0
+  ): void {
+    const spec = this.rigBank.getProp(key);
+    if (spec) {
+      this.billboardPool.acquire({
+        tex: spec.tex,
+        normalTex: spec.normalTex,
+        x,
+        z,
+        w: spec.w,
+        h: spec.h,
+        rotZ,
+      });
+    } else {
+      this.billboardPool.acquire({
+        tex: this.texCache.get(fallbackCanvas),
+        x,
+        z,
+        w: fallbackCanvas.width,
+        h: fallbackCanvas.height,
+        rotZ,
+      });
+    }
+  }
+
+  private renderSceneEntities(engine: GameEngine): void {
+    this.billboardPool.beginFrame();
+    this.rigPool.beginFrame();
+    this.fxPool.beginFrame();
+    this.vfxPool.beginFrame();
+    this.clearLines();
+
+    const isMenu = isMenuBgMode(engine.mode);
+    const glowTex = this.texCache.glowTexture;
+    const whiteTex = this.texCache.whiteTexture;
+
+    for (const d of engine.decals) {
+      this.fxPool.acquire({
+        tex: glowTex,
+        x: d.x,
+        y: 0.08,
+        z: d.y,
+        w: d.radius * 2.2,
+        h: d.radius * 2.2,
+        color: d.color,
+        alpha: d.alpha * 0.78,
+      });
+    }
+
+    // Lit torch ground halos + upright normal-mapped pixel props
+    const lightPoolR = 52 * engine.player.stats.lightRadiusMult;
+    const poolAlpha = engine.player.inLightPool ? 0.36 : 0.18;
+    for (const prop of engine.props) {
+      if (prop.kind === 'torch') {
+        const litIdx = Math.floor(engine.time * 8 + prop.id) % 2;
+        this.drawProp(
+          prop.lit ? (litIdx === 0 ? 'torch_lit_0' : 'torch_lit_1') : 'torch_unlit',
+          prop.x,
+          prop.y,
+          prop.lit ? this.sprites.torchLit[litIdx] : this.sprites.torchUnlit
+        );
+        if (prop.lit) {
+          this.drawRingFloor(prop.x, prop.y, lightPoolR, PALETTE.EMBER_BRIGHT, poolAlpha);
+          const flick = Math.sin(engine.time * 11 + prop.id * 3) * 4;
+          this.fxPool.acquire({
+            tex: glowTex,
+            x: prop.x,
+            y: 0.22,
+            z: prop.y,
+            w: 42 + flick,
+            h: 42 + flick,
+            color: PALETTE.EMBER,
+            alpha: 0.35,
+            additive: true,
+            rotX: -Math.PI / 2,
+          });
+        }
+      } else if (prop.kind === 'merchant') {
+        this.drawProp('merchant', prop.x, prop.y, this.sprites.merchantNpc);
+      } else if (prop.kind === 'shrine') {
+        this.drawProp('shrine', prop.x, prop.y, this.sprites.shrineAltar);
+      } else if (prop.kind === 'barrel') {
+        this.drawProp('barrel', prop.x, prop.y, this.sprites.barrel);
+      } else if (prop.kind === 'urn') {
+        this.drawProp('urn', prop.x, prop.y, this.sprites.urn);
+      } else {
+        this.drawProp('crate', prop.x, prop.y, this.sprites.crate);
+      }
+    }
+
+    if (isMenu) {
+      const brazIdx = Math.floor(engine.time * 7) % 2;
+      this.drawProp(
+        brazIdx === 0 ? 'brazier_0' : 'brazier_1',
+        WORLD_W / 2,
+        WORLD_H / 2,
+        this.sprites.brazier[brazIdx]
+      );
+      this.fxPool.acquire({
+        tex: glowTex,
+        x: WORLD_W / 2,
+        y: 0.25,
+        z: WORLD_H / 2,
+        w: 96 + Math.sin(engine.time * 9) * 8,
+        h: 96 + Math.sin(engine.time * 9) * 8,
+        color: PALETTE.EMBER_BRIGHT,
+        alpha: 0.4,
+        additive: true,
+        rotX: -Math.PI / 2,
+      });
+    }
+
+    // Pickups (XP gems, gold coins, hearts) with floor glow
+    for (const item of engine.pickups) {
+      const bobY = 3 + Math.sin(item.bobPhase) * 1.6;
+      const img =
+        item.kind === 'xp'
+          ? this.sprites.xpGem
+          : item.kind === 'gold'
+            ? this.sprites.coin
+            : this.sprites.heartFull;
+      const glowCol =
+        item.kind === 'xp'
+          ? PALETTE.CYAN
+          : item.kind === 'gold'
+            ? PALETTE.GOLD
+            : PALETTE.CRIMSON;
+      this.fxPool.acquire({
+        tex: glowTex,
+        x: item.x,
+        y: 0.14,
+        z: item.y,
+        w: 14,
+        h: 14,
+        color: glowCol,
+        alpha: 0.42,
+        additive: true,
+        rotX: -Math.PI / 2,
+      });
+      this.billboardPool.acquire({
+        tex: this.texCache.get(img),
+        x: item.x,
+        y: bobY,
+        z: item.y,
+        w: img.width,
+        h: img.height,
+        castShadow: false,
+      });
+    }
+
+    // Players (6-part articulated 60fps pixel rigs)
+    for (const p of engine.players) {
+      const rig = this.rigBank.getRig(p.weaponId);
+
+      if (p.downed) {
+        if (rig) {
+          this.rigPool.acquire({
+            rig,
+            x: p.x,
+            y: 3 + Math.sin(engine.time * 5 + p.slot) * 2,
+            z: p.y,
+            facing: p.facing,
+            animTime: p.animTime,
+            moving: false,
+            hover: true,
+            alpha: 0.45,
+            tint: PALETTE.CYAN,
+          });
+        }
+        continue;
+      }
+
+      const blinkHide = p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(engine.time * 24) % 2 === 0;
+      if (blinkHide) continue;
+
+      if (rig) {
+        for (const ghost of p.afterimages) {
+          this.rigPool.acquire({
+            rig,
+            x: ghost.x,
+            z: ghost.y,
+            facing: ghost.facing,
+            animTime: p.animTime,
+            moving: true,
+            alpha: ghost.alpha * 0.4,
+            tint: PALETTE.CYAN,
+          });
+        }
+
+        // Grounded contact shadow
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: p.x,
+          y: 0.12,
+          z: p.y,
+          w: 18,
+          h: 10,
+          color: 0x05040a,
+          alpha: 0.65,
+        });
+
+        this.rigPool.acquire({
+          rig,
+          x: p.x,
+          y: p.dashTimer > 0 ? 3 : 0,
+          z: p.y,
+          facing: p.facing,
+          animTime: p.animTime,
+          moving: p.moving,
+          aimAngle: p.aimAngle,
+          recoilRatio: p.recoilTimer / 0.12,
+          dashRatio: p.dashTimer > 0 ? 1 : 0,
+          dashSquashRatio: p.dashEndSquash / 0.12,
+          flash: p.flashTimer > 0,
+          overdrive: p.inOverdrive,
+        });
+      } else {
+        const heroSet = this.sprites.heroes[p.weaponId];
+        const frameIdx = p.moving ? Math.floor(p.animTime * 8) % heroSet.run.length : Math.floor(p.animTime * 3) % heroSet.idle.length;
+        const pair = p.moving ? heroSet.run[frameIdx] : heroSet.idle[frameIdx];
+        this.billboardPool.acquire({
+          tex: this.texCache.get(p.facing < 0 ? pair.flipped : pair.normal),
+          x: p.x,
+          y: p.dashTimer > 0 ? 3 : 0,
+          z: p.y,
+          w: pair.w * 0.6,
+          h: pair.h * 0.6,
+          flash: p.flashTimer > 0,
+        });
+      }
+
+      if (p.inOverdrive) {
+        this.vfxPool.spawnSigil(p.x, p.y, 22, PALETTE.GOLD, 0.42, engine.time);
+      }
+      if (p.aegisTimer > 0) {
+        const shieldR = p.radius + 16;
+        const aegisCol = p.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
+        this.vfxPool.spawnSigil(p.x, p.y, shieldR * 1.15, aegisCol, 0.58, engine.time * 1.8);
+      }
+    }
+
+    // Rolling Kegs (spinning barrel billboard)
+    for (const keg of engine.rollingKegs) {
+      this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
+    }
+
+    // Enemies & Bosses (6-part articulated pixel rigs)
+    for (const e of engine.enemies) {
+      if (e.state === 'spawning') {
+        const progress = 1 - Math.max(0, e.stateTimer / e.spawnDuration);
+        const r = Math.max(6, e.radius * (1.4 - progress * 0.35));
+        this.vfxPool.spawnSigil(e.x, e.y, r * 1.25, PALETTE.CRIMSON, 0.4 + progress * 0.5, engine.time * 2);
+        continue;
+      }
+
+      const rigId =
+        e.kind === 'boss'
+          ? e.bossVariant === 'shade'
+            ? 'bossShade'
+            : e.bossVariant === 'seraph'
+              ? 'bossSeraph'
+              : 'bossWarden'
+          : e.kind;
+      const rig = this.rigBank.getRig(rigId);
+
+      // Grounded contact shadow
+      this.fxPool.acquire({
+        tex: glowTex,
+        x: e.x,
+        y: 0.1,
+        z: e.y,
+        w: e.radius * 2.1,
+        h: e.radius * 1.25,
+        color: 0x05040a,
+        alpha: e.isDecoy ? 0.3 : 0.62,
+      });
+
+      let pop = 1;
+      if (e.animTime < 0.18) {
+        const t = e.animTime / 0.18;
+        pop = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
+      }
+      const moving = Math.hypot(e.vx, e.vy) > 6;
+      const aimAngle =
+        e.kind === 'skeleton' || e.kind === 'brute' || e.kind === 'boss'
+          ? Math.atan2(engine.player.y - e.y, engine.player.x - e.x)
+          : undefined;
+
+      if (rig) {
+        this.rigPool.acquire({
+          rig,
+          x: e.x,
+          z: e.y,
+          facing: e.facing,
+          animTime: e.animTime,
+          moving,
+          aimAngle,
+          flash: e.flashTimer > 0,
+          windup: e.state === 'windup',
+          hover: e.kind === 'shade' || e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant !== 'warden'),
+          slimeSquish: e.kind === 'slime' || e.kind === 'mini_slime',
+          wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
+          popScale: pop,
+          alpha: e.isDecoy ? 0.62 : 1,
+          tint: e.isDecoy ? PALETTE.VIOLET : 0xffffff,
+        });
+      }
+
+      if (e.slowTimer > 0) {
+        this.vfxPool.spawnSigil(e.x, e.y, e.radius + 7, PALETTE.CYAN, 0.72, engine.time);
+      }
+      if (e.state === 'windup') {
+        if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {
+          this.drawFloorLine(
+            [new THREE.Vector3(e.x, 1.5, e.y), new THREE.Vector3(e.telegraphX, 1.5, e.telegraphY)],
+            '#ff2640',
+            0.9
+          );
+        } else {
+          this.drawRingFloor(e.x, e.y, e.radius + 6, '#ff5c33', 0.9, 0.8);
+        }
+      }
+    }
+
+    // Pyre Pillars (Vibrant Electric Cyan / Amber GLSL Spire + Arcane Floor Sigil)
+    for (const pil of engine.pyrePillars) {
+      if (!pil.erupted) {
+        const prog = 1 - pil.fuse / pil.maxFuse;
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + prog * 0.55), PALETTE.CYAN, 0.65 + prog * 0.35, engine.time * 2.2);
+      } else {
+        const alpha = Math.min(1, pil.life / 0.8);
+        const col = pil.empowered ? '#00f6ff' : '#ffaa33';
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, col, alpha * 0.78, engine.time);
+        this.vfxPool.spawnVerticalSpire(
+          pil.x,
+          pil.y,
+          50 + Math.sin(engine.time * 22 + pil.id) * 4,
+          20,
+          pil.empowered ? '#00e5ff' : '#ff551a',
+          PALETTE.WHITE,
+          alpha * 0.95,
+          engine.time
+        );
+      }
+    }
+
+    // Solar Beams (Guildrun Image 5 Sweeping Cyan/White Plasma)
+    for (const beam of engine.solarBeams) {
+      const ex = beam.originX + Math.cos(beam.angle) * beam.length;
+      const ey = beam.originY + Math.sin(beam.angle) * beam.length;
+      if (beam.telegraph > 0) {
+        this.drawFloorLine(
+          [new THREE.Vector3(beam.originX, 6, beam.originY), new THREE.Vector3(ex, 6, ey)],
+          PALETTE.CYAN,
+          0.75
+        );
+      } else {
+        const fade = Math.min(1, beam.life * 2);
+        this.vfxPool.spawnFloorBeam(
+          beam.originX,
+          beam.originY,
+          beam.angle,
+          beam.length,
+          beam.width * 2.2,
+          '#00e5ff',
+          PALETTE.WHITE,
+          fade * 0.95,
+          engine.time
+        );
+      }
+    }
+
+    // Sky-to-Ground Lightning Strikes & Chain Lightning
+    for (const sb of this.skyBolts) {
+      const a = Math.max(0, sb.life / sb.maxLife);
+      this.vfxPool.spawnSkyBolt(sb.x, sb.z, 130, sb.color, a, engine.time, sb.id);
+    }
+    for (const arc of engine.lightningArcs) {
+      if (arc.points.length < 2) continue;
+      const a = arc.life / arc.maxLife;
+      for (let i = 0; i < arc.points.length - 1; i++) {
+        this.vfxPool.spawnSegmentBolt(
+          arc.points[i].x,
+          arc.points[i].y,
+          arc.points[i + 1].x,
+          arc.points[i + 1].y,
+          '#2ef2ff',
+          a,
+          engine.time,
+          i + 1
+        );
+      }
+    }
+
+    // Tapered Projectile Streaks
+    for (const proj of engine.projectiles) {
+      const ang = Math.atan2(proj.vy, proj.vx);
+      const streakLen = proj.owner === 'player' ? proj.radius * 5.5 : proj.radius * 3.6;
+      this.vfxPool.spawnStreak(
+        proj.x - Math.cos(ang) * (streakLen * 0.25),
+        8,
+        proj.y - Math.sin(ang) * (streakLen * 0.25),
+        streakLen,
+        proj.radius * 2.4,
+        ang,
+        proj.owner === 'player' ? '#ff942e' : '#ff1f44',
+        0.95
+      );
+    }
+
+    // Deep Saturated Crimson / Ink-Black Slash Vortices (Guildrun Image 4 style)
+    for (const ring of engine.flareRings) {
+      const t = 1 - ring.life / ring.maxLife;
+      const a = Math.max(0, ring.life / ring.maxLife);
+      this.vfxPool.spawnVortex(
+        ring.x,
+        1.5,
+        ring.y,
+        ring.maxRadius,
+        t,
+        '#ff112e',
+        '#ff4d24',
+        a,
+        engine.time
+      );
+    }
+    for (const sw of engine.shockwaves) {
+      const p = sw.age / sw.maxAge;
+      this.vfxPool.spawnVortex(
+        sw.x,
+        1.2,
+        sw.y,
+        sw.maxRadius * 0.9,
+        p,
+        '#e81430',
+        '#ff9436',
+        (1 - p) * 0.85,
+        engine.time + 0.5
+      );
+    }
+
+    // Particles
+    for (const pt of engine.particles) {
+      const a = Math.max(0, pt.life / pt.maxLife) * (pt.kind === 'smoke' ? 0.55 : 0.95);
+      const liftY = pt.kind === 'smoke' || pt.kind === 'spark' ? 5 + (1 - pt.life / pt.maxLife) * 10 : 3;
+      this.fxPool.acquire({
+        tex: whiteTex,
+        x: pt.x,
+        y: liftY,
+        z: pt.y,
+        w: Math.max(1.4, pt.size),
+        h: Math.max(1.4, pt.size),
+        color: pt.color,
+        alpha: a,
+        additive: pt.kind !== 'smoke' && pt.kind !== 'dust',
+        rotX: -0.4,
+      });
+    }
+    for (const m of engine.ambientParticles) {
+      const a = Math.max(0, Math.min(1, m.life / m.maxLife)) * 0.65;
+      this.fxPool.acquire({
+        tex: glowTex,
+        x: m.x,
+        y: 8 + Math.sin(engine.time * 2 + m.x) * 4,
+        z: m.y,
+        w: 5,
+        h: 5,
+        color: m.color,
+        alpha: a,
+        additive: true,
+        rotX: -0.4,
+      });
+    }
+
+    this.billboardPool.endFrame();
+    this.rigPool.endFrame();
+    this.fxPool.endFrame();
+    this.vfxPool.endFrame();
+  }
+
+  public destroy(): void {
+    this.hudOverlay?.destroy();
+    this.billboardPool?.dispose();
+    this.rigPool?.dispose();
+    this.rigBank.dispose();
+    this.fxPool?.dispose();
+    this.vfxPool?.dispose();
+    this.roomHandle?.dispose();
+    this.clearLines();
+    this.texCache.dispose();
+    this.composer?.dispose();
+    this.renderer?.dispose();
+  }
+}

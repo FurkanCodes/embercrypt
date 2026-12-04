@@ -115,139 +115,99 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   return panel;
 }
 
+const HERO_ROLES: Record<'wand' | 'scattergun' | 'lance', [string, string, string]> = {
+  wand: ['PYRO', 'OVERDRIVE', 'STAFF'],
+  scattergun: ['BLAST', 'VANGUARD', 'KEG'],
+  lance: ['AEGIS', 'SOLAR', 'LANCE'],
+};
+
 export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
-  const { engine, sprites, sound, onCleanup } = ctx;
+  const { engine, sound } = ctx;
   const panel = createEmberPanel();
-  appendSectionHeader(panel, 'Heroes & Arsenal', { kicker: 'Select Your Champion' });
+  panel.classList.add('overlay--heroes');
+  appendSectionHeader(panel, 'Choose Hero', { kicker: 'Select Your Champion' });
 
-  const layout = document.createElement('div');
-  layout.className = 'heroes-layout';
-
-  const list = document.createElement('div');
-  list.className = 'hero-list';
+  const showcase = document.createElement('div');
+  showcase.className = 'heroes-showcase';
 
   WEAPON_LIST.forEach((h) => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = `hero-card${engine.selectedWeapon === h.id ? ' is-selected' : ''}`;
-    card.id = `hero-card-${h.id}`;
-    card.appendChild(createHeroPortrait(h.id, 'portrait-card-img'));
+    const selected = engine.selectedWeapon === h.id;
+    const slot = document.createElement('button');
+    slot.type = 'button';
+    slot.className = `guild-hero-slot${selected ? ' is-selected' : ''}`;
+    slot.id = `hero-card-${h.id}`;
+    slot.dataset.hero = h.id;
 
-    const meta = document.createElement('div');
-    meta.className = 'hero-card-meta';
-    const nameEl = document.createElement('span');
-    nameEl.className = 'hero-card-name';
-    nameEl.textContent = h.heroName;
-    const wepEl = document.createElement('span');
-    wepEl.className = 'hero-card-weapon';
-    wepEl.textContent = h.name;
+    const aura = document.createElement('div');
+    aura.className = 'guild-hero-aura';
+    slot.appendChild(aura);
+
+    const [tagL, tagR, emblemTxt] = HERO_ROLES[h.id];
+    const tags = document.createElement('div');
+    tags.className = 'guild-hero-tags';
+    tags.innerHTML = `<span class="guild-tag">${tagL}</span><span class="guild-tag">${tagR}</span>`;
+    slot.appendChild(tags);
+
+    const frame = document.createElement('div');
+    frame.className = 'guild-hero-frame';
+
+    const artWrap = document.createElement('div');
+    artWrap.className = 'guild-hero-art-wrap';
+    const artImg = document.createElement('img');
+    artImg.src = `/assets/art/hero-full-${h.id}.png`;
+    artImg.alt = h.heroName;
+    artImg.className = 'guild-hero-full-img';
+    artImg.decoding = 'async';
+    artWrap.appendChild(artImg);
+
+    const plateWrap = document.createElement('div');
+    plateWrap.className = 'guild-hero-diamond-wrap';
+    const plate = document.createElement('div');
+    plate.className = 'guild-hero-diamond';
+
     const wins = engine.records.winsByWeapon[h.id] ?? 0;
-    const winEl = document.createElement('span');
-    winEl.className = 'hero-card-wins';
-    winEl.textContent = wins > 0 ? `★ ${wins} Victory` : 'Unclaimed Crown';
+    const statsHtml = `
+      <div class="guild-stat-row">
+        <span><b>PWR</b> ${h.statBars.power}/5</span>
+        <span><b>CAD</b> ${h.statBars.cadence}/5</span>
+        <span><b>HEAT</b> ${h.statBars.heat}/5</span>
+        <span><b>VIT</b> ${h.statBars.vitality}/5</span>
+      </div>
+    `;
 
-    meta.appendChild(nameEl);
-    meta.appendChild(wepEl);
-    meta.appendChild(winEl);
-    card.appendChild(meta);
+    plate.innerHTML = `
+      <div class="guild-hero-name">${h.heroName}</div>
+      <div class="guild-hero-weapon">${h.name}</div>
+      ${statsHtml}
+      <div class="guild-hero-crest">${wins > 0 ? `★ ${wins}` : emblemTxt}</div>
+    `;
+    plateWrap.appendChild(plate);
 
-    wireMenuSound(sound, card);
-    card.addEventListener('click', () => engine.setSelectedWeapon(h.id));
-    list.appendChild(card);
+    frame.appendChild(artWrap);
+    frame.appendChild(plateWrap);
+    slot.appendChild(frame);
+
+    wireMenuSound(sound, slot);
+    slot.addEventListener('click', () => engine.setSelectedWeapon(h.id));
+    showcase.appendChild(slot);
   });
 
   const selected = WEAPONS[engine.selectedWeapon];
-  const detail = document.createElement('div');
-  detail.className = 'hero-detail';
+  const loadout = document.createElement('div');
+  loadout.className = 'hero-loadout-strip';
+  loadout.innerHTML = `
+    <div class="loadout-box skill-box">
+      <div class="skill-label">Signature Skill [RMB / Q] · ${selected.skillName} (${selected.skillCooldown.toFixed(1)}s)</div>
+      <div>${selected.skillDesc}</div>
+    </div>
+    <div class="loadout-box passive-box">
+      <div class="passive-label">Passive · ${selected.passiveName}</div>
+      <div>${selected.passiveDesc}</div>
+    </div>
+  `;
 
-  const top = document.createElement('div');
-  top.className = 'hero-detail-top';
-
-  const media = document.createElement('div');
-  media.className = 'hero-detail-media';
-  media.appendChild(createHeroPortrait(selected.id, 'portrait-hero-art'));
-
-  const pedestal = document.createElement('canvas');
-  pedestal.className = 'pedestal-canvas';
-  pedestal.width = 48;
-  pedestal.height = 48;
-  const pctx = pedestal.getContext('2d')!;
-  pctx.imageSmoothingEnabled = false;
-
-  let pedFrame = 0;
-  const drawPedestal = () => {
-    pctx.clearRect(0, 0, 48, 48);
-    const frames = sprites.heroes[selected.id].idleFrames;
-    const pair = frames[pedFrame % frames.length];
-    pctx.fillStyle = 'rgba(8, 6, 14, 0.7)';
-    pctx.fillRect(14, 40, 20, 4);
-    pctx.drawImage(pair.normal, Math.round(24 - pair.w / 2), 6);
-    pctx.drawImage(sprites.heldWeapons[selected.id], 26, 22);
-    pedFrame++;
-  };
-  drawPedestal();
-  const timerId = window.setInterval(drawPedestal, 210);
-  onCleanup(() => window.clearInterval(timerId));
-  media.appendChild(pedestal);
-
-  const info = document.createElement('div');
-  const hTitle = document.createElement('div');
-  hTitle.className = 'hero-detail-title';
-  hTitle.textContent = selected.heroName;
-  const hSub = document.createElement('div');
-  hSub.className = 'hero-detail-sub';
-  hSub.textContent = `${selected.heroTitle} · ${selected.name}`;
-  const hDesc = document.createElement('div');
-  hDesc.className = 'hero-detail-desc';
-  hDesc.textContent = selected.desc;
-  info.appendChild(hTitle);
-  info.appendChild(hSub);
-  info.appendChild(hDesc);
-
-  top.appendChild(media);
-  top.appendChild(info);
-
-  const bars = document.createElement('div');
-  bars.className = 'stat-bars';
-  const barDefs: [string, number][] = [
-    ['Power', selected.statBars.power],
-    ['Cadence', selected.statBars.cadence],
-    ['Heat Ctrl', selected.statBars.heat],
-    ['Vitality', selected.statBars.vitality],
-  ];
-  for (const [label, val] of barDefs) {
-    const row = document.createElement('div');
-    row.className = 'stat-bar-row';
-    const lbl = document.createElement('span');
-    lbl.textContent = label;
-    const pips = document.createElement('span');
-    pips.className = 'stat-pips';
-    for (let i = 1; i <= 5; i++) {
-      const pip = document.createElement('span');
-      pip.className = `stat-pip${i <= val ? ' is-filled' : ''}`;
-      pips.appendChild(pip);
-    }
-    row.appendChild(lbl);
-    row.appendChild(pips);
-    bars.appendChild(row);
-  }
-
-  const skillBox = document.createElement('div');
-  skillBox.className = 'skill-box';
-  skillBox.innerHTML = `<div class="skill-label">Signature Skill [RMB / Q] · ${selected.skillName} (${selected.skillCooldown.toFixed(1)}s)</div><div>${selected.skillDesc}</div>`;
-
-  const passiveBox = document.createElement('div');
-  passiveBox.className = 'passive-box';
-  passiveBox.innerHTML = `<div class="passive-label">Passive · ${selected.passiveName}</div><div>${selected.passiveDesc}</div>`;
-
-  detail.appendChild(top);
-  detail.appendChild(bars);
-  detail.appendChild(skillBox);
-  detail.appendChild(passiveBox);
-
-  layout.appendChild(list);
-  layout.appendChild(detail);
-  panel.appendChild(layout);
+  panel.appendChild(showcase);
+  panel.appendChild(loadout);
 
   if (engine.records.unlockedAscension > 0) {
     const ascRow = document.createElement('div');

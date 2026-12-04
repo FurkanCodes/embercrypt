@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { GameEngine } from '../engine';
+import { PALETTE } from '../palette';
+import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../rooms';
+import { BiomeId } from '../types';
+import { BiomeLightSpot } from './textures';
+
+interface BiomeMood {
+  fogColor: number;
+  fogDensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  dirColor: number;
+  dirIntensity: number;
+  ambientIntensity: number;
+}
+
+const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
+  crypt: {
+    fogColor: 0x090713,
+    fogDensity: 0.00115,
+    hemiSky: 0x5c5385,
+    hemiGround: 0x120d1c,
+    hemiIntensity: 0.72,
+    dirColor: 0xd8c8ff,
+    dirIntensity: 0.48,
+    ambientIntensity: 0.34,
+  },
+  catacombs: {
+    fogColor: 0x071318,
+    fogDensity: 0.0012,
+    hemiSky: 0x45808f,
+    hemiGround: 0x0b161b,
+    hemiIntensity: 0.72,
+    dirColor: 0x9cf0f5,
+    dirIntensity: 0.45,
+    ambientIntensity: 0.34,
+  },
+  sanctum: {
+    fogColor: 0x16090c,
+    fogDensity: 0.00118,
+    hemiSky: 0x8c5646,
+    hemiGround: 0x1a0b0e,
+    hemiIntensity: 0.74,
+    dirColor: 0xffc694,
+    dirIntensity: 0.5,
+    ambientIntensity: 0.36,
+  },
+};
+
+export class LightingRig {
+  private readonly ambient: THREE.AmbientLight;
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly dir: THREE.DirectionalLight;
+  private readonly pointPool: THREE.PointLight[] = [];
+  private activeBiome: BiomeId | null = null;
+
+  constructor(private readonly scene: THREE.Scene) {
+    this.ambient = new THREE.AmbientLight(0x887eb8, 0.42);
+    this.hemi = new THREE.HemisphereLight(0x6c6596, 0x161021, 1.05);
+    this.dir = new THREE.DirectionalLight(0xffd7a8, 1.0);
+    this.dir.castShadow = true;
+    this.dir.shadow.mapSize.set(1024, 1024);
+    this.dir.shadow.camera.near = 20;
+    this.dir.shadow.camera.far = 420;
+    this.dir.shadow.camera.left = -280;
+    this.dir.shadow.camera.right = 280;
+    this.dir.shadow.camera.top = 200;
+    this.dir.shadow.camera.bottom = -200;
+    this.dir.shadow.bias = -0.0012;
+
+    this.scene.add(this.ambient, this.hemi, this.dir, this.dir.target);
+
+    for (let i = 0; i < 10; i++) {
+      const pt = new THREE.PointLight(0xff8c2b, 0, 175, 1.0);
+      pt.position.set(0, 18, 0);
+      this.scene.add(pt);
+      this.pointPool.push(pt);
+    }
+  }
+
+  public syncBiome(biome: BiomeId): void {
+    if (this.activeBiome === biome) return;
+    this.activeBiome = biome;
+    const m = BIOME_MOOD[biome];
+    this.scene.background = new THREE.Color(m.fogColor);
+    this.scene.fog = new THREE.FogExp2(m.fogColor, m.fogDensity);
+    this.hemi.color.setHex(m.hemiSky);
+    this.hemi.groundColor.setHex(m.hemiGround);
+    this.hemi.intensity = m.hemiIntensity;
+    this.dir.color.setHex(m.dirColor);
+    this.dir.intensity = m.dirIntensity;
+    this.ambient.intensity = m.ambientIntensity;
+  }
+
+  public update(engine: GameEngine, biomeSpots: BiomeLightSpot[], focusX: number, focusZ: number): void {
+    this.syncBiome(engine.room.biome);
+
+    // Keep shadow frustum tightly centered around the visible arena.
+    this.dir.target.position.set(focusX, 0, focusZ);
+    this.dir.position.set(focusX - 85, 190, focusZ - 65);
+    this.dir.target.updateMatrixWorld();
+
+    let idx = 0;
+    const pushPoint = (x: number, y: number, z: number, color: string | number, intensity: number, dist: number) => {
+      if (idx >= this.pointPool.length) return;
+      const l = this.pointPool[idx++];
+      l.position.set(x, y, z);
+      l.color.set(color);
+      l.intensity = intensity;
+      l.distance = dist;
+    };
+
+    const isMenu =
+      engine.mode === 'title' ||
+      engine.mode === 'heroes' ||
+      engine.mode === 'coop' ||
+      engine.mode === 'records' ||
+      engine.mode === 'lobby';
+
+    if (isMenu) {
+      const f = 1 + Math.sin(engine.time * 9) * 0.12;
+      pushPoint(WORLD_W / 2, 18, WORLD_H / 2, PALETTE.EMBER_BRIGHT, 130 * f, 260);
+    }
+
+    // Active local player lantern light
+    const lp = engine.player;
+    if (lp && !lp.downed) {
+      const radius = 155 * lp.stats.lightRadiusMult;
+      const col = lp.burnoutTimer > 0
+        ? PALETTE.CRIMSON
+        : lp.inOverdrive
+          ? PALETTE.EMBER_BRIGHT
+          : '#ffaa58';
+      const boost = lp.inOverdrive ? 125 : 92;
+      pushPoint(lp.x, 18, lp.y, col, boost, radius);
+    }
+
+    // Dynamic skills (Pyre Pillars, Rolling Kegs, Flare Rings)
+    for (const pil of engine.pyrePillars) {
+      pushPoint(
+        pil.x,
+        pil.erupted ? 22 : 12,
+        pil.y,
+        pil.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT,
+        pil.erupted ? 125 : 55,
+        165
+      );
+    }
+    for (const keg of engine.rollingKegs) {
+      pushPoint(keg.x, 12, keg.y, keg.empowered ? PALETTE.CYAN : PALETTE.EMBER, 72, 120);
+    }
+    for (const ring of engine.flareRings) {
+      const a = Math.max(0, ring.life / ring.maxLife);
+      pushPoint(ring.x, 18, ring.y, ring.color, 135 * a, ring.maxRadius * 1.7);
+    }
+
+    // Nearest lit torches sorted toward camera focus
+    const cx = engine.camX + CANVAS_W / 2;
+    const cz = engine.camY + CANVAS_H / 2;
+    const litTorches = engine.props
+      .filter((p) => p.kind === 'torch' && p.lit)
+      .sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
+
+    for (const torch of litTorches) {
+      if (idx >= this.pointPool.length - 1) break;
+      const flicker = 0.88 + 0.14 * Math.sin(engine.time * 11 + torch.id * 3);
+      pushPoint(torch.x, 18, torch.y, PALETTE.EMBER, 82 * flicker, 145);
+    }
+
+    // Biome spots if light slots remain
+    for (const spot of biomeSpots) {
+      if (idx >= this.pointPool.length) break;
+      pushPoint(spot.x, 10, spot.y, spot.color, 48, spot.r * 3.2);
+    }
+
+    // Boss aura light
+    const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
+    if (boss && idx < this.pointPool.length) {
+      pushPoint(
+        boss.x,
+        22,
+        boss.y,
+        boss.bossVariant === 'shade' ? PALETTE.VIOLET : PALETTE.CRIMSON,
+        95,
+        170
+      );
+    }
+
+    for (; idx < this.pointPool.length; idx++) {
+      this.pointPool[idx].intensity = 0;
+    }
+  }
+}

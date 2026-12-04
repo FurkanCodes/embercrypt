@@ -9,7 +9,7 @@ import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
 import { perf } from './game/perf';
 import { GameRenderer } from './game/renderer';
-import { CANVAS_H, CANVAS_W } from './game/rooms';
+import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './game/rooms';
 import { getSprites } from './game/sprites';
 import { ScreenMode } from './game/types';
 import {
@@ -93,8 +93,9 @@ function updateMouseCoords(e: MouseEvent): void {
   const ny = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
   engine.input.mouseScreenX = Math.max(0, Math.min(CANVAS_W, nx));
   engine.input.mouseScreenY = Math.max(0, Math.min(CANVAS_H, ny));
-  engine.input.mouseX = engine.input.mouseScreenX + engine.camX;
-  engine.input.mouseY = engine.input.mouseScreenY + engine.camY;
+  const world = renderer.screenToWorld(engine.input.mouseScreenX, engine.input.mouseScreenY);
+  engine.input.mouseX = Math.max(0, Math.min(WORLD_W, world.x));
+  engine.input.mouseY = Math.max(0, Math.min(WORLD_H, world.y));
 }
 
 function renderOverlay(mode: ScreenMode): void {
@@ -285,6 +286,7 @@ async function boot(): Promise<void> {
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   await renderer.init(canvas, w, h);
+  engine.screenToWorld = (sx, sy) => renderer.screenToWorld(sx, sy);
   sound.prewarm();
   await document.fonts.ready.catch(() => {});
   resizeCanvas();

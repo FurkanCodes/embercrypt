@@ -1,1 +1,1 @@
-export { PixiGameRenderer as GameRenderer } from './pixiRenderer';
+export { ThreeHD2DRenderer as GameRenderer } from './threeRenderer';

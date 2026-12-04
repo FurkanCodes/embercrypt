@@ -62,6 +62,10 @@ export interface EngineHost {
 
   time: number;
   hitStopTimer: number;
+  slowMoTimer: number;
+  slowMoScale: number;
+  camKickX: number;
+  camKickY: number;
   shakeTimer: number;
   shakeIntensity: number;
   roomTransitionAlpha: number;
@@ -72,6 +76,7 @@ export interface EngineHost {
 
   readonly sound: SoundEngine;
   net?: NetClient;
+  screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
 
   emitSfx(name: SfxName): void;
   playSfxByName(name: string): void;
@@ -80,6 +85,7 @@ export interface EngineHost {
   spawnBurst(x: number, y: number, count: number, color: string, speed: number): void;
   spawnFloatingText(x: number, y: number, text: string, color: string): void;
   addShake(duration: number, intensity: number): void;
+  addCameraKick(dx: number, dy: number): void;
   emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;
   spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void;
   saveRecords(wonRun?: boolean): void;

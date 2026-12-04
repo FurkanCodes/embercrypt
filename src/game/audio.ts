@@ -37,6 +37,8 @@ export const SFX_NAMES = [
   'parryReflect',
   'pillarShatter',
   'solarBeam',
+  'overdriveEnter',
+  'overdriveWarn',
 ] as const satisfies readonly (keyof SoundEngine)[];
 
 export type SfxName = (typeof SFX_NAMES)[number];
@@ -105,6 +107,41 @@ export class SoundEngine {
   /** Oscillators currently alive; capped so a mass pickup can't spawn dozens at once. */
   private activeVoices = 0;
   private readonly lastPlayed = new Map<string, number>();
+  private masterFilter: BiquadFilterNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private filterMuffled = false;
+  private combatActive = false;
+  private killComboCount = 0;
+  private killComboUntil = 0;
+  private pickupComboCount = 0;
+  private pickupComboUntil = 0;
+
+  private ensureMasterGraph(): void {
+    if (!this.ctx || this.masterFilter) return;
+    try {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = this.filterMuffled ? 750 : 18000;
+      filter.Q.value = 0.7;
+      filter.connect(this.ctx.destination);
+      this.masterFilter = filter;
+    } catch {
+      this.masterFilter = null;
+    }
+  }
+
+  private getNoiseBuffer(): AudioBuffer | null {
+    if (!this.ctx) return null;
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const len = Math.floor(this.ctx.sampleRate * 0.08);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
 
   /**
    * Creates the AudioContext ahead of time (it starts suspended until a user
@@ -119,6 +156,7 @@ export class SoundEngine {
     if (!AudioCtx) return;
     try {
       this.ctx = new AudioCtx();
+      this.ensureMasterGraph();
     } catch {
       this.ctx = null;
     }
@@ -134,9 +172,22 @@ export class SoundEngine {
         this.ctx = new AudioCtx();
       }
     }
+    this.ensureMasterGraph();
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+  }
+
+  public setFilterMood(muffled: boolean): void {
+    if (this.filterMuffled === muffled) return;
+    this.filterMuffled = muffled;
+    if (!this.ctx || !this.masterFilter) return;
+    const targetFreq = muffled ? 750 : 18000;
+    this.masterFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.08);
+  }
+
+  public setCombatIntensity(active: boolean): void {
+    this.combatActive = active;
   }
 
   public isMuted(): boolean {
@@ -185,6 +236,47 @@ export class SoundEngine {
     if (leadFreq > 0) {
       this.tone(cfg.wave, leadFreq, leadFreq, 0.12, cfg.wave === 'square' ? 0.015 : 0.022);
     }
+    if (this.combatActive && this.currentTrack !== 'title' && this.currentTrack !== 'merchant') {
+      if (idx === 0 || idx === 4 || (this.currentTrack === 'boss' && idx === 6)) {
+        this.tone('sine', 120, 42, 0.08, 0.042);
+      }
+      if (idx % 4 === 2 || (this.currentTrack === 'boss' && idx % 2 === 1)) {
+        this.hiHat(this.currentTrack === 'boss' ? 0.022 : 0.016);
+      }
+    }
+  }
+
+  private hiHat(gainPeak: number): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeVoices >= MAX_VOICES) return;
+    const buf = this.getNoiseBuffer();
+    if (!buf) return;
+    this.ensureMasterGraph();
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(5200, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainPeak, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.masterFilter ?? this.ctx.destination);
+    this.activeVoices++;
+    src.onended = () => {
+      this.activeVoices--;
+      src.disconnect();
+      hp.disconnect();
+      gain.disconnect();
+    };
+    src.start(now);
+    src.stop(now + 0.05);
+  }
+
+  private jitter(freq: number, pct = 0.06): number {
+    return freq * (1 + (Math.random() * 2 - 1) * pct);
   }
 
   private tone(
@@ -208,8 +300,9 @@ export class SoundEngine {
     gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
+    this.ensureMasterGraph();
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterFilter ?? this.ctx.destination);
     this.activeVoices++;
     osc.onended = () => {
       this.activeVoices--;
@@ -231,22 +324,29 @@ export class SoundEngine {
   }
 
   public shoot(): void {
-    this.tone('square', 520, 220, 0.075, 0.055);
+    const p = this.jitter(520, 0.06);
+    this.tone('square', p, p * 0.42, 0.075, 0.055);
   }
 
   public critShoot(): void {
-    this.tone('sawtooth', 760, 290, 0.095, 0.065);
+    const p = this.jitter(760, 0.05);
+    this.tone('sawtooth', p, p * 0.38, 0.095, 0.065);
   }
 
   public enemyHit(): void {
     if (!this.allow('enemyHit', 0.04)) return;
-    this.tone('triangle', 220, 95, 0.06, 0.065);
+    const p = this.jitter(220, 0.08);
+    this.tone('triangle', p, p * 0.43, 0.06, 0.065);
   }
 
   public enemyKill(): void {
     if (!this.allow('enemyKill', 0.05)) return;
-    this.tone('square', 280, 90, 0.11, 0.07);
-    this.tone('triangle', 460, 680, 0.08, 0.045, 0.03);
+    const now = this.ctx?.currentTime ?? 0;
+    this.killComboCount = now <= this.killComboUntil ? Math.min(8, this.killComboCount + 1) : 0;
+    this.killComboUntil = now + 1.5;
+    const climb = 1 + this.killComboCount * 0.055;
+    this.tone('square', 280 * climb, 90 * climb, 0.11, 0.07);
+    this.tone('triangle', 460 * climb, 680 * climb, 0.08, 0.045, 0.03);
   }
 
   public dash(): void {
@@ -284,12 +384,20 @@ export class SoundEngine {
 
   public pickupXp(): void {
     if (!this.allow('pickupXp', 0.06)) return;
-    this.tone('sine', 640, 920, 0.06, 0.04);
+    const now = this.ctx?.currentTime ?? 0;
+    this.pickupComboCount = now <= this.pickupComboUntil ? Math.min(10, this.pickupComboCount + 1) : 0;
+    this.pickupComboUntil = now + 0.9;
+    const mul = 1 + this.pickupComboCount * 0.045;
+    this.tone('sine', 640 * mul, 920 * mul, 0.06, 0.04);
   }
 
   public pickupGold(): void {
     if (!this.allow('pickupGold', 0.07)) return;
-    this.tone('square', 880, 1280, 0.09, 0.05);
+    const now = this.ctx?.currentTime ?? 0;
+    this.pickupComboCount = now <= this.pickupComboUntil ? Math.min(10, this.pickupComboCount + 1) : 0;
+    this.pickupComboUntil = now + 0.9;
+    const mul = 1 + this.pickupComboCount * 0.04;
+    this.tone('square', 880 * mul, 1280 * mul, 0.09, 0.05);
   }
 
   public pickupHeart(): void {
@@ -302,7 +410,8 @@ export class SoundEngine {
 
   public urnBreak(): void {
     if (!this.allow('urnBreak', 0.05)) return;
-    this.tone('triangle', 320, 110, 0.08, 0.06);
+    const p = this.jitter(320, 0.09);
+    this.tone('triangle', p, p * 0.34, 0.08, 0.06);
   }
 
   public doorOpen(): void {
@@ -385,5 +494,15 @@ export class SoundEngine {
   public solarBeam(): void {
     this.tone('sawtooth', 310, 620, 0.26, 0.08, 0);
     this.tone('sine', 620, 940, 0.3, 0.06, 0.06);
+  }
+
+  public overdriveEnter(): void {
+    this.tone('triangle', 440, 880, 0.11, 0.065, 0);
+    this.tone('sine', 660, 1180, 0.14, 0.05, 0.04);
+  }
+
+  public overdriveWarn(): void {
+    if (!this.allow('overdriveWarn', 0.24)) return;
+    this.tone('square', 780, 620, 0.055, 0.035);
   }
 }

@@ -1,5 +1,23 @@
 import { BIOMES, PALETTE } from '../palette';
-import { ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+import { CANVAS_H, CANVAS_W, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+
+export function syncAimCoords(host: {
+  camX: number;
+  camY: number;
+  input: import('../types').InputState;
+  screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
+}): void {
+  const msx = host.input.mouseScreenX ?? CANVAS_W / 2;
+  const msy = host.input.mouseScreenY ?? CANVAS_H / 2;
+  if (host.screenToWorld) {
+    const w = host.screenToWorld(msx, msy);
+    host.input.mouseX = clamp(w.x, 0, WORLD_W);
+    host.input.mouseY = clamp(w.y, 0, WORLD_H);
+  } else {
+    host.input.mouseX = clamp(msx + host.camX, 0, WORLD_W);
+    host.input.mouseY = clamp(msy + host.camY, 0, WORLD_H);
+  }
+}
 import { Player, Prop } from '../types';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer, firePlayerVolley, triggerDashNova, tryTriggerFlareNova } from './combat';
@@ -79,6 +97,34 @@ export function updateAmbientMotes(host: EngineHost, dt: number): void {
   }
 }
 
+export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): number {
+  const localPlayer = host.player;
+  const isCombatActive =
+    host.mode === 'playing' && !host.room.cleared && host.enemies.some((e) => !e.isDecoy);
+  const isMuffled =
+    host.mode === 'paused' ||
+    Boolean(localPlayer?.burnoutTimer > 0) ||
+    (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= 1));
+  host.sound.setCombatIntensity(isCombatActive);
+  host.sound.setFilterMood(isMuffled);
+
+  let dt = baseDt;
+  if (host.slowMoTimer > 0 && host.mode === 'playing') {
+    host.slowMoTimer = Math.max(0, host.slowMoTimer - baseDt);
+    if (host.slowMoTimer > 0) {
+      dt = baseDt * host.slowMoScale;
+    }
+  }
+  host.time += dt;
+
+  const kickDecay = Math.exp(-18 * baseDt);
+  host.camKickX *= kickDecay;
+  host.camKickY *= kickDecay;
+  if (Math.abs(host.camKickX) < 0.05) host.camKickX = 0;
+  if (Math.abs(host.camKickY) < 0.05) host.camKickY = 0;
+  return dt;
+}
+
 export function updateVfx(host: EngineHost, dt: number, full: boolean): void {
   updateParticles(host, dt);
   tickLife(host.muzzleFlashes, dt);
@@ -146,6 +192,11 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.hurtVignetteTimer > 0) p.hurtVignetteTimer = Math.max(0, p.hurtVignetteTimer - dt);
   if (p.burnoutFlashTimer > 0) p.burnoutFlashTimer = Math.max(0, p.burnoutFlashTimer - dt);
   if (p.hazardCooldown > 0) p.hazardCooldown = Math.max(0, p.hazardCooldown - dt);
+  if (p.dashEndSquash > 0) p.dashEndSquash = Math.max(0, p.dashEndSquash - dt);
+  if (p.dashBufferTimer > 0) p.dashBufferTimer = Math.max(0, p.dashBufferTimer - dt);
+  if (p.skillBufferTimer > 0) p.skillBufferTimer = Math.max(0, p.skillBufferTimer - dt);
+  if (p.flareBufferTimer > 0) p.flareBufferTimer = Math.max(0, p.flareBufferTimer - dt);
+  if (p.overdriveWarnTimer > 0) p.overdriveWarnTimer = Math.max(0, p.overdriveWarnTimer - dt);
 
   if (p.capeHistory.length > 0) {
     p.capeHistory[0] = { x: p.x, y: p.y + 1 };
@@ -166,6 +217,10 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.input.flarePressed = false;
     p.input.skillPressed = false;
     p.input.interactPressed = false;
+    p.dashBufferTimer = 0;
+    p.skillBufferTimer = 0;
+    p.flareBufferTimer = 0;
+    p.wasInOverdrive = false;
     return;
   }
 
@@ -213,16 +268,20 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
 
   if (p.input.flarePressed) {
     p.input.flarePressed = false;
-    if (p.localModal === 'none') {
-      tryTriggerFlareNova(host, p);
-    }
+    p.flareBufferTimer = 0.13;
+  }
+  if (p.flareBufferTimer > 0 && p.localModal === 'none' && p.burnoutTimer <= 0 && p.heat >= 25) {
+    p.flareBufferTimer = 0;
+    tryTriggerFlareNova(host, p);
   }
 
   if (p.input.skillPressed) {
     p.input.skillPressed = false;
-    if (p.localModal === 'none') {
-      tryTriggerHeroSkill(host, p);
-    }
+    p.skillBufferTimer = 0.13;
+  }
+  if (p.skillBufferTimer > 0 && p.localModal === 'none' && p.skillCooldown <= 0) {
+    p.skillBufferTimer = 0;
+    tryTriggerHeroSkill(host, p);
   }
 
   if (p.localModal !== 'none') {
@@ -243,6 +302,16 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.heat = Math.max(0, p.heat - p.stats.heatCoolRate * dt);
     }
     p.inOverdrive = p.heat >= p.stats.overdriveMin;
+  }
+
+  if (!p.wasInOverdrive && p.inOverdrive) {
+    host.emitSfx('overdriveEnter');
+    host.spawnBurst(p.x, p.y, 8, PALETTE.EMBER_BRIGHT, 55);
+  }
+  p.wasInOverdrive = p.inOverdrive;
+  if (p.heat >= 90 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+    p.overdriveWarnTimer = 0.28;
+    host.emitSfx('overdriveWarn');
   }
 
   if (p.dashCharges < p.maxDashCharges) {
@@ -267,29 +336,33 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
 
   if (p.input.dashPressed) {
     p.input.dashPressed = false;
-    if (p.dashCharges > 0 && p.dashTimer <= 0) {
-      p.dashCharges -= 1;
-      p.dashTimer = 0.15;
-      p.invulnTimer = Math.max(p.invulnTimer, 0.19);
-      p.heat = Math.max(0, p.heat - 10);
-      if (len > 0) {
-        p.dashDirX = ix;
-        p.dashDirY = iy;
-      } else {
-        p.dashDirX = Math.cos(p.aimAngle);
-        p.dashDirY = Math.sin(p.aimAngle);
-      }
-      host.emitSfx('dash');
-      host.spawnBurst(p.x, p.y, 10, PALETTE.CYAN, 65);
-      kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 54 : 26);
-      if (p.stats.dashNova) {
-        triggerDashNova(host, p);
-      }
+    p.dashBufferTimer = 0.13;
+  }
+  if (p.dashBufferTimer > 0 && p.dashCharges > 0 && p.dashTimer <= 0) {
+    p.dashBufferTimer = 0;
+    p.dashCharges -= 1;
+    p.dashTimer = 0.15;
+    p.fireTimer = Math.min(p.fireTimer, 0.04);
+    p.invulnTimer = Math.max(p.invulnTimer, 0.19);
+    p.heat = Math.max(0, p.heat - 10);
+    if (len > 0) {
+      p.dashDirX = ix;
+      p.dashDirY = iy;
+    } else {
+      p.dashDirX = Math.cos(p.aimAngle);
+      p.dashDirY = Math.sin(p.aimAngle);
+    }
+    host.emitSfx('dash');
+    host.spawnBurst(p.x, p.y, 10, PALETTE.CYAN, 65);
+    kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 54 : 26);
+    if (p.stats.dashNova) {
+      triggerDashNova(host, p);
     }
   }
 
   const duskSpeedBoost = !p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1;
   if (p.dashTimer > 0) {
+    const prevDash = p.dashTimer;
     p.dashTimer -= dt;
     const dashSpeed = 315;
     p.vx = p.dashDirX * dashSpeed;
@@ -297,7 +370,42 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.moving = true;
     p.afterimages.push({ x: p.x, y: p.y, alpha: 0.75, facing: p.facing });
     kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 52 : 24);
+    if (prevDash > 0 && p.dashTimer <= 0) {
+      p.dashEndSquash = 0.12;
+      for (let d = 0; d < 4; d++) {
+        host.particles.push({
+          x: p.x + (Math.random() - 0.5) * 6,
+          y: p.y + 6,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -8 - Math.random() * 10,
+          size: 1.8,
+          color: '#7a7099',
+          life: 0.22,
+          maxLife: 0.22,
+          kind: 'dust',
+        });
+      }
+    }
   } else {
+    if (len > 0 && (p.prevMoveDirX !== 0 || p.prevMoveDirY !== 0)) {
+      if (ix * p.prevMoveDirX + iy * p.prevMoveDirY < -0.35) {
+        for (let s = 0; s < 3; s++) {
+          host.particles.push({
+            x: p.x + (Math.random() - 0.5) * 5,
+            y: p.y + 6,
+            vx: p.prevMoveDirX * 26 + (Math.random() - 0.5) * 14,
+            vy: -5 - Math.random() * 6,
+            size: 1.6,
+            color: '#6b6088',
+            life: 0.2,
+            maxLife: 0.2,
+            kind: 'dust',
+          });
+        }
+      }
+    }
+    p.prevMoveDirX = ix;
+    p.prevMoveDirY = iy;
     p.vx = ix * p.stats.moveSpeed * duskSpeedBoost;
     p.vy = iy * p.stats.moveSpeed * duskSpeedBoost;
     p.moving = len > 0;

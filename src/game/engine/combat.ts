@@ -214,6 +214,10 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   if (anyCrit) host.emitSfx('critShoot');
   else host.emitSfx('shoot');
 
+  const baseKick = p.weaponId === 'scattergun' ? 3.2 : p.weaponId === 'lance' ? 2.4 : 1.3;
+  const kickMult = anyCrit || p.inOverdrive ? 1.35 : 1;
+  host.addCameraKick(-Math.cos(p.aimAngle) * baseKick * kickMult, -Math.sin(p.aimAngle) * baseKick * kickMult);
+
   const mx = p.x + Math.cos(p.aimAngle) * 11;
   const my = p.y + Math.sin(p.aimAngle) * 11;
   const flashColor = isHomingShot ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
@@ -460,6 +464,12 @@ export function onEnemyKilled(
         host.enemies.splice(j, 1);
       }
     }
+    host.slowMoTimer = 0.32;
+    host.slowMoScale = 0.24;
+  } else if (!host.room.cleared && host.enemies.every((e) => e.isDecoy)) {
+    host.slowMoTimer = 0.16;
+    host.slowMoScale = 0.32;
+    host.emitShockwave(enemy.x, enemy.y, 76, 0.05, 0.38, PALETTE.EMBER_BRIGHT);
   }
 
   killer.kills += 1;
@@ -562,6 +572,7 @@ export function damagePlayer(
   host.spawnFloatingText(p.x, p.y - 12, `-${amount}`, PALETTE.CRIMSON);
 
   const ang = Math.atan2(p.y - srcY, p.x - srcX);
+  host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);
   moveCircleWithCollisions(host.room, p, Math.cos(ang) * 10, Math.sin(ang) * 10, false);
 
   if (p.hp <= 0) {

@@ -254,7 +254,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
     const dist = Math.hypot(dx, dy);
 
     if (dist < picker.stats.magnetRadius || host.room.cleared) {
-      const pullSpeed = host.room.cleared ? 190 : 155;
+      const pullSpeed = host.room.cleared ? 295 : 155;
       if (dist > 0.01) {
         item.vx = (dx / dist) * pullSpeed;
         item.vy = (dy / dist) * pullSpeed;

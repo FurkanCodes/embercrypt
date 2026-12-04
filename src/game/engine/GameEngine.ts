@@ -49,6 +49,8 @@ import { updateHazards, updateTorches } from './hazards';
 import { updateHeroSkills } from './skills';
 import {
   spawnAmbientMote,
+  stepDynamicAudioAndTiming,
+  syncAimCoords,
   updateAmbientMotes,
   updateHitStopVfx,
   updateParticles,
@@ -132,6 +134,10 @@ export class GameEngine implements EngineHost {
   public camX = 0;
   public camY = 0;
   public hitStopTimer = 0;
+  public slowMoTimer = 0;
+  public slowMoScale = 1;
+  public camKickX = 0;
+  public camKickY = 0;
   public shakeTimer = 0;
   public shakeIntensity = 0;
   public roomTransitionAlpha = 0;
@@ -149,6 +155,7 @@ export class GameEngine implements EngineHost {
 
   public onModeChange?: (mode: ScreenMode) => void;
   public net?: NetClient;
+  public screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
 
   constructor(public readonly sound: SoundEngine, onModeChange?: (mode: ScreenMode) => void) {
     this.onModeChange = onModeChange;
@@ -511,6 +518,10 @@ export class GameEngine implements EngineHost {
     };
     this.pickups = [];
     this.decals = [];
+    this.slowMoTimer = 0;
+    this.slowMoScale = 1;
+    this.camKickX = 0;
+    this.camKickY = 0;
     this.nearbyInteractable = null;
     this.hoveredDoor = null;
     this.doorVoteCounts = [0, 0];
@@ -593,8 +604,8 @@ export class GameEngine implements EngineHost {
   }
 
   public update(rawDt: number): void {
-    const dt = Math.max(0, Math.min(rawDt, 0.05));
-    this.time += dt;
+    const baseDt = Math.max(0, Math.min(rawDt, 0.05));
+    const dt = stepDynamicAudioAndTiming(this, baseDt);
 
     if (
       this.mode === 'title' ||
@@ -605,19 +616,19 @@ export class GameEngine implements EngineHost {
     ) {
       const targetCamX = Math.round(WORLD_W / 2 - CANVAS_W / 2);
       const targetCamY = Math.round(WORLD_H / 2 - CANVAS_H / 2);
-      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6);
-      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6);
-      updateTitleAmbient(this, dt);
+      this.camX += (targetCamX - this.camX) * Math.min(1, baseDt * 6);
+      this.camY += (targetCamY - this.camY) * Math.min(1, baseDt * 6);
+      updateTitleAmbient(this, baseDt);
       return;
     }
 
     if (this.role === 'guest') {
       const prevVersion = this.roomVersion;
-      this.updateGuestClient(dt);
+      this.updateGuestClient(baseDt);
       if (this.roomVersion !== prevVersion && this.room) {
         this.shadowOccluders = extractShadowOccluders(this.room);
       }
-      updateShockwaves(this, dt);
+      updateShockwaves(this, baseDt);
       return;
     }
 
@@ -626,14 +637,13 @@ export class GameEngine implements EngineHost {
     }
 
     if (this.mode === 'draft' || this.mode === 'victory' || this.mode === 'gameover') {
-      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     }
 
     // The boss intro drives the camera itself (pan to boss, then sway).
-    if (!this.bossIntro.active) this.updateCameraSway(dt);
-    this.input.mouseX = clamp((this.input.mouseScreenX ?? CANVAS_W / 2) + this.camX, 0, WORLD_W);
-    this.input.mouseY = clamp((this.input.mouseScreenY ?? CANVAS_H / 2) + this.camY, 0, WORLD_H);
+    if (!this.bossIntro.active) this.updateCameraSway(baseDt);
+    syncAimCoords(this);
 
     this.syncLocalInputToPlayer(this.players[0]);
 
@@ -756,8 +766,7 @@ export class GameEngine implements EngineHost {
     } else {
       this.updateCameraSway(dt);
     }
-    this.input.mouseX = clamp((this.input.mouseScreenX ?? CANVAS_W / 2) + this.camX, 0, WORLD_W);
-    this.input.mouseY = clamp((this.input.mouseScreenY ?? CANVAS_H / 2) + this.camY, 0, WORLD_H);
+    syncAimCoords(this);
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
@@ -924,6 +933,11 @@ export class GameEngine implements EngineHost {
   public addShake(duration: number, intensity: number): void {
     this.shakeTimer = Math.max(this.shakeTimer, duration);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  public addCameraKick(dx: number, dy: number): void {
+    this.camKickX = clamp(this.camKickX + dx, -7, 7);
+    this.camKickY = clamp(this.camKickY + dy, -7, 7);
   }
 
   public emitShockwave(

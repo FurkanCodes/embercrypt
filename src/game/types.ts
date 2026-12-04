@@ -183,6 +183,14 @@ export interface Player {
   stepDustTimer: number;
   hurtVignetteTimer: number;
   burnoutFlashTimer: number;
+  dashBufferTimer: number;
+  skillBufferTimer: number;
+  flareBufferTimer: number;
+  prevMoveDirX: number;
+  prevMoveDirY: number;
+  wasInOverdrive: boolean;
+  overdriveWarnTimer: number;
+  dashEndSquash: number;
   skillCooldown: number;
   skillMaxCooldown: number;
   aegisTimer: number;
