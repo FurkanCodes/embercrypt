@@ -135,30 +135,28 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         }
       }
     } else if (e.kind === 'shade') {
-      const litTorches = host.props.filter((pr) => pr.kind === 'torch' && pr.lit);
+      // Single pass over props: nearest lit torch, and whether we stand in light.
       let targetX = target.x;
       let targetY = target.y;
       let huntingTorch: Prop | null = null;
-      if (litTorches.length > 0) {
-        let bestD = Infinity;
-        for (const t of litTorches) {
-          const d = Math.hypot(t.x - e.x, t.y - e.y);
-          if (d < bestD) {
-            bestD = d;
-            huntingTorch = t;
-          }
+      let bestD = Infinity;
+      let inLight = false;
+      for (const pr of host.props) {
+        if (pr.kind !== 'torch' || !pr.lit) continue;
+        const d = Math.hypot(pr.x - e.x, pr.y - e.y);
+        if (d < 44) inLight = true;
+        if (d < bestD) {
+          bestD = d;
+          huntingTorch = pr;
         }
-        if (huntingTorch) {
-          targetX = huntingTorch.x;
-          targetY = huntingTorch.y;
-        }
+      }
+      if (huntingTorch) {
+        targetX = huntingTorch.x;
+        targetY = huntingTorch.y;
       }
       const tdx = targetX - e.x;
       const tdy = targetY - e.y;
       const td = Math.max(0.001, Math.hypot(tdx, tdy));
-      const inLight = host.props.some(
-        (pr) => pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - e.x, pr.y - e.y) < 44
-      );
       const shadeMult = (inLight ? 0.9 : 1.35) * slowMult;
       moveCircleWithCollisions(
         host.room,

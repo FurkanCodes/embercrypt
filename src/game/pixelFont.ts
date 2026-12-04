@@ -1,4 +1,4 @@
-// Crisp 5x7 hard-edged bitmap font rendered exclusively with integer fillRect
+// Crisp 5x7 hard-edged bitmap font rasterised with integer fillRect, cached per string
 
 const GLYPHS: Record<string, string[]> = {
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
@@ -66,6 +66,50 @@ export function measurePixelText(text: string, scale = 1): number {
   return (text.length * 6 - 1) * scale;
 }
 
+/**
+ * Rendered strings, keyed by text/colours/scale. Drawing a glyph costs up to 35
+ * fillRect calls per pass, and the HUD and world labels redraw every frame, so
+ * each distinct string is rasterised once and then blitted with one drawImage.
+ */
+const textCache = new Map<string, HTMLCanvasElement>();
+const TEXT_CACHE_LIMIT = 400;
+
+function rasterizeText(upper: string, color: string, shadow: string | null, scale: number): HTMLCanvasElement {
+  const key = `${scale}|${color}|${shadow ?? ''}|${upper}`;
+  const hit = textCache.get(key);
+  if (hit) return hit;
+
+  if (textCache.size >= TEXT_CACHE_LIMIT) textCache.clear();
+  const w = Math.max(1, measurePixelText(upper, scale) + (shadow ? scale : 0));
+  const h = 7 * scale + (shadow ? scale : 0);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const renderPass = (ox: number, oy: number, fill: string) => {
+    ctx.fillStyle = fill;
+    let cx = ox;
+    for (let i = 0; i < upper.length; i++) {
+      const glyph = GLYPHS[upper[i]] ?? GLYPHS[' '];
+      for (let row = 0; row < 7; row++) {
+        const line = glyph[row];
+        for (let col = 0; col < 5; col++) {
+          if (line[col] === '1') {
+            ctx.fillRect(cx + col * scale, oy + row * scale, scale, scale);
+          }
+        }
+      }
+      cx += 6 * scale;
+    }
+  };
+
+  if (shadow) renderPass(scale, scale, shadow);
+  renderPass(0, 0, color);
+  textCache.set(key, canvas);
+  return canvas;
+}
+
 export function drawPixelText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -74,6 +118,7 @@ export function drawPixelText(
   color: string,
   opts?: PixelTextOptions
 ): void {
+  if (!text) return;
   const upper = text.toUpperCase();
   const scale = Math.max(1, Math.round(opts?.scale ?? 1));
   const align = opts?.align ?? 'left';
@@ -85,25 +130,6 @@ export function drawPixelText(
   else if (align === 'right') startX = Math.round(x - totalW);
   const startY = Math.round(y);
 
-  const renderPass = (ox: number, oy: number, fill: string) => {
-    ctx.fillStyle = fill;
-    let cx = startX + ox;
-    for (let i = 0; i < upper.length; i++) {
-      const glyph = GLYPHS[upper[i]] ?? GLYPHS[' '];
-      for (let row = 0; row < 7; row++) {
-        const line = glyph[row];
-        for (let col = 0; col < 5; col++) {
-          if (line[col] === '1') {
-            ctx.fillRect(cx + col * scale, startY + oy + row * scale, scale, scale);
-          }
-        }
-      }
-      cx += 6 * scale;
-    }
-  };
-
-  if (shadow) {
-    renderPass(scale, scale, shadow);
-  }
-  renderPass(0, 0, color);
+  // Integer position, 1:1 size: the blit is pixel-identical to the old fillRect path.
+  ctx.drawImage(rasterizeText(upper, color, shadow, scale), startX, startY);
 }

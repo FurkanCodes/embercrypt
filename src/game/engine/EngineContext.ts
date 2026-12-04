@@ -1,4 +1,4 @@
-import type { SoundEngine } from '../audio';
+import type { SfxName, SoundEngine } from '../audio';
 import type { NetClient, NetRole } from '../net';
 import type {
   BossIntroState,
@@ -73,7 +73,7 @@ export interface EngineHost {
   readonly sound: SoundEngine;
   net?: NetClient;
 
-  emitSfx(name: keyof SoundEngine): void;
+  emitSfx(name: SfxName): void;
   playSfxByName(name: string): void;
   setMode(next: ScreenMode): void;
   showBanner(text: string, duration?: number): void;

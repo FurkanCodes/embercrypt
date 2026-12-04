@@ -42,7 +42,13 @@ export function updateShockwaves(host: EngineHost, dt: number): void {
   }
 }
 
+/** Hard ceiling on live particles; the oldest are dropped first. */
+const MAX_PARTICLES = 350;
+
 export function updateParticles(host: EngineHost, dt: number): void {
+  if (host.particles.length > MAX_PARTICLES) {
+    host.particles.splice(0, host.particles.length - MAX_PARTICLES);
+  }
   for (let i = host.particles.length - 1; i >= 0; i--) {
     const pt = host.particles[i];
     pt.life -= dt;

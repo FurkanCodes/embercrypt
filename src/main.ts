@@ -7,6 +7,7 @@ import './style.css';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
+import { perf } from './game/perf';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W } from './game/rooms';
 import { getSprites } from './game/sprites';
@@ -160,6 +161,11 @@ function setMoveKey(code: string, pressed: boolean): boolean {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'F3' && !e.repeat) {
+    e.preventDefault();
+    perf.toggle();
+    return;
+  }
   const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
   if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
     if (e.code === 'Escape') {
@@ -279,15 +285,22 @@ async function boot(): Promise<void> {
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   await renderer.init(canvas, w, h);
+  sound.prewarm();
   await document.fonts.ready.catch(() => {});
   resizeCanvas();
   renderOverlay(engine.mode);
 
+  perf.info = () => renderer.describePerf(engine);
+  const MAX_FRAME_DT = 0.05;
   let lastTime = performance.now();
   function loop(now: number): void {
-    const dt = Math.max(0, (now - lastTime) / 1000);
+    // Cap the step so a backgrounded tab doesn't resume with a multi-second dt.
+    const dt = Math.min(MAX_FRAME_DT, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
+    perf.frame(now);
+    perf.begin('update');
     engine.update(dt);
+    perf.end('update');
     renderer.render(engine);
     requestAnimationFrame(loop);
   }

@@ -9,13 +9,15 @@ import { SpriteBank, SpritePair } from '../sprites';
 import { Enemy, Projectile } from '../types';
 import { WEAPONS } from '../weapons';
 import { BiomeLightSpot } from './roomBaker';
-import { CanvasTextureCache, hexToRgb255, isMenuBackgroundMode, SpritePool } from './spritePool';
+import { CanvasTextureCache, hexToRgb255, isMenuBackgroundMode, SpritePool, tintOf } from './spritePool';
 
 export interface WorldPassContext {
   sprites: SpriteBank;
   texCache: CanvasTextureCache;
   glowTex: Texture;
   pixelTex: Texture;
+  decalGfx: Graphics;
+  decalSig: DecalCacheState;
   floorGfx: Graphics;
   hazardPool: SpritePool;
   entityShadowGfx: Graphics;
@@ -29,38 +31,70 @@ export interface WorldPassContext {
   postFilter: EmberPostFilterBundle;
 }
 
+// Reused every frame: the light list is rebuilt per frame and read only within it.
+const lightPool: LightSource[] = [];
+const activeLights: LightSource[] = [];
+
+function pushLight(
+  x: number,
+  y: number,
+  radius: number,
+  r: number,
+  g: number,
+  b: number,
+  intensity: number
+): void {
+  const idx = activeLights.length;
+  let l = lightPool[idx];
+  if (!l) {
+    l = { x: 0, y: 0, radius: 0, r: 0, g: 0, b: 0, intensity: 0 };
+    lightPool[idx] = l;
+  }
+  l.x = x;
+  l.y = y;
+  l.radius = radius;
+  l.r = r;
+  l.g = g;
+  l.b = b;
+  l.intensity = intensity;
+  activeLights.push(l);
+}
+
+const rgbCache = new Map<string, [number, number, number]>();
+function cachedRgb(hex: string): [number, number, number] {
+  let rgb = rgbCache.get(hex);
+  if (!rgb) {
+    rgb = hexToRgb255(hex);
+    rgbCache.set(hex, rgb);
+  }
+  return rgb;
+}
+
+/** Returns a shared array that is overwritten on the next call. */
 export function collectActiveLights(
   engine: GameEngine,
   biomeLightSpots: BiomeLightSpot[]
 ): LightSource[] {
-  const lights: LightSource[] = [];
+  activeLights.length = 0;
   const isMenuBg = isMenuBackgroundMode(engine.mode);
   const pMult = engine.player.stats.lightRadiusMult;
 
   if (isMenuBg) {
     const flicker = Math.sin(engine.time * 9) * 6;
-    lights.push({
-      x: WORLD_W / 2,
-      y: WORLD_H / 2 - 2,
-      radius: 145 + flicker,
-      r: 255,
-      g: 165,
-      b: 65,
-      intensity: 1.05,
-    });
+    pushLight(WORLD_W / 2, WORLD_H / 2 - 2, 145 + flicker, 255, 165, 65, 1.05);
   } else {
     for (const pl of engine.players) {
       const auraR = pl.downed
         ? 42
         : (pl.burnoutTimer > 0 ? 55 : pl.inOverdrive ? 124 : 92 + pl.heat * 0.25) *
           pl.stats.lightRadiusMult;
-      const [r, g, b] = pl.inOverdrive ? [255, 200, 96] : [255, 168, 92];
-      lights.push({ x: pl.x, y: pl.y, radius: auraR, r, g, b, intensity: 0.92 });
+      if (pl.inOverdrive) pushLight(pl.x, pl.y, auraR, 255, 200, 96, 0.92);
+      else pushLight(pl.x, pl.y, auraR, 255, 168, 92, 0.92);
     }
   }
 
   for (const prop of engine.props) {
-    if (lights.length >= MAX_SHADER_LIGHTS) break;
+    if (activeLights.length >= MAX_SHADER_LIGHTS) break;
     if (prop.kind !== 'torch' || !prop.lit) continue;
     if (
       prop.x + 110 < engine.camX ||
@@ -71,19 +105,11 @@ export function collectActiveLights(
       continue;
     }
     const flicker = Math.sin(engine.time * 11 + prop.id * 3) * 4;
-    lights.push({
-      x: prop.x,
-      y: prop.y - 2,
-      radius: (88 + flicker) * pMult,
-      r: 255,
-      g: 138,
-      b: 52,
-      intensity: 0.94,
-    });
+    pushLight(prop.x, prop.y - 2, (88 + flicker) * pMult, 255, 138, 52, 0.94);
   }
 
   for (const spot of biomeLightSpots) {
-    if (lights.length >= MAX_SHADER_LIGHTS) break;
+    if (activeLights.length >= MAX_SHADER_LIGHTS) break;
     if (
       spot.x + 50 < engine.camX ||
       spot.x - 50 > engine.camX + CANVAS_W ||
@@ -92,53 +118,29 @@ export function collectActiveLights(
     ) {
       continue;
     }
-    const [r, g, b] = hexToRgb255(spot.color);
-    lights.push({ x: spot.x, y: spot.y, radius: spot.r * 1.9, r, g, b, intensity: 0.65 });
+    const [r, g, b] = cachedRgb(spot.color);
+    pushLight(spot.x, spot.y, spot.r * 1.9, r, g, b, 0.65);
   }
 
   for (const pil of engine.pyrePillars) {
-    if (lights.length >= MAX_SHADER_LIGHTS) break;
+    if (activeLights.length >= MAX_SHADER_LIGHTS) break;
     const flicker = Math.sin(engine.time * 16 + pil.id) * 6;
     const r = pil.erupted ? pil.radius * 2.4 + flicker : pil.radius * 1.1;
-    lights.push({
-      x: pil.x,
-      y: pil.y - 4,
-      radius: r,
-      r: 255,
-      g: 175,
-      b: 65,
-      intensity: pil.erupted ? 1.12 : 0.72,
-    });
+    pushLight(pil.x, pil.y - 4, r, 255, 175, 65, pil.erupted ? 1.12 : 0.72);
   }
 
   for (const beam of engine.solarBeams) {
-    if (lights.length >= MAX_SHADER_LIGHTS) break;
-    lights.push({
-      x: beam.originX,
-      y: beam.originY,
-      radius: 105,
-      r: 255,
-      g: 210,
-      b: 90,
-      intensity: beam.telegraph > 0 ? 0.65 : 1.05,
-    });
+    if (activeLights.length >= MAX_SHADER_LIGHTS) break;
+    pushLight(beam.originX, beam.originY, 105, 255, 210, 90, beam.telegraph > 0 ? 0.65 : 1.05);
   }
 
   for (const ring of engine.flareRings) {
-    if (lights.length >= MAX_SHADER_LIGHTS) break;
-    const [r, g, b] = hexToRgb255(ring.color);
-    lights.push({
-      x: ring.x,
-      y: ring.y,
-      radius: ring.maxRadius * 1.35,
-      r,
-      g,
-      b,
-      intensity: (ring.life / ring.maxLife) * 1.15,
-    });
+    if (activeLights.length >= MAX_SHADER_LIGHTS) break;
+    const [r, g, b] = cachedRgb(ring.color);
+    pushLight(ring.x, ring.y, ring.maxRadius * 1.35, r, g, b, (ring.life / ring.maxLife) * 1.15);
   }
 
-  return lights;
+  return activeLights;
 }
 
 export function updatePostShaderUniforms(
@@ -203,16 +205,53 @@ export function updatePostShaderUniforms(
   postFilter.uniforms.update();
 }
 
-export function renderFloorAndGates(engine: GameEngine, ctx: WorldPassContext): void {
-  const g = ctx.floorGfx;
-  g.clear();
+/** Decals never change once placed, so their geometry is rebuilt only when the list does. */
+export interface DecalCacheState {
+  count: number;
+  firstX: number;
+  firstY: number;
+  lastX: number;
+  lastY: number;
+  lastR: number;
+}
 
-  for (const d of engine.decals) {
+function renderDecals(engine: GameEngine, ctx: WorldPassContext): void {
+  const decals = engine.decals;
+  const sig = ctx.decalSig;
+  const first = decals[0];
+  const last = decals[decals.length - 1];
+  if (
+    sig.count === decals.length &&
+    (decals.length === 0 ||
+      (sig.firstX === first.x &&
+        sig.firstY === first.y &&
+        sig.lastX === last.x &&
+        sig.lastY === last.y &&
+        sig.lastR === last.radius))
+  ) {
+    return;
+  }
+  sig.count = decals.length;
+  sig.firstX = first?.x ?? 0;
+  sig.firstY = first?.y ?? 0;
+  sig.lastX = last?.x ?? 0;
+  sig.lastY = last?.y ?? 0;
+  sig.lastR = last?.radius ?? 0;
+
+  const g = ctx.decalGfx;
+  g.clear();
+  for (const d of decals) {
     g.ellipse(Math.round(d.x), Math.round(d.y), d.radius, d.radius * 0.65).fill({
-      color: d.color,
+      color: tintOf(d.color),
       alpha: d.alpha,
     });
   }
+}
+
+export function renderFloorAndGates(engine: GameEngine, ctx: WorldPassContext): void {
+  renderDecals(engine, ctx);
+  const g = ctx.floorGfx;
+  g.clear();
 
   const lightPoolR = 52 * engine.player.stats.lightRadiusMult;
   const poolAlpha = engine.player.inLightPool ? 0.22 : 0.1;
@@ -220,7 +259,7 @@ export function renderFloorAndGates(engine: GameEngine, ctx: WorldPassContext): 
     if (prop.kind !== 'torch' || !prop.lit) continue;
     g.circle(Math.round(prop.x), Math.round(prop.y), Math.round(lightPoolR)).stroke({
       width: 1,
-      color: PALETTE.EMBER_BRIGHT,
+      color: tintOf(PALETTE.EMBER_BRIGHT),
       alpha: poolAlpha,
     });
   }
@@ -228,35 +267,35 @@ export function renderFloorAndGates(engine: GameEngine, ctx: WorldPassContext): 
   const biome = BIOMES[engine.room.biome];
   for (const door of engine.room.doors) {
     const dr = door.rect;
-    g.rect(dr.x - 3, dr.y, 3, dr.h + 2).fill(biome.wallTop);
-    g.rect(dr.x + dr.w, dr.y, 3, dr.h + 2).fill(biome.wallTop);
-    g.rect(dr.x - 3, dr.y, 1, dr.h + 1).fill(biome.wallHilite);
-    g.rect(dr.x + dr.w + 2, dr.y, 1, dr.h + 1).fill(biome.wallHilite);
-    g.rect(dr.x - 2, dr.y, dr.w + 4, 3).fill(biome.wallTrim);
+    g.rect(dr.x - 3, dr.y, 3, dr.h + 2).fill(tintOf(biome.wallTop));
+    g.rect(dr.x + dr.w, dr.y, 3, dr.h + 2).fill(tintOf(biome.wallTop));
+    g.rect(dr.x - 3, dr.y, 1, dr.h + 1).fill(tintOf(biome.wallHilite));
+    g.rect(dr.x + dr.w + 2, dr.y, 1, dr.h + 1).fill(tintOf(biome.wallHilite));
+    g.rect(dr.x - 2, dr.y, dr.w + 4, 3).fill(tintOf(biome.wallTrim));
 
     if (engine.room.gateLocked) {
-      g.rect(dr.x, dr.y + 3, dr.w, dr.h - 3).fill('#0f0c18');
+      g.rect(dr.x, dr.y + 3, dr.w, dr.h - 3).fill(tintOf('#0f0c18'));
       for (let bx = dr.x + 4; bx < dr.x + dr.w; bx += 7) {
-        g.rect(bx, dr.y + 3, 2, dr.h - 3).fill(PALETTE.IRON_DARK);
+        g.rect(bx, dr.y + 3, 2, dr.h - 3).fill(tintOf(PALETTE.IRON_DARK));
       }
       const pulse = 0.5 + 0.4 * Math.sin(engine.time * 5);
-      g.rect(dr.x + 2, dr.y + 8, dr.w - 4, 2).fill({ color: PALETTE.CRIMSON, alpha: pulse });
+      g.rect(dr.x + 2, dr.y + 8, dr.w - 4, 2).fill({ color: tintOf(PALETTE.CRIMSON), alpha: pulse });
     } else {
-      g.rect(dr.x, dr.y + 3, dr.w, dr.h - 3).fill('#090712');
+      g.rect(dr.x, dr.y + 3, dr.w, dr.h - 3).fill(tintOf('#090712'));
       const portalAlpha = 0.55 + 0.25 * Math.sin(engine.time * 6);
       g.rect(dr.x + 3, dr.y + 4, dr.w - 6, dr.h - 5).fill({
-        color: door.accent,
+        color: tintOf(door.accent),
         alpha: portalAlpha,
       });
-      g.rect(dr.x + 8, dr.y + 6, dr.w - 16, dr.h - 9).fill(PALETTE.WHITE);
+      g.rect(dr.x + 8, dr.y + 6, dr.w - 16, dr.h - 9).fill(tintOf(PALETTE.WHITE));
 
       const bob = Math.round(Math.sin(engine.time * 6) * 1.5);
       const cx = dr.x + dr.w / 2;
       const cy = dr.y + dr.h + 7 + bob;
-      g.rect(cx - 1, cy - 3, 2, 6).fill(door.accent);
-      g.rect(cx - 3, cy - 1, 6, 2).fill(door.accent);
-      g.rect(cx - 5, cy + 1, 2, 2).fill(door.accent);
-      g.rect(cx + 3, cy + 1, 2, 2).fill(door.accent);
+      g.rect(cx - 1, cy - 3, 2, 6).fill(tintOf(door.accent));
+      g.rect(cx - 3, cy - 1, 6, 2).fill(tintOf(door.accent));
+      g.rect(cx - 5, cy + 1, 2, 2).fill(tintOf(door.accent));
+      g.rect(cx + 3, cy + 1, 2, 2).fill(tintOf(door.accent));
     }
   }
 }
@@ -393,7 +432,7 @@ export function renderEntities(engine: GameEngine, ctx: WorldPassContext): void 
     if (engine.players.length > 1) {
       sh.ellipse(Math.round(p.x), Math.round(p.y + 8), 9, 4).stroke({
         width: 1,
-        color: p.accentColor,
+        color: tintOf(p.accentColor),
         alpha: 0.48,
       });
     }
@@ -406,9 +445,9 @@ export function renderEntities(engine: GameEngine, ctx: WorldPassContext): void 
         const h = 6 - idx;
         const cx = Math.round(pt.x - p.facing * idx * 1.2 + sway * (idx * 0.4));
         const cy = Math.round(pt.y + idx * 1.1);
-        cg.rect(cx - Math.round(w / 2) - 1, cy - 1, w + 2, h + 2).fill(PALETTE.OUTLINE);
+        cg.rect(cx - Math.round(w / 2) - 1, cy - 1, w + 2, h + 2).fill(tintOf(PALETTE.OUTLINE));
         cg.rect(cx - Math.round(w / 2), cy, w, h).fill(
-          idx === p.capeHistory.length - 1 ? heroDef.capeTrim : heroDef.capeColor
+          tintOf(idx === p.capeHistory.length - 1 ? heroDef.capeTrim : heroDef.capeColor)
         );
       }
     }
@@ -537,7 +576,7 @@ function drawEnemyToPool(ctx: WorldPassContext, e: Enemy): void {
   if (e.slowTimer > 0) {
     sh.circle(Math.round(e.x), Math.round(e.y), e.radius + 2).stroke({
       width: 1,
-      color: PALETTE.CYAN,
+      color: tintOf(PALETTE.CYAN),
       alpha: 0.65,
     });
   }
@@ -546,8 +585,8 @@ function drawEnemyToPool(ctx: WorldPassContext, e: Enemy): void {
     const bw = Math.max(10, e.radius * 2);
     const bx = Math.round(e.x - bw / 2);
     const by = Math.round(e.y - pair.h / 2 - 4);
-    sh.rect(bx - 1, by - 1, bw + 2, 4).fill(PALETTE.OUTLINE);
-    sh.rect(bx, by, Math.max(1, Math.round((e.hp / e.maxHp) * bw)), 2).fill(PALETTE.CRIMSON);
+    sh.rect(bx - 1, by - 1, bw + 2, 4).fill(tintOf(PALETTE.OUTLINE));
+    sh.rect(bx, by, Math.max(1, Math.round((e.hp / e.maxHp) * bw)), 2).fill(tintOf(PALETTE.CRIMSON));
   }
 }
 
@@ -568,7 +607,7 @@ export function renderEmissiveCombat(
     spr.position.set(x, y);
     const scale = radius / 32;
     spr.scale.set(scale, scale);
-    spr.tint = color;
+    spr.tint = tintOf(color);
     spr.alpha = alpha;
     spr.blendMode = 'add';
   };
@@ -598,12 +637,12 @@ export function renderEmissiveCombat(
       const outerCol = pl.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
       g.arc(Math.round(pl.x), Math.round(pl.y), shieldR, a0, a1).stroke({
         width: 4,
-        color: outerCol,
+        color: tintOf(outerCol),
         alpha: 0.9,
       });
       g.arc(Math.round(pl.x), Math.round(pl.y), shieldR - 2, a0 + 0.12, a1 - 0.12).stroke({
         width: 2,
-        color: PALETTE.WHITE,
+        color: tintOf(PALETTE.WHITE),
         alpha: 0.92,
       });
       addGlow(
@@ -620,23 +659,23 @@ export function renderEmissiveCombat(
     if (!pil.erupted) {
       const prog = 1 - pil.fuse / pil.maxFuse;
       const r = Math.max(6, Math.round(pil.radius * prog));
-      g.circle(pil.x, pil.y, pil.radius).stroke({ width: 1, color: PALETTE.EMBER, alpha: 0.55 });
-      g.circle(pil.x, pil.y, r).stroke({ width: 2, color: PALETTE.EMBER_BRIGHT, alpha: 0.9 });
+      g.circle(pil.x, pil.y, pil.radius).stroke({ width: 1, color: tintOf(PALETTE.EMBER), alpha: 0.55 });
+      g.circle(pil.x, pil.y, r).stroke({ width: 2, color: tintOf(PALETTE.EMBER_BRIGHT), alpha: 0.9 });
       addGlow(pil.x, pil.y, pil.radius * 0.9, PALETTE.EMBER, 0.35);
     } else {
       const flicker = Math.sin(engine.time * 22 + pil.id) * 2;
       const alpha = Math.min(1, pil.life / 0.8);
       const colH = 28 + flicker;
-      g.ellipse(pil.x, pil.y + 2, 9, 4).fill({ color: PALETTE.EMBER_DARK, alpha: alpha * 0.8 });
-      g.rect(pil.x - 5, pil.y - colH, 10, colH).fill({ color: PALETTE.EMBER, alpha: alpha * 0.85 });
+      g.ellipse(pil.x, pil.y + 2, 9, 4).fill({ color: tintOf(PALETTE.EMBER_DARK), alpha: alpha * 0.8 });
+      g.rect(pil.x - 5, pil.y - colH, 10, colH).fill({ color: tintOf(PALETTE.EMBER), alpha: alpha * 0.85 });
       g.rect(pil.x - 2, pil.y - colH + 3, 4, colH - 3).fill({
-        color: pil.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT,
+        color: tintOf(pil.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT),
         alpha: alpha * 0.95,
       });
-      g.circle(pil.x, pil.y - colH, 5).fill({ color: PALETTE.WHITE, alpha: alpha * 0.75 });
+      g.circle(pil.x, pil.y - colH, 5).fill({ color: tintOf(PALETTE.WHITE), alpha: alpha * 0.75 });
       g.circle(pil.x, pil.y, pil.radius + 32).stroke({
         width: 1,
-        color: PALETTE.EMBER_BRIGHT,
+        color: tintOf(PALETTE.EMBER_BRIGHT),
         alpha: alpha * 0.16,
       });
       addGlow(pil.x, pil.y - 10, pil.radius * 1.4, PALETTE.EMBER_BRIGHT, alpha * 0.52);
@@ -652,22 +691,22 @@ export function renderEmissiveCombat(
       const fade = Math.min(1, beam.life * 2);
       g.moveTo(beam.originX, beam.originY)
         .lineTo(ex, ey)
-        .stroke({ width: beam.width, color: PALETTE.EMBER, alpha: fade * 0.45 });
+        .stroke({ width: beam.width, color: tintOf(PALETTE.EMBER), alpha: fade * 0.45 });
       g.moveTo(beam.originX, beam.originY)
         .lineTo(ex, ey)
-        .stroke({ width: beam.width * 0.5, color: PALETTE.EMBER_BRIGHT, alpha: fade * 0.85 });
+        .stroke({ width: beam.width * 0.5, color: tintOf(PALETTE.EMBER_BRIGHT), alpha: fade * 0.85 });
       g.moveTo(beam.originX, beam.originY)
         .lineTo(ex, ey)
-        .stroke({ width: 2, color: PALETTE.WHITE, alpha: fade });
+        .stroke({ width: 2, color: tintOf(PALETTE.WHITE), alpha: fade });
       addGlow(beam.originX, beam.originY, 44, PALETTE.EMBER_BRIGHT, fade * 0.55);
     }
   }
 
   for (const mf of engine.muzzleFlashes) {
     const a = mf.life / mf.maxLife;
-    g.circle(Math.round(mf.x), Math.round(mf.y), mf.radius).fill({ color: mf.color, alpha: a });
+    g.circle(Math.round(mf.x), Math.round(mf.y), mf.radius).fill({ color: tintOf(mf.color), alpha: a });
     g.rect(Math.round(mf.x - 1), Math.round(mf.y - 1), 2, 2).fill({
-      color: PALETTE.WHITE,
+      color: tintOf(PALETTE.WHITE),
       alpha: a,
     });
     addGlow(mf.x, mf.y, mf.radius * 3, mf.color, a * 0.55);
@@ -684,7 +723,7 @@ export function renderEmissiveCombat(
     const a = Math.max(0, ring.life / ring.maxLife);
     g.circle(Math.round(ring.x), Math.round(ring.y), r).stroke({
       width: 3,
-      color: ring.color,
+      color: tintOf(ring.color),
       alpha: a,
     });
     addGlow(ring.x, ring.y, r * 0.85, ring.color, a * 0.38);
@@ -697,7 +736,7 @@ export function renderEmissiveCombat(
     spr.anchor.set(0.5, 0.5);
     spr.position.set(Math.round(pt.x), Math.round(pt.y));
     spr.scale.set(sz * 0.5, sz * 0.5);
-    spr.tint = pt.color;
+    spr.tint = tintOf(pt.color);
     spr.alpha = a;
     if (pt.kind !== 'smoke' && pt.kind !== 'dust' && pt.kind !== 'debris') {
       spr.blendMode = 'add';
@@ -707,7 +746,7 @@ export function renderEmissiveCombat(
   for (const m of engine.ambientParticles) {
     const fade = Math.min(1, m.life) * Math.min(1, (m.maxLife - m.life) * 2);
     g.rect(Math.round(m.x), Math.round(m.y), 1, 1).fill({
-      color: m.color,
+      color: tintOf(m.color),
       alpha: fade * 0.6,
     });
   }
@@ -718,12 +757,12 @@ export function renderEmissiveCombat(
       const r = Math.max(2, Math.round(e.radius * (1.2 - progress * 0.4)));
       g.ellipse(Math.round(e.x), Math.round(e.y + 3), r, Math.round(r * 0.6)).stroke({
         width: 1,
-        color: PALETTE.CRIMSON,
+        color: tintOf(PALETTE.CRIMSON),
       });
     } else {
       const eyeCol = e.kind === 'shade' ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
-      g.rect(Math.round(e.x - 2), Math.round(e.y - 2), 1, 1).fill(eyeCol);
-      g.rect(Math.round(e.x + 1), Math.round(e.y - 2), 1, 1).fill(eyeCol);
+      g.rect(Math.round(e.x - 2), Math.round(e.y - 2), 1, 1).fill(tintOf(eyeCol));
+      g.rect(Math.round(e.x + 1), Math.round(e.y - 2), 1, 1).fill(tintOf(eyeCol));
 
       if (e.state === 'windup') {
         if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {
@@ -732,7 +771,7 @@ export function renderEmissiveCombat(
         } else {
           g.circle(Math.round(e.x), Math.round(e.y), e.radius + 3).stroke({
             width: 1,
-            color: PALETTE.EMBER_BRIGHT,
+            color: tintOf(PALETTE.EMBER_BRIGHT),
             alpha: 0.9,
           });
         }
@@ -747,7 +786,7 @@ export function renderEmissiveCombat(
     for (let i = 1; i < arc.points.length; i++) {
       g.lineTo(arc.points[i].x, arc.points[i].y);
     }
-    g.stroke({ width: 1.5, color: PALETTE.CYAN, alpha: a });
+    g.stroke({ width: 1.5, color: tintOf(PALETTE.CYAN), alpha: a });
   }
 
   if (!isMenuBg) {
@@ -756,14 +795,14 @@ export function renderEmissiveCombat(
         const endAng = -Math.PI / 2 + Math.PI * 2 * Math.max(0.08, pl.reviveProgress);
         g.arc(Math.round(pl.x), Math.round(pl.y), 12, -Math.PI / 2, endAng).stroke({
           width: 2,
-          color: PALETTE.CYAN,
+          color: tintOf(PALETTE.CYAN),
         });
       } else {
         const bw = 16;
         const bx = Math.round(pl.x - bw / 2);
         const by = Math.round(pl.y + 12);
-        g.rect(bx - 1, by - 1, bw + 2, 4).fill(PALETTE.OUTLINE);
-        g.rect(bx, by, bw, 2).fill('#1b1628');
+        g.rect(bx - 1, by - 1, bw + 2, 4).fill(tintOf(PALETTE.OUTLINE));
+        g.rect(bx, by, bw, 2).fill(tintOf('#1b1628'));
         const fillW = Math.round((pl.heat / 100) * bw);
         const hCol =
           pl.burnoutTimer > 0
@@ -771,7 +810,7 @@ export function renderEmissiveCombat(
             : pl.inOverdrive
               ? PALETTE.EMBER_BRIGHT
               : PALETTE.EMBER;
-        if (fillW > 0) g.rect(bx, by, fillW, 2).fill(hCol);
+        if (fillW > 0) g.rect(bx, by, fillW, 2).fill(tintOf(hCol));
       }
     }
   }
@@ -853,7 +892,7 @@ function drawProjectile(g: Graphics, proj: Projectile): void {
     const frac = (i + 1) / (n + 1);
     const sz = Math.max(1, Math.round(proj.radius * frac * 1.4));
     g.rect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz).fill({
-      color: proj.color,
+      color: tintOf(proj.color),
       alpha: frac * 0.55,
     });
   }
@@ -862,9 +901,9 @@ function drawProjectile(g: Graphics, proj: Projectile): void {
     const px = Math.round(proj.x);
     const py = Math.round(proj.y);
     const r = Math.round(proj.radius);
-    g.circle(px, py, r + 1.5).fill(PALETTE.OUTLINE);
-    g.circle(px, py, r + 0.5).fill(proj.color);
-    g.rect(px - 1, py - 1, 2, 2).fill(PALETTE.WHITE);
+    g.circle(px, py, r + 1.5).fill(tintOf(PALETTE.OUTLINE));
+    g.circle(px, py, r + 0.5).fill(tintOf(proj.color));
+    g.rect(px - 1, py - 1, 2, 2).fill(tintOf(PALETTE.WHITE));
   } else {
     const ang = Math.atan2(proj.vy, proj.vx);
     const cos = Math.cos(ang);
@@ -875,11 +914,11 @@ function drawProjectile(g: Graphics, proj: Projectile): void {
     const y1 = proj.y - sin * (len * 0.5);
     const x2 = proj.x + cos * (len * 0.5);
     const y2 = proj.y + sin * (len * 0.5);
-    g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: wid + 2, color: PALETTE.OUTLINE });
-    g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: wid, color: proj.color });
+    g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: wid + 2, color: tintOf(PALETTE.OUTLINE) });
+    g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: wid, color: tintOf(proj.color) });
     g.moveTo(proj.x - cos * (len * 0.25), proj.y - sin * (len * 0.25))
       .lineTo(proj.x + cos * (len * 0.35), proj.y + sin * (len * 0.35))
-      .stroke({ width: 2, color: proj.coreColor });
+      .stroke({ width: 2, color: tintOf(proj.coreColor) });
   }
 }
 

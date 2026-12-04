@@ -25,6 +25,8 @@ export class HudRenderer {
   private monumentTex!: Texture;
   private monumentSprite!: Sprite;
   private monumentHadContent = false;
+  /** What the monument canvas currently shows; redraw/upload only when it changes. */
+  private monumentKey = '';
 
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
@@ -96,6 +98,7 @@ export class HudRenderer {
     this.monumentSprite.width = this.cssW;
     this.monumentSprite.height = this.cssH;
     this.monumentHadContent = true;
+    this.monumentKey = '';
   }
 
   public render(
@@ -382,6 +385,24 @@ export class HudRenderer {
     const needsMonument = hasBanner || hasBossTitle || hasBossIntro;
 
     if (!needsMonument && !this.monumentHadContent) return;
+
+    // Quantised alphas: fades still animate, but a static boss title or a
+    // fully-shown banner no longer re-uploads a screen-sized texture each frame.
+    const bannerAlpha = hasBanner ? Math.round(Math.min(1, engine.bannerTimer * 1.5) * 48) : -1;
+    let introAlpha = -1;
+    if (hasBossIntro) {
+      const prog = 1 - engine.bossIntro.timer / Math.max(0.01, engine.bossIntro.duration);
+      introAlpha = Math.round(Math.min(1, Math.sin(Math.min(1, prog) * Math.PI) * 1.45) * 48);
+    }
+    const key = needsMonument
+      ? `${bannerAlpha}|${hasBanner ? engine.bannerText : ''}|${hasBossTitle ? activeBoss?.name ?? 'BOSS' : ''}|${introAlpha}|${hasBossIntro ? engine.bossIntro.bossName + engine.bossIntro.subtitle : ''}`
+      : '';
+    this.monumentSprite.alpha = Math.max(0, 1 - engine.roomTransitionAlpha);
+    if (key === this.monumentKey && needsMonument === this.monumentHadContent) {
+      this.monumentSprite.visible = needsMonument;
+      return;
+    }
+    this.monumentKey = key;
 
     const mctx = this.monumentCtx;
     mctx.clearRect(0, 0, this.monumentCanvas.width, this.monumentCanvas.height);

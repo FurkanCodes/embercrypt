@@ -1,5 +1,6 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { GameEngine } from './engine';
+import { GpuTimer, perf } from './perf';
 import { RaycastShadowMap } from './raycastShadow';
 import { bakeRoomTextures, BiomeLightSpot } from './renderer/roomBaker';
 import { HudRenderer } from './renderer/hudLayer';
@@ -53,6 +54,18 @@ function makePixelTexture(): Texture {
   return tex;
 }
 
+/**
+ * Backing-store scale of the WebGL canvas. The art is 480x272 pixel art shown at
+ * a whole-number zoom, so rendering the lit/post-processed frame at device
+ * resolution only multiplies fill cost. Default 1; `?res=2` restores sharper
+ * output on high-DPI displays (useful for comparing against the F3 overlay).
+ */
+function pickRenderResolution(): number {
+  const raw = Number(new URLSearchParams(window.location.search).get('res'));
+  if (Number.isFinite(raw) && raw > 0) return Math.min(2, Math.max(0.5, raw));
+  return 1;
+}
+
 export class PixiGameRenderer {
   private app!: Application;
   private initialized = false;
@@ -92,6 +105,9 @@ export class PixiGameRenderer {
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
   private zoomScale = 2;
+  private resolution = 1;
+  private lightCount = 0;
+  private gpuTimer: GpuTimer | null = null;
 
   constructor() {
     this.sprites = getSprites();
@@ -117,7 +133,8 @@ export class PixiGameRenderer {
     this.cssW = Math.max(CANVAS_W, initialW);
     this.cssH = Math.max(CANVAS_H, initialH);
     this.zoomScale = this.cssW / CANVAS_W;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = pickRenderResolution();
+    this.resolution = dpr;
 
     this.app = new Application();
     await this.app.init({
@@ -132,6 +149,7 @@ export class PixiGameRenderer {
       antialias: false,
     });
     this.app.ticker.stop();
+    this.gpuTimer = new GpuTimer((this.app.renderer as unknown as { gl?: unknown }).gl);
 
     this.roomAlbedoTex = Texture.from(this.roomAlbedoCanvas);
     this.roomAlbedoTex.source.scaleMode = 'nearest';
@@ -154,6 +172,9 @@ export class PixiGameRenderer {
     const roomBgSprite = new Sprite(this.roomAlbedoTex);
     roomBgSprite.scale.set(0.5);
     this.worldContent.addChild(roomBgSprite);
+
+    const decalGfx = new Graphics();
+    this.worldContent.addChild(decalGfx);
 
     const floorGfx = new Graphics();
     this.worldContent.addChild(floorGfx);
@@ -212,6 +233,8 @@ export class PixiGameRenderer {
       texCache: this.texCache,
       glowTex: makeRadialGlowTexture(),
       pixelTex: makePixelTexture(),
+      decalGfx,
+      decalSig: { count: -1, firstX: 0, firstY: 0, lastX: 0, lastY: 0, lastR: 0 },
       floorGfx,
       hazardPool,
       entityShadowGfx,
@@ -226,6 +249,7 @@ export class PixiGameRenderer {
     };
 
     this.app.stage.addChild(this.worldLayer, this.emissiveLayer, this.hud.container);
+    this.prewarmSpriteTextures();
     this.initialized = true;
 
     const weaponIds: WeaponId[] = ['wand', 'scattergun', 'lance'];
@@ -260,7 +284,9 @@ export class PixiGameRenderer {
   public render(engine: GameEngine): void {
     if (!this.initialized) return;
 
+    perf.begin('render');
     if (this.cachedRoomVersion !== engine.roomVersion) {
+      perf.begin('bake');
       this.biomeLightSpots = bakeRoomTextures(engine.room, this.sprites, {
         albedoCanvas: this.roomAlbedoCanvas,
         albedoCtx: this.roomAlbedoCtx,
@@ -273,6 +299,7 @@ export class PixiGameRenderer {
         minimapTex: this.minimapTex,
       });
       this.cachedRoomVersion = engine.roomVersion;
+      perf.end('bake');
     }
 
     let shakeX = 0;
@@ -289,17 +316,81 @@ export class PixiGameRenderer {
     this.worldContent.position.set(ox, oy);
     this.emissiveContent.position.set(ox, oy);
 
+    perf.begin('lightmap');
     const lights = collectActiveLights(engine, this.biomeLightSpots);
+    this.lightCount = lights.length;
     this.raycastShadow.render(-ox, -oy, lights, engine.shadowOccluders);
     this.lightAccumTex.source.update();
-    updatePostShaderUniforms(this.postFilter, engine, -ox, -oy, lights);
+    perf.end('lightmap');
 
+    perf.begin('uniforms');
+    updatePostShaderUniforms(this.postFilter, engine, -ox, -oy, lights);
+    perf.end('uniforms');
+
+    perf.begin('floor+hazard');
     renderFloorAndGates(engine, this.passCtx);
     renderHazards(engine, this.passCtx);
-    renderEntities(engine, this.passCtx);
-    renderEmissiveCombat(engine, this.passCtx, ox, oy);
+    perf.end('floor+hazard');
 
+    perf.begin('entities');
+    renderEntities(engine, this.passCtx);
+    perf.end('entities');
+
+    perf.begin('emissive');
+    renderEmissiveCombat(engine, this.passCtx, ox, oy);
+    perf.end('emissive');
+
+    perf.begin('hud');
     this.hud.render(engine, this.sprites, this.paintedPortraits, this.texCache);
+    perf.end('hud');
+
+    perf.begin('pixi.render');
+    this.gpuTimer?.begin();
     this.app.render();
+    this.gpuTimer?.end();
+    perf.end('pixi.render');
+    this.gpuTimer?.poll();
+    perf.end('render');
+  }
+
+  /**
+   * Upload every sprite canvas to the GPU during boot. Pixi otherwise uploads a
+   * texture the first time it is drawn, so each new enemy, flip or hit-flash
+   * variant caused a small hitch during the first minutes of play.
+   */
+  private prewarmSpriteTextures(): void {
+    const textureSystem = (
+      this.app.renderer as unknown as { texture?: { initSource?: (source: Texture['source']) => void } }
+    ).texture;
+    const seen = new Set<unknown>();
+    const visit = (value: unknown, depth: number): void => {
+      if (!value || typeof value !== 'object' || depth > 5 || seen.has(value)) return;
+      seen.add(value);
+      if (value instanceof HTMLCanvasElement) {
+        const tex = this.texCache.get(value);
+        try {
+          textureSystem?.initSource?.(tex.source);
+        } catch {
+          // Upload happens lazily on first draw instead.
+        }
+        return;
+      }
+      for (const child of Object.values(value as Record<string, unknown>)) visit(child, depth + 1);
+    };
+    perf.begin('prewarm');
+    visit(this.sprites, 0);
+    perf.end('prewarm');
+  }
+
+  /** Extra lines for the F3 overlay. */
+  public describePerf(engine: GameEngine): string[] {
+    const cv = this.app.canvas;
+    return [
+      `canvas ${cv.width}x${cv.height} px  (css ${this.cssW}x${this.cssH}, res ${this.resolution})`,
+      `lights ${this.lightCount}  occluders ${engine.shadowOccluders.length}`,
+      `enemies ${engine.enemies.length}  pickups ${engine.pickups.length}  projectiles ${engine.projectiles.length}`,
+      `particles ${engine.particles.length}  floatingText ${engine.floatingTexts.length}  decals ${engine.decals.length}`,
+      this.gpuTimer?.supported ? 'gpu timer: on' : 'gpu timer: unavailable in this browser',
+    ];
   }
 }

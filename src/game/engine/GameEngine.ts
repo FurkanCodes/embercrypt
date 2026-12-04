@@ -1,4 +1,4 @@
-import { MusicTrack, SoundEngine } from '../audio';
+import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole, WorldSnapshot } from '../net';
 import { PALETTE } from '../palette';
 import {
@@ -75,6 +75,8 @@ import {
 } from './helpers';
 
 let nextShockwaveId = 1;
+
+const MAX_FLOATING_TEXTS = 24;
 
 export class GameEngine implements EngineHost {
   public mode: ScreenMode = 'title';
@@ -169,21 +171,23 @@ export class GameEngine implements EngineHost {
     attachNetHandlers(this, net);
   }
 
-  public emitSfx(name: keyof SoundEngine): void {
-    const fn = this.sound[name];
-    if (typeof fn === 'function') {
-      (fn as () => void).call(this.sound);
-    }
+  private readonly lastSfxSentAt = new Map<SfxName, number>();
+
+  public emitSfx(name: SfxName): void {
+    this.sound[name]();
     if (this.role === 'host' && this.net?.isConnected()) {
-      this.net.sendHostEvent({ type: 'sfx', name: String(name) });
+      // Same sound twice inside 40ms is inaudible as a repeat; don't flood guests.
+      const now = performance.now();
+      if (now - (this.lastSfxSentAt.get(name) ?? -Infinity) >= 40) {
+        this.lastSfxSentAt.set(name, now);
+        this.net.sendHostEvent({ type: 'sfx', name });
+      }
     }
   }
 
+  /** Plays a sound named by the network; ignores anything outside the SFX allowlist. */
   public playSfxByName(name: string): void {
-    const fn = (this.sound as unknown as Record<string, unknown>)[name];
-    if (typeof fn === 'function') {
-      (fn as () => void).call(this.sound);
-    }
+    if (isSfxName(name)) this.sound[name]();
   }
 
   public setMode(next: ScreenMode): void {
@@ -626,7 +630,8 @@ export class GameEngine implements EngineHost {
       return;
     }
 
-    this.updateCameraSway(dt);
+    // The boss intro drives the camera itself (pan to boss, then sway).
+    if (!this.bossIntro.active) this.updateCameraSway(dt);
     this.input.mouseX = clamp((this.input.mouseScreenX ?? CANVAS_W / 2) + this.camX, 0, WORLD_W);
     this.input.mouseY = clamp((this.input.mouseScreenY ?? CANVAS_H / 2) + this.camY, 0, WORLD_H);
 
@@ -635,8 +640,6 @@ export class GameEngine implements EngineHost {
     for (const p of this.players) {
       p.runTime += dt;
     }
-
-    this.updateCameraSway(dt);
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
@@ -733,7 +736,8 @@ export class GameEngine implements EngineHost {
     const aimOffsetY = clamp(((msy - CANVAS_H / 2) / (CANVAS_H / 2)) * 16, -16, 16);
     const targetX = clamp(local.x - CANVAS_W / 2 + aimOffsetX, 0, Math.max(0, WORLD_W - CANVAS_W));
     const targetY = clamp(local.y - CANVAS_H / 2 + aimOffsetY, 0, Math.max(0, WORLD_H - CANVAS_H));
-    const lerpT = Math.min(1, dt * 9);
+    // Exponential smoothing: same follow speed at any frame rate.
+    const lerpT = 1 - Math.exp(-9 * dt);
     this.camX += (targetX - this.camX) * lerpT;
     this.camY += (targetY - this.camY) * lerpT;
   }
@@ -905,6 +909,7 @@ export class GameEngine implements EngineHost {
   }
 
   public spawnFloatingText(x: number, y: number, text: string, color: string): void {
+    if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) this.floatingTexts.shift();
     this.floatingTexts.push({
       x,
       y,

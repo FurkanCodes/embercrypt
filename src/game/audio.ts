@@ -1,11 +1,60 @@
 export type MusicTrack = 'none' | 'title' | 'crypt' | 'catacombs' | 'sanctum' | 'boss' | 'merchant';
 
+/**
+ * One-shot sound effects. This is also the allowlist for names a co-op host
+ * may trigger on a guest, so it must only hold no-argument SFX methods.
+ */
+export const SFX_NAMES = [
+  'shoot',
+  'critShoot',
+  'enemyHit',
+  'enemyKill',
+  'dash',
+  'flareNova',
+  'burnout',
+  'torchKindle',
+  'torchSnuff',
+  'shadeBlink',
+  'buyItem',
+  'pickupXp',
+  'pickupGold',
+  'pickupHeart',
+  'playerHurt',
+  'urnBreak',
+  'doorOpen',
+  'levelUp',
+  'bossRoar',
+  'victoryFanfare',
+  'gameOver',
+  'uiHover',
+  'uiConfirm',
+  'uiBack',
+  'barrelExplode',
+  'trapTrigger',
+  'skillPyre',
+  'skillKeg',
+  'skillParry',
+  'parryReflect',
+  'pillarShatter',
+  'solarBeam',
+] as const satisfies readonly (keyof SoundEngine)[];
+
+export type SfxName = (typeof SFX_NAMES)[number];
+
+const SFX_NAME_SET: ReadonlySet<string> = new Set(SFX_NAMES);
+
+export function isSfxName(name: unknown): name is SfxName {
+  return typeof name === 'string' && SFX_NAME_SET.has(name);
+}
+
 interface TrackPattern {
   tempoMs: number;
   bass: number[];
   lead: number[];
   wave: OscillatorType;
 }
+
+const MAX_VOICES = 24;
 
 const TRACKS: Record<Exclude<MusicTrack, 'none'>, TrackPattern> = {
   title: {
@@ -53,6 +102,27 @@ export class SoundEngine {
   private currentTrack: MusicTrack = 'none';
   private stepIndex = 0;
   private musicTimer: number | null = null;
+  /** Oscillators currently alive; capped so a mass pickup can't spawn dozens at once. */
+  private activeVoices = 0;
+  private readonly lastPlayed = new Map<string, number>();
+
+  /**
+   * Creates the AudioContext ahead of time (it starts suspended until a user
+   * gesture). Constructing it can block for tens of milliseconds, which used to
+   * land on the click that starts a run.
+   */
+  public prewarm(): void {
+    if (this.ctx) return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      this.ctx = new AudioCtx();
+    } catch {
+      this.ctx = null;
+    }
+  }
 
   public unlock(): void {
     if (this.muted) return;
@@ -126,6 +196,7 @@ export class SoundEngine {
     delay = 0
   ): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeVoices >= MAX_VOICES) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -139,8 +210,24 @@ export class SoundEngine {
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
+    this.activeVoices++;
+    osc.onended = () => {
+      this.activeVoices--;
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start(now);
     osc.stop(now + duration + 0.01);
+  }
+
+  /** True when `key` may play now; false if it already played within `minGapSec`. */
+  private allow(key: string, minGapSec: number): boolean {
+    if (!this.ctx) return true;
+    const now = this.ctx.currentTime;
+    const last = this.lastPlayed.get(key);
+    if (last !== undefined && now - last < minGapSec) return false;
+    this.lastPlayed.set(key, now);
+    return true;
   }
 
   public shoot(): void {
@@ -152,10 +239,12 @@ export class SoundEngine {
   }
 
   public enemyHit(): void {
+    if (!this.allow('enemyHit', 0.04)) return;
     this.tone('triangle', 220, 95, 0.06, 0.065);
   }
 
   public enemyKill(): void {
+    if (!this.allow('enemyKill', 0.05)) return;
     this.tone('square', 280, 90, 0.11, 0.07);
     this.tone('triangle', 460, 680, 0.08, 0.045, 0.03);
   }
@@ -175,10 +264,12 @@ export class SoundEngine {
   }
 
   public torchKindle(): void {
+    if (!this.allow('torchKindle', 0.05)) return;
     this.tone('triangle', 520, 820, 0.11, 0.045);
   }
 
   public torchSnuff(): void {
+    if (!this.allow('torchSnuff', 0.05)) return;
     this.tone('sine', 340, 110, 0.14, 0.05);
   }
 
@@ -192,10 +283,12 @@ export class SoundEngine {
   }
 
   public pickupXp(): void {
+    if (!this.allow('pickupXp', 0.06)) return;
     this.tone('sine', 640, 920, 0.06, 0.04);
   }
 
   public pickupGold(): void {
+    if (!this.allow('pickupGold', 0.07)) return;
     this.tone('square', 880, 1280, 0.09, 0.05);
   }
 
@@ -208,6 +301,7 @@ export class SoundEngine {
   }
 
   public urnBreak(): void {
+    if (!this.allow('urnBreak', 0.05)) return;
     this.tone('triangle', 320, 110, 0.08, 0.06);
   }
 
@@ -254,6 +348,7 @@ export class SoundEngine {
   }
 
   public barrelExplode(): void {
+    if (!this.allow('barrelExplode', 0.08)) return;
     this.tone('sawtooth', 150, 42, 0.28, 0.12);
     this.tone('square', 220, 58, 0.22, 0.08, 0.03);
   }

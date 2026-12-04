@@ -69,3 +69,20 @@ export function isMenuBackgroundMode(mode: ScreenMode): boolean {
     mode === 'lobby'
   );
 }
+
+const tintCache = new Map<string, number>();
+
+/**
+ * Pixi runs a full colord() parse whenever a string colour differs from the last
+ * one it saw (tints, Graphics fills and strokes), which allocates every time.
+ * The renderer reuses a small set of palette colours, so convert each once.
+ */
+export function tintOf(color: string | number): number | string {
+  if (typeof color === 'number') return color;
+  const hit = tintCache.get(color);
+  if (hit !== undefined) return hit;
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const n = parseInt(color.slice(1), 16);
+  tintCache.set(color, n);
+  return n;
+}

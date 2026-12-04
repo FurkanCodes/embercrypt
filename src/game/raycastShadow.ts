@@ -19,11 +19,15 @@ export interface LightSource {
 export const LIGHTMAP_W = 240;
 export const LIGHTMAP_H = 136;
 
+const GLOW_SIZE = 128;
+
 export class RaycastShadowMap {
   public readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly singleCanvas: HTMLCanvasElement;
   private readonly singleCtx: CanvasRenderingContext2D;
+  private readonly glowCache = new Map<number, HTMLCanvasElement>();
+  private readonly hitScratch: number[] = [];
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -58,6 +62,8 @@ export class RaycastShadowMap {
 
     accum.globalCompositeOperation = 'lighter';
 
+    const hits = this.hitScratch;
+
     for (let i = 0; i < lights.length; i++) {
       const light = lights[i];
       const lx = (light.x - camX) * sx;
@@ -68,25 +74,11 @@ export class RaycastShadowMap {
         continue;
       }
 
-      const sctx = this.singleCtx;
-      sctx.globalCompositeOperation = 'source-over';
-      sctx.clearRect(0, 0, LIGHTMAP_W, LIGHTMAP_H);
-
       const peakAlpha = Math.min(1, Math.max(0.05, light.intensity));
-      const grad = sctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
-      grad.addColorStop(0, `rgba(${light.r}, ${light.g}, ${light.b}, ${peakAlpha})`);
-      grad.addColorStop(0.42, `rgba(${light.r}, ${light.g}, ${light.b}, ${peakAlpha * 0.56})`);
-      grad.addColorStop(0.78, `rgba(${light.r}, ${light.g}, ${light.b}, ${peakAlpha * 0.16})`);
-      grad.addColorStop(1, `rgba(${light.r}, ${light.g}, ${light.b}, 0)`);
+      const glow = this.getGlow(light.r, light.g, light.b);
 
-      sctx.fillStyle = grad;
-      sctx.fillRect(lx - rad, ly - rad, rad * 2, rad * 2);
-
-      // Subtract extruded umbra polygons from every occluder in range
-      sctx.globalCompositeOperation = 'destination-out';
-      sctx.fillStyle = 'rgba(0, 0, 0, 1)';
-      const extrudeLen = rad * 1.9 + 64;
-
+      // Broad phase: which occluders can actually shade this light?
+      hits.length = 0;
       for (let o = 0; o < occluders.length; o++) {
         const rect = occluders[o];
         const rx0 = (rect.x - camX) * sx;
@@ -94,7 +86,6 @@ export class RaycastShadowMap {
         const rx1 = rx0 + rect.w * sx;
         const ry1 = ry0 + rect.h * sy;
 
-        // Broad-phase AABB cull against light radius
         if (rx1 < lx - rad || rx0 > lx + rad || ry1 < ly - rad || ry0 > ly + rad) {
           continue;
         }
@@ -102,6 +93,44 @@ export class RaycastShadowMap {
         if (lx >= rx0 && lx <= rx1 && ly >= ry0 && ly <= ry1) {
           continue;
         }
+        hits.push(o);
+      }
+
+      // Unshadowed light: composite the cached glow straight into the accumulator.
+      if (hits.length === 0) {
+        accum.globalAlpha = peakAlpha;
+        accum.drawImage(glow, lx - rad, ly - rad, rad * 2, rad * 2);
+        accum.globalAlpha = 1;
+        continue;
+      }
+
+      // Shadowed light: work only inside this light's bounding box.
+      const bx0 = Math.max(0, Math.floor(lx - rad));
+      const by0 = Math.max(0, Math.floor(ly - rad));
+      const bx1 = Math.min(LIGHTMAP_W, Math.ceil(lx + rad));
+      const by1 = Math.min(LIGHTMAP_H, Math.ceil(ly + rad));
+      const bw = bx1 - bx0;
+      const bh = by1 - by0;
+      if (bw <= 0 || bh <= 0) continue;
+
+      const sctx = this.singleCtx;
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.clearRect(bx0, by0, bw, bh);
+      sctx.globalAlpha = peakAlpha;
+      sctx.drawImage(glow, lx - rad, ly - rad, rad * 2, rad * 2);
+      sctx.globalAlpha = 1;
+
+      // Subtract extruded umbra polygons from every occluder in range
+      sctx.globalCompositeOperation = 'destination-out';
+      sctx.fillStyle = 'rgba(0, 0, 0, 1)';
+      const extrudeLen = rad * 1.9 + 64;
+
+      for (let h = 0; h < hits.length; h++) {
+        const rect = occluders[hits[h]];
+        const rx0 = (rect.x - camX) * sx;
+        const ry0 = (rect.y - camY) * sy;
+        const rx1 = rx0 + rect.w * sx;
+        const ry1 = ry0 + rect.h * sy;
 
         // Extrude back-facing edges so the front face stays lit while behind casts shadow
         if (ly > ry0) {
@@ -118,11 +147,39 @@ export class RaycastShadowMap {
         }
       }
 
-      accum.drawImage(this.singleCanvas, 0, 0);
+      accum.drawImage(this.singleCanvas, bx0, by0, bw, bh, bx0, by0, bw, bh);
     }
 
     accum.globalCompositeOperation = 'source-over';
     return this.canvas;
+  }
+
+  /**
+   * Unit-intensity radial falloff for one light colour, cached. Scaling it with
+   * globalAlpha reproduces the old per-frame gradient exactly (its stops were
+   * all multiples of the peak alpha), without rebuilding colour strings.
+   */
+  private getGlow(r: number, g: number, b: number): HTMLCanvasElement {
+    const key = ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+    let glow = this.glowCache.get(key);
+    if (glow) return glow;
+
+    if (this.glowCache.size >= 96) this.glowCache.clear();
+    glow = document.createElement('canvas');
+    glow.width = GLOW_SIZE;
+    glow.height = GLOW_SIZE;
+    const gctx = glow.getContext('2d')!;
+    const c = GLOW_SIZE / 2;
+    const grad = gctx.createRadialGradient(c, c, 0, c, c, c);
+    const rgb = `${r | 0}, ${g | 0}, ${b | 0}`;
+    grad.addColorStop(0, `rgba(${rgb}, 1)`);
+    grad.addColorStop(0.42, `rgba(${rgb}, 0.56)`);
+    grad.addColorStop(0.78, `rgba(${rgb}, 0.16)`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+    this.glowCache.set(key, glow);
+    return glow;
   }
 
   private cutShadowQuad(
