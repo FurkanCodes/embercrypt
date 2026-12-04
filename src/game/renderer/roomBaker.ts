@@ -1,0 +1,251 @@
+import { Texture } from 'pixi.js';
+import { BIOMES, PALETTE } from '../palette';
+import { TILE_SIZE } from '../rooms';
+import { SpriteBank } from '../sprites';
+import { RoomState } from '../types';
+
+export interface BiomeLightSpot {
+  x: number;
+  y: number;
+  color: string;
+  r: number;
+}
+
+export interface RoomBakeTargets {
+  albedoCanvas: HTMLCanvasElement;
+  albedoCtx: CanvasRenderingContext2D;
+  normalCanvas: HTMLCanvasElement;
+  normalCtx: CanvasRenderingContext2D;
+  minimapCanvas: HTMLCanvasElement;
+  minimapCtx: CanvasRenderingContext2D;
+  albedoTex: Texture;
+  normalTex: Texture;
+  minimapTex: Texture;
+}
+
+export function bakeRoomTextures(
+  room: RoomState,
+  sprites: SpriteBank,
+  t: RoomBakeTargets
+): BiomeLightSpot[] {
+  const texW = room.worldW * 2;
+  const texH = room.worldH * 2;
+
+  if (t.albedoCanvas.width !== texW || t.albedoCanvas.height !== texH) {
+    t.albedoCanvas.width = texW;
+    t.albedoCanvas.height = texH;
+    t.albedoCtx.imageSmoothingEnabled = false;
+
+    t.normalCanvas.width = texW;
+    t.normalCanvas.height = texH;
+    t.normalCtx.imageSmoothingEnabled = false;
+  }
+
+  if (t.minimapCanvas.width !== room.cols || t.minimapCanvas.height !== room.rows) {
+    t.minimapCanvas.width = room.cols;
+    t.minimapCanvas.height = room.rows;
+  }
+
+  const actx = t.albedoCtx;
+  const nctx = t.normalCtx;
+  const mctx = t.minimapCtx;
+  const biome = BIOMES[room.biome];
+
+  const floorSet = sprites.biomeFloorTiles[room.biome];
+  const floorNormSet = sprites.biomeFloorNormals[room.biome];
+  const wallTile = sprites.biomeWallTile[room.biome];
+  const wallNorm = sprites.biomeWallNormal[room.biome];
+  const pillarTile = sprites.biomePillarTile[room.biome];
+  const pillarNorm = sprites.biomePillarNormal[room.biome];
+  const bridgeTile = sprites.biomeBridgeTile[room.biome];
+  const bridgeNorm = sprites.biomeBridgeNormal[room.biome];
+  const chasmTile = sprites.biomeChasmEdgeTile[room.biome];
+  const chasmNorm = sprites.biomeChasmNormal[room.biome];
+  const flatNorm = sprites.flatNormal;
+
+  const lightSpots: BiomeLightSpot[] = [];
+
+  actx.fillStyle = PALETTE.BG_VOID;
+  actx.fillRect(0, 0, texW, texH);
+  nctx.fillStyle = 'rgb(128, 128, 255)';
+  nctx.fillRect(0, 0, texW, texH);
+  mctx.clearRect(0, 0, room.cols, room.rows);
+
+  const tilePx = 32; // 2x texel density per 16px world unit
+
+  // 1. Base terrain layer (albedo + normal) + minimap base footprint
+  for (let r = 0; r < room.rows; r++) {
+    for (let c = 0; c < room.cols; c++) {
+      const tile = room.tiles[r][c];
+      const px = c * tilePx;
+      const py = r * tilePx;
+
+      if (tile === 'chasm') {
+        const north = room.tiles[r - 1]?.[c];
+        if (north && north !== 'chasm') {
+          actx.drawImage(chasmTile, px, py);
+          nctx.drawImage(chasmNorm, px, py);
+        } else {
+          actx.fillStyle = '#05040a';
+          actx.fillRect(px, py, tilePx, tilePx);
+          if ((r * 17 + c * 31) % 7 === 0) {
+            actx.fillStyle = biome.runeAccent;
+            actx.fillRect(px + 12, py + 14, 2, 2);
+          }
+          nctx.drawImage(flatNorm, px, py);
+        }
+        mctx.fillStyle = 'rgba(4, 3, 8, 0.92)';
+        mctx.fillRect(c, r, 1, 1);
+      } else if (tile === 'bridge') {
+        actx.drawImage(bridgeTile, px, py);
+        nctx.drawImage(bridgeNorm, px, py);
+        mctx.fillStyle = '#473d5e';
+        mctx.fillRect(c, r, 1, 1);
+      } else if (tile === 'wall' || tile === 'pillar') {
+        mctx.fillStyle = tile === 'pillar' ? biome.wallHilite : biome.wallTrim;
+        mctx.fillRect(c, r, 1, 1);
+      } else {
+        const v = (room.floorVariants[r]?.[c] ?? 0) % floorSet.length;
+        actx.drawImage(floorSet[v], px, py);
+        nctx.drawImage(floorNormSet[v], px, py);
+        mctx.fillStyle = '#241f36';
+        mctx.fillRect(c, r, 1, 1);
+      }
+    }
+  }
+
+  // 2. Biome storytelling art at 2x resolution
+  const drawIfFloor = (img: HTMLCanvasElement, wx: number, wy: number) => {
+    const c = Math.floor(wx / TILE_SIZE);
+    const r = Math.floor(wy / TILE_SIZE);
+    if (room.tiles[r]?.[c] === 'floor') {
+      actx.drawImage(img, Math.round(wx * 2), Math.round(wy * 2), img.width * 2, img.height * 2);
+      return true;
+    }
+    return false;
+  };
+
+  if (room.biome === 'crypt') {
+    const runnerX = Math.round(room.worldW / 2 - 14);
+    for (let y = 32; y < room.worldH - 42; y += 4) {
+      const c = Math.floor(runnerX / TILE_SIZE);
+      const r = Math.floor(y / TILE_SIZE);
+      if (room.tiles[r]?.[c] !== 'floor' || room.tiles[r]?.[c + 1] !== 'floor') continue;
+      if ((y * 13) % 37 === 0) continue;
+      const rx = runnerX * 2;
+      const ry = y * 2;
+      actx.fillStyle = biome.carpetA;
+      actx.fillRect(rx, ry, 56, 8);
+      actx.fillStyle = biome.carpetB;
+      actx.fillRect(rx + 6, ry, 44, 4);
+      actx.fillStyle = PALETTE.GOLD_DARK;
+      actx.fillRect(rx + 2, ry, 2, 8);
+      actx.fillRect(rx + 52, ry, 2, 8);
+    }
+    for (const [bx, by] of [
+      [188, 112],
+      [640, 128],
+      [196, 404],
+      [636, 396],
+      [330, 268],
+    ]) {
+      drawIfFloor(sprites.bonePile, bx, by);
+    }
+  } else if (room.biome === 'catacombs') {
+    for (const [px, py, pw, ph] of [
+      [240, 148, 28, 12],
+      [610, 380, 30, 14],
+      [340, 396, 24, 10],
+      [560, 160, 24, 11],
+    ]) {
+      const c = Math.floor(px / TILE_SIZE);
+      const r = Math.floor(py / TILE_SIZE);
+      if (room.tiles[r]?.[c] !== 'floor') continue;
+      actx.fillStyle = 'rgba(20, 56, 68, 0.72)';
+      actx.beginPath();
+      actx.ellipse(px * 2, py * 2, pw * 2, ph * 2, 0, 0, Math.PI * 2);
+      actx.fill();
+      actx.fillStyle = 'rgba(77, 238, 234, 0.24)';
+      actx.fillRect(px * 2 - Math.round(pw * 0.8), py * 2 - 4, pw, 2);
+    }
+    for (const [mx, my] of [
+      [180, 108],
+      [660, 120],
+      [192, 412],
+      [640, 408],
+    ]) {
+      drawIfFloor(sprites.mossPatch, mx, my);
+    }
+    for (const [sx, sy] of [
+      [210, 184],
+      [632, 340],
+      [356, 92],
+      [516, 428],
+    ]) {
+      if (drawIfFloor(sprites.mushroomCluster, sx, sy)) {
+        lightSpots.push({ x: sx + 6, y: sy + 3, color: PALETTE.CYAN, r: 24 });
+      }
+    }
+  } else {
+    for (const [lx, ly] of [
+      [216, 132],
+      [612, 138],
+      [224, 396],
+      [608, 392],
+      [424, 266],
+    ]) {
+      if (drawIfFloor(sprites.lavaCrack, lx, ly)) {
+        lightSpots.push({ x: lx + 7, y: ly + 4, color: PALETTE.EMBER, r: 26 });
+      }
+    }
+  }
+
+  // 3. Ambient Occlusion shadow lips next to walls/pillars
+  actx.fillStyle = 'rgba(5, 4, 12, 0.44)';
+  for (let r = 0; r < room.rows; r++) {
+    for (let c = 0; c < room.cols; c++) {
+      const tile = room.tiles[r][c];
+      if (tile !== 'wall' && tile !== 'pillar') continue;
+      const px = c * tilePx;
+      const py = r * tilePx;
+      const south = room.tiles[r + 1]?.[c];
+      const east = room.tiles[r]?.[c + 1];
+      if (south && south !== 'wall' && south !== 'pillar' && south !== 'chasm') {
+        actx.fillRect(px + 4, py + tilePx, tilePx, 12);
+      }
+      if (east && east !== 'wall' && east !== 'pillar' && east !== 'chasm') {
+        actx.fillRect(px + tilePx, py + 8, 8, tilePx - 8);
+      }
+    }
+  }
+
+  // 4. Walls & Pillars + matching Normal tiles
+  for (let r = 0; r < room.rows; r++) {
+    for (let c = 0; c < room.cols; c++) {
+      const tile = room.tiles[r][c];
+      const px = c * tilePx;
+      const py = r * tilePx;
+      if (tile === 'wall') {
+        actx.drawImage(wallTile, px, py);
+        nctx.drawImage(wallNorm, px, py);
+      } else if (tile === 'pillar') {
+        actx.drawImage(pillarTile, px, py);
+        nctx.drawImage(pillarNorm, px, py);
+      }
+    }
+  }
+
+  if (room.biome === 'crypt') {
+    for (const cc of [13, 22, 31, 40]) {
+      if (room.tiles[0]?.[cc] === 'wall' && room.tiles[1]?.[cc] === 'floor') {
+        const img = sprites.wallChain;
+        actx.drawImage(img, (cc * TILE_SIZE + 6) * 2, 20, img.width * 2, img.height * 2);
+      }
+    }
+  }
+
+  t.albedoTex.source.update();
+  t.normalTex.source.update();
+  t.minimapTex.source.update();
+  return lightSpots;
+}

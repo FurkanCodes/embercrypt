@@ -1,0 +1,417 @@
+import { getUpgradeById } from '../../game/upgrades';
+import { WEAPONS } from '../../game/weapons';
+import { createEmberPanel } from '../components';
+import {
+  appendSectionHeader,
+  createPixelIcon,
+  createScreenButton,
+  formatTime,
+  ScreenContext,
+  wireMenuSound,
+} from './screenHelpers';
+
+export function renderDraftScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sprites, sound } = ctx;
+  const panel = createEmberPanel();
+  const local = engine.player;
+  const readyCount = engine.players.filter((pl) => pl.draftReady).length;
+
+  if (local.draftReady && engine.players.length > 1) {
+    appendSectionHeader(panel, 'Relic Forged', {
+      sub: `Waiting for allies (${readyCount}/${engine.players.length} ready)...`,
+    });
+    return panel;
+  }
+
+  appendSectionHeader(panel, engine.bannerText || 'Choose a Relic', {
+    sub:
+      engine.players.length > 1
+        ? `Pick your personal relic (1, 2, 3) · ${readyCount}/${engine.players.length} ready`
+        : 'Click a relic or press 1, 2, or 3',
+  });
+
+  const list = document.createElement('div');
+  list.className = 'draft-list';
+
+  engine.draftChoices.forEach((choice, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `relic-option${choice.cursed ? ' is-cursed' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'relic-head';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'relic-icon-wrap';
+    iconWrap.appendChild(createPixelIcon(sprites.relicIcons[choice.icon]));
+
+    const tag = document.createElement('span');
+    tag.className = `relic-tag${choice.cursed ? ' relic-tag--cursed' : ''}`;
+    tag.textContent = choice.tag;
+    iconWrap.appendChild(tag);
+
+    const key = document.createElement('span');
+    key.className = 'relic-key';
+    key.textContent = String(idx + 1);
+
+    head.appendChild(iconWrap);
+    head.appendChild(key);
+
+    const name = document.createElement('div');
+    name.className = 'relic-name';
+    const stacks = local.relics[choice.id] ?? 0;
+    name.textContent = stacks > 0 ? `${choice.name} +${stacks + 1}` : choice.name;
+
+    const desc = document.createElement('div');
+    desc.className = 'relic-desc';
+    desc.textContent = choice.desc;
+
+    btn.appendChild(head);
+    btn.appendChild(name);
+    btn.appendChild(desc);
+
+    wireMenuSound(sound, btn);
+    btn.addEventListener('click', () => engine.pickUpgrade(idx));
+    list.appendChild(btn);
+  });
+
+  const footer = document.createElement('div');
+  footer.className = 'draft-footer';
+  const hasFree = local.rerolls > 0;
+  const canAfford = hasFree || local.gold >= 15;
+  footer.appendChild(
+    createScreenButton(sound, {
+      label: hasFree
+        ? `Reroll (${local.rerolls} Free) [R]`
+        : `Reroll (15G · You have ${local.gold}G) [R]`,
+      variant: 'secondary',
+      size: 'sm',
+      disabled: !canAfford,
+      onClick: () => engine.rerollDraft(),
+    })
+  );
+
+  panel.appendChild(list);
+  panel.appendChild(footer);
+  return panel;
+}
+
+export function renderMerchantScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sprites, sound } = ctx;
+  const panel = createEmberPanel();
+  const local = engine.player;
+
+  appendSectionHeader(panel, 'Ember Merchant', {
+    sub: `Gold: ${local.gold}G · HP: ${local.hp}/${local.maxHp}`,
+  });
+
+  const list = document.createElement('div');
+  list.className = 'shop-list';
+
+  local.merchantItems.forEach((item, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'relic-option';
+    btn.disabled = item.sold || local.gold < item.cost;
+
+    const head = document.createElement('div');
+    head.className = 'relic-head';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'relic-icon-wrap';
+    iconWrap.appendChild(createPixelIcon(sprites.relicIcons[item.icon]));
+
+    const name = document.createElement('span');
+    name.className = 'relic-name';
+    name.textContent = item.name;
+    iconWrap.appendChild(name);
+
+    const cost = document.createElement('span');
+    cost.className = 'relic-cost';
+    cost.textContent = item.sold ? 'SOLD' : `${item.cost}G`;
+
+    head.appendChild(iconWrap);
+    head.appendChild(cost);
+
+    const desc = document.createElement('div');
+    desc.className = 'relic-desc';
+    desc.textContent = item.desc;
+
+    btn.appendChild(head);
+    btn.appendChild(desc);
+    wireMenuSound(sound, btn);
+    btn.addEventListener('click', () => engine.buyMerchantItem(idx));
+    list.appendChild(btn);
+  });
+
+  panel.appendChild(list);
+  panel.appendChild(
+    createScreenButton(sound, {
+      label: 'Leave Shop',
+      variant: 'primary',
+      isBack: true,
+      onClick: () => engine.togglePause(),
+    })
+  );
+  return panel;
+}
+
+export function renderShrineScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sprites, sound } = ctx;
+  const panel = createEmberPanel();
+  const local = engine.player;
+
+  appendSectionHeader(panel, 'Ancient Shrine', {
+    sub: `Choose one blessing · HP: ${local.hp}/${local.maxHp} · Gold: ${local.gold}G`,
+  });
+
+  const list = document.createElement('div');
+  list.className = 'draft-list';
+
+  engine.shrineOptions.forEach((opt, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'relic-option';
+    btn.disabled = !opt.affordable;
+
+    const head = document.createElement('div');
+    head.className = 'relic-head';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'relic-icon-wrap';
+    iconWrap.appendChild(createPixelIcon(sprites.relicIcons[opt.icon]));
+
+    const tag = document.createElement('span');
+    tag.className = 'relic-tag';
+    tag.textContent = opt.costLabel;
+    iconWrap.appendChild(tag);
+    head.appendChild(iconWrap);
+
+    const name = document.createElement('div');
+    name.className = 'relic-name';
+    name.textContent = opt.name;
+
+    const desc = document.createElement('div');
+    desc.className = 'relic-desc';
+    desc.textContent = opt.desc;
+
+    btn.appendChild(head);
+    btn.appendChild(name);
+    btn.appendChild(desc);
+    wireMenuSound(sound, btn);
+    btn.addEventListener('click', () => engine.chooseShrineOption(idx));
+    list.appendChild(btn);
+  });
+
+  const footer = document.createElement('div');
+  footer.className = 'draft-footer';
+  footer.appendChild(
+    createScreenButton(sound, {
+      label: 'Leave (Esc)',
+      variant: 'ghost',
+      isBack: true,
+      onClick: () => engine.togglePause(),
+    })
+  );
+
+  panel.appendChild(list);
+  panel.appendChild(footer);
+  return panel;
+}
+
+export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sprites, sound, rerender } = ctx;
+  const panel = createEmberPanel();
+  const local = engine.player;
+  const h = WEAPONS[local.weaponId];
+
+  appendSectionHeader(panel, 'Paused', {
+    sub: `${h.heroName} (${h.name}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`,
+  });
+
+  if (local.relicOrder.length > 0) {
+    const strip = document.createElement('div');
+    strip.className = 'pause-relics';
+    local.relicOrder.forEach((id) => {
+      const def = getUpgradeById(id);
+      if (!def) return;
+      const chip = document.createElement('span');
+      chip.className = 'pause-relic-chip';
+      chip.appendChild(createPixelIcon(sprites.relicIcons[def.icon]));
+      const count = local.relics[id] ?? 1;
+      const txt = document.createElement('span');
+      txt.textContent = count > 1 ? `${def.name} x${count}` : def.name;
+      chip.appendChild(txt);
+      strip.appendChild(chip);
+    });
+    panel.appendChild(strip);
+  }
+
+  const row = document.createElement('div');
+  row.className = 'action-row';
+  row.appendChild(
+    createScreenButton(sound, {
+      label: 'Resume',
+      variant: 'primary',
+      onClick: () => engine.togglePause(),
+    })
+  );
+  row.appendChild(
+    createScreenButton(sound, {
+      label: sound.isMuted() ? 'Audio: Off (M)' : 'Audio: On (M)',
+      variant: 'ghost',
+      size: 'sm',
+      showRunes: false,
+      onClick: () => {
+        sound.toggleMute();
+        rerender('paused');
+      },
+    })
+  );
+  row.appendChild(
+    createScreenButton(sound, {
+      label: sound.isMusicMuted() ? 'Music: Off (N)' : 'Music: On (N)',
+      variant: 'ghost',
+      size: 'sm',
+      showRunes: false,
+      onClick: () => {
+        sound.toggleMusicMute();
+        rerender('paused');
+      },
+    })
+  );
+
+  if (engine.role !== 'guest') {
+    row.appendChild(
+      createScreenButton(sound, {
+        label: 'Restart',
+        variant: 'secondary',
+        size: 'sm',
+        showRunes: false,
+        onClick: () => engine.startNewRun(),
+      })
+    );
+  }
+
+  row.appendChild(
+    createScreenButton(sound, {
+      label: 'Title Screen',
+      variant: 'danger',
+      size: 'sm',
+      showRunes: false,
+      isBack: true,
+      onClick: () => engine.returnToTitle(),
+    })
+  );
+
+  panel.appendChild(row);
+  return panel;
+}
+
+function buildRunSummaryPanel(
+  ctx: ScreenContext,
+  opts: {
+    kicker: string;
+    title: string;
+    sub: string;
+    stats: Array<[string, string | number]>;
+    buildActions: (container: HTMLElement) => void;
+  }
+): HTMLElement {
+  const panel = createEmberPanel();
+  const statsHtml = opts.stats
+    .map(
+      ([label, val]) =>
+        `<div class="stat-item"><span class="stat-label">${label}</span><span class="stat-value">${val}</span></div>`
+    )
+    .join('');
+
+  panel.innerHTML = `
+    <div class="kicker">${opts.kicker}</div>
+    <h2 class="section-title">${opts.title}</h2>
+    <p class="section-sub">${opts.sub}</p>
+    <div class="stats-row">${statsHtml}</div>
+  `;
+
+  const actions = document.createElement('div');
+  actions.className = 'action-row';
+  opts.buildActions(actions);
+  actions.appendChild(
+    createScreenButton(ctx.sound, {
+      id: 'btn-title',
+      label: 'Title Screen',
+      variant: 'ghost',
+      isBack: true,
+      onClick: () => ctx.engine.returnToTitle(),
+    })
+  );
+  panel.appendChild(actions);
+  return panel;
+}
+
+export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sound } = ctx;
+  const local = engine.player;
+  const h = WEAPONS[local.weaponId];
+  const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
+  const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
+
+  return buildRunSummaryPanel(ctx, {
+    kicker: 'Pyre Sanctum Conquered',
+    title: 'Crypt Cleared!',
+    sub: `${h.heroName} (${h.name}) · Heat Ascension ${local.ascensionLevel}`,
+    stats: [
+      ['Time', formatTime(local.runTime)],
+      ['Score', totalScore],
+      ['Slain', totalKills],
+      ['Level', local.level],
+    ],
+    buildActions: (actions) => {
+      if (engine.role !== 'guest') {
+        actions.appendChild(
+          createScreenButton(sound, {
+            id: 'btn-endless',
+            label: 'Continue Endless (Floor 4+)',
+            variant: 'primary',
+            onClick: () => engine.continueEndless(),
+          })
+        );
+      } else {
+        const wait = document.createElement('span');
+        wait.className = 'waiting-text';
+        wait.textContent = 'Waiting for host...';
+        actions.appendChild(wait);
+      }
+    },
+  });
+}
+
+export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sound } = ctx;
+  const local = engine.player;
+  const h = WEAPONS[local.weaponId];
+  const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
+  const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
+
+  return buildRunSummaryPanel(ctx, {
+    kicker: `Slain in ${engine.room.biomeName}`,
+    title: 'Run Ended',
+    sub: `${h.heroName} (${h.name}) · ${formatTime(local.runTime)}`,
+    stats: [
+      ['Floor', `${engine.room.floor}-${engine.room.roomIndex + 1}`],
+      ['Score', totalScore],
+      ['Slain', totalKills],
+      ['Best', engine.records.bestScore],
+    ],
+    buildActions: (actions) => {
+      actions.appendChild(
+        createScreenButton(sound, {
+          id: 'btn-retry',
+          label: 'Descend Again',
+          variant: 'primary',
+          onClick: () => engine.startNewRun(),
+        })
+      );
+    },
+  });
+}

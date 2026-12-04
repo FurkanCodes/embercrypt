@@ -1,0 +1,196 @@
+import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
+import { InputState, Player, PLAYER_ACCENTS, SaveRecords, Vec2, WeaponId } from '../types';
+import { WEAPONS } from '../weapons';
+
+export const SAVE_STORAGE_KEY = 'embercrypt_records_v2';
+
+export function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+export function defaultInput(): InputState {
+  return {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    firing: false,
+    dashPressed: false,
+    flarePressed: false,
+    skillPressed: false,
+    interactPressed: false,
+    mouseX: PLAYER_SPAWN_X,
+    mouseY: PLAYER_SPAWN_Y - 40,
+    mouseScreenX: CANVAS_W / 2,
+    mouseScreenY: CANVAS_H / 2 - 40,
+  };
+}
+
+export function createInitialPlayer(
+  id: string,
+  slot: number,
+  name: string,
+  weaponId: WeaponId,
+  ascensionLevel: number
+): Player {
+  const w = WEAPONS[weaponId];
+  const p: Player = {
+    id,
+    slot,
+    name,
+    accentColor: PLAYER_ACCENTS[slot % PLAYER_ACCENTS.length],
+    x: PLAYER_SPAWN_X,
+    y: PLAYER_SPAWN_Y,
+    vx: 0,
+    vy: 0,
+    radius: 5,
+    aimAngle: -Math.PI / 2,
+    facing: 1,
+    hp: 8,
+    maxHp: 8,
+    dashCharges: 2,
+    maxDashCharges: 2,
+    dashTimer: 0,
+    dashCooldownTimer: 0,
+    dashDirX: 0,
+    dashDirY: -1,
+    invulnTimer: 0,
+    fireTimer: 0,
+    xp: 0,
+    xpToNext: 20,
+    level: 1,
+    gold: 0,
+    kills: 0,
+    vampiricCounter: 0,
+    score: 0,
+    shotCount: 0,
+    animTime: 0,
+    moving: false,
+    flashTimer: 0,
+    weaponId,
+    heat: 0,
+    burnoutTimer: 0,
+    heatCoolDelay: 0,
+    inLightPool: false,
+    inOverdrive: false,
+    runTime: 0,
+    ascensionLevel,
+    rerolls: 1,
+    downed: false,
+    reviveProgress: 0,
+    draftReady: true,
+    draftChoices: [],
+    merchantItems: [],
+    shrineUsed: false,
+    localModal: 'none',
+    input: defaultInput(),
+    lastSafeX: PLAYER_SPAWN_X,
+    lastSafeY: PLAYER_SPAWN_Y,
+    capeHistory: [
+      { x: PLAYER_SPAWN_X, y: PLAYER_SPAWN_Y },
+      { x: PLAYER_SPAWN_X, y: PLAYER_SPAWN_Y },
+      { x: PLAYER_SPAWN_X, y: PLAYER_SPAWN_Y },
+      { x: PLAYER_SPAWN_X, y: PLAYER_SPAWN_Y },
+    ],
+    hazardCooldown: 0,
+    recoilTimer: 0,
+    stepDustTimer: 0,
+    hurtVignetteTimer: 0,
+    burnoutFlashTimer: 0,
+    skillCooldown: 0,
+    skillMaxCooldown: w.skillCooldown,
+    aegisTimer: 0,
+    aegisAngle: -Math.PI / 2,
+    aegisEmpowered: false,
+    aegisReflectCount: 0,
+    stats: {
+      moveSpeed: 98,
+      fireRate: w.fireRate,
+      damage: w.damage,
+      projectileSpeed: w.projectileSpeed,
+      extraProjectiles: 0,
+      pierce: w.pierce,
+      bounces: 0,
+      homingEveryN: 0,
+      dashCooldown: 1.5,
+      dashNova: false,
+      vampiricThreshold: 0,
+      magnetRadius: 58,
+      chainTargets: 0,
+      critChance: 0.08,
+      knockback: w.knockback,
+      heatPerShot: w.heatPerShot,
+      heatGainMult: 1,
+      heatCoolRate: 18,
+      overdriveMin: 60,
+      flareRadius: 1,
+      flareFreeze: false,
+      torchTurret: false,
+      lightRadiusMult: 1,
+      cursedDamageMult: 1,
+      cursedStartHeat: 0,
+      duskSpeedBonus: 0,
+      emberSiphon: false,
+      ashVeil: false,
+      barrelBlastMult: 1,
+      weaponSpread: w.spread,
+      weaponProjectiles: w.projectiles,
+      weaponRange: w.range,
+    },
+    relics: {},
+    relicOrder: [],
+    afterimages: [],
+  };
+  w.applyPassive(p);
+  return p;
+}
+
+export function loadRecordsFromStorage(): SaveRecords {
+  const fallback: SaveRecords = {
+    bestScore: 0,
+    bestFloor: 1,
+    winsByWeapon: { wand: 0, scattergun: 0, lance: 0 },
+    fastestClearSec: null,
+    unlockedAscension: 0,
+  };
+  try {
+    const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<SaveRecords>;
+    return {
+      bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
+      bestFloor: typeof parsed.bestFloor === 'number' ? parsed.bestFloor : 1,
+      winsByWeapon: {
+        wand: parsed.winsByWeapon?.wand ?? 0,
+        scattergun: parsed.winsByWeapon?.scattergun ?? 0,
+        lance: parsed.winsByWeapon?.lance ?? 0,
+      },
+      fastestClearSec: typeof parsed.fastestClearSec === 'number' ? parsed.fastestClearSec : null,
+      unlockedAscension: typeof parsed.unlockedAscension === 'number' ? parsed.unlockedAscension : 0,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveRecordsToStorage(records: SaveRecords): void {
+  try {
+    localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function buildJaggedArc(x1: number, y1: number, x2: number, y2: number): Vec2[] {
+  const pts: Vec2[] = [{ x: x1, y: y1 }];
+  const segments = 4;
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    pts.push({
+      x: x1 + (x2 - x1) * t + (Math.random() - 0.5) * 12,
+      y: y1 + (y2 - y1) * t + (Math.random() - 0.5) * 12,
+    });
+  }
+  pts.push({ x: x2, y: y2 });
+  return pts;
+}

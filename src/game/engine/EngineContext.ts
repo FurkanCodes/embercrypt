@@ -1,0 +1,95 @@
+import type { SoundEngine } from '../audio';
+import type { NetClient, NetRole } from '../net';
+import type {
+  BossIntroState,
+  Decal,
+  Enemy,
+  FlareRing,
+  FloatingText,
+  LightningArc,
+  MuzzleFlash,
+  Particle,
+  Pickup,
+  Player,
+  Projectile,
+  Prop,
+  PyrePillar,
+  Rect,
+  RollingKeg,
+  RoomState,
+  SaveRecords,
+  ScreenMode,
+  ShockwaveEvent,
+  SolarBeam,
+} from '../types';
+
+export interface EngineHost {
+  mode: ScreenMode;
+  role: NetRole;
+  localPlayerId: string;
+  selectedAscension: number;
+  players: Player[];
+  room: RoomState;
+  shadowOccluders: Rect[];
+  enemies: Enemy[];
+  projectiles: Projectile[];
+  particles: Particle[];
+  ambientParticles: Particle[];
+  muzzleFlashes: MuzzleFlash[];
+  floatingTexts: FloatingText[];
+  lightningArcs: LightningArc[];
+  flareRings: FlareRing[];
+  shockwaves: ShockwaveEvent[];
+  pyrePillars: PyrePillar[];
+  rollingKegs: RollingKeg[];
+  solarBeams: SolarBeam[];
+  bossIntro: BossIntroState;
+  pickups: Pickup[];
+  props: Prop[];
+  decals: Decal[];
+
+  partyLevel: number;
+  partyXp: number;
+  partyXpToNext: number;
+  draftIncludesCursed: boolean;
+  readonly player: Player;
+  nearbyInteractable: Prop | null;
+  doorVoteCounts: number[];
+  roomCode: string;
+  lobbyMembers: import('../net').LobbyMember[];
+  lobbyError: string;
+  lastUiSignature: string;
+
+  time: number;
+  hitStopTimer: number;
+  shakeTimer: number;
+  shakeIntensity: number;
+  roomTransitionAlpha: number;
+  bannerText: string;
+  bannerTimer: number;
+  roomVersion: number;
+  records: SaveRecords;
+
+  readonly sound: SoundEngine;
+  net?: NetClient;
+
+  emitSfx(name: keyof SoundEngine): void;
+  playSfxByName(name: string): void;
+  setMode(next: ScreenMode): void;
+  showBanner(text: string, duration?: number): void;
+  spawnBurst(x: number, y: number, count: number, color: string, speed: number): void;
+  spawnFloatingText(x: number, y: number, text: string, color: string): void;
+  addShake(duration: number, intensity: number): void;
+  emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;
+  spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void;
+  saveRecords(wonRun?: boolean): void;
+  checkPartyWipe(): void;
+  checkDraftCompletion(): void;
+  pushSnapshotNow(): void;
+  startNewRun(): void;
+  startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;
+  initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;
+  returnToTitle(): void;
+  handlePlayerAction(playerId: string, action: import('../net').ClientAction): void;
+  onModeChange?: (mode: ScreenMode) => void;
+}

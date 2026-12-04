@@ -261,4 +261,34 @@ export class SoundEngine {
   public trapTrigger(): void {
     this.tone('sawtooth', 380, 140, 0.1, 0.05);
   }
+
+  public skillPyre(): void {
+    this.tone('triangle', 260, 580, 0.14, 0.06, 0);
+    this.tone('sawtooth', 180, 90, 0.22, 0.07, 0.06);
+  }
+
+  public skillKeg(): void {
+    this.tone('square', 210, 140, 0.11, 0.06, 0);
+    this.tone('triangle', 150, 95, 0.14, 0.05, 0.04);
+  }
+
+  public skillParry(): void {
+    this.tone('triangle', 520, 880, 0.1, 0.06, 0);
+    this.tone('sine', 880, 1320, 0.12, 0.045, 0.03);
+  }
+
+  public parryReflect(): void {
+    this.tone('square', 740, 1480, 0.08, 0.075, 0);
+    this.tone('triangle', 980, 1760, 0.1, 0.055, 0.025);
+  }
+
+  public pillarShatter(): void {
+    this.tone('sawtooth', 130, 38, 0.34, 0.11, 0);
+    this.tone('square', 95, 34, 0.28, 0.08, 0.05);
+  }
+
+  public solarBeam(): void {
+    this.tone('sawtooth', 310, 620, 0.26, 0.08, 0);
+    this.tone('sine', 620, 940, 0.3, 0.06, 0.06);
+  }
 }

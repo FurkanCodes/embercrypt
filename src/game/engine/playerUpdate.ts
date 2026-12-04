@@ -1,0 +1,358 @@
+import { BIOMES, PALETTE } from '../palette';
+import { ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+import { Player, Prop } from '../types';
+import { moveCircleWithCollisions } from './collision';
+import { damagePlayer, firePlayerVolley, triggerDashNova, tryTriggerFlareNova } from './combat';
+import type { EngineHost } from './EngineContext';
+import { destroyProp, kindleNearbyTorches } from './hazards';
+import { clamp } from './helpers';
+import { syncLocalModalToScreenMode } from './progression';
+import { tryTriggerHeroSkill } from './skills';
+
+function tickLife<T extends { life: number }>(list: T[], dt: number): void {
+  for (let i = list.length - 1; i >= 0; i--) {
+    list[i].life -= dt;
+    if (list[i].life <= 0) {
+      list.splice(i, 1);
+    }
+  }
+}
+
+export function spawnAmbientMote(host: EngineHost, randomY = false): void {
+  const b = BIOMES[host.room?.biome ?? 'crypt'];
+  const isCatacombs = host.room?.biome === 'catacombs';
+  host.ambientParticles.push({
+    x: 24 + Math.random() * (WORLD_W - 48),
+    y: randomY ? 24 + Math.random() * (WORLD_H - 48) : WORLD_H - 22,
+    vx: (Math.random() - 0.5) * 10,
+    vy: isCatacombs ? -4 - Math.random() * 7 : -7 - Math.random() * 11,
+    size: 1.5,
+    color: b.ambientColor,
+    life: 2.5 + Math.random() * 3.5,
+    maxLife: 6,
+  });
+}
+
+export function updateShockwaves(host: EngineHost, dt: number): void {
+  for (let i = host.shockwaves.length - 1; i >= 0; i--) {
+    host.shockwaves[i].age += dt;
+    if (host.shockwaves[i].age >= host.shockwaves[i].maxAge) {
+      host.shockwaves.splice(i, 1);
+    }
+  }
+}
+
+export function updateParticles(host: EngineHost, dt: number): void {
+  for (let i = host.particles.length - 1; i >= 0; i--) {
+    const pt = host.particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) {
+      host.particles.splice(i, 1);
+      continue;
+    }
+    if (pt.gravity) pt.vy += pt.gravity * dt;
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vx *= Math.pow(0.08, dt);
+    if (!pt.gravity) pt.vy *= Math.pow(0.08, dt);
+  }
+}
+
+export function updateAmbientMotes(host: EngineHost, dt: number): void {
+  if (host.ambientParticles.length < 32 && Math.random() < dt * 6) {
+    spawnAmbientMote(host, false);
+  }
+  for (let i = host.ambientParticles.length - 1; i >= 0; i--) {
+    const m = host.ambientParticles[i];
+    m.life -= dt;
+    m.x += (m.vx + Math.sin(host.time * 2 + i) * 4) * dt;
+    m.y += m.vy * dt;
+    if (m.life <= 0 || m.y < 18) {
+      host.ambientParticles.splice(i, 1);
+    }
+  }
+}
+
+export function updateVfx(host: EngineHost, dt: number, full: boolean): void {
+  updateParticles(host, dt);
+  tickLife(host.muzzleFlashes, dt);
+  tickLife(host.flareRings, dt);
+  updateShockwaves(host, dt);
+  if (!full) return;
+
+  updateAmbientMotes(host, dt);
+  tickLife(host.lightningArcs, dt);
+  for (let i = host.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = host.floatingTexts[i];
+    ft.life -= dt;
+    if (ft.life <= 0) {
+      host.floatingTexts.splice(i, 1);
+      continue;
+    }
+    ft.y += ft.vy * dt;
+    ft.vy *= Math.pow(0.25, dt);
+  }
+}
+
+export function updateHitStopVfx(host: EngineHost, dt: number): void {
+  updateParticles(host, dt * 0.35);
+  tickLife(host.muzzleFlashes, dt);
+  tickLife(host.flareRings, dt);
+  updateShockwaves(host, dt * 0.5);
+}
+
+function pushAmbientSpark(host: EngineHost, x: number, y: number, vxSpread: number, vyBase: number): void {
+  host.particles.push({
+    x,
+    y,
+    vx: (Math.random() - 0.5) * vxSpread,
+    vy: vyBase - Math.random() * 20,
+    size: 1.5,
+    color: Math.random() < 0.5 ? PALETTE.EMBER : PALETTE.EMBER_BRIGHT,
+    life: 0.65,
+    maxLife: 0.65,
+    kind: 'spark',
+  });
+}
+
+export function updateTitleAmbient(host: EngineHost, dt: number): void {
+  host.player.animTime += dt;
+  if (Math.random() < dt * 14) {
+    pushAmbientSpark(host, WORLD_W / 2 + (Math.random() - 0.5) * 8, WORLD_H / 2 - 6, 16, -18);
+  }
+  if (Math.random() < dt * 10) {
+    const torches = host.props.filter((p) => p.kind === 'torch' && p.lit);
+    if (torches.length > 0) {
+      const t = torches[Math.floor(Math.random() * torches.length)];
+      pushAmbientSpark(host, t.x + (Math.random() - 0.5) * 4, t.y - 3, 14, -16);
+    }
+  }
+  updateParticles(host, dt);
+  updateAmbientMotes(host, dt);
+}
+
+export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
+  p.animTime += dt;
+  if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+  if (p.flashTimer > 0) p.flashTimer = Math.max(0, p.flashTimer - dt);
+  if (p.fireTimer > 0) p.fireTimer = Math.max(0, p.fireTimer - dt);
+  if (p.recoilTimer > 0) p.recoilTimer = Math.max(0, p.recoilTimer - dt);
+  if (p.hurtVignetteTimer > 0) p.hurtVignetteTimer = Math.max(0, p.hurtVignetteTimer - dt);
+  if (p.burnoutFlashTimer > 0) p.burnoutFlashTimer = Math.max(0, p.burnoutFlashTimer - dt);
+  if (p.hazardCooldown > 0) p.hazardCooldown = Math.max(0, p.hazardCooldown - dt);
+
+  if (p.capeHistory.length > 0) {
+    p.capeHistory[0] = { x: p.x, y: p.y + 1 };
+    for (let c = 1; c < p.capeHistory.length; c++) {
+      const prev = p.capeHistory[c - 1];
+      const cur = p.capeHistory[c];
+      const follow = Math.min(1, dt * 22);
+      cur.x += (prev.x - cur.x) * follow;
+      cur.y += (prev.y - cur.y) * follow;
+    }
+  }
+
+  if (p.downed) {
+    p.vx = 0;
+    p.vy = 0;
+    p.moving = false;
+    p.input.dashPressed = false;
+    p.input.flarePressed = false;
+    p.input.skillPressed = false;
+    p.input.interactPressed = false;
+    return;
+  }
+
+  const lightPoolR = 52 * p.stats.lightRadiusMult;
+  p.inLightPool =
+    host.props.some(
+      (pr) => pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - p.x, pr.y - p.y) <= lightPoolR
+    ) ||
+    host.pyrePillars.some(
+      (pil) => pil.erupted && Math.hypot(pil.x - p.x, pil.y - p.y) <= pil.radius + 32
+    );
+
+  let nearProp: Prop | null = null;
+  for (const prop of host.props) {
+    const canUse =
+      prop.kind === 'merchant' || (prop.kind === 'shrine' && !p.shrineUsed && !prop.used);
+    if (canUse && Math.hypot(prop.x - p.x, prop.y - p.y) < 34) {
+      nearProp = prop;
+      break;
+    }
+  }
+  if (p.id === host.localPlayerId) {
+    host.nearbyInteractable = nearProp;
+  }
+
+  if (p.input.interactPressed) {
+    p.input.interactPressed = false;
+    if (nearProp) {
+      if (nearProp.kind === 'merchant') {
+        p.localModal = p.localModal === 'merchant' ? 'none' : 'merchant';
+        if (p.id === host.localPlayerId) syncLocalModalToScreenMode(host);
+        host.pushSnapshotNow();
+        return;
+      }
+      if (nearProp.kind === 'shrine' && !p.shrineUsed) {
+        p.localModal = p.localModal === 'shrine' ? 'none' : 'shrine';
+        if (p.id === host.localPlayerId) syncLocalModalToScreenMode(host);
+        host.pushSnapshotNow();
+        return;
+      }
+    } else if (p.localModal === 'none') {
+      tryTriggerFlareNova(host, p);
+    }
+  }
+
+  if (p.input.flarePressed) {
+    p.input.flarePressed = false;
+    if (p.localModal === 'none') {
+      tryTriggerFlareNova(host, p);
+    }
+  }
+
+  if (p.input.skillPressed) {
+    p.input.skillPressed = false;
+    if (p.localModal === 'none') {
+      tryTriggerHeroSkill(host, p);
+    }
+  }
+
+  if (p.localModal !== 'none') {
+    p.vx = 0;
+    p.vy = 0;
+    p.moving = false;
+    return;
+  }
+
+  if (p.burnoutTimer > 0) {
+    p.burnoutTimer = Math.max(0, p.burnoutTimer - dt);
+    p.heat = Math.max(0, p.heat - 55 * dt);
+    p.inOverdrive = false;
+  } else {
+    if (p.heatCoolDelay > 0) {
+      p.heatCoolDelay = Math.max(0, p.heatCoolDelay - dt);
+    } else if (p.heat > 0) {
+      p.heat = Math.max(0, p.heat - p.stats.heatCoolRate * dt);
+    }
+    p.inOverdrive = p.heat >= p.stats.overdriveMin;
+  }
+
+  if (p.dashCharges < p.maxDashCharges) {
+    p.dashCooldownTimer += dt;
+    if (p.dashCooldownTimer >= p.stats.dashCooldown) {
+      p.dashCooldownTimer = 0;
+      p.dashCharges += 1;
+    }
+  }
+
+  p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
+  if (Math.cos(p.aimAngle) < -0.1) p.facing = -1;
+  else if (Math.cos(p.aimAngle) > 0.1) p.facing = 1;
+
+  let ix = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+  let iy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
+  const len = Math.hypot(ix, iy);
+  if (len > 0) {
+    ix /= len;
+    iy /= len;
+  }
+
+  if (p.input.dashPressed) {
+    p.input.dashPressed = false;
+    if (p.dashCharges > 0 && p.dashTimer <= 0) {
+      p.dashCharges -= 1;
+      p.dashTimer = 0.15;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.19);
+      p.heat = Math.max(0, p.heat - 10);
+      if (len > 0) {
+        p.dashDirX = ix;
+        p.dashDirY = iy;
+      } else {
+        p.dashDirX = Math.cos(p.aimAngle);
+        p.dashDirY = Math.sin(p.aimAngle);
+      }
+      host.emitSfx('dash');
+      host.spawnBurst(p.x, p.y, 10, PALETTE.CYAN, 65);
+      kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 54 : 26);
+      if (p.stats.dashNova) {
+        triggerDashNova(host, p);
+      }
+    }
+  }
+
+  const duskSpeedBoost = !p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1;
+  if (p.dashTimer > 0) {
+    p.dashTimer -= dt;
+    const dashSpeed = 315;
+    p.vx = p.dashDirX * dashSpeed;
+    p.vy = p.dashDirY * dashSpeed;
+    p.moving = true;
+    p.afterimages.push({ x: p.x, y: p.y, alpha: 0.75, facing: p.facing });
+    kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 52 : 24);
+  } else {
+    p.vx = ix * p.stats.moveSpeed * duskSpeedBoost;
+    p.vy = iy * p.stats.moveSpeed * duskSpeedBoost;
+    p.moving = len > 0;
+  }
+
+  if (p.moving) {
+    p.stepDustTimer -= dt;
+    if (p.stepDustTimer <= 0) {
+      p.stepDustTimer = p.dashTimer > 0 ? 0.04 : 0.16;
+      host.particles.push({
+        x: p.x + (Math.random() - 0.5) * 4,
+        y: p.y + 5,
+        vx: -p.vx * 0.12 + (Math.random() - 0.5) * 12,
+        vy: -6 - Math.random() * 8,
+        size: p.dashTimer > 0 ? 2 : 1.5,
+        color: p.dashTimer > 0 ? PALETTE.CYAN : '#5c5378',
+        life: 0.25,
+        maxLife: 0.25,
+        kind: 'dust',
+      });
+    }
+  }
+
+  for (let i = p.afterimages.length - 1; i >= 0; i--) {
+    p.afterimages[i].alpha -= dt * 5.2;
+    if (p.afterimages[i].alpha <= 0) {
+      p.afterimages.splice(i, 1);
+    }
+  }
+
+  const canVaultChasm = p.dashTimer > 0;
+  moveCircleWithCollisions(host.room, p, p.vx * dt, p.vy * dt, !host.room.gateLocked, canVaultChasm);
+
+  const curCol = clamp(Math.floor(p.x / TILE_SIZE), 0, ROOM_COLS - 1);
+  const curRow = clamp(Math.floor(p.y / TILE_SIZE), 0, ROOM_ROWS - 1);
+  const standingTile = host.room.tiles[curRow]?.[curCol] ?? 'floor';
+  if (!canVaultChasm) {
+    if (standingTile === 'chasm') {
+      p.x = p.lastSafeX;
+      p.y = p.lastSafeY;
+      host.spawnBurst(p.x, p.y, 10, PALETTE.VIOLET, 70);
+      damagePlayer(host, p, 1, p.x, p.y);
+    } else if (standingTile !== 'wall' && standingTile !== 'pillar') {
+      p.lastSafeX = p.x;
+      p.lastSafeY = p.y;
+    }
+  }
+
+  if (p.dashTimer > 0) {
+    for (let i = host.props.length - 1; i >= 0; i--) {
+      const prop = host.props[i];
+      if (!prop.destructible) continue;
+      if (Math.hypot(prop.x - p.x, prop.y - p.y) < prop.radius + p.radius + 4) {
+        destroyProp(host, i, p);
+      }
+    }
+  }
+
+  if (p.input.firing && p.fireTimer <= 0) {
+    firePlayerVolley(host, p);
+    const cadenceMult = p.burnoutTimer > 0 ? 0.5 : 1;
+    p.fireTimer = 1 / (p.stats.fireRate * cadenceMult);
+  }
+}

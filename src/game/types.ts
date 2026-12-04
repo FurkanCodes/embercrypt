@@ -66,6 +66,9 @@ export interface HeroDef extends WeaponDef {
   heroTitle: string;
   passiveName: string;
   passiveDesc: string;
+  skillName: string;
+  skillDesc: string;
+  skillCooldown: number;
   capeColor: string;
   capeTrim: string;
   statBars: {
@@ -180,6 +183,12 @@ export interface Player {
   stepDustTimer: number;
   hurtVignetteTimer: number;
   burnoutFlashTimer: number;
+  skillCooldown: number;
+  skillMaxCooldown: number;
+  aegisTimer: number;
+  aegisAngle: number;
+  aegisEmpowered: boolean;
+  aegisReflectCount: number;
   stats: PlayerStats;
   relics: Record<string, number>;
   relicOrder: string[];
@@ -223,6 +232,7 @@ export interface Enemy {
   blinkCooldown: number;
   hazardCooldown: number;
   targetTorchId?: number;
+  isDecoy?: boolean;
 }
 
 export interface Projectile {
@@ -291,6 +301,67 @@ export interface FlareRing {
   life: number;
   maxLife: number;
   color: string;
+}
+
+export interface ShockwaveEvent {
+  id: number;
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
+  maxRadius: number;
+  strength: number;
+  color: string;
+}
+
+export interface PyrePillar {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  radius: number;
+  fuse: number;
+  maxFuse: number;
+  erupted: boolean;
+  life: number;
+  maxLife: number;
+  empowered: boolean;
+}
+
+export interface RollingKeg {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  life: number;
+  empowered: boolean;
+}
+
+export interface SolarBeam {
+  id: number;
+  originX: number;
+  originY: number;
+  angle: number;
+  angularSpeed: number;
+  length: number;
+  width: number;
+  telegraph: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface BossIntroState {
+  active: boolean;
+  timer: number;
+  duration: number;
+  bossName: string;
+  subtitle: string;
+  bossX: number;
+  bossY: number;
 }
 
 export type PickupKind = 'xp' | 'gold' | 'heart';
@@ -405,6 +476,7 @@ export interface InputState {
   firing: boolean;
   dashPressed: boolean;
   flarePressed: boolean;
+  skillPressed: boolean;
   interactPressed: boolean;
   mouseX: number;
   mouseY: number;

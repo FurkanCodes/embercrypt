@@ -1,0 +1,971 @@
+import { MusicTrack, SoundEngine } from '../audio';
+import { ClientAction, LobbyMember, NetClient, NetRole, WorldSnapshot } from '../net';
+import { PALETTE } from '../palette';
+import {
+  allocId,
+  CANVAS_H,
+  CANVAS_W,
+  generateRoom,
+  getSpawnPosForSlot,
+  WORLD_H,
+  WORLD_W,
+} from '../rooms';
+import {
+  BossIntroState,
+  Decal,
+  DoorOption,
+  Enemy,
+  FlareRing,
+  FloatingText,
+  InputState,
+  LightningArc,
+  MuzzleFlash,
+  Particle,
+  Pickup,
+  Player,
+  Projectile,
+  Prop,
+  PyrePillar,
+  Rect,
+  RollingKeg,
+  RoomState,
+  RoomType,
+  SaveRecords,
+  ScreenMode,
+  ShockwaveEvent,
+  ShrineOption,
+  SolarBeam,
+  UpgradeDef,
+  WeaponId,
+} from '../types';
+import { rollMerchantInventory } from '../upgrades';
+import { updateEnemies } from './ai';
+import { getBossSubtitle, updateSolarBeams } from './bosses';
+import { extractShadowOccluders } from './collision';
+import { updateProjectiles } from './combat';
+import { applySnapshotToHost, attachNetHandlers, buildSnapshotFromHost } from './coopSync';
+import type { EngineHost } from './EngineContext';
+import { updateHazards, updateTorches } from './hazards';
+import { updateHeroSkills } from './skills';
+import {
+  spawnAmbientMote,
+  updateAmbientMotes,
+  updateHitStopVfx,
+  updateParticles,
+  updatePlayer,
+  updateShockwaves,
+  updateTitleAmbient,
+  updateVfx,
+} from './playerUpdate';
+import {
+  buildShrineOptionsFor,
+  checkDraftCompletion,
+  handlePlayerAction as processPlayerAction,
+  openRelicDraft,
+  syncLocalModalToScreenMode,
+  updatePickups,
+  updateRevives,
+} from './progression';
+import {
+  clamp,
+  createInitialPlayer,
+  defaultInput,
+  loadRecordsFromStorage,
+  saveRecordsToStorage,
+} from './helpers';
+
+let nextShockwaveId = 1;
+
+export class GameEngine implements EngineHost {
+  public mode: ScreenMode = 'title';
+  public role: NetRole = 'solo';
+  public localPlayerId = 'p1';
+  public selectedWeapon: WeaponId = 'wand';
+  public selectedAscension = 0;
+
+  public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
+  public room!: RoomState;
+  public shadowOccluders: Rect[] = [];
+  public enemies: Enemy[] = [];
+  public projectiles: Projectile[] = [];
+  public particles: Particle[] = [];
+  public ambientParticles: Particle[] = [];
+  public muzzleFlashes: MuzzleFlash[] = [];
+  public floatingTexts: FloatingText[] = [];
+  public lightningArcs: LightningArc[] = [];
+  public flareRings: FlareRing[] = [];
+  public shockwaves: ShockwaveEvent[] = [];
+  public pyrePillars: PyrePillar[] = [];
+  public rollingKegs: RollingKeg[] = [];
+  public solarBeams: SolarBeam[] = [];
+  public bossIntro: BossIntroState = {
+    active: false,
+    timer: 0,
+    duration: 1.25,
+    bossName: '',
+    subtitle: '',
+    bossX: WORLD_W / 2,
+    bossY: 128,
+  };
+  public pickups: Pickup[] = [];
+  public props: Prop[] = [];
+  public decals: Decal[] = [];
+
+  public partyLevel = 1;
+  public partyXp = 0;
+  public partyXpToNext = 20;
+  public draftIncludesCursed = false;
+  public nearbyInteractable: Prop | null = null;
+  public hoveredDoor: DoorOption | null = null;
+  public doorVoteCounts: number[] = [0, 0];
+  private doorVoteTimers: number[] = [0, 0];
+
+  // Lobby state
+  public roomCode = '';
+  public lobbyMembers: LobbyMember[] = [];
+  public lobbyError = '';
+  public lastUiSignature = '';
+
+  public time = 0;
+  public camX = 0;
+  public camY = 0;
+  public hitStopTimer = 0;
+  public shakeTimer = 0;
+  public shakeIntensity = 0;
+  public roomTransitionAlpha = 0;
+  private transitioningDoor: DoorOption | null = null;
+  public bannerText = '';
+  public bannerTimer = 0;
+  public roomVersion = 1;
+  public endlessVictoryTriggered = false;
+
+  private snapshotTimer = 0;
+  private guestInputTimer = 0;
+
+  public records: SaveRecords = loadRecordsFromStorage();
+  public readonly input: InputState = defaultInput();
+
+  public onModeChange?: (mode: ScreenMode) => void;
+  public net?: NetClient;
+
+  constructor(public readonly sound: SoundEngine, onModeChange?: (mode: ScreenMode) => void) {
+    this.onModeChange = onModeChange;
+    this.loadRoom(1, 0, 'combat', true);
+  }
+
+  public get player(): Player {
+    return this.players.find((p) => p.id === this.localPlayerId) ?? this.players[0];
+  }
+
+  public get draftChoices(): UpgradeDef[] {
+    return this.player.draftChoices;
+  }
+
+  public get shrineOptions(): ShrineOption[] {
+    return buildShrineOptionsFor(this, this.player);
+  }
+
+  public attachNet(net: NetClient): void {
+    attachNetHandlers(this, net);
+  }
+
+  public emitSfx(name: keyof SoundEngine): void {
+    const fn = this.sound[name];
+    if (typeof fn === 'function') {
+      (fn as () => void).call(this.sound);
+    }
+    if (this.role === 'host' && this.net?.isConnected()) {
+      this.net.sendHostEvent({ type: 'sfx', name: String(name) });
+    }
+  }
+
+  public playSfxByName(name: string): void {
+    const fn = (this.sound as unknown as Record<string, unknown>)[name];
+    if (typeof fn === 'function') {
+      (fn as () => void).call(this.sound);
+    }
+  }
+
+  public setMode(next: ScreenMode): void {
+    if (this.mode === next) return;
+    this.mode = next;
+    this.syncMusicTrack();
+    this.onModeChange?.(next);
+  }
+
+  private syncMusicTrack(): void {
+    let track: MusicTrack = 'none';
+    if (
+      this.mode === 'title' ||
+      this.mode === 'heroes' ||
+      this.mode === 'coop' ||
+      this.mode === 'records' ||
+      this.mode === 'lobby'
+    ) {
+      track = 'title';
+    } else if (
+      this.mode === 'playing' ||
+      this.mode === 'draft' ||
+      this.mode === 'merchant' ||
+      this.mode === 'shrine'
+    ) {
+      if (this.room.isBossRoom) track = 'boss';
+      else if (this.room.roomType === 'merchant' || this.room.roomType === 'shrine')
+        track = 'merchant';
+      else track = this.room.biome;
+    }
+    this.sound.setMusicTrack(track);
+  }
+
+  public saveRecords(wonRun = false): void {
+    if (this.role === 'guest') return;
+    const prev = this.records;
+    const winsByWeapon = { ...prev.winsByWeapon };
+    let fastest = prev.fastestClearSec;
+    let unlockedAsc = prev.unlockedAscension;
+
+    const p = this.player;
+    const totalScore = this.players.reduce((sum, pl) => sum + pl.score, 0);
+
+    if (wonRun) {
+      winsByWeapon[p.weaponId] = (winsByWeapon[p.weaponId] ?? 0) + 1;
+      const runSec = Math.round(p.runTime);
+      if (fastest === null || runSec < fastest) {
+        fastest = runSec;
+      }
+      unlockedAsc = Math.min(3, Math.max(unlockedAsc, p.ascensionLevel + 1));
+    }
+
+    this.records = {
+      bestScore: Math.max(prev.bestScore, totalScore),
+      bestFloor: Math.max(prev.bestFloor, this.room.floor),
+      winsByWeapon,
+      fastestClearSec: fastest,
+      unlockedAscension: unlockedAsc,
+    };
+    saveRecordsToStorage(this.records);
+  }
+
+  public setSelectedWeapon(weaponId: WeaponId): void {
+    this.selectedWeapon = weaponId;
+    if (this.mode === 'title' || this.mode === 'heroes' || this.mode === 'coop') {
+      this.player.weaponId = weaponId;
+      this.onModeChange?.(this.mode);
+    } else if (this.mode === 'lobby') {
+      this.net?.updateLobbyConfig(weaponId, this.role === 'host' ? this.selectedAscension : undefined);
+    }
+  }
+
+  public setAscensionLevel(level: number): void {
+    this.selectedAscension = clamp(level, 0, this.records.unlockedAscension);
+    if (this.mode === 'title' || this.mode === 'heroes') {
+      this.onModeChange?.(this.mode);
+    } else if (this.mode === 'lobby' && this.role === 'host') {
+      this.net?.updateLobbyConfig(this.selectedWeapon, this.selectedAscension);
+    }
+  }
+
+  public openScreen(mode: ScreenMode): void {
+    this.sound.uiConfirm();
+    this.setMode(mode);
+  }
+
+  public async hostLobby(): Promise<void> {
+    if (!this.net) return;
+    this.sound.unlock();
+    this.lobbyError = '';
+    try {
+      await this.net.hostRoom(this.selectedWeapon, this.selectedAscension);
+    } catch (err) {
+      this.lobbyError = err instanceof Error ? err.message : 'Failed to host room.';
+      this.onModeChange?.(this.mode);
+    }
+  }
+
+  public async joinLobby(code: string): Promise<void> {
+    if (!this.net) return;
+    const cleaned = code.trim().toUpperCase();
+    if (cleaned.length < 4) {
+      this.lobbyError = 'Enter a 4-character room code.';
+      this.onModeChange?.(this.mode);
+      return;
+    }
+    this.sound.unlock();
+    this.lobbyError = '';
+    try {
+      await this.net.joinRoom(cleaned, this.selectedWeapon);
+    } catch (err) {
+      this.lobbyError = err instanceof Error ? err.message : 'Failed to join room.';
+      this.onModeChange?.(this.mode);
+    }
+  }
+
+  public startLobbyRun(): void {
+    if (this.role !== 'host' || !this.net) return;
+    this.sound.unlock();
+    this.net.startRun();
+  }
+
+  public startNewRun(): void {
+    this.sound.unlock();
+    if (this.role === 'host' && this.lobbyMembers.length > 0) {
+      this.startCoopRun(this.lobbyMembers, this.selectedAscension);
+      return;
+    }
+    if (this.role === 'guest') {
+      this.net?.sendGuestAction({ type: 'request_restart' });
+      return;
+    }
+    this.role = 'solo';
+    this.localPlayerId = 'p1';
+    this.players = [
+      createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
+    ];
+    this.resetRunState();
+    this.loadRoom(1, 0, 'combat', false);
+    this.showBanner(`FLOOR 1 · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    this.setMode('playing');
+  }
+
+  public startCoopRun(members: LobbyMember[], ascension: number): void {
+    this.role = 'host';
+    this.localPlayerId = 'p1';
+    this.players = members.map((m) =>
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension)
+    );
+    this.resetRunState();
+    this.loadRoom(1, 0, 'combat', false);
+    this.showBanner(`FLOOR 1 · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    this.setMode('playing');
+    this.pushSnapshotNow();
+  }
+
+  public initGuestRun(members: LobbyMember[], ascension: number): void {
+    this.role = 'guest';
+    this.players = members.map((m) =>
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension)
+    );
+    this.resetRunState();
+    this.loadRoom(1, 0, 'combat', true);
+    this.setMode('playing');
+  }
+
+  private resetRunState(): void {
+    this.partyLevel = 1;
+    this.partyXp = 0;
+    this.partyXpToNext = 20 + (this.players.length - 1) * 10;
+    this.draftIncludesCursed = false;
+    this.transitioningDoor = null;
+    this.roomTransitionAlpha = 0;
+    this.endlessVictoryTriggered = false;
+  }
+
+  public continueEndless(): void {
+    if (this.mode !== 'victory' || this.role === 'guest') return;
+    this.sound.unlock();
+    this.endlessVictoryTriggered = true;
+    this.loadRoom(4, 0, 'combat', false);
+    this.showBanner('ENDLESS DESCENT · FLOOR 4', 2.2);
+    this.setMode('playing');
+    this.pushSnapshotNow();
+  }
+
+  public returnToTitle(): void {
+    this.net?.disconnect();
+    this.role = 'solo';
+    this.localPlayerId = 'p1';
+    this.roomCode = '';
+    this.lobbyMembers = [];
+    this.players = [
+      createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
+    ];
+    this.loadRoom(1, 0, 'combat', true);
+    this.setMode('title');
+  }
+
+  public togglePause(): void {
+    const local = this.player;
+    if (local.localModal !== 'none') {
+      if (this.role === 'guest') {
+        this.net?.sendGuestAction({ type: 'close_local_modal' });
+        local.localModal = 'none';
+        this.setMode('playing');
+      } else {
+        local.localModal = 'none';
+        syncLocalModalToScreenMode(this);
+      }
+      return;
+    }
+
+    if (this.role !== 'solo') {
+      if (this.mode === 'playing') this.setMode('paused');
+      else if (this.mode === 'paused') this.setMode('playing');
+      return;
+    }
+
+    if (this.mode === 'playing') {
+      this.setMode('paused');
+    } else if (this.mode === 'paused' || this.mode === 'merchant' || this.mode === 'shrine') {
+      this.setMode('playing');
+    }
+  }
+
+  public pauseIfPlaying(): void {
+    if (this.role === 'solo' && this.mode === 'playing') {
+      this.setMode('paused');
+    }
+  }
+
+  public pickUpgrade(index: number): void {
+    if (this.role === 'guest') {
+      this.sound.unlock();
+      this.net?.sendGuestAction({ type: 'pick_upgrade', index });
+      return;
+    }
+    this.handlePlayerAction(this.localPlayerId, { type: 'pick_upgrade', index });
+  }
+
+  public rerollDraft(): void {
+    if (this.role === 'guest') {
+      this.sound.unlock();
+      this.net?.sendGuestAction({ type: 'reroll_draft' });
+      return;
+    }
+    this.handlePlayerAction(this.localPlayerId, { type: 'reroll_draft' });
+  }
+
+  public buyMerchantItem(index: number): void {
+    if (this.role === 'guest') {
+      this.sound.unlock();
+      this.net?.sendGuestAction({ type: 'buy_merchant', index });
+      return;
+    }
+    this.handlePlayerAction(this.localPlayerId, { type: 'buy_merchant', index });
+  }
+
+  public chooseShrineOption(index: number): void {
+    if (this.role === 'guest') {
+      this.sound.unlock();
+      this.net?.sendGuestAction({ type: 'choose_shrine', index });
+      return;
+    }
+    this.handlePlayerAction(this.localPlayerId, { type: 'choose_shrine', index });
+  }
+
+  public handlePlayerAction(playerId: string, action: ClientAction): void {
+    processPlayerAction(this, playerId, action);
+  }
+
+  public checkDraftCompletion(): void {
+    checkDraftCompletion(this);
+  }
+
+  public showBanner(text: string, duration = 1.8): void {
+    this.bannerText = text;
+    this.bannerTimer = duration;
+  }
+
+  private loadRoom(
+    floor: number,
+    roomIndex: number,
+    roomType: RoomType,
+    isTitlePreview: boolean
+  ): void {
+    const lead = this.players[0];
+    const generated = generateRoom(
+      floor,
+      roomIndex,
+      roomType,
+      lead,
+      lead.ascensionLevel,
+      this.players.length,
+      isTitlePreview
+    );
+    this.room = generated.room;
+    this.shadowOccluders = extractShadowOccluders(this.room);
+    this.props = generated.props;
+    this.enemies = isTitlePreview ? [] : generated.enemies;
+    this.projectiles = [];
+    this.particles = [];
+    this.ambientParticles = [];
+    this.muzzleFlashes = [];
+    this.floatingTexts = [];
+    this.lightningArcs = [];
+    this.flareRings = [];
+    this.shockwaves = [];
+    this.pyrePillars = [];
+    this.rollingKegs = [];
+    this.solarBeams = [];
+    this.bossIntro = {
+      active: false,
+      timer: 0,
+      duration: 1.25,
+      bossName: '',
+      subtitle: '',
+      bossX: WORLD_W / 2,
+      bossY: 128,
+    };
+    this.pickups = [];
+    this.decals = [];
+    this.nearbyInteractable = null;
+    this.hoveredDoor = null;
+    this.doorVoteCounts = [0, 0];
+    this.doorVoteTimers = [0, 0];
+
+    for (let i = 0; i < 24; i++) {
+      spawnAmbientMote(this, true);
+    }
+
+    const count = this.players.length;
+    this.players.forEach((p, idx) => {
+      const sp = isTitlePreview
+        ? { x: WORLD_W / 2, y: WORLD_H / 2 + 44 }
+        : getSpawnPosForSlot(idx, count);
+      p.x = sp.x;
+      p.y = sp.y;
+      p.lastSafeX = sp.x;
+      p.lastSafeY = sp.y;
+      p.capeHistory = [
+        { x: sp.x, y: sp.y },
+        { x: sp.x, y: sp.y },
+        { x: sp.x, y: sp.y },
+        { x: sp.x, y: sp.y },
+      ];
+      p.vx = 0;
+      p.vy = 0;
+      p.dashTimer = 0;
+      p.burnoutTimer = 0;
+      p.hazardCooldown = 0;
+      p.aegisTimer = 0;
+      p.skillCooldown = 0;
+      p.heat = p.stats.cursedStartHeat;
+      p.afterimages = [];
+      p.localModal = 'none';
+      p.shrineUsed = false;
+      p.merchantItems =
+        this.room.roomType === 'merchant' ? rollMerchantInventory(p, floor) : [];
+      if (p.downed) {
+        p.downed = false;
+        p.reviveProgress = 0;
+        p.hp = Math.max(2, Math.ceil(p.maxHp * 0.5));
+      }
+    });
+
+    if (isTitlePreview) {
+      this.camX = Math.round(WORLD_W / 2 - CANVAS_W / 2);
+      this.camY = Math.round(WORLD_H / 2 - CANVAS_H / 2);
+    } else {
+      const local = this.player;
+      this.camX = clamp(local.x - CANVAS_W / 2, 0, WORLD_W - CANVAS_W);
+      this.camY = clamp(local.y - CANVAS_H / 2, 0, WORLD_H - CANVAS_H);
+    }
+
+    this.roomVersion++;
+
+    if (!isTitlePreview && this.role !== 'guest') {
+      this.syncMusicTrack();
+      if (this.room.isBossRoom) {
+        const bossEnt = this.enemies.find((e) => e.kind === 'boss');
+        this.bossIntro = {
+          active: true,
+          timer: 1.25,
+          duration: 1.25,
+          bossName: this.room.bossName.toUpperCase(),
+          subtitle: getBossSubtitle(bossEnt?.bossVariant),
+          bossX: bossEnt?.x ?? WORLD_W / 2,
+          bossY: bossEnt?.y ?? 128,
+        };
+        this.emitSfx('bossRoar');
+        this.addShake(0.32, 3.2);
+        this.emitShockwave(this.bossIntro.bossX, this.bossIntro.bossY, 120, 0.045, 0.45, PALETTE.EMBER_BRIGHT);
+      } else if (this.room.roomType === 'merchant') {
+        this.showBanner('EMBER MERCHANT · PRESS E TO TRADE', 2.4);
+      } else if (this.room.roomType === 'shrine') {
+        this.showBanner('ANCIENT SHRINE · PRESS E TO COMMUNE', 2.4);
+      } else if (this.room.roomType === 'cursed') {
+        this.showBanner('CURSED VAULT · HIGH RISK', 2.0);
+      }
+    }
+  }
+
+  public update(rawDt: number): void {
+    const dt = Math.max(0, Math.min(rawDt, 0.05));
+    this.time += dt;
+
+    if (
+      this.mode === 'title' ||
+      this.mode === 'heroes' ||
+      this.mode === 'coop' ||
+      this.mode === 'records' ||
+      this.mode === 'lobby'
+    ) {
+      const targetCamX = Math.round(WORLD_W / 2 - CANVAS_W / 2);
+      const targetCamY = Math.round(WORLD_H / 2 - CANVAS_H / 2);
+      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6);
+      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6);
+      updateTitleAmbient(this, dt);
+      return;
+    }
+
+    if (this.role === 'guest') {
+      const prevVersion = this.roomVersion;
+      this.updateGuestClient(dt);
+      if (this.roomVersion !== prevVersion && this.room) {
+        this.shadowOccluders = extractShadowOccluders(this.room);
+      }
+      updateShockwaves(this, dt);
+      return;
+    }
+
+    if (this.mode !== 'playing' && this.role === 'solo') {
+      return;
+    }
+
+    if (this.mode === 'draft' || this.mode === 'victory' || this.mode === 'gameover') {
+      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      return;
+    }
+
+    this.updateCameraSway(dt);
+    this.input.mouseX = clamp((this.input.mouseScreenX ?? CANVAS_W / 2) + this.camX, 0, WORLD_W);
+    this.input.mouseY = clamp((this.input.mouseScreenY ?? CANVAS_H / 2) + this.camY, 0, WORLD_H);
+
+    this.syncLocalInputToPlayer(this.players[0]);
+
+    for (const p of this.players) {
+      p.runTime += dt;
+    }
+
+    this.updateCameraSway(dt);
+
+    if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+
+    if (this.bossIntro.active) {
+      this.bossIntro.timer = Math.max(0, this.bossIntro.timer - dt);
+      const elapsed = this.bossIntro.duration - this.bossIntro.timer;
+      if (elapsed < 0.8) {
+        const bx = clamp(this.bossIntro.bossX - CANVAS_W / 2, 0, Math.max(0, WORLD_W - CANVAS_W));
+        const by = clamp(this.bossIntro.bossY - CANVAS_H / 2, 0, Math.max(0, WORLD_H - CANVAS_H));
+        this.camX += (bx - this.camX) * Math.min(1, dt * 8);
+        this.camY += (by - this.camY) * Math.min(1, dt * 8);
+      } else {
+        this.updateCameraSway(dt);
+      }
+      updateParticles(this, dt);
+      updateAmbientMotes(this, dt);
+      updateShockwaves(this, dt);
+      if (this.bossIntro.timer <= 0) {
+        this.bossIntro.active = false;
+      }
+      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      return;
+    }
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      updateHitStopVfx(this, dt);
+      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      return;
+    }
+
+    if (this.transitioningDoor) {
+      this.roomTransitionAlpha += dt * 4.5;
+      if (this.roomTransitionAlpha >= 1) {
+        this.advanceToDoor(this.transitioningDoor);
+      }
+      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      return;
+    } else if (this.roomTransitionAlpha > 0) {
+      this.roomTransitionAlpha = Math.max(0, this.roomTransitionAlpha - dt * 4.5);
+    }
+
+    for (const p of this.players) {
+      updatePlayer(this, p, dt);
+    }
+    updateRevives(this, dt);
+    updateHazards(this, dt);
+    updateTorches(this, dt);
+    updateHeroSkills(this, dt);
+    updateEnemies(this, dt);
+    updateSolarBeams(this, dt);
+    updateProjectiles(this, dt);
+    updatePickups(this, dt);
+    updateVfx(this, dt, true);
+    this.checkRoomClearAndDoors(dt);
+
+    if (this.role === 'host') {
+      this.tickSnapshotBroadcast(dt);
+    }
+  }
+
+  private syncLocalInputToPlayer(p: Player): void {
+    p.input.up = this.input.up;
+    p.input.down = this.input.down;
+    p.input.left = this.input.left;
+    p.input.right = this.input.right;
+    p.input.firing = this.input.firing;
+    p.input.mouseX = this.input.mouseX;
+    p.input.mouseY = this.input.mouseY;
+    if (this.input.dashPressed) {
+      p.input.dashPressed = true;
+      this.input.dashPressed = false;
+    }
+    if (this.input.flarePressed) {
+      p.input.flarePressed = true;
+      this.input.flarePressed = false;
+    }
+    if (this.input.skillPressed) {
+      p.input.skillPressed = true;
+      this.input.skillPressed = false;
+    }
+    if (this.input.interactPressed) {
+      p.input.interactPressed = true;
+      this.input.interactPressed = false;
+    }
+  }
+
+  private updateCameraSway(dt: number): void {
+    const local = this.player;
+    const msx = this.input.mouseScreenX ?? CANVAS_W / 2;
+    const msy = this.input.mouseScreenY ?? CANVAS_H / 2;
+    const aimOffsetX = clamp(((msx - CANVAS_W / 2) / (CANVAS_W / 2)) * 24, -24, 24);
+    const aimOffsetY = clamp(((msy - CANVAS_H / 2) / (CANVAS_H / 2)) * 16, -16, 16);
+    const targetX = clamp(local.x - CANVAS_W / 2 + aimOffsetX, 0, Math.max(0, WORLD_W - CANVAS_W));
+    const targetY = clamp(local.y - CANVAS_H / 2 + aimOffsetY, 0, Math.max(0, WORLD_H - CANVAS_H));
+    const lerpT = Math.min(1, dt * 9);
+    this.camX += (targetX - this.camX) * lerpT;
+    this.camY += (targetY - this.camY) * lerpT;
+  }
+
+  private updateGuestClient(dt: number): void {
+    if (this.bossIntro.active) {
+      const elapsed = this.bossIntro.duration - this.bossIntro.timer;
+      if (elapsed < 0.8) {
+        const bx = clamp(this.bossIntro.bossX - CANVAS_W / 2, 0, Math.max(0, WORLD_W - CANVAS_W));
+        const by = clamp(this.bossIntro.bossY - CANVAS_H / 2, 0, Math.max(0, WORLD_H - CANVAS_H));
+        this.camX += (bx - this.camX) * Math.min(1, dt * 8);
+        this.camY += (by - this.camY) * Math.min(1, dt * 8);
+      } else {
+        this.updateCameraSway(dt);
+      }
+    } else {
+      this.updateCameraSway(dt);
+    }
+    this.input.mouseX = clamp((this.input.mouseScreenX ?? CANVAS_W / 2) + this.camX, 0, WORLD_W);
+    this.input.mouseY = clamp((this.input.mouseScreenY ?? CANVAS_H / 2) + this.camY, 0, WORLD_H);
+    if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+
+    const hasDiscrete =
+      this.input.dashPressed ||
+      this.input.flarePressed ||
+      this.input.skillPressed ||
+      this.input.interactPressed;
+    this.guestInputTimer -= dt;
+    if (hasDiscrete || this.guestInputTimer <= 0) {
+      this.guestInputTimer = 1 / 30;
+      const sendPayload: InputState = { ...this.input };
+      this.input.dashPressed = false;
+      this.input.flarePressed = false;
+      this.input.skillPressed = false;
+      this.input.interactPressed = false;
+      this.net?.sendGuestInput(sendPayload);
+    }
+  }
+
+  private advanceToDoor(door: DoorOption): void {
+    this.transitioningDoor = null;
+    let nextFloor = this.room.floor;
+    let nextIndex = this.room.roomIndex + 1;
+    let nextType = door.roomType;
+
+    if (door.isFloorAdvance || nextIndex >= 4) {
+      nextFloor += 1;
+      nextIndex = 0;
+      nextType = 'combat';
+    }
+
+    this.loadRoom(nextFloor, nextIndex, nextType, false);
+    this.saveRecords(false);
+    if (!this.room.isBossRoom && nextType === 'combat') {
+      this.showBanner(
+        `FLOOR ${nextFloor} · ${this.room.biomeName.toUpperCase()} (${nextIndex + 1}/4)`,
+        1.6
+      );
+    }
+    this.pushSnapshotNow();
+  }
+
+  public checkPartyWipe(): void {
+    if (this.players.every((pl) => pl.hp <= 0 || pl.downed)) {
+      this.saveRecords(false);
+      this.emitSfx('gameOver');
+      this.setMode('gameover');
+      this.pushSnapshotNow();
+    }
+  }
+
+  public spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 28 + Math.random() * 24;
+    this.pickups.push({
+      id: allocId(),
+      kind,
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      value,
+      bobPhase: Math.random() * Math.PI * 2,
+      life: 30,
+    });
+  }
+
+  private checkRoomClearAndDoors(dt: number): void {
+    if (!this.room.cleared && this.enemies.length === 0) {
+      this.room.cleared = true;
+      this.room.gateLocked = false;
+      this.emitSfx('doorOpen');
+      for (const pl of this.players) {
+        if (pl.downed) {
+          pl.downed = false;
+          pl.reviveProgress = 0;
+          pl.hp = Math.max(2, Math.min(pl.maxHp, 2));
+          this.spawnFloatingText(pl.x, pl.y - 12, 'REVIVED!', PALETTE.CYAN);
+        }
+      }
+      this.saveRecords(false);
+
+      if (this.room.isBossRoom && !this.room.bossRewardGiven) {
+        this.room.bossRewardGiven = true;
+        for (const pl of this.players) {
+          pl.hp = Math.min(pl.maxHp, pl.hp + 2);
+        }
+        if (this.room.floor === 3 && !this.endlessVictoryTriggered) {
+          this.saveRecords(true);
+          this.emitSfx('victoryFanfare');
+          this.setMode('victory');
+          this.pushSnapshotNow();
+          return;
+        }
+        this.showBanner('BOSS VANQUISHED · CHOOSE NEXT PATH', 2.4);
+        openRelicDraft(this, 'BOSS REWARD · CLAIM A RELIC', true);
+      } else if (this.room.cursedRewardPending) {
+        this.room.cursedRewardPending = false;
+        for (const pl of this.players) {
+          pl.gold += 10;
+        }
+        this.showBanner('VAULT PURGED · +10 GOLD & CURSED RELIC', 2.2);
+        openRelicDraft(this, 'CURSED VAULT · CLAIM A RELIC', true);
+      } else {
+        this.showBanner('CHAMBER CLEAR · CHOOSE A DOOR', 1.8);
+      }
+    }
+
+    this.hoveredDoor = null;
+    if (!this.room.gateLocked && !this.transitioningDoor) {
+      const living = this.players.filter((pl) => !pl.downed);
+      const livingCount = Math.max(1, living.length);
+
+      this.room.doors.forEach((door, idx) => {
+        const g = door.rect;
+        const inDoor = living.filter(
+          (pl) => pl.x >= g.x + 2 && pl.x <= g.x + g.w - 2 && pl.y <= g.y + g.h + 7
+        );
+        this.doorVoteCounts[idx] = inDoor.length;
+        if (inDoor.length > 0) {
+          this.doorVoteTimers[idx] += dt;
+          if (inDoor.length >= livingCount || this.doorVoteTimers[idx] >= 2.0) {
+            this.transitioningDoor = door;
+          }
+        } else {
+          this.doorVoteTimers[idx] = 0;
+        }
+      });
+    }
+  }
+
+  public spawnBurst(x: number, y: number, count: number, color: string, speed: number): void {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speed * (0.35 + Math.random() * 0.75);
+      const life = 0.18 + Math.random() * 0.28;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 1.5 + Math.random() * 1.8,
+        color,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  public spawnFloatingText(x: number, y: number, text: string, color: string): void {
+    this.floatingTexts.push({
+      x,
+      y,
+      vy: -22,
+      text,
+      color,
+      life: 0.65,
+      maxLife: 0.65,
+    });
+  }
+
+  public addShake(duration: number, intensity: number): void {
+    this.shakeTimer = Math.max(this.shakeTimer, duration);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  public emitShockwave(
+    x: number,
+    y: number,
+    maxRadius: number,
+    strength: number,
+    maxAge: number,
+    color: string
+  ): void {
+    this.shockwaves.push({
+      id: nextShockwaveId++,
+      x,
+      y,
+      age: 0,
+      maxAge,
+      maxRadius,
+      strength,
+      color,
+    });
+    if (this.shockwaves.length > 4) {
+      this.shockwaves.shift();
+    }
+  }
+
+  private tickSnapshotBroadcast(dt: number): void {
+    this.snapshotTimer -= dt;
+    if (this.snapshotTimer <= 0) {
+      this.snapshotTimer = 1 / 30;
+      this.pushSnapshotNow();
+    }
+  }
+
+  public pushSnapshotNow(): void {
+    if (this.role !== 'host' || !this.net?.isConnected()) return;
+    this.net.sendHostSnapshot(this.buildSnapshot());
+  }
+
+  public buildSnapshot(): WorldSnapshot {
+    return buildSnapshotFromHost(this);
+  }
+
+  public applySnapshot(snap: WorldSnapshot): void {
+    const prevVersion = this.roomVersion;
+    applySnapshotToHost(this, snap);
+    if (this.roomVersion !== prevVersion && this.room) {
+      this.shadowOccluders = extractShadowOccluders(this.room);
+    }
+  }
+}

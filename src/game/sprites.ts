@@ -1,3 +1,4 @@
+import { createFlatNormalTile, generateNormalMap } from './normalMap';
 import { BIOMES, BiomePalette, PALETTE } from './palette';
 import { drawPixelText, measurePixelText } from './pixelFont';
 import { BiomeId, WeaponId } from './types';
@@ -98,124 +99,221 @@ function buildPair(rows: string[], extraLegend?: ColorLegend): SpritePair {
   return { normal, flipped, flash, flashFlipped, w: normal.width, h: normal.height };
 }
 
+/** Upscale an 18x19 hero SpritePair to crisp 2x (36x38) with bevel shading and per-frame offset. */
+function buildHero2xPair(src: SpritePair, yBobPx = 0, footShiftPx = 0): SpritePair {
+  const w = src.w * 2;
+  const h = src.h * 2;
+  const normal = makeCanvas(w, h);
+  const ctx = normal.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  // Draw upper body (top 72%) with subtle vertical breath bob
+  const upperSrcH = Math.floor(src.h * 0.72);
+  ctx.drawImage(src.normal, 0, 0, src.w, upperSrcH, 0, yBobPx, w, upperSrcH * 2);
+  // Draw lower robes/boots with slight horizontal stride shift
+  const lowerSrcH = src.h - upperSrcH;
+  ctx.drawImage(
+    src.normal,
+    0,
+    upperSrcH,
+    src.w,
+    lowerSrcH,
+    footShiftPx,
+    upperSrcH * 2 + Math.round(yBobPx * 0.5),
+    w,
+    lowerSrcH * 2
+  );
+
+  // Add subtle 1px top-left specular bevel inside non-outline opaque pixels
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const isSolid = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 20;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = (y * w + x) * 4;
+      if (d[idx + 3] < 200) continue;
+      // Only lighten bright interior pixels whose pixel above is darker outline
+      const aboveIdx = ((y - 1) * w + x) * 4;
+      const lum = d[idx] + d[idx + 1] + d[idx + 2];
+      const aboveLum = d[aboveIdx] + d[aboveIdx + 1] + d[aboveIdx + 2];
+      if (lum > 140 && isSolid(x, y - 1) && aboveLum < 100 && (x + y) % 2 === 0) {
+        d[idx] = Math.min(255, d[idx] + 22);
+        d[idx + 1] = Math.min(255, d[idx + 1] + 20);
+        d[idx + 2] = Math.min(255, d[idx + 2] + 24);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const flipped = flipCanvasX(normal);
+  const flash = makeFlashCanvas(normal);
+  const flashFlipped = flipCanvasX(flash);
+  return { normal, flipped, flash, flashFlipped, w, h };
+}
+
 function buildCalmFloorTile(variant: number, biome: BiomePalette): HTMLCanvasElement {
-  const c = makeCanvas(16, 16);
+  const c = makeCanvas(32, 32);
   const ctx = c.getContext('2d')!;
 
   ctx.fillStyle = variant % 2 === 0 ? biome.slabA : biome.slabB;
-  ctx.fillRect(0, 0, 16, 16);
+  ctx.fillRect(0, 0, 32, 32);
 
+  // Subtle carved stone grain
+  ctx.fillStyle = biome.slabHighlight;
+  ctx.globalAlpha = 0.28;
+  for (let i = 0; i < 6; i++) {
+    const gx = (i * 11 + variant * 7) % 28 + 2;
+    const gy = (i * 17 + variant * 5) % 26 + 2;
+    ctx.fillRect(gx, gy, 2, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Chiseled 2px mortar seams + chamfered top/left highlights
   ctx.fillStyle = biome.mortar;
-  ctx.fillRect(0, 15, 16, 1);
-  ctx.fillRect(15, 0, 1, 16);
+  ctx.fillRect(0, 30, 32, 2);
+  ctx.fillRect(30, 0, 2, 32);
 
   ctx.fillStyle = biome.slabHighlight;
-  ctx.fillRect(1, 0, 13, 1);
-  ctx.fillRect(0, 1, 1, 13);
+  ctx.fillRect(2, 1, 27, 1);
+  ctx.fillRect(1, 2, 1, 27);
+  ctx.fillStyle = biome.slabCrack;
+  ctx.fillRect(2, 29, 27, 1);
 
   if (variant === 2) {
+    // Split twin-ashlar stone seam
     ctx.fillStyle = biome.mortar;
-    ctx.fillRect(8, 1, 1, 14);
+    ctx.fillRect(15, 2, 2, 28);
     ctx.fillStyle = biome.slabHighlight;
-    ctx.fillRect(9, 1, 1, 12);
+    ctx.fillRect(17, 2, 1, 26);
   } else if (variant === 3) {
+    // Detailed diagonal flagstone fracture
     ctx.fillStyle = biome.slabCrack;
-    ctx.fillRect(4, 4, 2, 1);
-    ctx.fillRect(6, 5, 1, 2);
-    ctx.fillRect(7, 7, 2, 1);
-    ctx.fillRect(9, 8, 1, 1);
-  } else if (variant === 4) {
+    ctx.fillRect(6, 7, 4, 2);
+    ctx.fillRect(10, 9, 3, 2);
+    ctx.fillRect(13, 11, 2, 3);
+    ctx.fillRect(15, 14, 4, 2);
+    ctx.fillRect(19, 16, 3, 2);
     ctx.fillStyle = biome.slabHighlight;
-    ctx.fillRect(4, 10, 1, 1);
-    ctx.fillRect(11, 5, 1, 1);
+    ctx.fillRect(7, 6, 3, 1);
+    ctx.fillRect(16, 13, 3, 1);
+  } else if (variant === 4) {
+    // Weathered pits and micro-pebbles
+    ctx.fillStyle = biome.slabHighlight;
+    ctx.fillRect(7, 20, 2, 2);
+    ctx.fillRect(22, 9, 2, 2);
     ctx.fillStyle = biome.slabCrack;
-    ctx.fillRect(10, 11, 2, 1);
+    ctx.fillRect(8, 22, 2, 1);
+    ctx.fillRect(19, 22, 5, 2);
   } else if (variant === 5) {
+    // Carved arcane floor sigil
     ctx.fillStyle = biome.runeAccent;
-    ctx.fillRect(6, 5, 4, 1);
-    ctx.fillRect(7, 6, 2, 3);
-    ctx.fillRect(6, 9, 4, 1);
+    ctx.fillRect(11, 9, 10, 2);
+    ctx.fillRect(15, 11, 2, 10);
+    ctx.fillRect(11, 21, 10, 2);
+    ctx.fillRect(9, 14, 2, 4);
+    ctx.fillRect(21, 14, 2, 4);
   }
 
   return c;
 }
 
 function buildWallTile(isPillar: boolean, biome: BiomePalette): HTMLCanvasElement {
-  const c = makeCanvas(16, 16);
+  const c = makeCanvas(32, 32);
   const ctx = c.getContext('2d')!;
 
+  // Upper horizontal parapet cap (top 18px of 32px)
   ctx.fillStyle = biome.wallTop;
-  ctx.fillRect(0, 0, 16, 9);
+  ctx.fillRect(0, 0, 32, 18);
   ctx.fillStyle = biome.wallHilite;
-  ctx.fillRect(0, 0, 16, 1);
+  ctx.fillRect(0, 0, 32, 2);
   ctx.fillStyle = biome.wallTrim;
-  ctx.fillRect(1, 2, 14, 5);
+  ctx.fillRect(2, 4, 28, 10);
   ctx.fillStyle = biome.wallHilite;
-  ctx.fillRect(2, 2, 12, 1);
+  ctx.fillRect(3, 4, 26, 2);
   ctx.fillStyle = biome.mortar;
-  ctx.fillRect(0, 8, 16, 1);
+  ctx.fillRect(0, 16, 32, 2);
 
+  // Lower south-facing masonry block courses
   ctx.fillStyle = biome.wallFace;
-  ctx.fillRect(0, 9, 16, 7);
+  ctx.fillRect(0, 18, 32, 14);
   ctx.fillStyle = PALETTE.OUTLINE;
-  ctx.fillRect(0, 15, 16, 1);
+  ctx.fillRect(0, 30, 32, 2);
 
+  // Beveled stone brick joints
   ctx.fillStyle = biome.mortar;
-  ctx.fillRect(0, 12, 16, 1);
-  ctx.fillRect(7, 9, 1, 3);
-  ctx.fillRect(3, 13, 1, 2);
-  ctx.fillRect(12, 13, 1, 2);
+  ctx.fillRect(0, 24, 32, 2);
+  ctx.fillRect(14, 18, 2, 6);
+  ctx.fillRect(6, 26, 2, 4);
+  ctx.fillRect(24, 26, 2, 4);
+  ctx.fillStyle = biome.wallHilite;
+  ctx.fillRect(1, 19, 12, 1);
+  ctx.fillRect(17, 19, 14, 1);
+  ctx.fillRect(9, 26, 14, 1);
 
   if (isPillar) {
     ctx.fillStyle = biome.wallHilite;
-    ctx.fillRect(0, 0, 1, 14);
+    ctx.fillRect(0, 0, 2, 29);
     ctx.fillStyle = PALETTE.OUTLINE;
-    ctx.fillRect(15, 0, 1, 16);
+    ctx.fillRect(30, 0, 2, 32);
+    // Ornamental inlaid brazier-gem trim on pillar face
     ctx.fillStyle = biome.pillarAccent;
-    ctx.fillRect(6, 4, 4, 2);
+    ctx.fillRect(11, 8, 10, 4);
     ctx.fillStyle = biome.accentGlow;
-    ctx.fillRect(7, 4, 2, 1);
+    ctx.fillRect(13, 9, 6, 2);
+    ctx.fillStyle = biome.pillarAccent;
+    ctx.fillRect(13, 21, 6, 3);
   }
   return c;
 }
 
 function buildBridgeTile(biome: BiomePalette): HTMLCanvasElement {
-  const c = makeCanvas(16, 16);
+  const c = makeCanvas(32, 32);
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = biome.wallTrim;
-  ctx.fillRect(0, 0, 16, 16);
+  ctx.fillRect(0, 0, 32, 32);
   ctx.fillStyle = biome.slabB;
-  ctx.fillRect(1, 1, 14, 14);
-  // Stone planks & rivets
+  ctx.fillRect(2, 2, 28, 28);
+  // Crisp stone & ironwork bridge planks
   ctx.fillStyle = biome.mortar;
-  ctx.fillRect(0, 7, 16, 1);
-  ctx.fillRect(7, 0, 1, 8);
-  ctx.fillRect(11, 8, 1, 8);
+  ctx.fillRect(0, 14, 32, 2);
+  ctx.fillRect(14, 0, 2, 16);
+  ctx.fillRect(22, 16, 2, 16);
   ctx.fillStyle = biome.wallHilite;
-  ctx.fillRect(0, 0, 16, 1);
-  ctx.fillRect(0, 15, 16, 1);
+  ctx.fillRect(0, 0, 32, 2);
+  ctx.fillRect(0, 30, 32, 2);
+  ctx.fillRect(2, 16, 18, 1);
+  // 4 corner brass/gold rivets
   ctx.fillStyle = PALETTE.GOLD_DARK;
-  ctx.fillRect(2, 2, 1, 1);
-  ctx.fillRect(13, 2, 1, 1);
-  ctx.fillRect(2, 13, 1, 1);
-  ctx.fillRect(13, 13, 1, 1);
+  ctx.fillRect(4, 4, 3, 3);
+  ctx.fillRect(25, 4, 3, 3);
+  ctx.fillRect(4, 25, 3, 3);
+  ctx.fillRect(25, 25, 3, 3);
+  ctx.fillStyle = PALETTE.GOLD;
+  ctx.fillRect(4, 4, 2, 2);
+  ctx.fillRect(25, 4, 2, 2);
+  ctx.fillRect(4, 25, 2, 2);
+  ctx.fillRect(25, 25, 2, 2);
   return c;
 }
 
 function buildChasmEdgeTile(biome: BiomePalette): HTMLCanvasElement {
-  const c = makeCanvas(16, 16);
+  const c = makeCanvas(32, 32);
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#05040a';
-  ctx.fillRect(0, 0, 16, 16);
-  // Upper crumbling cliff face
+  ctx.fillRect(0, 0, 32, 32);
+  // Stratified upper crumbling cliff face
   ctx.fillStyle = biome.wallFace;
-  ctx.fillRect(0, 0, 16, 7);
+  ctx.fillRect(0, 0, 32, 14);
   ctx.fillStyle = biome.mortar;
-  ctx.fillRect(0, 6, 16, 2);
-  ctx.fillRect(5, 0, 1, 6);
-  ctx.fillRect(12, 2, 1, 4);
+  ctx.fillRect(0, 12, 32, 3);
+  ctx.fillRect(10, 0, 2, 12);
+  ctx.fillRect(24, 3, 2, 9);
+  ctx.fillStyle = biome.wallHilite;
+  ctx.fillRect(2, 1, 7, 1);
+  ctx.fillRect(14, 1, 9, 1);
   ctx.fillStyle = '#090710';
-  ctx.fillRect(0, 8, 16, 2);
+  ctx.fillRect(0, 15, 32, 5);
   return c;
 }
 
@@ -375,8 +473,15 @@ function buildTitleLogo(): HTMLCanvasElement {
   return c;
 }
 
+export interface HeroSpriteSet {
+  idle: [SpritePair, SpritePair];
+  run: [SpritePair, SpritePair];
+  idleFrames: [SpritePair, SpritePair, SpritePair, SpritePair];
+  runFrames: [SpritePair, SpritePair, SpritePair, SpritePair];
+}
+
 export interface SpriteBank {
-  heroes: Record<WeaponId, { idle: [SpritePair, SpritePair]; run: [SpritePair, SpritePair] }>;
+  heroes: Record<WeaponId, HeroSpriteSet>;
   heroPortraits: Record<WeaponId, HTMLCanvasElement>;
   titleLogo: HTMLCanvasElement;
   playerIdle: [SpritePair, SpritePair];
@@ -419,6 +524,12 @@ export interface SpriteBank {
   biomePillarTile: Record<BiomeId, HTMLCanvasElement>;
   biomeBridgeTile: Record<BiomeId, HTMLCanvasElement>;
   biomeChasmEdgeTile: Record<BiomeId, HTMLCanvasElement>;
+  biomeFloorNormals: Record<BiomeId, HTMLCanvasElement[]>;
+  biomeWallNormal: Record<BiomeId, HTMLCanvasElement>;
+  biomePillarNormal: Record<BiomeId, HTMLCanvasElement>;
+  biomeBridgeNormal: Record<BiomeId, HTMLCanvasElement>;
+  biomeChasmNormal: Record<BiomeId, HTMLCanvasElement>;
+  flatNormal: HTMLCanvasElement;
   heldWeapons: Record<WeaponId, HTMLCanvasElement>;
   weaponIcons: Record<WeaponId, HTMLCanvasElement>;
   relicIcons: Record<string, HTMLCanvasElement>;
@@ -1667,6 +1778,12 @@ export function getSprites(): SpriteBank {
   const biomeBridgeTile = {} as Record<BiomeId, HTMLCanvasElement>;
   const biomeChasmEdgeTile = {} as Record<BiomeId, HTMLCanvasElement>;
 
+  const biomeFloorNormals = {} as Record<BiomeId, HTMLCanvasElement[]>;
+  const biomeWallNormal = {} as Record<BiomeId, HTMLCanvasElement>;
+  const biomePillarNormal = {} as Record<BiomeId, HTMLCanvasElement>;
+  const biomeBridgeNormal = {} as Record<BiomeId, HTMLCanvasElement>;
+  const biomeChasmNormal = {} as Record<BiomeId, HTMLCanvasElement>;
+
   for (const id of biomeIds) {
     const bp = BIOMES[id];
     biomeFloorTiles[id] = [0, 1, 2, 3, 4, 5].map((v) => buildCalmFloorTile(v, bp));
@@ -1674,12 +1791,44 @@ export function getSprites(): SpriteBank {
     biomePillarTile[id] = buildWallTile(true, bp);
     biomeBridgeTile[id] = buildBridgeTile(bp);
     biomeChasmEdgeTile[id] = buildChasmEdgeTile(bp);
+
+    biomeFloorNormals[id] = biomeFloorTiles[id].map((tile) => generateNormalMap(tile, 'floor', 2.2));
+    biomeWallNormal[id] = generateNormalMap(biomeWallTile[id], 'wall', 3.0);
+    biomePillarNormal[id] = generateNormalMap(biomePillarTile[id], 'pillar', 3.2);
+    biomeBridgeNormal[id] = generateNormalMap(biomeBridgeTile[id], 'bridge', 2.6);
+    biomeChasmNormal[id] = generateNormalMap(biomeChasmEdgeTile[id], 'chasm', 2.5);
   }
 
-  const heroes: Record<WeaponId, { idle: [SpritePair, SpritePair]; run: [SpritePair, SpritePair] }> = {
-    wand: { idle: [mageIdle0, mageIdle1], run: [mageRun0, mageRun1] },
-    scattergun: { idle: [marauderIdle0, marauderIdle1], run: [marauderRun0, marauderRun1] },
-    lance: { idle: [knightIdle0, knightIdle1], run: [knightRun0, knightRun1] },
+  const makeHeroSet = (
+    i0: SpritePair,
+    i1: SpritePair,
+    r0: SpritePair,
+    r1: SpritePair
+  ): HeroSpriteSet => {
+    const idleFrames: [SpritePair, SpritePair, SpritePair, SpritePair] = [
+      buildHero2xPair(i0, 0, 0),
+      buildHero2xPair(i0, 1, 0),
+      buildHero2xPair(i1, 0, 0),
+      buildHero2xPair(i0, -1, 0),
+    ];
+    const runFrames: [SpritePair, SpritePair, SpritePair, SpritePair] = [
+      buildHero2xPair(r0, -1, -2),
+      buildHero2xPair(i0, 0, 0),
+      buildHero2xPair(r1, -1, 2),
+      buildHero2xPair(i1, 1, 0),
+    ];
+    return {
+      idle: [idleFrames[0], idleFrames[2]],
+      run: [runFrames[0], runFrames[2]],
+      idleFrames,
+      runFrames,
+    };
+  };
+
+  const heroes: Record<WeaponId, HeroSpriteSet> = {
+    wand: makeHeroSet(mageIdle0, mageIdle1, mageRun0, mageRun1),
+    scattergun: makeHeroSet(marauderIdle0, marauderIdle1, marauderRun0, marauderRun1),
+    lance: makeHeroSet(knightIdle0, knightIdle1, knightRun0, knightRun1),
   };
 
   const heroPortraits: Record<WeaponId, HTMLCanvasElement> = {
@@ -1732,6 +1881,12 @@ export function getSprites(): SpriteBank {
     biomePillarTile,
     biomeBridgeTile,
     biomeChasmEdgeTile,
+    biomeFloorNormals,
+    biomeWallNormal,
+    biomePillarNormal,
+    biomeBridgeNormal,
+    biomeChasmNormal,
+    flatNormal: createFlatNormalTile(32, 32),
     heldWeapons,
     weaponIcons,
     relicIcons,

@@ -1,0 +1,65 @@
+@font-face {
+  font-family: 'EmbercryptDisplay';
+  src: url('/assets/fonts/EmbercryptDisplay.otf') format('opentype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* === LAYER 1: PRIMITIVES === */
+  --ec-obsidian-950: #07050c;
+  --ec-obsidian-900: #0d0a16;
+  --ec-obsidian-850: #130f20;
+  --ec-obsidian-800: #1a152a;
+  --ec-obsidian-700: #251f3b;
+  --ec-obsidian-600: #352d52;
+
+  --ec-iron-800: #3d3556;
+  --ec-iron-600: #5a4e7a;
+  --ec-iron-400: #8578aa;
+
+  --ec-ember-800: #6b2208;
+  --ec-ember-600: #b84411;
+  --ec-ember-500: #ff7b29;
+  --ec-ember-400: #ff9f45;
+
+  --ec-gold-700: #8d611a;
+  --ec-gold-500: #d99b32;
+  --ec-gold-300: #ffd166;
+  --ec-gold-100: #fff2c6;
+
+  --ec-bone-100: #f6efe0;
+  --ec-bone-300: #cfc4ad;
+  --ec-bone-500: #9d92b6;
+
+  --ec-cyan-500: #4deeea;
+  --ec-cyan-700: #218588;
+  --ec-crimson-500: #e83b5b;
+  --ec-crimson-700: #8a1b36;
+
+  /* === LAYER 2: SEMANTICS === */
+  --ec-font-display: 'EmbercryptDisplay', Georgia, serif;
+  --ec-font-body: 'Crimson Pro', Georgia, serif;
+
+  --ec-text-hero: clamp(2.1rem, 4.4vw, 3.1rem);
+  --ec-text-h1: 1.55rem;
+  --ec-text-h2: 1.25rem;
+  --ec-text-btn: 0.96rem;
+  --ec-text-btn-sm: 0.82rem;
+  --ec-text-body: 1.02rem;
+  --ec-text-sm: 0.9rem;
+  --ec-text-xs: 0.78rem;
+
+  --ec-surface-panel: linear-gradient(180deg, rgba(20, 16, 33, 0.92) 0%, rgba(11, 9, 19, 0.96) 100%);
+  --ec-surface-card: linear-gradient(180deg, rgba(31, 25, 48, 0.95) 0%, rgba(18, 14, 29, 0.97) 100%);
+  --ec-border-subtle: rgba(115, 101, 153, 0.42);
+  --ec-border-brass: rgba(255, 209, 102, 0.75);
+
+  --ec-ease-forge: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* === LAYER 3: COMPONENT TOKENS === */
+  --ec-btn-chamfer: 9px;
+  --ec-btn-sm-chamfer: 6px;
+  --ec-panel-chamfer: 14px;
+}

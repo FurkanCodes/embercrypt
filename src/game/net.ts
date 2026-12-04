@@ -1,5 +1,6 @@
 import {
   BiomeId,
+  BossIntroState,
   BossVariant,
   DoorOption,
   EnemyKind,
@@ -9,8 +10,11 @@ import {
   MerchantItem,
   PickupKind,
   PropKind,
+  PyrePillar,
+  RollingKeg,
   RoomType,
   ScreenMode,
+  SolarBeam,
   Vec2,
   WeaponId,
 } from './types';
@@ -67,6 +71,11 @@ export interface PlayerSnapshot {
   afterimages: { x: number; y: number; alpha: number; facing: number }[];
   capeHistory: Vec2[];
   lightRadiusMult: number;
+  skillCooldown: number;
+  skillMaxCooldown: number;
+  aegisTimer: number;
+  aegisAngle: number;
+  aegisEmpowered: boolean;
 }
 
 export interface EnemySnapshot {
@@ -89,6 +98,7 @@ export interface EnemySnapshot {
   facing: number;
   bossPatternIndex: number;
   slowTimer: number;
+  isDecoy?: boolean;
 }
 
 export interface ProjectileSnapshot {
@@ -166,6 +176,10 @@ export interface WorldSnapshot {
   muzzleFlashes: { x: number; y: number; radius: number; color: string; life: number; maxLife: number }[];
   particles: { x: number; y: number; size: number; color: string; life: number; maxLife: number; kind?: string }[];
   ambientParticles: { x: number; y: number; color: string; life: number; maxLife: number }[];
+  pyrePillars: PyrePillar[];
+  rollingKegs: RollingKeg[];
+  solarBeams: SolarBeam[];
+  bossIntro: BossIntroState;
 }
 
 export type ClientAction =

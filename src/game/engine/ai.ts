@@ -1,0 +1,282 @@
+import { PALETTE } from '../palette';
+import { allocId } from '../rooms';
+import { Enemy, Player, Prop } from '../types';
+import { updateBossEntity } from './bosses';
+import { moveCircleWithCollisions } from './collision';
+import { damagePlayer } from './combat';
+import type { EngineHost } from './EngineContext';
+
+export function findNearestLivingPlayer(host: EngineHost, x: number, y: number): Player {
+  let best: Player | null = null;
+  let bestD = Infinity;
+  for (const pl of host.players) {
+    if (pl.downed) continue;
+    const d = Math.hypot(pl.x - x, pl.y - y);
+    if (d < bestD) {
+      bestD = d;
+      best = pl;
+    }
+  }
+  return best ?? host.players[0];
+}
+
+export function findNearestEnemy(
+  host: EngineHost,
+  x: number,
+  y: number,
+  maxDist: number,
+  excludeIds: Set<number>
+): Enemy | null {
+  let best: Enemy | null = null;
+  let bestDist = maxDist;
+  for (const e of host.enemies) {
+    if (e.state === 'spawning' || excludeIds.has(e.id)) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+export function spawnEnemyProjectile(
+  host: EngineHost,
+  x: number,
+  y: number,
+  angle: number,
+  speed: number,
+  damage: number,
+  color: string
+): void {
+  host.projectiles.push({
+    id: allocId(),
+    owner: 'enemy',
+    x,
+    y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    radius: 3.5,
+    damage,
+    knockback: 0,
+    color,
+    coreColor: PALETTE.EMBER_BRIGHT,
+    pierceLeft: 0,
+    bouncesLeft: 0,
+    homing: false,
+    life: 3.2,
+    isCrit: false,
+    hitIds: new Set<number>(),
+    trail: [],
+  });
+}
+
+export function updateEnemies(host: EngineHost, dt: number): void {
+  for (let i = host.enemies.length - 1; i >= 0; i--) {
+    const e = host.enemies[i];
+    e.animTime += dt;
+    if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
+    if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+    if (e.hazardCooldown > 0) e.hazardCooldown = Math.max(0, e.hazardCooldown - dt);
+
+    if (e.state === 'spawning') {
+      e.stateTimer -= dt;
+      if (e.stateTimer <= 0) {
+        e.state = 'chase';
+        e.stateTimer = e.kind === 'skeleton' || e.kind === 'imp' ? 1.0 + Math.random() * 0.6 : 1.4;
+      }
+      continue;
+    }
+
+    const target = findNearestLivingPlayer(host, e.x, e.y);
+    const slowMult = e.slowTimer > 0 ? 0.5 : 1;
+    const dx = target.x - e.x;
+    const dy = target.y - e.y;
+    const dist = Math.max(0.001, Math.hypot(dx, dy));
+    const nx = dx / dist;
+    const ny = dy / dist;
+    if (nx < -0.05) e.facing = -1;
+    else if (nx > 0.05) e.facing = 1;
+
+    e.vx *= Math.pow(0.002, dt);
+    e.vy *= Math.pow(0.002, dt);
+
+    if (e.kind === 'slime' || e.kind === 'mini_slime') {
+      const hopBoost = Math.sin(e.animTime * 7) > 0.2 ? 1.25 : 0.72;
+      moveCircleWithCollisions(
+        host.room,
+        e,
+        (nx * e.speed * hopBoost * slowMult + e.vx) * dt,
+        (ny * e.speed * hopBoost * slowMult + e.vy) * dt,
+        false
+      );
+    } else if (e.kind === 'imp') {
+      if (e.state === 'chase') {
+        e.stateTimer -= dt;
+        const strafe = Math.sin(e.animTime * 4.5 + e.id) * 34;
+        const approach = dist > 110 ? 0.85 : dist < 68 ? -0.6 : 0.2;
+        const moveX = (nx * e.speed * approach * slowMult - ny * strafe * slowMult + e.vx) * dt;
+        const moveY = (ny * e.speed * approach * slowMult + nx * strafe * slowMult + e.vy) * dt;
+        moveCircleWithCollisions(host.room, e, moveX, moveY, false, true);
+        if (e.stateTimer <= 0) {
+          e.state = 'windup';
+          e.stateTimer = 0.34;
+          e.telegraphX = target.x;
+          e.telegraphY = target.y;
+        }
+      } else if (e.state === 'windup') {
+        e.stateTimer -= dt;
+        moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
+        if (e.stateTimer <= 0) {
+          const ang = Math.atan2(target.y - e.y, target.x - e.x);
+          spawnEnemyProjectile(host, e.x, e.y, ang, 148, 1, PALETTE.EMBER);
+          e.state = 'chase';
+          e.stateTimer = 1.35 + Math.random() * 0.5;
+        }
+      }
+    } else if (e.kind === 'shade') {
+      const litTorches = host.props.filter((pr) => pr.kind === 'torch' && pr.lit);
+      let targetX = target.x;
+      let targetY = target.y;
+      let huntingTorch: Prop | null = null;
+      if (litTorches.length > 0) {
+        let bestD = Infinity;
+        for (const t of litTorches) {
+          const d = Math.hypot(t.x - e.x, t.y - e.y);
+          if (d < bestD) {
+            bestD = d;
+            huntingTorch = t;
+          }
+        }
+        if (huntingTorch) {
+          targetX = huntingTorch.x;
+          targetY = huntingTorch.y;
+        }
+      }
+      const tdx = targetX - e.x;
+      const tdy = targetY - e.y;
+      const td = Math.max(0.001, Math.hypot(tdx, tdy));
+      const inLight = host.props.some(
+        (pr) => pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - e.x, pr.y - e.y) < 44
+      );
+      const shadeMult = (inLight ? 0.9 : 1.35) * slowMult;
+      moveCircleWithCollisions(
+        host.room,
+        e,
+        ((tdx / td) * e.speed * shadeMult + e.vx) * dt,
+        ((tdy / td) * e.speed * shadeMult + e.vy) * dt,
+        false,
+        true
+      );
+      if (huntingTorch && td < 14) {
+        huntingTorch.lit = false;
+        host.emitSfx('torchSnuff');
+        host.spawnBurst(huntingTorch.x, huntingTorch.y, 10, PALETTE.VIOLET, 60);
+      }
+    } else if (e.kind === 'skeleton') {
+      if (e.state === 'chase') {
+        e.stateTimer -= dt;
+        let moveFactor = 0;
+        if (dist > 135) moveFactor = 1;
+        else if (dist < 82) moveFactor = -0.8;
+        moveCircleWithCollisions(
+          host.room,
+          e,
+          (nx * e.speed * moveFactor * slowMult + e.vx) * dt,
+          (ny * e.speed * moveFactor * slowMult + e.vy) * dt,
+          false
+        );
+        if (e.stateTimer <= 0) {
+          e.state = 'windup';
+          e.stateTimer = e.telegraphDuration;
+          e.telegraphX = target.x;
+          e.telegraphY = target.y;
+        }
+      } else if (e.state === 'windup') {
+        e.stateTimer -= dt;
+        moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
+        if (e.stateTimer <= 0) {
+          const ang = Math.atan2(target.y - e.y, target.x - e.x);
+          spawnEnemyProjectile(host, e.x, e.y, ang, 138, 1, PALETTE.CRIMSON);
+          e.state = 'chase';
+          e.stateTimer = 1.6 + Math.random() * 0.6;
+        }
+      }
+    } else if (e.kind === 'brute') {
+      if (e.state === 'chase') {
+        e.stateTimer -= dt;
+        moveCircleWithCollisions(
+          host.room,
+          e,
+          (nx * e.speed * slowMult + e.vx) * dt,
+          (ny * e.speed * slowMult + e.vy) * dt,
+          false
+        );
+        if (e.stateTimer <= 0 && dist < 170) {
+          e.state = 'windup';
+          e.stateTimer = e.telegraphDuration;
+          e.chargeDirX = nx;
+          e.chargeDirY = ny;
+          e.telegraphX = e.x + nx * 95;
+          e.telegraphY = e.y + ny * 95;
+        }
+      } else if (e.state === 'windup') {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'attack';
+          e.stateTimer = 0.34;
+        }
+      } else if (e.state === 'attack') {
+        e.stateTimer -= dt;
+        const chargeSpeed = 195 * slowMult;
+        moveCircleWithCollisions(
+          host.room,
+          e,
+          e.chargeDirX * chargeSpeed * dt,
+          e.chargeDirY * chargeSpeed * dt,
+          false
+        );
+        if (e.stateTimer <= 0) {
+          e.state = 'recover';
+          e.stateTimer = 0.55;
+        }
+      } else if (e.state === 'recover') {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = 'chase';
+          e.stateTimer = 1.6;
+        }
+      }
+    } else if (e.kind === 'boss') {
+      updateBossEntity(host, e, dt, target, nx, ny, slowMult, (px, py, ang, spd, dmg, col) =>
+        spawnEnemyProjectile(host, px, py, ang, spd, dmg, col)
+      );
+    }
+
+    for (let j = i - 1; j >= 0; j--) {
+      const other = host.enemies[j];
+      if (other.state === 'spawning') continue;
+      const sdx = e.x - other.x;
+      const sdy = e.y - other.y;
+      const minSep = e.radius + other.radius;
+      const sdist = Math.hypot(sdx, sdy);
+      if (sdist > 0.01 && sdist < minSep) {
+        const push = (minSep - sdist) * 0.5;
+        const sx = (sdx / sdist) * push;
+        const sy = (sdy / sdist) * push;
+        moveCircleWithCollisions(host.room, e, sx, sy, false);
+        moveCircleWithCollisions(host.room, other, -sx, -sy, false);
+      }
+    }
+
+    for (const pl of host.players) {
+      if (
+        !pl.downed &&
+        pl.invulnTimer <= 0 &&
+        Math.hypot(pl.x - e.x, pl.y - e.y) < pl.radius + e.radius - 1
+      ) {
+        damagePlayer(host, pl, e.damage, e.x, e.y);
+      }
+    }
+  }
+}
