@@ -5,24 +5,63 @@ import {
   DoorOption,
   Enemy,
   EnemyKind,
+  FloorHazard,
   Player,
   Prop,
   Rect,
   RoomState,
   RoomType,
+  TileKind,
 } from './types';
 import { rollMerchantInventory } from './upgrades';
 
 export const TILE_SIZE = 16;
-export const ROOM_COLS = 30;
-export const ROOM_ROWS = 17;
-export const CANVAS_W = ROOM_COLS * TILE_SIZE; // 480
-export const CANVAS_H = ROOM_ROWS * TILE_SIZE; // 272
-export const PLAYER_SPAWN_X = CANVAS_W / 2; // 240
-export const PLAYER_SPAWN_Y = CANVAS_H - 48; // 224
+export const CANVAS_W = 480; // viewport width
+export const CANVAS_H = 272; // viewport height
+export const ROOM_COLS = 54;
+export const ROOM_ROWS = 34;
+export const WORLD_W = ROOM_COLS * TILE_SIZE; // 864
+export const WORLD_H = ROOM_ROWS * TILE_SIZE; // 544
+export const PLAYER_SPAWN_X = WORLD_W / 2; // 432
+export const PLAYER_SPAWN_Y = WORLD_H - 64; // 480
 
-const LEFT_GATE_RECT: Rect = { x: 8 * TILE_SIZE, y: 0, w: 2 * TILE_SIZE, h: TILE_SIZE };
-const RIGHT_GATE_RECT: Rect = { x: 20 * TILE_SIZE, y: 0, w: 2 * TILE_SIZE, h: TILE_SIZE };
+const LEFT_GATE_COL = 18;
+const RIGHT_GATE_COL = 34;
+const LEFT_GATE_RECT: Rect = { x: LEFT_GATE_COL * TILE_SIZE, y: 0, w: 2 * TILE_SIZE, h: TILE_SIZE };
+const RIGHT_GATE_RECT: Rect = { x: RIGHT_GATE_COL * TILE_SIZE, y: 0, w: 2 * TILE_SIZE, h: TILE_SIZE };
+
+const TILE_CHAR_MAP: Record<TileKind, string> = {
+  floor: '.',
+  wall: '#',
+  pillar: 'P',
+  chasm: '~',
+  bridge: '=',
+  spike: '^',
+  lava_vent: 'v',
+};
+
+const CHAR_TILE_MAP: Record<string, TileKind> = {
+  '.': 'floor',
+  '#': 'wall',
+  'P': 'pillar',
+  '~': 'chasm',
+  '=': 'bridge',
+  '^': 'spike',
+  'v': 'lava_vent',
+};
+
+export function encodeTileRows(tiles: TileKind[][]): string[] {
+  return tiles.map((row) => row.map((t) => TILE_CHAR_MAP[t] ?? '.').join(''));
+}
+
+export function decodeTileRows(rows: string[]): TileKind[][] {
+  return rows.map((row) => row.split('').map((ch) => CHAR_TILE_MAP[ch] ?? 'floor'));
+}
+
+export function getSpawnPosForSlot(slot: number, totalPlayers: number): { x: number; y: number } {
+  const offset = (slot - (totalPlayers - 1) / 2) * 26;
+  return { x: Math.round(PLAYER_SPAWN_X + offset), y: PLAYER_SPAWN_Y };
+}
 
 let nextId = 1;
 export function allocId(): number {
@@ -43,24 +82,43 @@ function getBossForFloor(floor: number): { variant: BossVariant; name: string } 
   return { variant: 'seraph', name: 'The Pyre Seraph' };
 }
 
-function tileRect(col: number, row: number, wCols = 1, hRows = 1): Rect {
-  return {
-    x: col * TILE_SIZE,
-    y: row * TILE_SIZE,
-    w: wCols * TILE_SIZE,
-    h: hRows * TILE_SIZE,
-  };
+function fillRectTiles(
+  tiles: TileKind[][],
+  col: number,
+  row: number,
+  wCols: number,
+  hRows: number,
+  kind: TileKind
+): void {
+  for (let r = row; r < row + hRows; r++) {
+    if (r < 0 || r >= ROOM_ROWS) continue;
+    for (let c = col; c < col + wCols; c++) {
+      if (c < 0 || c >= ROOM_COLS) continue;
+      tiles[r][c] = kind;
+    }
+  }
 }
 
-function pointBlocked(x: number, y: number, radius: number, obstacles: Rect[]): boolean {
-  for (const r of obstacles) {
-    const cx = Math.max(r.x, Math.min(x, r.x + r.w));
-    const cy = Math.max(r.y, Math.min(y, r.y + r.h));
-    const dx = x - cx;
-    const dy = y - cy;
-    if (dx * dx + dy * dy < radius * radius) return true;
+export function isPointWalkable(
+  x: number,
+  y: number,
+  radius: number,
+  tiles: TileKind[][],
+  allowChasm: boolean
+): boolean {
+  const minC = Math.floor((x - radius) / TILE_SIZE);
+  const maxC = Math.floor((x + radius) / TILE_SIZE);
+  const minR = Math.floor((y - radius) / TILE_SIZE);
+  const maxR = Math.floor((y + radius) / TILE_SIZE);
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (r < 0 || r >= ROOM_ROWS || c < 0 || c >= ROOM_COLS) return false;
+      const t = tiles[r][c];
+      if (t === 'wall' || t === 'pillar') return false;
+      if (t === 'chasm' && !allowChasm) return false;
+    }
   }
-  return false;
+  return true;
 }
 
 function doorBadgeAccent(type: RoomType): string {
@@ -145,7 +203,6 @@ function buildDoorsForRoom(floor: number, roomIndex: number): DoorOption[] {
       },
     ];
   }
-  // Room 3 (Boss cleared) -> floor advance doors
   const nextFloor = floor + 1;
   return [
     {
@@ -176,7 +233,9 @@ export function generateRoom(
   roomIndex: number,
   roomType: RoomType,
   player: Player,
-  ascensionLevel: number
+  ascensionLevel: number,
+  playerCount = 1,
+  isTitlePreview = false
 ): GeneratedRoom {
   const biome = getBiomeForFloor(floor);
   const biomeInfo = BIOMES[biome];
@@ -184,6 +243,197 @@ export function generateRoom(
   const effectiveType: RoomType = isBossRoom ? 'boss' : roomType;
   const isSafeRoom = effectiveType === 'merchant' || effectiveType === 'shrine';
 
+  const tiles: TileKind[][] = [];
+  for (let r = 0; r < ROOM_ROWS; r++) {
+    tiles.push(new Array<TileKind>(ROOM_COLS).fill('floor'));
+  }
+
+  // Perimeter walls (leaving Left Gate cols 18..19 and Right Gate cols 34..35)
+  fillRectTiles(tiles, 0, 0, ROOM_COLS, 1, 'wall');
+  fillRectTiles(tiles, 0, ROOM_ROWS - 1, ROOM_COLS, 1, 'wall');
+  fillRectTiles(tiles, 0, 0, 1, ROOM_ROWS, 'wall');
+  fillRectTiles(tiles, ROOM_COLS - 1, 0, 1, ROOM_ROWS, 'wall');
+  // Open gate tiles on row 0 (doors lock/unlock dynamically)
+  tiles[0][LEFT_GATE_COL] = 'floor';
+  tiles[0][LEFT_GATE_COL + 1] = 'floor';
+  tiles[0][RIGHT_GATE_COL] = 'floor';
+  tiles[0][RIGHT_GATE_COL + 1] = 'floor';
+
+  let templateName = 'Sanctuary';
+  const hazardSpots: { col: number; row: number }[] = [];
+
+  if (isTitlePreview) {
+    templateName = 'Grand Nave Courtyard';
+    // Carved alcoves & twin colonnade pillars around the central brazier
+    fillRectTiles(tiles, 1, 1, 8, 5, 'wall');
+    fillRectTiles(tiles, 45, 1, 8, 5, 'wall');
+    fillRectTiles(tiles, 1, 28, 8, 5, 'wall');
+    fillRectTiles(tiles, 45, 28, 8, 5, 'wall');
+    fillRectTiles(tiles, 19, 11, 2, 2, 'pillar');
+    fillRectTiles(tiles, 33, 11, 2, 2, 'pillar');
+    fillRectTiles(tiles, 19, 21, 2, 2, 'pillar');
+    fillRectTiles(tiles, 33, 21, 2, 2, 'pillar');
+    fillRectTiles(tiles, 10, 14, 4, 6, 'chasm');
+    fillRectTiles(tiles, 40, 14, 4, 6, 'chasm');
+  } else if (isSafeRoom) {
+    templateName = effectiveType === 'merchant' ? 'Ember Market' : 'Ancient Shrine';
+    // Cozy sculpted sanctuary with carved corner wings & open central plaza
+    fillRectTiles(tiles, 1, 1, 10, 8, 'wall');
+    fillRectTiles(tiles, 43, 1, 10, 8, 'wall');
+    fillRectTiles(tiles, 1, 23, 10, 10, 'wall');
+    fillRectTiles(tiles, 43, 23, 10, 10, 'wall');
+    fillRectTiles(tiles, 16, 12, 2, 2, 'pillar');
+    fillRectTiles(tiles, 36, 12, 2, 2, 'pillar');
+    fillRectTiles(tiles, 16, 22, 2, 2, 'pillar');
+    fillRectTiles(tiles, 36, 22, 2, 2, 'pillar');
+  } else if (isBossRoom) {
+    templateName = 'Colossal Boss Arena';
+    // Octagonal carved corners + flanking abyssal chasms + 4 corner bastions
+    fillRectTiles(tiles, 1, 1, 7, 5, 'wall');
+    fillRectTiles(tiles, 46, 1, 7, 5, 'wall');
+    fillRectTiles(tiles, 1, 28, 7, 5, 'wall');
+    fillRectTiles(tiles, 46, 28, 7, 5, 'wall');
+    fillRectTiles(tiles, 11, 8, 2, 2, 'pillar');
+    fillRectTiles(tiles, 41, 8, 2, 2, 'pillar');
+    fillRectTiles(tiles, 11, 23, 2, 2, 'pillar');
+    fillRectTiles(tiles, 41, 23, 2, 2, 'pillar');
+    fillRectTiles(tiles, 3, 12, 4, 10, 'chasm');
+    fillRectTiles(tiles, 47, 12, 4, 10, 'chasm');
+    hazardSpots.push(
+      { col: 18, row: 14 },
+      { col: 35, row: 14 },
+      { col: 18, row: 21 },
+      { col: 35, row: 21 }
+    );
+  } else {
+    const templateId = (floor * 3 + roomIndex + Math.floor(Math.random() * 2)) % 5;
+    if (templateId === 0) {
+      templateName = 'Grand Nave Courtyard';
+      fillRectTiles(tiles, 1, 1, 9, 6, 'wall');
+      fillRectTiles(tiles, 44, 1, 9, 6, 'wall');
+      fillRectTiles(tiles, 1, 27, 9, 6, 'wall');
+      fillRectTiles(tiles, 44, 27, 9, 6, 'wall');
+      fillRectTiles(tiles, 16, 9, 2, 2, 'pillar');
+      fillRectTiles(tiles, 36, 9, 2, 2, 'pillar');
+      fillRectTiles(tiles, 16, 17, 2, 2, 'pillar');
+      fillRectTiles(tiles, 36, 17, 2, 2, 'pillar');
+      fillRectTiles(tiles, 16, 24, 2, 2, 'pillar');
+      fillRectTiles(tiles, 36, 24, 2, 2, 'pillar');
+      hazardSpots.push(
+        { col: 12, row: 13 },
+        { col: 41, row: 13 },
+        { col: 26, row: 15 },
+        { col: 27, row: 15 },
+        { col: 12, row: 22 },
+        { col: 41, row: 22 }
+      );
+    } else if (templateId === 1) {
+      templateName = 'Twin Bridges';
+      // Wide Abyssal Chasm bisecting the chamber with twin stone bridges + narrow center Dash-gap!
+      fillRectTiles(tiles, 2, 15, ROOM_COLS - 4, 4, 'chasm');
+      fillRectTiles(tiles, 12, 15, 4, 4, 'bridge');
+      fillRectTiles(tiles, 38, 15, 4, 4, 'bridge');
+      // Narrow 2-tile chasm gap in the very center (dash-vaultable!)
+      fillRectTiles(tiles, 26, 14, 2, 1, 'bridge');
+      fillRectTiles(tiles, 26, 19, 2, 1, 'bridge');
+      fillRectTiles(tiles, 8, 8, 2, 2, 'pillar');
+      fillRectTiles(tiles, 44, 8, 2, 2, 'pillar');
+      fillRectTiles(tiles, 8, 23, 2, 2, 'pillar');
+      fillRectTiles(tiles, 44, 23, 2, 2, 'pillar');
+      hazardSpots.push(
+        { col: 13, row: 11 },
+        { col: 39, row: 11 },
+        { col: 13, row: 22 },
+        { col: 39, row: 22 },
+        { col: 26, row: 9 },
+        { col: 27, row: 9 }
+      );
+    } else if (templateId === 2) {
+      templateName = 'Sunken Ring';
+      // Central abyssal pit encircled by wide ring + 4 bridge spurs
+      fillRectTiles(tiles, 18, 11, 18, 12, 'chasm');
+      fillRectTiles(tiles, 25, 11, 4, 12, 'bridge');
+      fillRectTiles(tiles, 18, 16, 18, 2, 'bridge');
+      fillRectTiles(tiles, 25, 15, 4, 4, 'floor');
+      fillRectTiles(tiles, 26, 16, 2, 2, 'pillar');
+      fillRectTiles(tiles, 8, 7, 2, 2, 'pillar');
+      fillRectTiles(tiles, 44, 7, 2, 2, 'pillar');
+      fillRectTiles(tiles, 8, 25, 2, 2, 'pillar');
+      fillRectTiles(tiles, 44, 25, 2, 2, 'pillar');
+      hazardSpots.push(
+        { col: 14, row: 9 },
+        { col: 39, row: 9 },
+        { col: 14, row: 24 },
+        { col: 39, row: 24 },
+        { col: 11, row: 16 },
+        { col: 42, row: 16 }
+      );
+    } else if (templateId === 3) {
+      templateName = 'Cross-Hall Sanctum';
+      // Non-rectangular cathedral plus-shape (solid carved corner quadrants)
+      fillRectTiles(tiles, 1, 1, 13, 9, 'wall');
+      fillRectTiles(tiles, 40, 1, 13, 9, 'wall');
+      fillRectTiles(tiles, 1, 24, 13, 9, 'wall');
+      fillRectTiles(tiles, 40, 24, 13, 9, 'wall');
+      fillRectTiles(tiles, 21, 13, 2, 2, 'pillar');
+      fillRectTiles(tiles, 31, 13, 2, 2, 'pillar');
+      fillRectTiles(tiles, 21, 19, 2, 2, 'pillar');
+      fillRectTiles(tiles, 31, 19, 2, 2, 'pillar');
+      hazardSpots.push(
+        { col: 16, row: 16 },
+        { col: 37, row: 16 },
+        { col: 26, row: 8 },
+        { col: 27, row: 8 },
+        { col: 26, row: 24 },
+        { col: 27, row: 24 }
+      );
+    } else {
+      templateName = 'Split Causeway';
+      // Twin vertical chasms creating 3 connected causeways
+      fillRectTiles(tiles, 14, 6, 3, 21, 'chasm');
+      fillRectTiles(tiles, 37, 6, 3, 21, 'chasm');
+      fillRectTiles(tiles, 14, 9, 3, 3, 'bridge');
+      fillRectTiles(tiles, 14, 21, 3, 3, 'bridge');
+      fillRectTiles(tiles, 37, 9, 3, 3, 'bridge');
+      fillRectTiles(tiles, 37, 21, 3, 3, 'bridge');
+      fillRectTiles(tiles, 24, 13, 6, 2, 'pillar');
+      fillRectTiles(tiles, 24, 20, 6, 2, 'pillar');
+      hazardSpots.push(
+        { col: 7, row: 16 },
+        { col: 46, row: 16 },
+        { col: 20, row: 10 },
+        { col: 33, row: 10 },
+        { col: 20, row: 22 },
+        { col: 33, row: 22 }
+      );
+    }
+  }
+
+  // Ensure North Gate approaches are always walkable
+  fillRectTiles(tiles, LEFT_GATE_COL, 1, 2, 4, 'floor');
+  fillRectTiles(tiles, RIGHT_GATE_COL, 1, 2, 4, 'floor');
+  // Ensure bottom spawn plaza is always clear walkable stone
+  fillRectTiles(tiles, 22, ROOM_ROWS - 6, 10, 5, 'floor');
+
+  const hazards: FloorHazard[] = [];
+  const hazardKind: FloorHazard['kind'] = biome === 'sanctum' ? 'lava_vent' : 'spike';
+  hazardSpots.forEach((spot, idx) => {
+    if (tiles[spot.row]?.[spot.col] === 'floor') {
+      tiles[spot.row][spot.col] = hazardKind;
+      hazards.push({
+        id: allocId(),
+        col: spot.col,
+        row: spot.row,
+        x: spot.col * TILE_SIZE + TILE_SIZE / 2,
+        y: spot.row * TILE_SIZE + TILE_SIZE / 2,
+        kind: hazardKind,
+        state: 'idle',
+        timer: 1.2 + (idx % 3) * 0.75,
+      });
+    }
+  });
+
+  // Floor slab visual variants
   const floorVariants: number[][] = [];
   for (let r = 0; r < ROOM_ROWS; r++) {
     const row: number[] = [];
@@ -199,100 +449,70 @@ export function generateRoom(
     floorVariants.push(row);
   }
 
-  // Perimeter walls leaving Left Gate (cols 8..9) and Right Gate (cols 20..21)
-  const obstacles: Rect[] = [
-    tileRect(0, 0, 8, 1), // top-left
-    tileRect(10, 0, 10, 1), // top-center
-    tileRect(22, 0, 8, 1), // top-right
-    tileRect(0, ROOM_ROWS - 1, ROOM_COLS, 1), // bottom wall
-    tileRect(0, 1, 1, ROOM_ROWS - 2), // left wall
-    tileRect(ROOM_COLS - 1, 1, 1, ROOM_ROWS - 2), // right wall
-  ];
-
-  let templateName = 'Sanctuary';
-  if (isSafeRoom) {
-    templateName = effectiveType === 'merchant' ? 'Ember Market' : 'Ancient Shrine';
-    obstacles.push(
-      tileRect(6, 5, 2, 2),
-      tileRect(22, 5, 2, 2),
-      tileRect(6, 11, 2, 2),
-      tileRect(22, 11, 2, 2)
-    );
-  } else if (isBossRoom) {
-    templateName = 'Boss Sanctum';
-    obstacles.push(
-      tileRect(5, 4, 2, 2),
-      tileRect(23, 4, 2, 2),
-      tileRect(5, 11, 2, 2),
-      tileRect(23, 11, 2, 2)
-    );
-  } else {
-    const templateId = (floor + roomIndex) % 4;
-    if (templateId === 0) {
-      templateName = 'Four Pillars';
-      obstacles.push(
-        tileRect(7, 4, 2, 2),
-        tileRect(21, 4, 2, 2),
-        tileRect(7, 11, 2, 2),
-        tileRect(21, 11, 2, 2)
-      );
-    } else if (templateId === 1) {
-      templateName = 'Central Sanctum';
-      obstacles.push(
-        tileRect(13, 7, 4, 2),
-        tileRect(5, 5, 2, 1),
-        tileRect(23, 5, 2, 1),
-        tileRect(5, 11, 2, 1),
-        tileRect(23, 11, 2, 1)
-      );
-    } else if (templateId === 2) {
-      templateName = 'Twin Barricades';
-      obstacles.push(
-        tileRect(8, 5, 2, 5),
-        tileRect(20, 5, 2, 5),
-        tileRect(14, 8, 2, 1)
-      );
-    } else {
-      templateName = 'Cross Corridor';
-      obstacles.push(
-        tileRect(6, 4, 4, 1),
-        tileRect(20, 4, 4, 1),
-        tileRect(6, 12, 4, 1),
-        tileRect(20, 12, 4, 1),
-        tileRect(14, 5, 2, 2)
-      );
+  // Merge contiguous wall/pillar tiles horizontally into obstacle rects for debug/legacy metadata
+  const obstacles: Rect[] = [];
+  for (let r = 0; r < ROOM_ROWS; r++) {
+    let startC = -1;
+    for (let c = 0; c <= ROOM_COLS; c++) {
+      const isSolid = c < ROOM_COLS && (tiles[r][c] === 'wall' || tiles[r][c] === 'pillar');
+      if (isSolid && startC === -1) {
+        startC = c;
+      } else if (!isSolid && startC !== -1) {
+        obstacles.push({
+          x: startC * TILE_SIZE,
+          y: r * TILE_SIZE,
+          w: (c - startC) * TILE_SIZE,
+          h: TILE_SIZE,
+        });
+        startC = -1;
+      }
     }
   }
 
-  // Torches — start unlit in combat/cursed/boss rooms, pre-lit in safe rooms
-  const torchPositions = [
-    { x: 64, y: 24 },
-    { x: 240, y: 24 },
-    { x: 416, y: 24 },
-    { x: 28, y: 136 },
-    { x: CANVAS_W - 28, y: 136 },
-    { x: 240, y: 184 },
-  ];
+  // 8 Torches distributed cleanly across walkable tiles in the 54x34 hall
+  const torchCandidateColsRows = isTitlePreview
+    ? [
+        [17, 13],
+        [36, 13],
+        [17, 20],
+        [36, 20],
+        [27, 8],
+        [27, 26],
+      ]
+    : [
+        [15, 5],
+        [38, 5],
+        [10, 12],
+        [43, 12],
+        [10, 22],
+        [43, 22],
+        [23, 29],
+        [30, 29],
+      ];
 
-  const props: Prop[] = torchPositions.map((pos, idx) => ({
-    id: allocId(),
-    kind: 'torch',
-    x: pos.x,
-    y: pos.y,
-    radius: 6,
-    hp: 999,
-    destructible: false,
-    // Keep the player's starting torch near spawn lit on room 0, or all lit in safe rooms
-    lit: isSafeRoom || (roomIndex === 0 && floor === 1 && idx === 5),
-    turretTimer: 0.4 + Math.random() * 0.8,
-  }));
+  const props: Prop[] = [];
+  torchCandidateColsRows.forEach(([tc, tr], idx) => {
+    if (tiles[tr]?.[tc] === 'floor') {
+      props.push({
+        id: allocId(),
+        kind: 'torch',
+        x: tc * TILE_SIZE + 8,
+        y: tr * TILE_SIZE + 8,
+        radius: 6,
+        hp: 999,
+        destructible: false,
+        lit: isTitlePreview || isSafeRoom || (roomIndex === 0 && floor === 1 && idx >= 6),
+        turretTimer: 0.4 + Math.random() * 0.8,
+      });
+    }
+  });
 
   if (effectiveType === 'merchant') {
     props.push({
       id: allocId(),
       kind: 'merchant',
-      x: 240,
-      y: 112,
+      x: WORLD_W / 2,
+      y: WORLD_H / 2 - 20,
       radius: 9,
       hp: 999,
       destructible: false,
@@ -301,8 +521,8 @@ export function generateRoom(
     props.push({
       id: allocId(),
       kind: 'shrine',
-      x: 240,
-      y: 118,
+      x: WORLD_W / 2,
+      y: WORLD_H / 2 - 16,
       radius: 10,
       hp: 999,
       destructible: false,
@@ -310,16 +530,37 @@ export function generateRoom(
     });
   }
 
-  // Destructible urns and crates
-  const propCount = isSafeRoom ? 3 : isBossRoom ? 4 : 6;
+  // Explosive Ember Barrels + Destructible Urns/Crates
+  const barrelCount = isTitlePreview || isSafeRoom ? 0 : isBossRoom ? 5 : 6;
+  for (let i = 0; i < barrelCount; i++) {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const px = 64 + Math.random() * (WORLD_W - 128);
+      const py = 72 + Math.random() * (WORLD_H - 160);
+      if (Math.hypot(px - PLAYER_SPAWN_X, py - PLAYER_SPAWN_Y) < 88) continue;
+      if (!isPointWalkable(px, py, 10, tiles, false)) continue;
+      if (props.some((p) => Math.hypot(p.x - px, p.y - py) < 42)) continue;
+      props.push({
+        id: allocId(),
+        kind: 'barrel',
+        x: Math.round(px),
+        y: Math.round(py),
+        radius: 7,
+        hp: 1,
+        destructible: true,
+      });
+      break;
+    }
+  }
+
+  const propCount = isTitlePreview ? 5 : isSafeRoom ? 4 : isBossRoom ? 8 : 10;
   for (let i = 0; i < propCount; i++) {
     for (let attempt = 0; attempt < 25; attempt++) {
-      const px = 42 + Math.random() * (CANVAS_W - 84);
-      const py = 46 + Math.random() * (CANVAS_H - 98);
-      if (Math.hypot(px - PLAYER_SPAWN_X, py - PLAYER_SPAWN_Y) < 68) continue;
-      if (isSafeRoom && Math.hypot(px - 240, py - 115) < 52) continue;
-      if (pointBlocked(px, py, 14, obstacles)) continue;
-      if (props.some((p) => Math.hypot(p.x - px, p.y - py) < 26)) continue;
+      const px = 48 + Math.random() * (WORLD_W - 96);
+      const py = 56 + Math.random() * (WORLD_H - 120);
+      if (Math.hypot(px - PLAYER_SPAWN_X, py - PLAYER_SPAWN_Y) < 76) continue;
+      if (isSafeRoom && Math.hypot(px - WORLD_W / 2, py - WORLD_H / 2) < 62) continue;
+      if (!isPointWalkable(px, py, 10, tiles, false)) continue;
+      if (props.some((p) => Math.hypot(p.x - px, p.y - py) < 30)) continue;
       props.push({
         id: allocId(),
         kind: Math.random() < 0.65 ? 'urn' : 'crate',
@@ -336,54 +577,67 @@ export function generateRoom(
   const bossInfo = getBossForFloor(floor);
   const enemies: Enemy[] = [];
   const ascHpScale = 1 + ascensionLevel * 0.22;
+  const coopHpScale = 1 + Math.max(0, playerCount - 1) * 0.45;
+  const coopCountScale = 1 + Math.max(0, playerCount - 1) * 0.25;
 
-  if (isBossRoom) {
-    const baseHp = bossInfo.variant === 'warden' ? 210 : bossInfo.variant === 'shade' ? 270 : 340;
-    const bossHp = Math.round((baseHp + Math.max(0, floor - 3) * 120) * ascHpScale);
-    enemies.push({
-      id: allocId(),
-      kind: 'boss',
-      bossVariant: bossInfo.variant,
-      name: bossInfo.name,
-      x: CANVAS_W / 2,
-      y: 78,
-      vx: 0,
-      vy: 0,
-      radius: 13,
-      hp: bossHp,
-      maxHp: bossHp,
-      speed: 38 + (floor - 1) * 4 + ascensionLevel * 4,
-      damage: 2,
-      xpValue: 38 + floor * 12,
-      scoreValue: 550 * floor,
-      state: 'spawning',
-      stateTimer: 0.75,
-      spawnDuration: 0.75,
-      telegraphDuration: 0.6,
-      telegraphX: PLAYER_SPAWN_X,
-      telegraphY: PLAYER_SPAWN_Y,
-      chargeDirX: 0,
-      chargeDirY: 1,
-      flashTimer: 0,
-      animTime: 0,
-      facing: 1,
-      bossPhase: 1,
-      bossPatternIndex: 0,
-      slowTimer: 0,
-      blinkCooldown: 2.5,
-    });
-  } else if (!isSafeRoom) {
-    const baseCount = 4 + floor * 2 + roomIndex * 2 + ascensionLevel;
-    const count = effectiveType === 'cursed' ? Math.ceil(baseCount * 1.35) : baseCount;
-    const pool: EnemyKind[] = ['slime', 'skeleton'];
-    if (floor >= 1 && roomIndex >= 1) pool.push('imp');
-    if (floor >= 2 || roomIndex >= 2) pool.push('brute');
-    if (floor >= 2 || effectiveType === 'cursed') pool.push('shade');
+  if (!isTitlePreview) {
+    if (isBossRoom) {
+      const baseHp = bossInfo.variant === 'warden' ? 230 : bossInfo.variant === 'shade' ? 290 : 360;
+      const bossHp = Math.round((baseHp + Math.max(0, floor - 3) * 120) * ascHpScale * coopHpScale);
+      enemies.push({
+        id: allocId(),
+        kind: 'boss',
+        bossVariant: bossInfo.variant,
+        name: bossInfo.name,
+        x: WORLD_W / 2,
+        y: 128,
+        vx: 0,
+        vy: 0,
+        radius: 14,
+        hp: bossHp,
+        maxHp: bossHp,
+        speed: 42 + (floor - 1) * 4 + ascensionLevel * 4,
+        damage: 2,
+        xpValue: 40 + floor * 12,
+        scoreValue: 600 * floor,
+        state: 'spawning',
+        stateTimer: 0.75,
+        spawnDuration: 0.75,
+        telegraphDuration: 0.6,
+        telegraphX: PLAYER_SPAWN_X,
+        telegraphY: PLAYER_SPAWN_Y,
+        chargeDirX: 0,
+        chargeDirY: 1,
+        flashTimer: 0,
+        animTime: 0,
+        facing: 1,
+        bossPhase: 1,
+        bossPatternIndex: 0,
+        slowTimer: 0,
+        blinkCooldown: 2.5,
+        hazardCooldown: 0,
+      });
+    } else if (!isSafeRoom) {
+      const baseCount = Math.round((7 + floor * 3 + roomIndex * 2 + ascensionLevel) * coopCountScale);
+      const count = effectiveType === 'cursed' ? Math.ceil(baseCount * 1.35) : baseCount;
+      const pool: EnemyKind[] = ['slime', 'skeleton'];
+      if (floor >= 1 && roomIndex >= 1) pool.push('imp');
+      if (floor >= 2 || roomIndex >= 2) pool.push('brute');
+      if (floor >= 2 || effectiveType === 'cursed') pool.push('shade');
 
-    for (let i = 0; i < count; i++) {
-      const kind = pool[Math.floor(Math.random() * pool.length)];
-      const enemy = createEnemy(kind, floor, obstacles, enemies, undefined, ascensionLevel);
-      if (enemy) enemies.push(enemy);
+      for (let i = 0; i < count; i++) {
+        const kind = pool[Math.floor(Math.random() * pool.length)];
+        const enemy = createEnemy(
+          kind,
+          floor,
+          tiles,
+          enemies,
+          undefined,
+          ascensionLevel,
+          coopHpScale
+        );
+        if (enemy) enemies.push(enemy);
+      }
     }
   }
 
@@ -402,11 +656,15 @@ export function generateRoom(
     cols: ROOM_COLS,
     rows: ROOM_ROWS,
     tileSize: TILE_SIZE,
+    worldW: WORLD_W,
+    worldH: WORLD_H,
+    tiles,
+    hazards,
     floorVariants,
     obstacles,
     doors,
-    gateLocked: enemies.length > 0,
-    cleared: enemies.length === 0,
+    gateLocked: isTitlePreview ? true : enemies.length > 0,
+    cleared: isTitlePreview ? false : enemies.length === 0,
     bossRewardGiven: false,
     bossName: bossInfo.name,
     shrineUsed: false,
@@ -420,23 +678,25 @@ export function generateRoom(
 export function createEnemy(
   kind: EnemyKind,
   floor: number,
-  obstacles: Rect[],
+  tiles: TileKind[][],
   existing: Enemy[],
   forcedPos?: { x: number; y: number },
-  ascensionLevel = 0
+  ascensionLevel = 0,
+  coopHpScale = 1
 ): Enemy | null {
   let x = forcedPos?.x ?? 0;
   let y = forcedPos?.y ?? 0;
-  const radius = kind === 'mini_slime' ? 5 : kind === 'brute' ? 9 : kind === 'boss' ? 13 : 7;
+  const radius = kind === 'mini_slime' ? 5 : kind === 'brute' ? 10 : kind === 'boss' ? 14 : 7;
+  const canFly = kind === 'imp' || kind === 'shade';
 
   if (!forcedPos) {
     let placed = false;
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const cx = 36 + Math.random() * (CANVAS_W - 72);
-      const cy = 36 + Math.random() * (CANVAS_H - 108);
-      if (Math.hypot(cx - PLAYER_SPAWN_X, cy - PLAYER_SPAWN_Y) < 96) continue;
-      if (pointBlocked(cx, cy, radius + 6, obstacles)) continue;
-      if (existing.some((e) => Math.hypot(e.x - cx, e.y - cy) < radius + e.radius + 10)) continue;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const cx = 48 + Math.random() * (WORLD_W - 96);
+      const cy = 48 + Math.random() * (WORLD_H - 160);
+      if (Math.hypot(cx - PLAYER_SPAWN_X, cy - PLAYER_SPAWN_Y) < 120) continue;
+      if (!isPointWalkable(cx, cy, radius + 4, tiles, canFly)) continue;
+      if (existing.some((e) => Math.hypot(e.x - cx, e.y - cy) < radius + e.radius + 14)) continue;
       x = cx;
       y = cy;
       placed = true;
@@ -445,17 +705,17 @@ export function createEnemy(
     if (!placed) return null;
   }
 
-  const scale = (1 + (floor - 1) * 0.34) * (1 + ascensionLevel * 0.18);
+  const scale = (1 + (floor - 1) * 0.34) * (1 + ascensionLevel * 0.18) * coopHpScale;
   const statsByKind: Record<
     Exclude<EnemyKind, 'boss'>,
     { hp: number; speed: number; damage: number; xp: number; score: number }
   > = {
-    slime: { hp: Math.round(22 * scale), speed: 42, damage: 1, xp: 4, score: 40 },
-    mini_slime: { hp: Math.round(10 * scale), speed: 62, damage: 1, xp: 2, score: 20 },
-    skeleton: { hp: Math.round(20 * scale), speed: 34, damage: 1, xp: 5, score: 65 },
-    imp: { hp: Math.round(18 * scale), speed: 62, damage: 1, xp: 5, score: 85 },
-    brute: { hp: Math.round(48 * scale), speed: 30, damage: 2, xp: 9, score: 125 },
-    shade: { hp: Math.round(24 * scale), speed: 56, damage: 1, xp: 6, score: 95 },
+    slime: { hp: Math.round(22 * scale), speed: 44, damage: 1, xp: 4, score: 40 },
+    mini_slime: { hp: Math.round(10 * scale), speed: 64, damage: 1, xp: 2, score: 20 },
+    skeleton: { hp: Math.round(20 * scale), speed: 36, damage: 1, xp: 5, score: 65 },
+    imp: { hp: Math.round(18 * scale), speed: 64, damage: 1, xp: 5, score: 85 },
+    brute: { hp: Math.round(48 * scale), speed: 32, damage: 2, xp: 9, score: 125 },
+    shade: { hp: Math.round(24 * scale), speed: 58, damage: 1, xp: 6, score: 95 },
   };
 
   const s = statsByKind[kind === 'boss' ? 'brute' : kind];
@@ -490,5 +750,6 @@ export function createEnemy(
     bossPatternIndex: 0,
     slowTimer: 0,
     blinkCooldown: 0,
+    hazardCooldown: 0,
   };
 }

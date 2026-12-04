@@ -239,4 +239,26 @@ export class SoundEngine {
     this.tone('sawtooth', 220, 110, 0.24, 0.085, 0.16);
     this.tone('sawtooth', 150, 62, 0.34, 0.085, 0.34);
   }
+
+  public uiHover(): void {
+    this.tone('triangle', 520, 660, 0.035, 0.025);
+  }
+
+  public uiConfirm(): void {
+    this.tone('square', 440, 660, 0.055, 0.04, 0);
+    this.tone('triangle', 660, 880, 0.075, 0.04, 0.035);
+  }
+
+  public uiBack(): void {
+    this.tone('triangle', 420, 260, 0.06, 0.035);
+  }
+
+  public barrelExplode(): void {
+    this.tone('sawtooth', 150, 42, 0.28, 0.12);
+    this.tone('square', 220, 58, 0.22, 0.08, 0.03);
+  }
+
+  public trapTrigger(): void {
+    this.tone('sawtooth', 380, 140, 0.1, 0.05);
+  }
 }

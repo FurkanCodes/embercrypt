@@ -1,4 +1,5 @@
 import { BIOMES, BiomePalette, PALETTE } from './palette';
+import { drawPixelText, measurePixelText } from './pixelFont';
 import { BiomeId, WeaponId } from './types';
 
 export interface SpritePair {
@@ -101,42 +102,35 @@ function buildCalmFloorTile(variant: number, biome: BiomePalette): HTMLCanvasEle
   const c = makeCanvas(16, 16);
   const ctx = c.getContext('2d')!;
 
-  // Base quiet flagstone tone
   ctx.fillStyle = variant % 2 === 0 ? biome.slabA : biome.slabB;
   ctx.fillRect(0, 0, 16, 16);
 
-  // Subtle 16x16 slab perimeter mortar (quiet, never noisy checkerboard)
   ctx.fillStyle = biome.mortar;
   ctx.fillRect(0, 15, 16, 1);
   ctx.fillRect(15, 0, 1, 16);
 
-  // Faint top-left catch-light edge on large flagstone slabs
   ctx.fillStyle = biome.slabHighlight;
   ctx.fillRect(1, 0, 13, 1);
   ctx.fillRect(0, 1, 1, 13);
 
   if (variant === 2) {
-    // Soft internal slab seam
     ctx.fillStyle = biome.mortar;
     ctx.fillRect(8, 1, 1, 14);
     ctx.fillStyle = biome.slabHighlight;
     ctx.fillRect(9, 1, 1, 12);
   } else if (variant === 3) {
-    // Hairline stone crack
     ctx.fillStyle = biome.slabCrack;
     ctx.fillRect(4, 4, 2, 1);
     ctx.fillRect(6, 5, 1, 2);
     ctx.fillRect(7, 7, 2, 1);
     ctx.fillRect(9, 8, 1, 1);
   } else if (variant === 4) {
-    // Subtle mineral flecks
     ctx.fillStyle = biome.slabHighlight;
     ctx.fillRect(4, 10, 1, 1);
     ctx.fillRect(11, 5, 1, 1);
     ctx.fillStyle = biome.slabCrack;
     ctx.fillRect(10, 11, 2, 1);
   } else if (variant === 5) {
-    // Quiet carved dungeon sigil
     ctx.fillStyle = biome.runeAccent;
     ctx.fillRect(6, 5, 4, 1);
     ctx.fillRect(7, 6, 2, 3);
@@ -150,7 +144,6 @@ function buildWallTile(isPillar: boolean, biome: BiomePalette): HTMLCanvasElemen
   const c = makeCanvas(16, 16);
   const ctx = c.getContext('2d')!;
 
-  // 2.5D top cap (9px)
   ctx.fillStyle = biome.wallTop;
   ctx.fillRect(0, 0, 16, 9);
   ctx.fillStyle = biome.wallHilite;
@@ -159,17 +152,14 @@ function buildWallTile(isPillar: boolean, biome: BiomePalette): HTMLCanvasElemen
   ctx.fillRect(1, 2, 14, 5);
   ctx.fillStyle = biome.wallHilite;
   ctx.fillRect(2, 2, 12, 1);
-  // Lip bevel separating top cap from vertical face
   ctx.fillStyle = biome.mortar;
   ctx.fillRect(0, 8, 16, 1);
 
-  // Vertical front stone face (7px)
   ctx.fillStyle = biome.wallFace;
   ctx.fillRect(0, 9, 16, 7);
   ctx.fillStyle = PALETTE.OUTLINE;
   ctx.fillRect(0, 15, 16, 1);
 
-  // Masonry joints
   ctx.fillStyle = biome.mortar;
   ctx.fillRect(0, 12, 16, 1);
   ctx.fillRect(7, 9, 1, 3);
@@ -181,7 +171,6 @@ function buildWallTile(isPillar: boolean, biome: BiomePalette): HTMLCanvasElemen
     ctx.fillRect(0, 0, 1, 14);
     ctx.fillStyle = PALETTE.OUTLINE;
     ctx.fillRect(15, 0, 1, 16);
-    // Glowing rune inset on pillar cap
     ctx.fillStyle = biome.pillarAccent;
     ctx.fillRect(6, 4, 4, 2);
     ctx.fillStyle = biome.accentGlow;
@@ -190,7 +179,206 @@ function buildWallTile(isPillar: boolean, biome: BiomePalette): HTMLCanvasElemen
   return c;
 }
 
+function buildBridgeTile(biome: BiomePalette): HTMLCanvasElement {
+  const c = makeCanvas(16, 16);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = biome.wallTrim;
+  ctx.fillRect(0, 0, 16, 16);
+  ctx.fillStyle = biome.slabB;
+  ctx.fillRect(1, 1, 14, 14);
+  // Stone planks & rivets
+  ctx.fillStyle = biome.mortar;
+  ctx.fillRect(0, 7, 16, 1);
+  ctx.fillRect(7, 0, 1, 8);
+  ctx.fillRect(11, 8, 1, 8);
+  ctx.fillStyle = biome.wallHilite;
+  ctx.fillRect(0, 0, 16, 1);
+  ctx.fillRect(0, 15, 16, 1);
+  ctx.fillStyle = PALETTE.GOLD_DARK;
+  ctx.fillRect(2, 2, 1, 1);
+  ctx.fillRect(13, 2, 1, 1);
+  ctx.fillRect(2, 13, 1, 1);
+  ctx.fillRect(13, 13, 1, 1);
+  return c;
+}
+
+function buildChasmEdgeTile(biome: BiomePalette): HTMLCanvasElement {
+  const c = makeCanvas(16, 16);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#05040a';
+  ctx.fillRect(0, 0, 16, 16);
+  // Upper crumbling cliff face
+  ctx.fillStyle = biome.wallFace;
+  ctx.fillRect(0, 0, 16, 7);
+  ctx.fillStyle = biome.mortar;
+  ctx.fillRect(0, 6, 16, 2);
+  ctx.fillRect(5, 0, 1, 6);
+  ctx.fillRect(12, 2, 1, 4);
+  ctx.fillStyle = '#090710';
+  ctx.fillRect(0, 8, 16, 2);
+  return c;
+}
+
+function buildHeroPortrait(weaponId: WeaponId): HTMLCanvasElement {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d')!;
+
+  // Rich dark portrait backdrop
+  ctx.fillStyle = '#120e1e';
+  ctx.fillRect(0, 0, 32, 32);
+
+  if (weaponId === 'wand') {
+    // Cinder Mage — indigo hood, golden ember eyes, warm collar glow
+    ctx.fillStyle = '#24172b';
+    ctx.fillRect(0, 18, 32, 14);
+    const art = bakeMatrix([
+      '..........##########..........',
+      '........##CCCCCCCCCC##........',
+      '.......#CCCCCCCCCCCCCC#.......',
+      '......#CCCCSSSSSSSSCCCC#......',
+      '.....#CCCC#cccccccc#CCCC#.....',
+      '.....#CCC#cccccccccc#CCC#.....',
+      '....#CCCC#cc######cc#CCCC#....',
+      '....#CCC#c##YYYYYY##c#CCC#....',
+      '....#CCC#c#YYWWWWYY#c#CCC#....',
+      '....#CCC#c#EEWWWWEE#c#CCC#....',
+      '....#CCC#cc########cc#CCC#....',
+      '....#CCC#cccccccccccc#CCC#....',
+      '.....#CCc#cccccccccc#cCC#.....',
+      '.....#CCc############cCC#.....',
+      '....##CCeEEEEEEEEEEEEeCC##....',
+      '...#CCCEEEYYYYAAAYYYYEEECC#...',
+      '..#CCCCEEeeCCCCCCCCeeEECCCC#..',
+      '.#CCCCCCeeCCCCCCCCCCeeCCCCCC#.',
+      '.#CCCCCC#CCCCCCCCCCCC#CCCCCC#.',
+    ]);
+    ctx.drawImage(art, 1, 6);
+  } else if (weaponId === 'scattergun') {
+    // Ash Marauder — wide-brimmed hat, brass goggles, crimson coat
+    ctx.fillStyle = '#241219';
+    ctx.fillRect(0, 18, 32, 14);
+    const art = bakeMatrix([
+      '.........############.........',
+      '........#OOOOOOOOOOOO#........',
+      '.......#OOOOOOAAOOOOOO#.......',
+      '....####OOOOOOooOOOOOO####....',
+      '..##OOOOOOOOOOOOOOOOOOOOOO##..',
+      '..##########################..',
+      '......#cc#IIIIIIIIII#cc#......',
+      '.....#cc#IAAYY##YYAAI#cc#.....',
+      '.....#cc#IAAWW##WWAAI#cc#.....',
+      '.....#cc##IIIIIIIIII##cc#.....',
+      '......#cc#iiRRRRRRii#cc#......',
+      '......#ccc#rrrrrrrr#ccc#......',
+      '.....##ccc##########ccc##.....',
+      '...##RRRRR#AAAAAAAA#RRRRR##...',
+      '..#RRRRRRr#AAaaaaAA#rRRRRRR#..',
+      '.#RRRRRRr#RRRRRRRRRR#rRRRRRR#.',
+      '.#rrrrrr#RRRRRAAARRRR#rrrrrr#.',
+    ]);
+    ctx.drawImage(art, 1, 7);
+  } else {
+    // Solarian Knight — plumed gold-and-steel helm, cyan visor slit
+    ctx.fillStyle = '#0f1e29';
+    ctx.fillRect(0, 18, 32, 14);
+    const art = bakeMatrix([
+      '............######............',
+      '..........##XXXXXX##..........',
+      '.........#XXWWWWWWXX#.........',
+      '........##XxxXXXXxxX##........',
+      '.......#AA##########AA#.......',
+      '......#AAIIIIIIIIIIIIAA#......',
+      '.....#AIIIIIIIIIIIIIIIIA#.....',
+      '.....#IIIII########IIIII#.....',
+      '.....#IIII#XXXXXXXX#IIII#.....',
+      '.....#IIII#XWWWWWWX#IIII#.....',
+      '.....#IIII##########IIII#.....',
+      '.....#IIii#IIIIIIII#iiII#.....',
+      '......#iii#AAIIIIAA#iii#......',
+      '....##IIII##########IIII##....',
+      '..##IIIII#CCCCCCCCCC#IIIII##..',
+      '.#IIIAAII#CCXXXXXXCC#IIAAIII#.',
+      '.#iiiAAii#CCCCCCCCCC#iiAAiii#.',
+    ]);
+    ctx.drawImage(art, 1, 7);
+  }
+
+  // Subtle gold inner border highlight
+  ctx.fillStyle = 'rgba(255, 209, 102, 0.25)';
+  ctx.fillRect(0, 0, 32, 1);
+  ctx.fillRect(0, 0, 1, 32);
+  ctx.fillStyle = 'rgba(9, 7, 16, 0.75)';
+  ctx.fillRect(0, 31, 32, 1);
+  ctx.fillRect(31, 0, 1, 32);
+
+  return c;
+}
+
+function buildTitleLogo(): HTMLCanvasElement {
+  const title = 'EMBERCRYPT';
+  const scale = 2;
+  const textW = measurePixelText(title, scale);
+  const w = textW + 24;
+  const h = 30;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d')!;
+
+  // Small pixel crown flame above the title
+  const crown = bakeMatrix([
+    '.....YY.....',
+    '...YEEEEY...',
+    '..YEEWWEEY..',
+    '.#EEEWWEEE#.',
+    '..#AAYYAA#..',
+    '...######...',
+  ]);
+  ctx.drawImage(crown, Math.round((w - crown.width) / 2), 1);
+
+  // Carved obsidian bevel behind lettering
+  drawPixelText(ctx, title, Math.round(w / 2) + 2, 13, PALETTE.OUTLINE, {
+    align: 'center',
+    scale,
+    shadowColor: null,
+  });
+  drawPixelText(ctx, title, Math.round(w / 2), 12, PALETTE.EMBER_DARK, {
+    align: 'center',
+    scale,
+    shadowColor: PALETTE.OUTLINE,
+  });
+  drawPixelText(ctx, title, Math.round(w / 2), 11, PALETTE.BONE, {
+    align: 'center',
+    scale,
+    shadowColor: null,
+  });
+
+  // Top gold highlight strip on letters using source-atop
+  const mask = makeCanvas(w, h);
+  const mctx = mask.getContext('2d')!;
+  drawPixelText(mctx, title, Math.round(w / 2), 11, PALETTE.EMBER_BRIGHT, {
+    align: 'center',
+    scale,
+    shadowColor: null,
+  });
+  mctx.globalCompositeOperation = 'source-in';
+  mctx.fillStyle = PALETTE.EMBER_BRIGHT;
+  mctx.fillRect(0, 11, w, 4);
+  ctx.drawImage(mask, 0, 0);
+
+  // Ornamental gold divider line underneath
+  ctx.fillStyle = PALETTE.OUTLINE;
+  ctx.fillRect(10, 27, w - 20, 3);
+  ctx.fillStyle = PALETTE.EMBER_DARK;
+  ctx.fillRect(12, 27, w - 24, 1);
+  ctx.fillStyle = PALETTE.EMBER_BRIGHT;
+  ctx.fillRect(Math.round(w / 2) - 18, 27, 36, 1);
+
+  return c;
+}
+
 export interface SpriteBank {
+  heroes: Record<WeaponId, { idle: [SpritePair, SpritePair]; run: [SpritePair, SpritePair] }>;
+  heroPortraits: Record<WeaponId, HTMLCanvasElement>;
+  titleLogo: HTMLCanvasElement;
   playerIdle: [SpritePair, SpritePair];
   playerRun: [SpritePair, SpritePair];
   slime: [SpritePair, SpritePair];
@@ -204,6 +392,7 @@ export interface SpriteBank {
   bossSeraph: [SpritePair, SpritePair];
   urn: HTMLCanvasElement;
   crate: HTMLCanvasElement;
+  barrel: HTMLCanvasElement;
   torchLit: [HTMLCanvasElement, HTMLCanvasElement];
   torchUnlit: HTMLCanvasElement;
   brazier: [HTMLCanvasElement, HTMLCanvasElement];
@@ -214,6 +403,12 @@ export interface SpriteBank {
   mushroomCluster: HTMLCanvasElement;
   lavaCrack: HTMLCanvasElement;
   wallChain: HTMLCanvasElement;
+  spikeIdle: HTMLCanvasElement;
+  spikeWarn: HTMLCanvasElement;
+  spikeActive: HTMLCanvasElement;
+  ventIdle: HTMLCanvasElement;
+  ventWarn: HTMLCanvasElement;
+  ventActive: HTMLCanvasElement;
   heartFull: HTMLCanvasElement;
   heartHalf: HTMLCanvasElement;
   heartEmpty: HTMLCanvasElement;
@@ -222,6 +417,8 @@ export interface SpriteBank {
   biomeFloorTiles: Record<BiomeId, HTMLCanvasElement[]>;
   biomeWallTile: Record<BiomeId, HTMLCanvasElement>;
   biomePillarTile: Record<BiomeId, HTMLCanvasElement>;
+  biomeBridgeTile: Record<BiomeId, HTMLCanvasElement>;
+  biomeChasmEdgeTile: Record<BiomeId, HTMLCanvasElement>;
   heldWeapons: Record<WeaponId, HTMLCanvasElement>;
   weaponIcons: Record<WeaponId, HTMLCanvasElement>;
   relicIcons: Record<string, HTMLCanvasElement>;
@@ -232,72 +429,262 @@ let cachedBank: SpriteBank | null = null;
 export function getSprites(): SpriteBank {
   if (cachedBank) return cachedBank;
 
-  const playerIdle0 = buildPair([
-    '....######....',
-    '...#CCCCCC#...',
-    '..#CCWWWWCC#..',
-    '..#C#YYYY#C#..',
-    '..#C#EEEE#C#..',
-    '..#c######c#..',
-    '...#CCCCCC#...',
-    '..#CCEeeECC#..',
-    '..#CCeAAeCC#..',
-    '..#CCcCCcCC#..',
-    '...#cc##cc#...',
-    '...#cc..cc#...',
-    '...#ii..ii#...',
-    '...###..###...',
+  // --- HERO 1: Cinder Mage (18x20) — tall hooded indigo robe, golden eyes, ember sash ---
+  const mageIdle0 = buildPair([
+    '.......####.......',
+    '......#CCCC#......',
+    '.....#CCSSCC#.....',
+    '....#CCCCCCCC#....',
+    '...#CCCWWWWCCC#...',
+    '...#CC#YYYY#CC#...',
+    '...#CC#EEEE#CC#...',
+    '...#cc######cc#...',
+    '....#CCCCCCCC#....',
+    '...#CCCEeeECCC#...',
+    '..#CCCeAAAAeCCC#..',
+    '..#CCcCCCCCCcCC#..',
+    '..#CCc#CCCC#cCC#..',
+    '...#cc#CCCC#cc#...',
+    '...#cc#EEEE#cc#...',
+    '....##CCCCCC##....',
+    '.....#cc##cc#.....',
+    '.....#ii..ii#.....',
+    '.....###..###.....',
+  ]);
+  const mageIdle1 = buildPair([
+    '..................',
+    '.......####.......',
+    '......#CCCC#......',
+    '.....#CCSSCC#.....',
+    '....#CCCCCCCC#....',
+    '...#CCCWWWWCCC#...',
+    '...#CC#YYYY#CC#...',
+    '...#CC#EEEE#CC#...',
+    '...#cc######cc#...',
+    '....#CCCCCCCC#....',
+    '...#CCCEeeECCC#...',
+    '..#CCCeAAAAeCCC#..',
+    '..#CCcCCCCCCcCC#..',
+    '...#cc#CCCC#cc#...',
+    '...#cc#EEEE#cc#...',
+    '....##CCCCCC##....',
+    '.....#cc##cc#.....',
+    '.....#ii..ii#.....',
+    '.....###..###.....',
+  ]);
+  const mageRun0 = buildPair([
+    '.......####.......',
+    '......#CCCC#......',
+    '.....#CCSSCC#.....',
+    '....#CCCCCCCC#....',
+    '...#CCCWWWWCCC#...',
+    '...#CC#YYYY#CC#...',
+    '...#CC#EEEE#CC#...',
+    '...#cc######cc#...',
+    '....#CCCCCCCC#....',
+    '...#CCCEeeECCC#...',
+    '..#CCCeAAAAeCCC#..',
+    '..#CCcCCCCCCcCC#..',
+    '...#ccCCCCCCcc#...',
+    '....#cc#..#cc#....',
+    '...#cc#....#cc#...',
+    '...#ii#....#ii#...',
+    '...###......###...',
+    '..................',
+    '..................',
+  ]);
+  const mageRun1 = buildPair([
+    '..................',
+    '.......####.......',
+    '......#CCCC#......',
+    '.....#CCSSCC#.....',
+    '....#CCCCCCCC#....',
+    '...#CCCWWWWCCC#...',
+    '...#CC#YYYY#CC#...',
+    '...#CC#EEEE#CC#...',
+    '...#cc######cc#...',
+    '....#CCCCCCCC#....',
+    '...#CCCEeeECCC#...',
+    '..#CCCeAAAAeCCC#..',
+    '...#ccCCCCCCcc#...',
+    '....#cc#..#cc#....',
+    '.....#cc##cc#.....',
+    '.....#ii..ii#.....',
+    '.....###..###.....',
+    '..................',
+    '..................',
   ]);
 
-  const playerIdle1 = buildPair([
-    '..............',
-    '....######....',
-    '...#CCCCCC#...',
-    '..#CCWWWWCC#..',
-    '..#C#YYYY#C#..',
-    '..#C#EEEE#C#..',
-    '..#c######c#..',
-    '...#CCCCCC#...',
-    '..#CCEeeECC#..',
-    '..#CCeAAeCC#..',
-    '..#CCcCCcCC#..',
-    '...#cc##cc#...',
-    '...#ii..ii#...',
-    '...###..###...',
+  // --- HERO 2: Ash Marauder (18x20) — broad-brimmed hat, brass goggles, crimson trenchcoat ---
+  const marauderIdle0 = buildPair([
+    '.....########.....',
+    '....#OOOOOOOO#....',
+    '..##OOOOAAOOOO##..',
+    '.#OOOOOOOOOOOOOO#.',
+    '..##############..',
+    '....#IIIIIIII#....',
+    '....#IYY##YYI#....',
+    '....#Icc##ccI#....',
+    '...##IIIIIIII##...',
+    '..#RRRRAAAAARRRR#.',
+    '.#RRRRRaaAAaaRRRR#',
+    '.#RRrRRRRRRRRRrRR#',
+    '.#RRr#RRAAAA#RrRR#',
+    '..#r##RRRRRR##r#..',
+    '....#rrrrrrrr#....',
+    '....#cc#..#cc#....',
+    '....#OO#..#OO#....',
+    '....###....###....',
+    '..................',
+  ]);
+  const marauderIdle1 = buildPair([
+    '..................',
+    '.....########.....',
+    '....#OOOOOOOO#....',
+    '..##OOOOAAOOOO##..',
+    '.#OOOOOOOOOOOOOO#.',
+    '..##############..',
+    '....#IIIIIIII#....',
+    '....#IYY##YYI#....',
+    '....#Icc##ccI#....',
+    '...##IIIIIIII##...',
+    '..#RRRRAAAAARRRR#.',
+    '.#RRRRRaaAAaaRRRR#',
+    '.#RRr#RRAAAA#RrRR#',
+    '..#r##RRRRRR##r#..',
+    '....#rrrrrrrr#....',
+    '....#cc#..#cc#....',
+    '....#OO#..#OO#....',
+    '....###....###....',
+    '..................',
+  ]);
+  const marauderRun0 = buildPair([
+    '.....########.....',
+    '....#OOOOOOOO#....',
+    '..##OOOOAAOOOO##..',
+    '.#OOOOOOOOOOOOOO#.',
+    '..##############..',
+    '....#IIIIIIII#....',
+    '....#IYY##YYI#....',
+    '....#Icc##ccI#....',
+    '...##IIIIIIII##...',
+    '..#RRRRAAAAARRRR#.',
+    '.#RRRRRaaAAaaRRRR#',
+    '..#r##RRRRRR##r#..',
+    '....#rrrrrrrr#....',
+    '...#cc#....#cc#...',
+    '..#OO#......#OO#..',
+    '..###........###..',
+    '..................',
+    '..................',
+    '..................',
+  ]);
+  const marauderRun1 = buildPair([
+    '..................',
+    '.....########.....',
+    '....#OOOOOOOO#....',
+    '..##OOOOAAOOOO##..',
+    '.#OOOOOOOOOOOOOO#.',
+    '..##############..',
+    '....#IIIIIIII#....',
+    '....#IYY##YYI#....',
+    '....#Icc##ccI#....',
+    '...##IIIIIIII##...',
+    '..#RRRRAAAAARRRR#.',
+    '.#RRRRRaaAAaaRRRR#',
+    '..#r##RRRRRR##r#..',
+    '....#rrrrrrrr#....',
+    '....#cc#..#cc#....',
+    '.....#OO##OO#.....',
+    '.....###..###.....',
+    '..................',
+    '..................',
   ]);
 
-  const playerRun0 = buildPair([
-    '....######....',
-    '...#CCCCCC#...',
-    '..#CCWWWWCC#..',
-    '..#C#YYYY#C#..',
-    '..#C#EEEE#C#..',
-    '..#c######c#..',
-    '...#CCCCCC#...',
-    '..#CCEeeECC#..',
-    '..#CCeAAeCC#..',
-    '...#CCcCCC#...',
-    '..#cc#..#cc#..',
-    '..#ii#...#ii#.',
-    '..###.....###.',
-    '..............',
+  // --- HERO 3: Solarian Knight (18x20) — plumed helm, cyan visor, gold/steel pauldrons ---
+  const knightIdle0 = buildPair([
+    '.......####.......',
+    '......#XXXX#......',
+    '.....#XXWWXX#.....',
+    '....#AA####AA#....',
+    '...#IIIIIIIIII#...',
+    '...#III####III#...',
+    '...#II#XXXX#II#...',
+    '...#II######II#...',
+    '..#AAIIIIIIIIAA#..',
+    '.#IIIAAXXXXAAIII#.',
+    '.#II#IIIIIIII#II#.',
+    '.#ii#IIAAAAII#ii#.',
+    '..##.#iiiiii#.##..',
+    '....#IIIIIIII#....',
+    '....#ii#..#ii#....',
+    '....#AA#..#AA#....',
+    '....#II#..#II#....',
+    '....###....###....',
+    '..................',
   ]);
-
-  const playerRun1 = buildPair([
-    '..............',
-    '....######....',
-    '...#CCCCCC#...',
-    '..#CCWWWWCC#..',
-    '..#C#YYYY#C#..',
-    '..#C#EEEE#C#..',
-    '..#c######c#..',
-    '...#CCCCCC#...',
-    '..#CCEeeECC#..',
-    '..#CCeAAeCC#..',
-    '...#CCcCCC#...',
-    '...#cc##cc#...',
-    '....#ii#ii#...',
-    '....###.###...',
+  const knightIdle1 = buildPair([
+    '..................',
+    '.......####.......',
+    '......#XXXX#......',
+    '.....#XXWWXX#.....',
+    '....#AA####AA#....',
+    '...#IIIIIIIIII#...',
+    '...#III####III#...',
+    '...#II#XXXX#II#...',
+    '...#II######II#...',
+    '..#AAIIIIIIIIAA#..',
+    '.#IIIAAXXXXAAIII#.',
+    '.#II#IIIIIIII#II#.',
+    '..##.#iiiiii#.##..',
+    '....#IIIIIIII#....',
+    '....#ii#..#ii#....',
+    '....#AA#..#AA#....',
+    '....#II#..#II#....',
+    '....###....###....',
+    '..................',
+  ]);
+  const knightRun0 = buildPair([
+    '.......####.......',
+    '......#XXXX#......',
+    '.....#XXWWXX#.....',
+    '....#AA####AA#....',
+    '...#IIIIIIIIII#...',
+    '...#III####III#...',
+    '...#II#XXXX#II#...',
+    '...#II######II#...',
+    '..#AAIIIIIIIIAA#..',
+    '.#IIIAAXXXXAAIII#.',
+    '..##.#iiiiii#.##..',
+    '....#IIIIIIII#....',
+    '...#ii#....#ii#...',
+    '..#AA#......#AA#..',
+    '..###........###..',
+    '..................',
+    '..................',
+    '..................',
+    '..................',
+  ]);
+  const knightRun1 = buildPair([
+    '..................',
+    '.......####.......',
+    '......#XXXX#......',
+    '.....#XXWWXX#.....',
+    '....#AA####AA#....',
+    '...#IIIIIIIIII#...',
+    '...#III####III#...',
+    '...#II#XXXX#II#...',
+    '...#II######II#...',
+    '..#AAIIIIIIIIAA#..',
+    '.#IIIAAXXXXAAIII#.',
+    '..##.#iiiiii#.##..',
+    '....#IIIIIIII#....',
+    '....#ii#..#ii#....',
+    '.....#AA##AA#.....',
+    '.....###..###.....',
+    '..................',
+    '..................',
+    '..................',
   ]);
 
   const slime0 = buildPair([
@@ -351,287 +738,288 @@ export function getSprites(): SpriteBank {
   ]);
 
   const skeleton0 = buildPair([
-    '....######....',
-    '...#BBBBBB#...',
-    '..#BBWWWWBB#..',
-    '..#B#R##R#B#..',
-    '..#BB#bb#BB#..',
-    '...#BbBBbB#...',
-    '....######....',
-    '...#b#BB#b#...',
-    '..#B#BbbB#B#..',
-    '..#B.#BB#.B#..',
-    '..##.#bb#.##..',
-    '....#B..B#....',
-    '....#b..b#....',
-    '....#B..B#....',
-    '....##..##....',
+    '.....######.....',
+    '....#BBBBBB#....',
+    '...#BBWWWWBB#...',
+    '...#B#R##R#B#...',
+    '...#BB#bb#BB#...',
+    '....#BbBBbB#....',
+    '.....######.....',
+    '....#b#BB#b#....',
+    '..#B#B#bb#B#B#..',
+    '.#B.#B#BB#B.#B#.',
+    '.##..#bbbb#..##.',
+    '.....#B..B#.....',
+    '.....#b..b#.....',
+    '.....#B..B#.....',
+    '....##....##....',
   ]);
 
   const skeleton1 = buildPair([
-    '..............',
-    '....######....',
-    '...#BBBBBB#...',
-    '..#BBWWWWBB#..',
-    '..#B#R##R#B#..',
-    '..#BB#bb#BB#..',
-    '...#BbBBbB#...',
-    '....######....',
-    '..#B#BbbB#B#..',
-    '..#B.#BB#.B#..',
-    '...#.#bb#.#...',
-    '...#B....B#...',
-    '...#b....b#...',
-    '...##....##...',
-    '..............',
+    '................',
+    '.....######.....',
+    '....#BBBBBB#....',
+    '...#BBWWWWBB#...',
+    '...#B#R##R#B#...',
+    '...#BB#bb#BB#...',
+    '....#BbBBbB#....',
+    '.....######.....',
+    '..#B#B#bb#B#B#..',
+    '..#B.#B##B.#B#..',
+    '.....#bbbb#.....',
+    '....#B....B#....',
+    '....#b....b#....',
+    '....##....##....',
+    '................',
   ]);
 
   const imp0 = buildPair([
-    '..##......##..',
-    '.#AA#....#AA#.',
-    '..#R######R#..',
-    '#r#RRRRRRRR#r#',
-    '#r#R#Y##Y#R#r#',
-    '.##RRRRRRRR##.',
-    '..#RrEEEErR#..',
-    '...#rRRRRr#...',
-    '...#R#rr#R#...',
-    '....#r..r#....',
-    '....##..##....',
-    '..............',
+    '..##........##..',
+    '.#AA#......#AA#.',
+    '...#R######R#...',
+    '#r#RRRRRRRRRR#r#',
+    '#r#RR#Y##Y#RR#r#',
+    '.##RRRRRRRRRR##.',
+    '..#RRrEEEErRR#..',
+    '...#rRRRRRRr#...',
+    '...#R#rrrr#R#...',
+    '....#r....r#....',
+    '....##....##....',
+    '................',
   ]);
 
   const imp1 = buildPair([
-    '.###......###.',
-    '#rAA#....#AAr#',
-    '#r#R######R#r#',
-    '.##RRRRRRRR##.',
-    '..#R#Y##Y#R#..',
-    '..#RRRRRRRR#..',
-    '..#RrEEEErR#..',
-    '...#rRRRRr#...',
-    '...#R#rr#R#...',
-    '...#r....r#...',
-    '...##....##...',
-    '..............',
+    '.###........###.',
+    '#rAA#......#AAr#',
+    '#r##R######R##r#',
+    '.##RRRRRRRRRR##.',
+    '..#RR#Y##Y#RR#..',
+    '..#RRRRRRRRRR#..',
+    '..#RRrEEEErRR#..',
+    '...#rRRRRRRr#...',
+    '...#R#rrrr#R#...',
+    '...#r......r#...',
+    '...##......##...',
+    '................',
   ]);
 
   const brute0 = buildPair([
-    '...##########...',
-    '..#AA######AA#..',
-    '..#IIIIIIIIII#..',
-    '.#II########II#.',
-    '.#II#RRRRRR#II#.',
-    '.#II#EEEEEE#II#.',
-    '.#ii########ii#.',
-    '#IIIIIIeeIIIIII#',
-    '#II#IIeYYeII#II#',
-    '#II#IIIIIIII#II#',
-    '#ii#iiiiiiii#ii#',
-    '.##.#II##II#.##.',
-    '....#II..II#....',
-    '....#ii..ii#....',
-    '...#II#..#II#...',
-    '...###....###...',
+    '...############...',
+    '..#AA########AA#..',
+    '..#IIIIIIIIIIII#..',
+    '.#III########III#.',
+    '.#III#RRRRRR#III#.',
+    '.#III#EEEEEE#III#.',
+    '.#iii########iii#.',
+    '#IIIIIIIeeIIIIIII#',
+    '#II#IIIeYYeIII#II#',
+    '#II#IIIIIIIIII#II#',
+    '#II#iiiiiiiiii#II#',
+    '.##.#III##III#.##.',
+    '....#III..III#....',
+    '....#iii..iii#....',
+    '...#III#..#III#...',
+    '...####....####...',
   ]);
 
   const brute1 = buildPair([
-    '................',
-    '...##########...',
-    '..#AA######AA#..',
-    '..#IIIIIIIIII#..',
-    '.#II########II#.',
-    '.#II#RRRRRR#II#.',
-    '.#II#EEEEEE#II#.',
-    '.#ii########ii#.',
-    '#IIIIIIeeIIIIII#',
-    '#II#IIeYYeII#II#',
-    '#II#IIIIIIII#II#',
-    '.#i#iiiiiiii#i#.',
-    '...#II#..#II#...',
-    '...#ii#..#ii#...',
-    '..#II#....#II#..',
-    '..###......###..',
+    '..................',
+    '...############...',
+    '..#AA########AA#..',
+    '..#IIIIIIIIIIII#..',
+    '.#III########III#.',
+    '.#III#RRRRRR#III#.',
+    '.#III#EEEEEE#III#.',
+    '.#iii########iii#.',
+    '#IIIIIIIeeIIIIIII#',
+    '#II#IIIeYYeIII#II#',
+    '#II#IIIIIIIIII#II#',
+    '.#i#iiiiiiiiii#i#.',
+    '...#III#..#III#...',
+    '...#iii#..#iii#...',
+    '..#III#....#III#..',
+    '..####......####..',
   ]);
 
   const shade0 = buildPair([
-    '....######....',
-    '...#vvvvvv#...',
-    '..#vVVVVVVv#..',
-    '.#vVV####VVv#.',
-    '.#vV#X##X#Vv#.',
-    '.#vV#W##W#Vv#.',
-    '.#vVVVVVVVVv#.',
-    '..#vVVvvVVv#..',
-    '..#vV#vv#Vv#..',
-    '...#v#..#v#...',
-    '..#v#....#v#..',
-    '..##......##..',
+    '.....######.....',
+    '....#vvvvvv#....',
+    '...#vVVVVVVv#...',
+    '..#vVV####VVv#..',
+    '.#vVV#X##X#VVv#.',
+    '.#vVV#W##W#VVv#.',
+    '.#vVVVVVVVVVVv#.',
+    '..#vVVVvvVVVv#..',
+    '..#vVV#vv#VVv#..',
+    '...#v#....#v#...',
+    '..#v#......#v#..',
+    '..##........##..',
   ]);
 
   const shade1 = buildPair([
-    '..............',
-    '....######....',
-    '...#vvvvvv#...',
-    '..#vVVVVVVv#..',
-    '.#vVV####VVv#.',
-    '.#vV#X##X#Vv#.',
-    '.#vV#W##W#Vv#.',
-    '.#vVVVVVVVVv#.',
-    '..#vVVvvVVv#..',
-    '...#v#vv#v#...',
-    '...#v#..#v#...',
-    '...##....##...',
+    '................',
+    '.....######.....',
+    '....#vvvvvv#....',
+    '...#vVVVVVVv#...',
+    '..#vVV####VVv#..',
+    '.#vVV#X##X#VVv#.',
+    '.#vVV#W##W#VVv#.',
+    '.#vVVVVVVVVVVv#.',
+    '..#vVVVvvVVVv#..',
+    '...#v#vvvv#v#...',
+    '...#v#....#v#...',
+    '...##......##...',
   ]);
 
+  // Bosses (26x24)
   const warden0 = buildPair([
-    '..###..............###..',
-    '.#AAA#............#AAA#.',
-    '.#AaaA#..######..#AaaA#.',
-    '..#AAa##RRRRRRRR##aAA#..',
-    '...#IIIIIIIIIIIIIIII#...',
-    '..#IIIII########IIIII#..',
-    '..#IIII#RYYYYYYR#IIII#..',
-    '..#IIII#REEEEEER#IIII#..',
-    '..#iiii##########iiii#..',
-    '.#IIIIIIIIeeeeeeeeIIII#.',
-    '#III#IIIeYYYYYYYYeIII#I#',
-    '#III#IIeYYEEEEEEYYeII#I#',
-    '#III#IIeYEEWWWWEEYeII#I#',
-    '#III#IIIeEEEEEEEEeIII#I#',
-    '#iii#IIIIeeeeeeeeIIII#i#',
-    '.###.#IIIIIIIIIIIIII#.##',
-    '.....#IIIII#rr#IIIII#...',
-    '.....#iiiii#..#iiiii#...',
-    '....#IIIII#....#IIIII#..',
-    '....#iiiii#....#iiiii#..',
-    '...#IIIII#......#IIIII#.',
-    '...######........######.',
+    '..###................###..',
+    '.#AAA#..............#AAA#.',
+    '.#AaaA#...######...#AaaA#.',
+    '..#AAa###RRRRRRRR###aAA#..',
+    '...#IIIIIIIIIIIIIIIIII#...',
+    '..#IIIIII########IIIIII#..',
+    '..#IIIII#RYYYYYYR#IIIII#..',
+    '..#IIIII#REEEEEER#IIIII#..',
+    '..#iiiii##########iiiii#..',
+    '.#IIIIIIIIIeeeeeeeeIIIII#.',
+    '#IIII#IIIeYYYYYYYYeIII#II#',
+    '#IIII#IIeYYEEEEEEYYeII#II#',
+    '#IIII#IIeYEEWWWWEEYeII#II#',
+    '#IIII#IIIeEEEEEEEEeIII#II#',
+    '#iiii#IIIIeeeeeeeeIIII#ii#',
+    '.###.#IIIIIIIIIIIIIIII#.#.',
+    '.....#IIIIII#rr#IIIIII#...',
+    '.....#iiiiii#..#iiiiii#...',
+    '....#IIIIII#....#IIIIII#..',
+    '....#iiiiii#....#iiiiii#..',
+    '...#IIIIII#......#IIIIII#.',
+    '...#######........#######.',
   ]);
 
   const warden1 = buildPair([
-    '........................',
-    '..###..............###..',
-    '.#AAA#............#AAA#.',
-    '.#AaaA#..######..#AaaA#.',
-    '..#AAa##RRRRRRRR##aAA#..',
-    '...#IIIIIIIIIIIIIIII#...',
-    '..#IIIII########IIIII#..',
-    '..#IIII#RYYYYYYR#IIII#..',
-    '..#IIII#REEEEEER#IIII#..',
-    '..#iiii##########iiii#..',
-    '.#IIIIIIIIeeeeeeeeIIII#.',
-    '#III#IIIeYYYYYYYYeIII#I#',
-    '#III#IIeYYEEEEEEYYeII#I#',
-    '#III#IIeYEEWWWWEEYeII#I#',
-    '#III#IIIeEEEEEEEEeIII#I#',
-    '.#ii#IIIIeeeeeeeeIIII#i#',
-    '..##.#IIIIIIIIIIIIII#.#.',
-    '.....#IIIII#rr#IIIII#...',
-    '....#IIIII#....#IIIII#..',
-    '....#iiiii#....#iiiii#..',
-    '....######......######..',
-    '........................',
+    '..........................',
+    '..###................###..',
+    '.#AAA#..............#AAA#.',
+    '.#AaaA#...######...#AaaA#.',
+    '..#AAa###RRRRRRRR###aAA#..',
+    '...#IIIIIIIIIIIIIIIIII#...',
+    '..#IIIIII########IIIIII#..',
+    '..#IIIII#RYYYYYYR#IIIII#..',
+    '..#IIIII#REEEEEER#IIIII#..',
+    '..#iiiii##########iiiii#..',
+    '.#IIIIIIIIIeeeeeeeeIIIII#.',
+    '#IIII#IIIeYYYYYYYYeIII#II#',
+    '#IIII#IIeYYEEEEEEYYeII#II#',
+    '#IIII#IIeYEEWWWWEEYeII#II#',
+    '#IIII#IIIeEEEEEEEEeIII#II#',
+    '.#iii#IIIIeeeeeeeeIIII#ii#',
+    '..##.#IIIIIIIIIIIIIIII#.#.',
+    '.....#IIIIII#rr#IIIIII#...',
+    '....#IIIIII#....#IIIIII#..',
+    '....#iiiiii#....#iiiiii#..',
+    '....#######......#######..',
+    '..........................',
   ]);
 
   const bossShade0 = buildPair([
-    '.....##..........##.....',
-    '....#XX#........#XX#....',
-    '...#VvvV#..##..#VvvV#...',
-    '...#VVVV##VVVV##VVVV#...',
-    '..#vVVVVVVVVVVVVVVVVv#..',
-    '.#vVVV############VVVv#.',
-    '.#vVV#XX########XX#VVv#.',
-    '.#vVV#XW#vvvvvv#WX#VVv#.',
-    '.#vVVV############VVVv#.',
-    '..#vVVVvvXXXXXXvvVVVv#..',
-    '.#vVVVVvXXWWWWXXvVVVVv#.',
-    '#vVV#VVvXWWVVWWXvVV#VVv#',
-    '#vV.#VVvvXXXXXXvvVV#.Vv#',
-    '.##.#vVVVVvvvvVVVVv#.##.',
-    '....#vVVV#vvvv#VVVv#....',
-    '...#vVVv#..##..#vVVv#...',
-    '...#vVv#........#vVv#...',
-    '..#vVv#..........#vVv#..',
-    '..#vv#............#vv#..',
-    '...##..............##...',
-    '........................',
-    '........................',
+    '.....##............##.....',
+    '....#XX#..........#XX#....',
+    '...#VvvV#...##...#VvvV#...',
+    '...#VVVV##VVVVVV##VVVV#...',
+    '..#vVVVVVVVVVVVVVVVVVVv#..',
+    '.#vVVVV############VVVVv#.',
+    '.#vVVV#XX########XX#VVVv#.',
+    '.#vVVV#XW#vvvvvv#WX#VVVv#.',
+    '.#vVVVV############VVVVv#.',
+    '..#vVVVVvvXXXXXXvvVVVVv#..',
+    '.#vVVVVVvXXWWWWXXvVVVVVv#.',
+    '#vVV#VVVvXWWVVWWXvVVV#VVv#',
+    '#vV.#VVVvvXXXXXXvvVVV#.Vv#',
+    '.##.#vVVVVVvvvvVVVVVv#.##.',
+    '....#vVVVV#vvvv#VVVVv#....',
+    '...#vVVVv#..##..#vVVVv#...',
+    '...#vVVv#........#vVVv#...',
+    '..#vVVv#..........#vVVv#..',
+    '..#vvv#............#vvv#..',
+    '...###..............###...',
+    '..........................',
+    '..........................',
   ]);
 
   const bossShade1 = buildPair([
-    '........................',
-    '.....##..........##.....',
-    '....#XX#........#XX#....',
-    '...#VvvV#..##..#VvvV#...',
-    '...#VVVV##VVVV##VVVV#...',
-    '..#vVVVVVVVVVVVVVVVVv#..',
-    '.#vVVV############VVVv#.',
-    '.#vVV#XX########XX#VVv#.',
-    '.#vVV#XW#vvvvvv#WX#VVv#.',
-    '.#vVVV############VVVv#.',
-    '..#vVVVvvXXXXXXvvVVVv#..',
-    '.#vVVVVvXXWWWWXXvVVVVv#.',
-    '#vVV#VVvXWWVVWWXvVV#VVv#',
-    '.##.#VVvvXXXXXXvvVV#.##.',
-    '....#vVVVVvvvvVVVVv#....',
-    '....#vVVV#vvvv#VVVv#....',
-    '...#vVVv#..##..#vVVv#...',
-    '...#vVv#........#vVv#...',
-    '...#vv#..........#vv#...',
-    '...###............###...',
-    '........................',
-    '........................',
+    '..........................',
+    '.....##............##.....',
+    '....#XX#..........#XX#....',
+    '...#VvvV#...##...#VvvV#...',
+    '...#VVVV##VVVVVV##VVVV#...',
+    '..#vVVVVVVVVVVVVVVVVVVv#..',
+    '.#vVVVV############VVVVv#.',
+    '.#vVVV#XX########XX#VVVv#.',
+    '.#vVVV#XW#vvvvvv#WX#VVVv#.',
+    '.#vVVVV############VVVVv#.',
+    '..#vVVVVvvXXXXXXvvVVVVv#..',
+    '.#vVVVVVvXXWWWWXXvVVVVVv#.',
+    '#vVV#VVVvXWWVVWWXvVVV#VVv#',
+    '.##.#VVVvvXXXXXXvvVVV#.##.',
+    '....#vVVVVVvvvvVVVVVv#....',
+    '....#vVVVV#vvvv#VVVVv#....',
+    '...#vVVVv#..##..#vVVVv#...',
+    '...#vVVv#........#vVVv#...',
+    '...#vvv#..........#vvv#...',
+    '...####............####...',
+    '..........................',
+    '..........................',
   ]);
 
   const seraph0 = buildPair([
-    '.##..................##.',
-    '#YY#......####......#YY#',
-    '#EYY#....#AAAA#....#YYE#',
-    '.#EEY#..#AAWWAA#..#YEE#.',
-    '.#rEEY##AARRRRAA##YEEr#.',
-    '..#rEE#AAR#YY#RAA#EEr#..',
-    '..#rEE#AAR#WW#RAA#EEr#..',
-    '...##.#AA######AA#.##...',
-    '.#YY#.#EEEEYYEEEE#.#YY#.',
-    '#EYYY##EEYYWWYYEE##YYYE#',
-    '#rEEY#EEYWWWWWWYEE#YEEr#',
-    '.#rEE#EEYYWWWWYYEE#EEr#.',
-    '..##.#rEEEEYYEEEEr#.##..',
-    '.....#rRIIIIIIIIrR#.....',
-    '......#rR#EEEE#Rr#......',
-    '......#rr#eYYe#rr#......',
-    '.......#r##ee##r#.......',
-    '.......#R#....#R#.......',
-    '........##....##........',
-    '........................',
-    '........................',
-    '........................',
+    '.##....................##.',
+    '#YY#.......####.......#YY#',
+    '#EYY#.....#AAAA#.....#YYE#',
+    '.#EEY#...#AAWWAA#...#YEE#.',
+    '.#rEEY###AARRRRAA###YEEr#.',
+    '..#rEE#AAAR#YY#RAAA#EEr#..',
+    '..#rEE#AAAR#WW#RAAA#EEr#..',
+    '...##.#AAA######AAA#.##...',
+    '.#YY#.#EEEEEYYEEEEE#.#YY#.',
+    '#EYYY##EEEYYWWYYEEE##YYYE#',
+    '#rEEY#EEYWWWWWWWWYEE#YEEr#',
+    '.#rEE#EEYYWWWWWWYYEE#EEr#.',
+    '..##.#rEEEEEYYEEEEEer#.##.',
+    '.....#rRIIIIIIIIIIrR#.....',
+    '......#rR#EEEEEE#Rr#......',
+    '......#rr#eeYYee#rr#......',
+    '.......#r###ee###r#.......',
+    '.......#R#......#R#.......',
+    '........##......##........',
+    '..........................',
+    '..........................',
+    '..........................',
   ]);
 
   const seraph1 = buildPair([
-    '........................',
-    '.##..................##.',
-    '#YY#......####......#YY#',
-    '#EYY#....#AAAA#....#YYE#',
-    '.#EEY#..#AAWWAA#..#YEE#.',
-    '.#rEEY##AARRRRAA##YEEr#.',
-    '..#rEE#AAR#YY#RAA#EEr#..',
-    '..#rEE#AAR#WW#RAA#EEr#..',
-    '.#YY#.#AA######AA#.#YY#.',
-    '#EYYY##EEEEYYEEEE##YYYE#',
-    '#rEEY#EEYYWWWWYYEE#YEEr#',
-    '.#rEE#EEYWWWWWWYEE#EEr#.',
-    '..#rE#rEEEEYYEEEEr#Er#..',
-    '...##.#rRIIIIIIrR#.##...',
-    '......#rR#EEEE#Rr#......',
-    '......#rr#eYYe#rr#......',
-    '.......#r##ee##r#.......',
-    '.......#R#....#R#.......',
-    '........##....##........',
-    '........................',
-    '........................',
-    '........................',
+    '..........................',
+    '.##....................##.',
+    '#YY#.......####.......#YY#',
+    '#EYY#.....#AAAA#.....#YYE#',
+    '.#EEY#...#AAWWAA#...#YEE#.',
+    '.#rEEY###AARRRRAA###YEEr#.',
+    '..#rEE#AAAR#YY#RAAA#EEr#..',
+    '..#rEE#AAAR#WW#RAAA#EEr#..',
+    '.#YY#.#AAA######AAA#.#YY#.',
+    '#EYYY##EEEYYWWYYEEE##YYYE#',
+    '#rEEY#EEYWWWWWWWWYEE#YEEr#',
+    '.#rEE#EEYYWWWWWWYYEE#EEr#.',
+    '..#rE#rEEEEEYYEEEEEer#Er#.',
+    '...##.#rRIIIIIIIIrR#.##...',
+    '......#rR#EEEEEE#Rr#......',
+    '......#rr#eeYYee#rr#......',
+    '.......#r###ee###r#.......',
+    '.......#R#......#R#.......',
+    '........##......##........',
+    '..........................',
+    '..........................',
+    '..........................',
   ]);
 
   const urn = bakeMatrix([
@@ -658,6 +1046,22 @@ export function getSprites(): SpriteBank {
     '#OoOOOOOOoO#',
     '#oooooooooo#',
     '.##########.',
+  ]);
+
+  // Explosive Ember Barrel (12x14)
+  const barrel = bakeMatrix([
+    '..########..',
+    '.#OOOOOOOO#.',
+    '.#iiiiiiii#.',
+    '#OOoOOOOoOO#',
+    '#OO#EEEE#OO#',
+    '#OO#EYYE#OO#',
+    '#iiiiiiiiii#',
+    '#OO#EEEE#OO#',
+    '#OOoOOOOoOO#',
+    '#iiiiiiiiii#',
+    '.#oooooooo#.',
+    '..########..',
   ]);
 
   const torchLit0 = bakeMatrix([
@@ -699,7 +1103,6 @@ export function getSprites(): SpriteBank {
     '...##...',
   ]);
 
-  // 20x20 Animated Stone Fire Brazier for Title Centerpiece
   const brazier0 = bakeMatrix([
     '........YYYY........',
     '......YYEEEEYY......',
@@ -772,7 +1175,99 @@ export function getSprites(): SpriteBank {
     '..############..',
   ]);
 
-  // Biome floor storytelling decals
+  // Floor Hazard tiles (16x16)
+  const spikeIdle = bakeMatrix([
+    '.##############.',
+    '#dddddddddddddd#',
+    '#d#..#d..d#..#d#',
+    '#d#dd#d##d#dd#d#',
+    '#dddddddddddddd#',
+    '#dddddddddddddd#',
+    '#d#..#d..d#..#d#',
+    '#d#dd#d##d#dd#d#',
+    '#dddddddddddddd#',
+    '#dddddddddddddd#',
+    '#d#..#d..d#..#d#',
+    '#d#dd#d##d#dd#d#',
+    '#dddddddddddddd#',
+    '.##############.',
+  ]);
+  const spikeWarn = bakeMatrix([
+    '.##############.',
+    '#ddEEddddddEEdd#',
+    '#d#YY#d..d#YY#d#',
+    '#d#EE#d##d#EE#d#',
+    '#dddddddddddddd#',
+    '#ddddddEEdddddd#',
+    '#d#EE#dYY#dEE#d#',
+    '#d#YY#dEE#dYY#d#',
+    '#dddddddddddddd#',
+    '#dddddddddddddd#',
+    '#d#EE#dYY#dEE#d#',
+    '#d#YY#dEE#dYY#d#',
+    '#ddEEddddddEEdd#',
+    '.##############.',
+  ]);
+  const spikeActive = bakeMatrix([
+    '.##..######..##.',
+    '#WW##ddWWdd##WW#',
+    '#WI##d#WI#d##WI#',
+    '#Ii##d#Ii#d##Ii#',
+    '#dd##ddii##ddii#',
+    '#ddddddddddWWdd#',
+    '#d#WW#dWW#dWI#d#',
+    '#d#WI#dWI#dIi#d#',
+    '#d#Ii#dIi#dii#d#',
+    '#dddddddddddddd#',
+    '#d#WW#dddd#WW#d#',
+    '#d#WI#dWW#dWI#d#',
+    '#d#Ii#dIi#dIi#d#',
+    '.##############.',
+  ]);
+
+  const ventIdle = bakeMatrix([
+    '..############..',
+    '.#dddddddddddd#.',
+    '#dd##dddddd##dd#',
+    '#d#ee#dddd#ee#d#',
+    '#dd##dd##dd##dd#',
+    '#ddddd#ee#ddddd#',
+    '#ddddd#ee#ddddd#',
+    '#dd##dd##dd##dd#',
+    '#d#ee#dddd#ee#d#',
+    '#dd##dddddd##dd#',
+    '.#dddddddddddd#.',
+    '..############..',
+  ]);
+  const ventWarn = bakeMatrix([
+    '..############..',
+    '.#ddddEEEEdddd#.',
+    '#dd##EEYYEE##dd#',
+    '#d#EE#YYYY#EE#d#',
+    '#dd##EYYYYE##dd#',
+    '#ddddEYWWYEdddd#',
+    '#ddddEYWWYEdddd#',
+    '#dd##EYYYYE##dd#',
+    '#d#EE#YYYY#EE#d#',
+    '#dd##EEYYEE##dd#',
+    '.#ddddEEEEdddd#.',
+    '..############..',
+  ]);
+  const ventActive = bakeMatrix([
+    '...YYYYYYYYYY...',
+    '..YYEEEEEEEEYY..',
+    '.YYEEWWWWWWEEYY.',
+    '.YEEWWWWWWWWEEY.',
+    'YYEWWYYYYYYWWEYY',
+    'YEWWYYEEEEYYWWEY',
+    'YEWWYYEEEEYYWWEY',
+    'YYEWWYYYYYYWWEYY',
+    '.YEEWWWWWWWWEEY.',
+    '.YYEEWWWWWWEEYY.',
+    '..YYEEEEEEEEYY..',
+    '...YYYYYYYYYY...',
+  ]);
+
   const bonePile = bakeMatrix([
     '....####......',
     '...#BBBB#..##.',
@@ -881,7 +1376,6 @@ export function getSprites(): SpriteBank {
     '...##...',
   ]);
 
-  // Real rotating pixel-art held weapons (oriented pointing RIGHT along +X)
   const heldWeapons: Record<WeaponId, HTMLCanvasElement> = {
     wand: bakeMatrix([
       '.........##..',
@@ -1170,17 +1664,36 @@ export function getSprites(): SpriteBank {
   const biomeFloorTiles = {} as Record<BiomeId, HTMLCanvasElement[]>;
   const biomeWallTile = {} as Record<BiomeId, HTMLCanvasElement>;
   const biomePillarTile = {} as Record<BiomeId, HTMLCanvasElement>;
+  const biomeBridgeTile = {} as Record<BiomeId, HTMLCanvasElement>;
+  const biomeChasmEdgeTile = {} as Record<BiomeId, HTMLCanvasElement>;
 
   for (const id of biomeIds) {
     const bp = BIOMES[id];
     biomeFloorTiles[id] = [0, 1, 2, 3, 4, 5].map((v) => buildCalmFloorTile(v, bp));
     biomeWallTile[id] = buildWallTile(false, bp);
     biomePillarTile[id] = buildWallTile(true, bp);
+    biomeBridgeTile[id] = buildBridgeTile(bp);
+    biomeChasmEdgeTile[id] = buildChasmEdgeTile(bp);
   }
 
+  const heroes: Record<WeaponId, { idle: [SpritePair, SpritePair]; run: [SpritePair, SpritePair] }> = {
+    wand: { idle: [mageIdle0, mageIdle1], run: [mageRun0, mageRun1] },
+    scattergun: { idle: [marauderIdle0, marauderIdle1], run: [marauderRun0, marauderRun1] },
+    lance: { idle: [knightIdle0, knightIdle1], run: [knightRun0, knightRun1] },
+  };
+
+  const heroPortraits: Record<WeaponId, HTMLCanvasElement> = {
+    wand: buildHeroPortrait('wand'),
+    scattergun: buildHeroPortrait('scattergun'),
+    lance: buildHeroPortrait('lance'),
+  };
+
   cachedBank = {
-    playerIdle: [playerIdle0, playerIdle1],
-    playerRun: [playerRun0, playerRun1],
+    heroes,
+    heroPortraits,
+    titleLogo: buildTitleLogo(),
+    playerIdle: heroes.wand.idle,
+    playerRun: heroes.wand.run,
     slime: [slime0, slime1],
     miniSlime: [miniSlime0, miniSlime1],
     skeleton: [skeleton0, skeleton1],
@@ -1192,6 +1705,7 @@ export function getSprites(): SpriteBank {
     bossSeraph: [seraph0, seraph1],
     urn,
     crate,
+    barrel,
     torchLit: [torchLit0, torchLit1],
     torchUnlit,
     brazier: [brazier0, brazier1],
@@ -1202,6 +1716,12 @@ export function getSprites(): SpriteBank {
     mushroomCluster,
     lavaCrack,
     wallChain,
+    spikeIdle,
+    spikeWarn,
+    spikeActive,
+    ventIdle,
+    ventWarn,
+    ventActive,
     heartFull,
     heartHalf,
     heartEmpty,
@@ -1210,6 +1730,8 @@ export function getSprites(): SpriteBank {
     biomeFloorTiles,
     biomeWallTile,
     biomePillarTile,
+    biomeBridgeTile,
+    biomeChasmEdgeTile,
     heldWeapons,
     weaponIcons,
     relicIcons,
