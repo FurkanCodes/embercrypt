@@ -1,11 +1,12 @@
 import './style.css';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
+import { NetClient } from './game/net';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W } from './game/rooms';
 import { getSprites } from './game/sprites';
-import { ScreenMode } from './game/types';
-import { getUpgradeById } from './game/upgrades';
+import { PLAYER_ACCENTS, ScreenMode } from './game/types';
+import { getUpgradeById, UPGRADES } from './game/upgrades';
 import { WEAPON_LIST, WEAPONS } from './game/weapons';
 
 const stage = document.getElementById('stage') as HTMLElement;
@@ -19,10 +20,14 @@ canvas.height = CANVAS_H;
 const sound = new SoundEngine();
 const renderer = new GameRenderer();
 const sprites = getSprites();
+const net = new NetClient();
+
+let pedestalTimer: number | null = null;
 
 const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
 });
+engine.attachNet(net);
 
 function resizeCanvas(): void {
   const vw = window.innerWidth;
@@ -39,15 +44,17 @@ function updateMouseCoords(e: MouseEvent): void {
   if (rect.width <= 0 || rect.height <= 0) return;
   const nx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
   const ny = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
-  engine.input.mouseX = Math.max(0, Math.min(CANVAS_W, nx));
-  engine.input.mouseY = Math.max(0, Math.min(CANVAS_H, ny));
+  engine.input.mouseScreenX = Math.max(0, Math.min(CANVAS_W, nx));
+  engine.input.mouseScreenY = Math.max(0, Math.min(CANVAS_H, ny));
+  engine.input.mouseX = engine.input.mouseScreenX + engine.camX;
+  engine.input.mouseY = engine.input.mouseScreenY + engine.camY;
 }
 
-function createPixelIcon(iconCanvas: HTMLCanvasElement | undefined): HTMLCanvasElement {
+function createPixelIcon(iconCanvas: HTMLCanvasElement | undefined, cls = 'relic-canvas'): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.className = 'relic-canvas';
-  c.width = 10;
-  c.height = 10;
+  c.className = cls;
+  c.width = iconCanvas?.width ?? 10;
+  c.height = iconCanvas?.height ?? 10;
   if (iconCanvas) {
     const ictx = c.getContext('2d')!;
     ictx.imageSmoothingEnabled = false;
@@ -62,7 +69,50 @@ function formatTime(totalSec: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
+function wireMenuSound(el: HTMLElement, isBack = false): void {
+  el.addEventListener('mouseenter', () => sound.uiHover());
+  el.addEventListener('click', () => {
+    sound.unlock();
+    if (isBack) sound.uiBack();
+    else sound.uiConfirm();
+  });
+}
+
+function buildCompactHeroSwitcher(): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = 'weapon-grid';
+
+  WEAPON_LIST.forEach((h) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `hero-card${engine.selectedWeapon === h.id ? ' is-selected' : ''}`;
+    btn.appendChild(createPixelIcon(sprites.heroPortraits[h.id], 'portrait-card-img'));
+
+    const meta = document.createElement('div');
+    meta.className = 'hero-card-meta';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'hero-card-name';
+    nameEl.textContent = h.heroName;
+    const wepEl = document.createElement('span');
+    wepEl.className = 'hero-card-weapon';
+    wepEl.textContent = h.name;
+    meta.appendChild(nameEl);
+    meta.appendChild(wepEl);
+    btn.appendChild(meta);
+
+    wireMenuSound(btn);
+    btn.addEventListener('click', () => engine.setSelectedWeapon(h.id));
+    grid.appendChild(btn);
+  });
+
+  return grid;
+}
+
 function renderOverlay(mode: ScreenMode): void {
+  if (pedestalTimer !== null) {
+    window.clearInterval(pedestalTimer);
+    pedestalTimer = null;
+  }
   uiLayer.innerHTML = '';
 
   if (mode === 'playing') {
@@ -77,99 +127,73 @@ function renderOverlay(mode: ScreenMode): void {
     kicker.className = 'kicker';
     kicker.textContent = '16-Bit Light & Heat Roguelike';
 
-    const title = document.createElement('h1');
-    title.className = 'brand-title';
-    title.textContent = 'EMBERCRYPT';
+    const logoCanvas = createPixelIcon(sprites.titleLogo, 'title-logo-canvas');
 
     const sub = document.createElement('p');
     sub.className = 'brand-sub';
-    sub.textContent =
-      'Kindle dark vaults, surf Overdrive Heat, and vent Flare Novas through three cursed floors.';
+    sub.textContent = 'Kindle dark vaults, surf Overdrive Heat, and vent Flare Novas.';
 
-    const weaponGrid = document.createElement('div');
-    weaponGrid.className = 'weapon-grid';
+    const menu = document.createElement('div');
+    menu.className = 'menu-stack';
 
-    WEAPON_LIST.forEach((w) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `weapon-option${engine.selectedWeapon === w.id ? ' is-selected' : ''}`;
+    const btnPlay = document.createElement('button');
+    btnPlay.type = 'button';
+    btnPlay.className = 'menu-btn menu-btn--primary';
+    btnPlay.id = 'btn-play';
+    btnPlay.textContent = 'Play Solo';
+    wireMenuSound(btnPlay);
+    btnPlay.addEventListener('click', () => engine.startNewRun());
 
-      const top = document.createElement('div');
-      top.className = 'weapon-top';
+    const btnHeroes = document.createElement('button');
+    btnHeroes.type = 'button';
+    btnHeroes.className = 'menu-btn';
+    btnHeroes.id = 'btn-heroes';
+    btnHeroes.textContent = 'Heroes & Arsenal';
+    wireMenuSound(btnHeroes);
+    btnHeroes.addEventListener('click', () => engine.openScreen('heroes'));
 
-      const nameWrap = document.createElement('div');
-      nameWrap.className = 'weapon-name-wrap';
-      nameWrap.appendChild(createPixelIcon(sprites.weaponIcons[w.id]));
+    const btnCoop = document.createElement('button');
+    btnCoop.type = 'button';
+    btnCoop.className = 'menu-btn';
+    btnCoop.id = 'btn-coop';
+    btnCoop.textContent = 'Online Co-op';
+    wireMenuSound(btnCoop);
+    btnCoop.addEventListener('click', () => engine.openScreen('coop'));
 
-      const nameEl = document.createElement('span');
-      nameEl.className = 'weapon-name';
-      nameEl.textContent = w.name;
-      nameWrap.appendChild(nameEl);
+    const btnRecords = document.createElement('button');
+    btnRecords.type = 'button';
+    btnRecords.className = 'menu-btn';
+    btnRecords.id = 'btn-records';
+    btnRecords.textContent = 'Codex & Records';
+    wireMenuSound(btnRecords);
+    btnRecords.addEventListener('click', () => engine.openScreen('records'));
 
-      const wins = engine.records.winsByWeapon[w.id] ?? 0;
-      const winEl = document.createElement('span');
-      winEl.className = 'weapon-wins';
-      winEl.textContent = wins > 0 ? `★ ${wins}` : '';
+    menu.appendChild(btnPlay);
+    menu.appendChild(btnHeroes);
+    menu.appendChild(btnCoop);
+    menu.appendChild(btnRecords);
 
-      top.appendChild(nameWrap);
-      top.appendChild(winEl);
+    const footer = document.createElement('div');
+    footer.className = 'title-footer';
 
-      const tag = document.createElement('div');
-      tag.className = 'weapon-tag';
-      tag.textContent = w.tagline;
-
-      const desc = document.createElement('div');
-      desc.className = 'weapon-desc';
-      desc.textContent = w.desc;
-
-      btn.appendChild(top);
-      btn.appendChild(tag);
-      btn.appendChild(desc);
-
-      btn.addEventListener('click', () => engine.setSelectedWeapon(w.id));
-      weaponGrid.appendChild(btn);
-    });
-
-    panel.appendChild(kicker);
-    panel.appendChild(title);
-    panel.appendChild(sub);
-    panel.appendChild(weaponGrid);
-
-    if (engine.records.unlockedAscension > 0) {
-      const ascRow = document.createElement('div');
-      ascRow.className = 'ascension-row';
-      const label = document.createElement('span');
-      label.textContent = 'Heat Ascension:';
-      ascRow.appendChild(label);
-
-      for (let lvl = 0; lvl <= engine.records.unlockedAscension; lvl++) {
-        const ab = document.createElement('button');
-        ab.type = 'button';
-        ab.className = `asc-btn${engine.selectedAscension === lvl ? ' is-active' : ''}`;
-        ab.textContent = lvl === 0 ? 'Normal' : `Heat +${lvl}`;
-        ab.addEventListener('click', () => engine.setAscensionLevel(lvl));
-        ascRow.appendChild(ab);
-      }
-      panel.appendChild(ascRow);
-    }
-
-    const playBtn = document.createElement('button');
-    playBtn.type = 'button';
-    playBtn.className = 'btn-primary';
-    playBtn.id = 'btn-play';
-    playBtn.textContent = 'Enter Crypt';
-    playBtn.addEventListener('click', () => engine.startNewRun());
-    panel.appendChild(playBtn);
+    const h = WEAPONS[engine.selectedWeapon];
+    const heroPill = document.createElement('div');
+    heroPill.className = 'hero-pill';
+    heroPill.appendChild(createPixelIcon(sprites.heroPortraits[h.id], 'portrait-mini'));
+    const pillTxt = document.createElement('span');
+    pillTxt.textContent = `${h.heroName} · ${h.name}${engine.selectedAscension > 0 ? ` · Heat +${engine.selectedAscension}` : ''}`;
+    heroPill.appendChild(pillTxt);
+    footer.appendChild(heroPill);
 
     if (engine.records.bestScore > 0) {
       const best = document.createElement('div');
       best.className = 'best-line';
       const fastest =
         engine.records.fastestClearSec !== null
-          ? ` · Fastest Clear ${formatTime(engine.records.fastestClearSec)}`
+          ? ` · Fastest ${formatTime(engine.records.fastestClearSec)}`
           : '';
       best.textContent = `Best: Floor ${engine.records.bestFloor} · ${engine.records.bestScore} PTS${fastest}`;
-      panel.appendChild(best);
+      footer.appendChild(best);
     }
 
     const controls = document.createElement('div');
@@ -179,11 +203,445 @@ function renderOverlay(mode: ScreenMode): void {
       <span><kbd>LMB</kbd>Cast</span>
       <span><kbd>RMB / E</kbd>Flare Nova</span>
       <span><kbd>Space</kbd>Dash</span>
-      <span><kbd>P</kbd>Pause</span>
-      <span><kbd>M / N</kbd>Audio / Music</span>
     `;
-    panel.appendChild(controls);
+    footer.appendChild(controls);
 
+    panel.appendChild(kicker);
+    panel.appendChild(logoCanvas);
+    panel.appendChild(sub);
+    panel.appendChild(menu);
+    panel.appendChild(footer);
+    uiLayer.appendChild(panel);
+    btnPlay.focus();
+    return;
+  }
+
+  if (mode === 'heroes') {
+    const panel = document.createElement('div');
+    panel.className = 'overlay';
+
+    const kicker = document.createElement('div');
+    kicker.className = 'kicker';
+    kicker.textContent = 'Select Your Champion';
+
+    const title = document.createElement('h2');
+    title.className = 'section-title';
+    title.textContent = 'Heroes & Arsenal';
+
+    const layout = document.createElement('div');
+    layout.className = 'heroes-layout';
+
+    const list = document.createElement('div');
+    list.className = 'hero-list';
+
+    WEAPON_LIST.forEach((h) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `hero-card${engine.selectedWeapon === h.id ? ' is-selected' : ''}`;
+      card.id = `hero-card-${h.id}`;
+      card.appendChild(createPixelIcon(sprites.heroPortraits[h.id], 'portrait-card-img'));
+
+      const meta = document.createElement('div');
+      meta.className = 'hero-card-meta';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'hero-card-name';
+      nameEl.textContent = h.heroName;
+      const wepEl = document.createElement('span');
+      wepEl.className = 'hero-card-weapon';
+      wepEl.textContent = h.name;
+      const wins = engine.records.winsByWeapon[h.id] ?? 0;
+      const winEl = document.createElement('span');
+      winEl.className = 'hero-card-wins';
+      winEl.textContent = wins > 0 ? `★ ${wins} Victory` : 'Unclaimed Crown';
+
+      meta.appendChild(nameEl);
+      meta.appendChild(wepEl);
+      meta.appendChild(winEl);
+      card.appendChild(meta);
+
+      wireMenuSound(card);
+      card.addEventListener('click', () => engine.setSelectedWeapon(h.id));
+      list.appendChild(card);
+    });
+
+    const selected = WEAPONS[engine.selectedWeapon];
+    const detail = document.createElement('div');
+    detail.className = 'hero-detail';
+
+    const top = document.createElement('div');
+    top.className = 'hero-detail-top';
+
+    const pedestal = document.createElement('canvas');
+    pedestal.className = 'pedestal-canvas';
+    pedestal.width = 36;
+    pedestal.height = 36;
+    const pctx = pedestal.getContext('2d')!;
+    pctx.imageSmoothingEnabled = false;
+
+    let pedFrame = 0;
+    const drawPedestal = () => {
+      pctx.clearRect(0, 0, 36, 36);
+      const pair = sprites.heroes[selected.id].idle[pedFrame % 2];
+      pctx.fillStyle = 'rgba(8, 6, 14, 0.7)';
+      pctx.fillRect(10, 28, 16, 4);
+      pctx.drawImage(pair.normal, Math.round(18 - pair.w / 2), 9);
+      const wep = sprites.heldWeapons[selected.id];
+      pctx.drawImage(wep, 20, 18);
+      pedFrame++;
+    };
+    drawPedestal();
+    pedestalTimer = window.setInterval(drawPedestal, 280);
+
+    const info = document.createElement('div');
+    const hTitle = document.createElement('div');
+    hTitle.className = 'hero-detail-title';
+    hTitle.textContent = selected.heroName;
+    const hSub = document.createElement('div');
+    hSub.className = 'hero-detail-sub';
+    hSub.textContent = `${selected.heroTitle} · ${selected.name}`;
+    const hDesc = document.createElement('div');
+    hDesc.className = 'hero-detail-desc';
+    hDesc.textContent = selected.desc;
+    info.appendChild(hTitle);
+    info.appendChild(hSub);
+    info.appendChild(hDesc);
+
+    top.appendChild(pedestal);
+    top.appendChild(info);
+
+    const bars = document.createElement('div');
+    bars.className = 'stat-bars';
+    const barDefs: [string, number][] = [
+      ['Power', selected.statBars.power],
+      ['Cadence', selected.statBars.cadence],
+      ['Heat Ctrl', selected.statBars.heat],
+      ['Vitality', selected.statBars.vitality],
+    ];
+    for (const [label, val] of barDefs) {
+      const row = document.createElement('div');
+      row.className = 'stat-bar-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = label;
+      const pips = document.createElement('span');
+      pips.className = 'stat-pips';
+      for (let i = 1; i <= 5; i++) {
+        const pip = document.createElement('span');
+        pip.className = `stat-pip${i <= val ? ' is-filled' : ''}`;
+        pips.appendChild(pip);
+      }
+      row.appendChild(lbl);
+      row.appendChild(pips);
+      bars.appendChild(row);
+    }
+
+    const passiveBox = document.createElement('div');
+    passiveBox.className = 'passive-box';
+    passiveBox.innerHTML = `<div class="passive-label">Passive · ${selected.passiveName}</div><div>${selected.passiveDesc}</div>`;
+
+    detail.appendChild(top);
+    detail.appendChild(bars);
+    detail.appendChild(passiveBox);
+
+    layout.appendChild(list);
+    layout.appendChild(detail);
+
+    panel.appendChild(kicker);
+    panel.appendChild(title);
+    panel.appendChild(layout);
+
+    if (engine.records.unlockedAscension > 0) {
+      const ascRow = document.createElement('div');
+      ascRow.className = 'ascension-row';
+      const label = document.createElement('span');
+      label.textContent = 'Heat Ascension:';
+      ascRow.appendChild(label);
+      for (let lvl = 0; lvl <= engine.records.unlockedAscension; lvl++) {
+        const ab = document.createElement('button');
+        ab.type = 'button';
+        ab.className = `asc-btn${engine.selectedAscension === lvl ? ' is-active' : ''}`;
+        ab.textContent = lvl === 0 ? 'Normal' : `Heat +${lvl}`;
+        wireMenuSound(ab);
+        ab.addEventListener('click', () => engine.setAscensionLevel(lvl));
+        ascRow.appendChild(ab);
+      }
+      panel.appendChild(ascRow);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'action-row';
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn-primary';
+    playBtn.id = 'btn-hero-play';
+    playBtn.textContent = 'Enter Crypt';
+    wireMenuSound(playBtn);
+    playBtn.addEventListener('click', () => engine.startNewRun());
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn-ghost';
+    backBtn.textContent = 'Back (Esc)';
+    wireMenuSound(backBtn, true);
+    backBtn.addEventListener('click', () => engine.returnToTitle());
+
+    actions.appendChild(playBtn);
+    actions.appendChild(backBtn);
+    panel.appendChild(actions);
+    uiLayer.appendChild(panel);
+    return;
+  }
+
+  if (mode === 'coop') {
+    const panel = document.createElement('div');
+    panel.className = 'overlay';
+
+    const kicker = document.createElement('div');
+    kicker.className = 'kicker';
+    kicker.textContent = '2–4 Player WebSocket Relay';
+
+    const title = document.createElement('h2');
+    title.className = 'section-title';
+    title.textContent = 'Online Co-op';
+
+    const sub = document.createElement('p');
+    sub.className = 'section-sub';
+    sub.textContent = 'Revive downed allies as Ashen Spirits, share Gold & XP, and draft personal Relics.';
+
+    const h = WEAPONS[engine.selectedWeapon];
+    const heroPill = document.createElement('div');
+    heroPill.className = 'hero-pill';
+    heroPill.style.marginBottom = '12px';
+    heroPill.appendChild(createPixelIcon(sprites.heroPortraits[h.id], 'portrait-mini'));
+    const pillTxt = document.createElement('span');
+    pillTxt.textContent = `Champion: ${h.heroName} (${h.name})`;
+    heroPill.appendChild(pillTxt);
+
+    const box = document.createElement('div');
+    box.className = 'coop-panel-box';
+
+    const hostBtn = document.createElement('button');
+    hostBtn.type = 'button';
+    hostBtn.className = 'btn-primary';
+    hostBtn.id = 'btn-host-coop';
+    hostBtn.textContent = 'Host Co-op Room';
+    wireMenuSound(hostBtn);
+    hostBtn.addEventListener('click', () => void engine.hostLobby());
+
+    const joinBar = document.createElement('div');
+    joinBar.className = 'coop-bar';
+
+    const codeInput = document.createElement('input');
+    codeInput.type = 'text';
+    codeInput.maxLength = 4;
+    codeInput.placeholder = 'CODE';
+    codeInput.className = 'room-input';
+    codeInput.id = 'input-room-code';
+    codeInput.setAttribute('aria-label', 'Room code');
+
+    const joinBtn = document.createElement('button');
+    joinBtn.type = 'button';
+    joinBtn.className = 'btn-ghost';
+    joinBtn.id = 'btn-join-coop';
+    joinBtn.textContent = 'Join Room';
+    wireMenuSound(joinBtn);
+    joinBtn.addEventListener('click', () => void engine.joinLobby(codeInput.value));
+
+    codeInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        void engine.joinLobby(codeInput.value);
+      }
+    });
+
+    joinBar.appendChild(codeInput);
+    joinBar.appendChild(joinBtn);
+    box.appendChild(hostBtn);
+    box.appendChild(joinBar);
+
+    if (engine.lobbyError) {
+      const err = document.createElement('div');
+      err.className = 'error-line';
+      err.textContent = engine.lobbyError;
+      box.appendChild(err);
+    }
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn-ghost';
+    backBtn.textContent = 'Back (Esc)';
+    wireMenuSound(backBtn, true);
+    backBtn.addEventListener('click', () => engine.returnToTitle());
+
+    panel.appendChild(kicker);
+    panel.appendChild(title);
+    panel.appendChild(sub);
+    panel.appendChild(heroPill);
+    panel.appendChild(box);
+    panel.appendChild(backBtn);
+    uiLayer.appendChild(panel);
+    return;
+  }
+
+  if (mode === 'records') {
+    const panel = document.createElement('div');
+    panel.className = 'overlay';
+
+    const kicker = document.createElement('div');
+    kicker.className = 'kicker';
+    kicker.textContent = 'Vault Archives';
+
+    const title = document.createElement('h2');
+    title.className = 'section-title';
+    title.textContent = 'Codex & Records';
+
+    const stats = document.createElement('div');
+    stats.className = 'stats-row';
+    const fastestStr =
+      engine.records.fastestClearSec !== null ? formatTime(engine.records.fastestClearSec) : '--:--';
+    const totalWins =
+      (engine.records.winsByWeapon.wand ?? 0) +
+      (engine.records.winsByWeapon.scattergun ?? 0) +
+      (engine.records.winsByWeapon.lance ?? 0);
+
+    stats.innerHTML = `
+      <div class="stat-item"><span class="stat-label">Best Floor</span><span class="stat-value">${engine.records.bestFloor}</span></div>
+      <div class="stat-item"><span class="stat-label">High Score</span><span class="stat-value">${engine.records.bestScore}</span></div>
+      <div class="stat-item"><span class="stat-label">Victories</span><span class="stat-value">${totalWins}</span></div>
+      <div class="stat-item"><span class="stat-label">Fastest Clear</span><span class="stat-value">${fastestStr}</span></div>
+    `;
+
+    const grid = document.createElement('div');
+    grid.className = 'codex-grid';
+    UPGRADES.forEach((u) => {
+      const card = document.createElement('div');
+      card.className = 'codex-card';
+      const head = document.createElement('div');
+      head.className = 'codex-card-head';
+      head.appendChild(createPixelIcon(sprites.relicIcons[u.icon]));
+      const name = document.createElement('span');
+      name.className = 'codex-card-name';
+      name.textContent = u.name;
+      head.appendChild(name);
+      const desc = document.createElement('div');
+      desc.className = 'codex-card-desc';
+      desc.textContent = u.desc;
+      card.appendChild(head);
+      card.appendChild(desc);
+      grid.appendChild(card);
+    });
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn-ghost';
+    backBtn.textContent = 'Back (Esc)';
+    wireMenuSound(backBtn, true);
+    backBtn.addEventListener('click', () => engine.returnToTitle());
+
+    panel.appendChild(kicker);
+    panel.appendChild(title);
+    panel.appendChild(stats);
+    panel.appendChild(grid);
+    panel.appendChild(backBtn);
+    uiLayer.appendChild(panel);
+    return;
+  }
+
+  if (mode === 'lobby') {
+    const panel = document.createElement('div');
+    panel.className = 'overlay';
+
+    const kicker = document.createElement('div');
+    kicker.className = 'kicker';
+    kicker.textContent = 'Online Co-op Lobby';
+
+    const title = document.createElement('h2');
+    title.className = 'section-title';
+    title.textContent = 'Gather Your Party';
+
+    const codeBox = document.createElement('div');
+    codeBox.className = 'lobby-code-box';
+    const codeSpan = document.createElement('span');
+    codeSpan.className = 'lobby-code';
+    codeSpan.id = 'lobby-room-code';
+    codeSpan.textContent = engine.roomCode;
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn-ghost';
+    copyBtn.textContent = 'Copy';
+    copyBtn.addEventListener('click', () => {
+      sound.uiConfirm();
+      void navigator.clipboard?.writeText(engine.roomCode);
+      copyBtn.textContent = 'Copied!';
+      window.setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+      }, 1200);
+    });
+    codeBox.appendChild(codeSpan);
+    codeBox.appendChild(copyBtn);
+
+    const roster = document.createElement('div');
+    roster.className = 'lobby-roster';
+
+    engine.lobbyMembers.forEach((m) => {
+      const card = document.createElement('div');
+      card.className = 'lobby-slot';
+
+      const left = document.createElement('div');
+      left.className = 'lobby-slot-left';
+      const dot = document.createElement('span');
+      dot.className = 'lobby-dot';
+      dot.style.background = PLAYER_ACCENTS[m.slot % PLAYER_ACCENTS.length];
+      left.appendChild(dot);
+      left.appendChild(createPixelIcon(sprites.heroPortraits[m.weaponId], 'portrait-mini'));
+
+      const name = document.createElement('strong');
+      name.textContent = `${m.name}${m.playerId === engine.localPlayerId ? ' (You)' : ''}`;
+      left.appendChild(name);
+
+      const right = document.createElement('span');
+      right.className = 'lobby-badge';
+      right.textContent = `${WEAPONS[m.weaponId].heroName}${m.isHost ? ' · Host' : ''}`;
+
+      card.appendChild(left);
+      card.appendChild(right);
+      roster.appendChild(card);
+    });
+
+    panel.appendChild(kicker);
+    panel.appendChild(title);
+    panel.appendChild(codeBox);
+    panel.appendChild(roster);
+    panel.appendChild(buildCompactHeroSwitcher());
+
+    const actions = document.createElement('div');
+    actions.className = 'action-row';
+
+    if (engine.role === 'host') {
+      const startBtn = document.createElement('button');
+      startBtn.type = 'button';
+      startBtn.className = 'btn-primary';
+      startBtn.id = 'btn-start-coop';
+      startBtn.textContent = `Start Co-op (${engine.lobbyMembers.length}/4)`;
+      wireMenuSound(startBtn);
+      startBtn.addEventListener('click', () => engine.startLobbyRun());
+      actions.appendChild(startBtn);
+    } else {
+      const wait = document.createElement('span');
+      wait.className = 'waiting-text';
+      wait.textContent = 'Waiting for host to start...';
+      actions.appendChild(wait);
+    }
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.type = 'button';
+    leaveBtn.className = 'btn-ghost';
+    leaveBtn.textContent = 'Leave Lobby';
+    wireMenuSound(leaveBtn, true);
+    leaveBtn.addEventListener('click', () => engine.returnToTitle());
+    actions.appendChild(leaveBtn);
+
+    panel.appendChild(actions);
     uiLayer.appendChild(panel);
     return;
   }
@@ -192,13 +650,34 @@ function renderOverlay(mode: ScreenMode): void {
     const panel = document.createElement('div');
     panel.className = 'overlay';
 
+    const local = engine.player;
+    const readyCount = engine.players.filter((pl) => pl.draftReady).length;
+
+    if (local.draftReady && engine.players.length > 1) {
+      const heading = document.createElement('h2');
+      heading.className = 'section-title';
+      heading.textContent = 'Relic Forged';
+
+      const sub = document.createElement('p');
+      sub.className = 'section-sub';
+      sub.textContent = `Waiting for allies (${readyCount}/${engine.players.length} ready)...`;
+
+      panel.appendChild(heading);
+      panel.appendChild(sub);
+      uiLayer.appendChild(panel);
+      return;
+    }
+
     const heading = document.createElement('h2');
     heading.className = 'section-title';
     heading.textContent = engine.bannerText || 'Choose a Relic';
 
     const sub = document.createElement('p');
     sub.className = 'section-sub';
-    sub.textContent = 'Click a relic or press 1, 2, or 3';
+    sub.textContent =
+      engine.players.length > 1
+        ? `Pick your personal relic (1, 2, 3) · ${readyCount}/${engine.players.length} ready`
+        : 'Click a relic or press 1, 2, or 3';
 
     const list = document.createElement('div');
     list.className = 'draft-list';
@@ -229,7 +708,7 @@ function renderOverlay(mode: ScreenMode): void {
 
       const name = document.createElement('div');
       name.className = 'relic-name';
-      const stacks = engine.player.relics[choice.id] ?? 0;
+      const stacks = local.relics[choice.id] ?? 0;
       name.textContent = stacks > 0 ? `${choice.name} +${stacks + 1}` : choice.name;
 
       const desc = document.createElement('div');
@@ -240,6 +719,7 @@ function renderOverlay(mode: ScreenMode): void {
       btn.appendChild(name);
       btn.appendChild(desc);
 
+      wireMenuSound(btn);
       btn.addEventListener('click', () => engine.pickUpgrade(idx));
       list.appendChild(btn);
     });
@@ -249,12 +729,13 @@ function renderOverlay(mode: ScreenMode): void {
     const rerollBtn = document.createElement('button');
     rerollBtn.type = 'button';
     rerollBtn.className = 'btn-ghost';
-    const hasFree = engine.player.rerolls > 0;
-    const canAfford = hasFree || engine.player.gold >= 15;
+    const hasFree = local.rerolls > 0;
+    const canAfford = hasFree || local.gold >= 15;
     rerollBtn.disabled = !canAfford;
     rerollBtn.textContent = hasFree
-      ? `Reroll (${engine.player.rerolls} Free) [R]`
-      : `Reroll (15G · You have ${engine.player.gold}G) [R]`;
+      ? `Reroll (${local.rerolls} Free) [R]`
+      : `Reroll (15G · You have ${local.gold}G) [R]`;
+    wireMenuSound(rerollBtn);
     rerollBtn.addEventListener('click', () => engine.rerollDraft());
     footer.appendChild(rerollBtn);
 
@@ -270,22 +751,23 @@ function renderOverlay(mode: ScreenMode): void {
     const panel = document.createElement('div');
     panel.className = 'overlay';
 
+    const local = engine.player;
     const heading = document.createElement('h2');
     heading.className = 'section-title';
     heading.textContent = 'Ember Merchant';
 
     const sub = document.createElement('p');
     sub.className = 'section-sub';
-    sub.textContent = `Gold: ${engine.player.gold}G · HP: ${engine.player.hp}/${engine.player.maxHp}`;
+    sub.textContent = `Gold: ${local.gold}G · HP: ${local.hp}/${local.maxHp}`;
 
     const list = document.createElement('div');
     list.className = 'shop-list';
 
-    engine.room.merchantItems.forEach((item, idx) => {
+    local.merchantItems.forEach((item, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'relic-option';
-      btn.disabled = item.sold || engine.player.gold < item.cost;
+      btn.disabled = item.sold || local.gold < item.cost;
 
       const head = document.createElement('div');
       head.className = 'relic-head';
@@ -312,6 +794,7 @@ function renderOverlay(mode: ScreenMode): void {
 
       btn.appendChild(head);
       btn.appendChild(desc);
+      wireMenuSound(btn);
       btn.addEventListener('click', () => engine.buyMerchantItem(idx));
       list.appendChild(btn);
     });
@@ -320,6 +803,7 @@ function renderOverlay(mode: ScreenMode): void {
     backBtn.type = 'button';
     backBtn.className = 'btn-primary';
     backBtn.textContent = 'Leave Shop';
+    wireMenuSound(backBtn, true);
     backBtn.addEventListener('click', () => engine.togglePause());
 
     panel.appendChild(heading);
@@ -334,13 +818,14 @@ function renderOverlay(mode: ScreenMode): void {
     const panel = document.createElement('div');
     panel.className = 'overlay';
 
+    const local = engine.player;
     const heading = document.createElement('h2');
     heading.className = 'section-title';
     heading.textContent = 'Ancient Shrine';
 
     const sub = document.createElement('p');
     sub.className = 'section-sub';
-    sub.textContent = `Choose one blessing · HP: ${engine.player.hp}/${engine.player.maxHp} · Gold: ${engine.player.gold}G`;
+    sub.textContent = `Choose one blessing · HP: ${local.hp}/${local.maxHp} · Gold: ${local.gold}G`;
 
     const list = document.createElement('div');
     list.className = 'draft-list';
@@ -376,6 +861,7 @@ function renderOverlay(mode: ScreenMode): void {
       btn.appendChild(head);
       btn.appendChild(name);
       btn.appendChild(desc);
+      wireMenuSound(btn);
       btn.addEventListener('click', () => engine.chooseShrineOption(idx));
       list.appendChild(btn);
     });
@@ -386,6 +872,7 @@ function renderOverlay(mode: ScreenMode): void {
     leaveBtn.type = 'button';
     leaveBtn.className = 'btn-ghost';
     leaveBtn.textContent = 'Leave (Esc)';
+    wireMenuSound(leaveBtn, true);
     leaveBtn.addEventListener('click', () => engine.togglePause());
     footer.appendChild(leaveBtn);
 
@@ -401,28 +888,29 @@ function renderOverlay(mode: ScreenMode): void {
     const panel = document.createElement('div');
     panel.className = 'overlay';
 
+    const local = engine.player;
+    const h = WEAPONS[local.weaponId];
     const title = document.createElement('h2');
     title.className = 'section-title';
     title.textContent = 'Paused';
 
-    const wName = WEAPONS[engine.player.weaponId].name;
     const sub = document.createElement('p');
     sub.className = 'section-sub';
-    sub.textContent = `${wName} · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`;
+    sub.textContent = `${h.heroName} (${h.name}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`;
 
     panel.appendChild(title);
     panel.appendChild(sub);
 
-    if (engine.player.relicOrder.length > 0) {
+    if (local.relicOrder.length > 0) {
       const strip = document.createElement('div');
       strip.className = 'pause-relics';
-      engine.player.relicOrder.forEach((id) => {
+      local.relicOrder.forEach((id) => {
         const def = getUpgradeById(id);
         if (!def) return;
         const chip = document.createElement('span');
         chip.className = 'pause-relic-chip';
         chip.appendChild(createPixelIcon(sprites.relicIcons[def.icon]));
-        const count = engine.player.relics[id] ?? 1;
+        const count = local.relics[id] ?? 1;
         const txt = document.createElement('span');
         txt.textContent = count > 1 ? `${def.name} x${count}` : def.name;
         chip.appendChild(txt);
@@ -438,12 +926,14 @@ function renderOverlay(mode: ScreenMode): void {
     resumeBtn.type = 'button';
     resumeBtn.className = 'btn-primary';
     resumeBtn.textContent = 'Resume';
+    wireMenuSound(resumeBtn);
     resumeBtn.addEventListener('click', () => engine.togglePause());
 
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
     muteBtn.className = 'btn-ghost';
     muteBtn.textContent = sound.isMuted() ? 'Audio: Off (M)' : 'Audio: On (M)';
+    wireMenuSound(muteBtn);
     muteBtn.addEventListener('click', () => {
       sound.toggleMute();
       renderOverlay('paused');
@@ -453,21 +943,34 @@ function renderOverlay(mode: ScreenMode): void {
     musicBtn.type = 'button';
     musicBtn.className = 'btn-ghost';
     musicBtn.textContent = sound.isMusicMuted() ? 'Music: Off (N)' : 'Music: On (N)';
+    wireMenuSound(musicBtn);
     musicBtn.addEventListener('click', () => {
       sound.toggleMusicMute();
       renderOverlay('paused');
     });
 
-    const restartBtn = document.createElement('button');
-    restartBtn.type = 'button';
-    restartBtn.className = 'btn-ghost';
-    restartBtn.textContent = 'Restart';
-    restartBtn.addEventListener('click', () => engine.startNewRun());
-
     row.appendChild(resumeBtn);
     row.appendChild(muteBtn);
     row.appendChild(musicBtn);
-    row.appendChild(restartBtn);
+
+    if (engine.role !== 'guest') {
+      const restartBtn = document.createElement('button');
+      restartBtn.type = 'button';
+      restartBtn.className = 'btn-ghost';
+      restartBtn.textContent = 'Restart';
+      wireMenuSound(restartBtn);
+      restartBtn.addEventListener('click', () => engine.startNewRun());
+      row.appendChild(restartBtn);
+    }
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.type = 'button';
+    leaveBtn.className = 'btn-ghost';
+    leaveBtn.textContent = 'Title Screen';
+    wireMenuSound(leaveBtn, true);
+    leaveBtn.addEventListener('click', () => engine.returnToTitle());
+    row.appendChild(leaveBtn);
+
     panel.appendChild(row);
     uiLayer.appendChild(panel);
     return;
@@ -476,31 +979,23 @@ function renderOverlay(mode: ScreenMode): void {
   if (mode === 'victory') {
     const panel = document.createElement('div');
     panel.className = 'overlay';
-    const wName = WEAPONS[engine.player.weaponId].name;
+    const local = engine.player;
+    const h = WEAPONS[local.weaponId];
+    const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
+    const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
+
     panel.innerHTML = `
       <div class="kicker">Pyre Sanctum Conquered</div>
       <h2 class="section-title">Crypt Cleared!</h2>
-      <p class="section-sub">${wName} · Heat Ascension ${engine.player.ascensionLevel} · Heat +${engine.records.unlockedAscension} Unlocked</p>
+      <p class="section-sub">${h.heroName} (${h.name}) · Heat Ascension ${local.ascensionLevel}</p>
       <div class="stats-row">
-        <div class="stat-item">
-          <span class="stat-label">Time</span>
-          <span class="stat-value">${formatTime(engine.player.runTime)}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Score</span>
-          <span class="stat-value">${engine.player.score}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Slain</span>
-          <span class="stat-value">${engine.player.kills}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Level</span>
-          <span class="stat-value">${engine.player.level}</span>
-        </div>
+        <div class="stat-item"><span class="stat-label">Time</span><span class="stat-value">${formatTime(local.runTime)}</span></div>
+        <div class="stat-item"><span class="stat-label">Score</span><span class="stat-value">${totalScore}</span></div>
+        <div class="stat-item"><span class="stat-label">Slain</span><span class="stat-value">${totalKills}</span></div>
+        <div class="stat-item"><span class="stat-label">Level</span><span class="stat-value">${local.level}</span></div>
       </div>
       <div class="action-row">
-        <button type="button" class="btn-primary" id="btn-endless">Continue Endless (Floor 4+)</button>
+        ${engine.role !== 'guest' ? '<button type="button" class="btn-primary" id="btn-endless">Continue Endless (Floor 4+)</button>' : '<span class="waiting-text">Waiting for host...</span>'}
         <button type="button" class="btn-ghost" id="btn-title">Title Screen</button>
       </div>
     `;
@@ -513,38 +1008,61 @@ function renderOverlay(mode: ScreenMode): void {
   if (mode === 'gameover') {
     const panel = document.createElement('div');
     panel.className = 'overlay';
-    const wName = WEAPONS[engine.player.weaponId].name;
+    const local = engine.player;
+    const h = WEAPONS[local.weaponId];
+    const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
+    const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
+
     panel.innerHTML = `
       <div class="kicker">Slain in ${engine.room.biomeName}</div>
       <h2 class="section-title">Run Ended</h2>
-      <p class="section-sub">${wName} · ${formatTime(engine.player.runTime)}</p>
+      <p class="section-sub">${h.heroName} (${h.name}) · ${formatTime(local.runTime)}</p>
       <div class="stats-row">
-        <div class="stat-item">
-          <span class="stat-label">Floor</span>
-          <span class="stat-value">${engine.room.floor}-${engine.room.roomIndex + 1}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Score</span>
-          <span class="stat-value">${engine.player.score}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Slain</span>
-          <span class="stat-value">${engine.player.kills}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Best</span>
-          <span class="stat-value">${engine.records.bestScore}</span>
-        </div>
+        <div class="stat-item"><span class="stat-label">Floor</span><span class="stat-value">${engine.room.floor}-${engine.room.roomIndex + 1}</span></div>
+        <div class="stat-item"><span class="stat-label">Score</span><span class="stat-value">${totalScore}</span></div>
+        <div class="stat-item"><span class="stat-label">Slain</span><span class="stat-value">${totalKills}</span></div>
+        <div class="stat-item"><span class="stat-label">Best</span><span class="stat-value">${engine.records.bestScore}</span></div>
       </div>
       <div class="action-row">
         <button type="button" class="btn-primary" id="btn-retry">Descend Again</button>
-        <button type="button" class="btn-ghost" id="btn-title">Change Weapon</button>
+        <button type="button" class="btn-ghost" id="btn-title">Title Screen</button>
       </div>
     `;
     uiLayer.appendChild(panel);
     panel.querySelector('#btn-retry')?.addEventListener('click', () => engine.startNewRun());
     panel.querySelector('#btn-title')?.addEventListener('click', () => engine.returnToTitle());
   }
+}
+
+function handleMenuNavigation(code: string): boolean {
+  const isMenuScreen =
+    engine.mode === 'title' ||
+    engine.mode === 'heroes' ||
+    engine.mode === 'coop' ||
+    engine.mode === 'records';
+  if (!isMenuScreen) return false;
+
+  if (code === 'Escape' && engine.mode !== 'title') {
+    sound.uiBack();
+    engine.returnToTitle();
+    return true;
+  }
+
+  if (code === 'ArrowDown' || code === 'ArrowUp' || code === 'KeyS' || code === 'KeyW') {
+    const buttons = Array.from(
+      uiLayer.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    );
+    if (buttons.length === 0) return false;
+    const activeIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const dir = code === 'ArrowDown' || code === 'KeyS' ? 1 : -1;
+    const nextIdx =
+      activeIdx === -1 ? 0 : (activeIdx + dir + buttons.length) % buttons.length;
+    buttons[nextIdx].focus();
+    sound.uiHover();
+    return true;
+  }
+
+  return false;
 }
 
 function setMoveKey(code: string, pressed: boolean): boolean {
@@ -571,6 +1089,20 @@ function setMoveKey(code: string, pressed: boolean): boolean {
 }
 
 window.addEventListener('keydown', (e) => {
+  const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+    if (e.code === 'Escape') {
+      sound.uiBack();
+      engine.returnToTitle();
+    }
+    return;
+  }
+
+  if (handleMenuNavigation(e.code)) {
+    e.preventDefault();
+    return;
+  }
+
   if (setMoveKey(e.code, true)) {
     e.preventDefault();
     return;
@@ -580,8 +1112,6 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (engine.mode === 'playing' && !e.repeat) {
       engine.input.dashPressed = true;
-    } else if (engine.mode === 'title' && e.code === 'Space') {
-      engine.startNewRun();
     }
     return;
   }
@@ -601,7 +1131,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'Enter') {
-    if (engine.mode === 'title' || engine.mode === 'gameover') {
+    if (engine.mode === 'gameover') {
       engine.startNewRun();
     }
     return;

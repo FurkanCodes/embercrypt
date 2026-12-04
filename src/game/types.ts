@@ -1,5 +1,9 @@
 export type ScreenMode =
   | 'title'
+  | 'heroes'
+  | 'coop'
+  | 'records'
+  | 'lobby'
   | 'playing'
   | 'draft'
   | 'merchant'
@@ -8,10 +12,25 @@ export type ScreenMode =
   | 'victory'
   | 'gameover';
 
+export const PLAYER_ACCENTS = ['#ff7b29', '#4deeea', '#52e07c', '#a78bfa'] as const;
+
 export type WeaponId = 'wand' | 'scattergun' | 'lance';
 export type BiomeId = 'crypt' | 'catacombs' | 'sanctum';
 export type RoomType = 'combat' | 'merchant' | 'shrine' | 'cursed' | 'boss';
 export type BossVariant = 'warden' | 'shade' | 'seraph';
+export type TileKind = 'floor' | 'wall' | 'pillar' | 'chasm' | 'bridge' | 'spike' | 'lava_vent';
+export type HazardState = 'idle' | 'telegraph' | 'active';
+
+export interface FloorHazard {
+  id: number;
+  col: number;
+  row: number;
+  x: number;
+  y: number;
+  kind: 'spike' | 'lava_vent';
+  state: HazardState;
+  timer: number;
+}
 
 export interface Vec2 {
   x: number;
@@ -40,6 +59,22 @@ export interface WeaponDef {
   knockback: number;
   heatPerShot: number;
   color: string;
+}
+
+export interface HeroDef extends WeaponDef {
+  heroName: string;
+  heroTitle: string;
+  passiveName: string;
+  passiveDesc: string;
+  capeColor: string;
+  capeTrim: string;
+  statBars: {
+    power: number; // 1..5
+    cadence: number;
+    heat: number;
+    vitality: number;
+  };
+  applyPassive: (player: Player) => void;
 }
 
 export interface PlayerStats {
@@ -71,6 +106,7 @@ export interface PlayerStats {
   duskSpeedBonus: number;
   emberSiphon: boolean;
   ashVeil: boolean;
+  barrelBlastMult: number;
   weaponSpread: number;
   weaponProjectiles: number;
   weaponRange: number;
@@ -84,6 +120,10 @@ export interface Afterimage {
 }
 
 export interface Player {
+  id: string;
+  slot: number;
+  name: string;
+  accentColor: string;
   x: number;
   y: number;
   vx: number;
@@ -121,6 +161,20 @@ export interface Player {
   runTime: number;
   ascensionLevel: number;
   rerolls: number;
+  // Co-op fields
+  downed: boolean;
+  reviveProgress: number;
+  draftReady: boolean;
+  draftChoices: UpgradeDef[];
+  merchantItems: MerchantItem[];
+  shrineUsed: boolean;
+  localModal: 'none' | 'merchant' | 'shrine';
+  input: InputState;
+  // v3 terrain, cape & hazard timers
+  lastSafeX: number;
+  lastSafeY: number;
+  capeHistory: Vec2[];
+  hazardCooldown: number;
   // Visual juice timers
   recoilTimer: number;
   stepDustTimer: number;
@@ -167,6 +221,7 @@ export interface Enemy {
   bossPatternIndex: number;
   slowTimer: number;
   blinkCooldown: number;
+  hazardCooldown: number;
   targetTorchId?: number;
 }
 
@@ -252,7 +307,7 @@ export interface Pickup {
   life: number;
 }
 
-export type PropKind = 'urn' | 'crate' | 'torch' | 'merchant' | 'shrine';
+export type PropKind = 'urn' | 'crate' | 'barrel' | 'torch' | 'merchant' | 'shrine';
 
 export interface Prop {
   id: number;
@@ -315,6 +370,10 @@ export interface RoomState {
   cols: number;
   rows: number;
   tileSize: number;
+  worldW: number;
+  worldH: number;
+  tiles: TileKind[][];
+  hazards: FloorHazard[];
   floorVariants: number[][];
   obstacles: Rect[];
   doors: DoorOption[];
@@ -349,6 +408,8 @@ export interface InputState {
   interactPressed: boolean;
   mouseX: number;
   mouseY: number;
+  mouseScreenX?: number;
+  mouseScreenY?: number;
 }
 
 export interface SaveRecords {
