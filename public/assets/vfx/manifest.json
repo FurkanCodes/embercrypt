@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "sheets": {
+    "ember_explosion": {
+      "file": "/assets/vfx/ember_explosion.png",
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "lance_smear": {
+      "file": "/assets/vfx/lance_smear.png",
+      "frameW": 64,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 22
+    },
+    "warden_cleave": {
+      "file": "/assets/vfx/warden_cleave.png",
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 20
+    },
+    "pyre_column": {
+      "file": "/assets/vfx/pyre_column.png",
+      "frameW": 48,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "shadow_rift": {
+      "file": "/assets/vfx/shadow_rift.png",
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 8,
+      "fps": 18
+    },
+    "death_poof": {
+      "file": "/assets/vfx/death_poof.png",
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 18
+    }
+  }
+}

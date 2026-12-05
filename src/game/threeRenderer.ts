@@ -130,7 +130,10 @@ export class ThreeHD2DRenderer {
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
 
-    await this.rigBank.load().catch((err) => console.warn('Rig asset bank warning:', err));
+    await Promise.all([
+      this.rigBank.load().catch((err) => console.warn('Rig asset bank warning:', err)),
+      this.vfxPool.loadSheets().catch((err) => console.warn('VFX sheet load warning:', err)),
+    ]);
 
     this.hudOverlay = new HudOverlay3D(canvas.parentElement ?? document.body);
     this.hudOverlay.resize(cssW, cssH, dpr);

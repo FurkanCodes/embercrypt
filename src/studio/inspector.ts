@@ -63,6 +63,15 @@ const SHADER_KINDS: VfxShaderKind[] = [
   'groundScorch',
 ];
 
+const SHEET_IDS = [
+  'ember_explosion',
+  'lance_smear',
+  'warden_cleave',
+  'pyre_column',
+  'shadow_rift',
+  'death_poof',
+];
+
 const EASE_KINDS: AnimEase[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeOutBack'];
 
 function clone<T>(val: T): T {
@@ -507,9 +516,11 @@ function renderVfxInspector(
     const label =
       layer.kind === 'shader'
         ? `shader · ${layer.shader}`
-        : layer.kind === 'particles'
-          ? `particles ×${layer.count}`
-          : `${layer.kind}`;
+        : layer.kind === 'spriteSheet'
+          ? `sheet · ${layer.sheet}`
+          : layer.kind === 'particles'
+            ? `particles ×${layer.count}`
+            : `${layer.kind}`;
     const left = document.createElement('span');
     left.textContent = `${idx + 1}. ${label}`;
     const tog = document.createElement('input');
@@ -575,7 +586,26 @@ function renderVfxInspector(
     });
     cb.onChange();
   });
-  addRow.append(addShader, addPts);
+  const addSheet = document.createElement('button');
+  addSheet.className = 'small-btn';
+  addSheet.textContent = '+ Sheet';
+  addSheet.addEventListener('click', () => {
+    mutateVfxRecipe(state, (r) => {
+      r.layers.push({
+        kind: 'spriteSheet',
+        sheet: 'ember_explosion',
+        delay: 0,
+        duration: 0.5,
+        size: 52,
+        offsetY: 16,
+        orientation: 'upright',
+        alpha: 1,
+      });
+      state.layerIndex = r.layers.length - 1;
+    });
+    cb.onChange();
+  });
+  addRow.append(addShader, addPts, addSheet);
   listCard.appendChild(addRow);
   root.appendChild(listCard);
 
@@ -671,6 +701,56 @@ function renderVfxInspector(
       addColorRow(detCard, 'End Color', curLayer.colorEnd ?? curLayer.colorStart, (hex) =>
         updateLayer((l) => {
           if (l.kind === 'particles') l.colorEnd = hex;
+        })
+      );
+    } else if (curLayer.kind === 'spriteSheet') {
+      const shSel = document.createElement('select');
+      for (const sid of SHEET_IDS) {
+        const o = document.createElement('option');
+        o.value = sid;
+        o.textContent = `Sheet: ${sid}`;
+        if (sid === curLayer.sheet) o.selected = true;
+        shSel.appendChild(o);
+      }
+      shSel.addEventListener('change', () =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.sheet = shSel.value;
+        })
+      );
+      const oriSel = document.createElement('select');
+      for (const ori of ['upright', 'floor'] as const) {
+        const o = document.createElement('option');
+        o.value = ori;
+        o.textContent = `Orient: ${ori}`;
+        if (ori === (curLayer.orientation ?? 'upright')) o.selected = true;
+        oriSel.appendChild(o);
+      }
+      oriSel.addEventListener('change', () =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.orientation = oriSel.value as 'upright' | 'floor';
+        })
+      );
+      detCard.append(shSel, oriSel);
+      addSliderRow(detCard, 'Delay (s)', curLayer.delay ?? 0, 0, 1, 0.02, (v) => updateLayer((l) => (l.delay = v)));
+      addSliderRow(detCard, 'Duration', curLayer.duration, 0.1, 2, 0.02, (v) => updateLayer((l) => (l.duration = v)));
+      addSliderRow(detCard, 'Size', curLayer.size, 12, 128, 2, (v) =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.size = v;
+        })
+      );
+      addSliderRow(detCard, 'Forward', curLayer.offsetForward ?? 0, -20, 56, 1, (v) =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.offsetForward = v;
+        })
+      );
+      addSliderRow(detCard, 'Height Y', curLayer.offsetY ?? 14, 0, 48, 1, (v) =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.offsetY = v;
+        })
+      );
+      addSliderRow(detCard, 'Alpha', curLayer.alpha ?? 1, 0.1, 1, 0.05, (v) =>
+        updateLayer((l) => {
+          if (l.kind === 'spriteSheet') l.alpha = v;
         })
       );
     } else if (curLayer.kind === 'light') {

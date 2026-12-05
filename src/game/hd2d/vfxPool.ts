@@ -8,7 +8,16 @@ import {
   createShockwaveRingMaterial,
   createSlashArcMaterial,
   createSlashVortexMaterial,
+  createSpriteSheetVfxMaterial,
 } from './vfxShaders';
+
+interface LoadedSheetDef {
+  tex: THREE.Texture;
+  frameW: number;
+  frameH: number;
+  frames: number;
+  fps: number;
+}
 
 function makePool<T extends THREE.ShaderMaterial>(
   parent: THREE.Group,
@@ -60,6 +69,9 @@ export class ShaderVfxPool {
   private readonly slashArcs: ReturnType<typeof makePool>;
   private readonly shockwaves: ReturnType<typeof makePool>;
   private readonly scorches: ReturnType<typeof makePool>;
+  private readonly sheets: ReturnType<typeof makePool>;
+  private readonly sheetBank = new Map<string, LoadedSheetDef>();
+  private readonly ownedSheetTex: THREE.Texture[] = [];
 
   constructor(parent: THREE.Group) {
     this.vortices = makePool(parent, this.unitGeo, createSlashVortexMaterial, 10);
@@ -70,6 +82,47 @@ export class ShaderVfxPool {
     this.slashArcs = makePool(parent, this.unitGeo, createSlashArcMaterial, 16);
     this.shockwaves = makePool(parent, this.unitGeo, createShockwaveRingMaterial, 16);
     this.scorches = makePool(parent, this.unitGeo, createGroundScorchMaterial, 16);
+    this.sheets = makePool(parent, this.unitGeo, createSpriteSheetVfxMaterial, 24);
+  }
+
+  public async loadSheets(): Promise<void> {
+    if (this.sheetBank.size > 0) return;
+    const res = await fetch('/assets/vfx/manifest.json');
+    if (!res.ok) return;
+    const raw = (await res.json()) as {
+      sheets: Record<string, { file: string; frameW: number; frameH: number; frames: number; fps: number }>;
+    };
+    const jobs = Object.entries(raw.sheets).map(
+      ([id, spec]) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.onload = () => {
+            const tex = new THREE.Texture(img);
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.generateMipmaps = false;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.needsUpdate = true;
+            this.ownedSheetTex.push(tex);
+            this.sheetBank.set(id, {
+              tex,
+              frameW: spec.frameW,
+              frameH: spec.frameH,
+              frames: spec.frames,
+              fps: spec.fps,
+            });
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = spec.file;
+        })
+    );
+    await Promise.all(jobs);
+  }
+
+  public getSheetIds(): string[] {
+    return Array.from(this.sheetBank.keys());
   }
 
   public beginFrame(): void {
@@ -81,6 +134,7 @@ export class ShaderVfxPool {
     this.slashArcs.beginFrame();
     this.shockwaves.beginFrame();
     this.scorches.beginFrame();
+    this.sheets.beginFrame();
   }
 
   public spawnVortex(
@@ -309,6 +363,43 @@ export class ShaderVfxPool {
     mat.uniforms.uColorCore.value.set(coreColor);
   }
 
+  public spawnSpriteSheet(
+    sheetId: string,
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    angle: number,
+    progress: number,
+    orientation: 'upright' | 'floor' = 'upright',
+    alpha = 1,
+    tint: string | number = '#ffffff'
+  ): void {
+    const def = this.sheetBank.get(sheetId);
+    if (!def) return;
+    const { mesh, mat } = this.sheets.acquire();
+    const frameIdx = Math.min(def.frames - 1, Math.max(0, Math.floor(progress * def.frames)));
+    const maxDim = Math.max(def.frameW, def.frameH);
+    const w = (def.frameW / maxDim) * size;
+    const h = (def.frameH / maxDim) * size;
+
+    mesh.position.set(x, y, z);
+    if (orientation === 'floor') {
+      mesh.rotation.set(-Math.PI / 2, 0, -angle);
+    } else {
+      mesh.rotation.set(-0.38, 0, 0);
+    }
+    mesh.scale.set(w, h, 1);
+
+    mat.uniforms.uMap.value = def.tex;
+    mat.uniforms.uFrame.value = frameIdx;
+    mat.uniforms.uFrames.value = def.frames;
+    mat.uniforms.uPxW.value = def.frameW;
+    mat.uniforms.uPxH.value = def.frameH;
+    mat.uniforms.uAlpha.value = alpha;
+    mat.uniforms.uTint.value.set(tint);
+  }
+
   public endFrame(): void {
     this.vortices.endFrame();
     this.sigils.endFrame();
@@ -318,6 +409,7 @@ export class ShaderVfxPool {
     this.slashArcs.endFrame();
     this.shockwaves.endFrame();
     this.scorches.endFrame();
+    this.sheets.endFrame();
   }
 
   public dispose(): void {
@@ -329,6 +421,10 @@ export class ShaderVfxPool {
     this.slashArcs.dispose();
     this.shockwaves.dispose();
     this.scorches.dispose();
+    this.sheets.dispose();
+    for (const tex of this.ownedSheetTex) tex.dispose();
+    this.ownedSheetTex.length = 0;
+    this.sheetBank.clear();
     this.unitGeo.dispose();
   }
 }

@@ -74,7 +74,26 @@ export interface VfxShakeLayer {
   duration: number;
 }
 
-export type VfxLayer = VfxShaderLayer | VfxParticleLayer | VfxLightLayer | VfxShakeLayer;
+export interface VfxSpriteSheetLayer {
+  kind: 'spriteSheet';
+  sheet: string;
+  enabled?: boolean;
+  delay?: number;
+  duration: number;
+  offsetForward?: number;
+  offsetY?: number;
+  size: number;
+  orientation?: 'upright' | 'floor';
+  alpha?: number;
+  tint?: string;
+}
+
+export type VfxLayer =
+  | VfxShaderLayer
+  | VfxParticleLayer
+  | VfxLightLayer
+  | VfxShakeLayer
+  | VfxSpriteSheetLayer;
 
 export interface VfxRecipe {
   duration: number;
@@ -311,6 +330,25 @@ export function renderRecipeAtTime(
           rotX: -0.45,
         });
       }
+    } else if (layer.kind === 'spriteSheet') {
+      if (localT > layer.duration) continue;
+      const p = Math.max(0, Math.min(0.999, localT / Math.max(0.01, layer.duration)));
+      const fwd = (layer.offsetForward ?? 0) * scale;
+      const sx = x + cos * fwd;
+      const sz = z + sin * fwd;
+      const sy = (layer.offsetY ?? 14) * scale;
+      vfxPool.spawnSpriteSheet(
+        layer.sheet,
+        sx,
+        sy,
+        sz,
+        layer.size * scale,
+        angle,
+        p,
+        layer.orientation ?? 'upright',
+        layer.alpha ?? 1,
+        layer.tint ?? '#ffffff'
+      );
     } else if (layer.kind === 'light' && onLight) {
       if (localT > layer.duration) continue;
       const p = localT / Math.max(0.01, layer.duration);

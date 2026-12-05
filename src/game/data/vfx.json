@@ -5,19 +5,15 @@
       "duration": 0.28,
       "layers": [
         {
-          "kind": "shader",
-          "shader": "slashArc",
+          "kind": "spriteSheet",
+          "sheet": "lance_smear",
           "delay": 0,
-          "duration": 0.24,
-          "offsetForward": 16,
+          "duration": 0.28,
+          "offsetForward": 24,
           "offsetY": 8,
-          "radiusStart": 20,
-          "radiusEnd": 46,
-          "arcSpan": 1.45,
-          "colorOuter": "#ff8828",
-          "colorCore": "#fff6d6",
-          "alpha": 0.95,
-          "ease": "easeOut"
+          "size": 52,
+          "orientation": "floor",
+          "alpha": 1
         },
         {
           "kind": "particles",
@@ -149,16 +145,14 @@
           "ease": "easeOut"
         },
         {
-          "kind": "shader",
-          "shader": "spire",
-          "delay": 0.02,
-          "duration": 0.55,
-          "width": 22,
-          "height": 58,
-          "colorOuter": "#00e5ff",
-          "colorCore": "#ffffff",
-          "alpha": 0.82,
-          "ease": "easeOut"
+          "kind": "spriteSheet",
+          "sheet": "pyre_column",
+          "delay": 0.01,
+          "duration": 0.58,
+          "offsetY": 24,
+          "size": 68,
+          "orientation": "upright",
+          "alpha": 1
         },
         {
           "kind": "shader",
@@ -348,13 +342,13 @@
       ]
     },
     "flare_nova": {
-      "duration": 0.48,
+      "duration": 0.54,
       "layers": [
         {
           "kind": "shader",
           "shader": "groundScorch",
           "delay": 0,
-          "duration": 0.48,
+          "duration": 0.54,
           "offsetY": 0.22,
           "radiusStart": 22,
           "radiusEnd": 56,
@@ -364,17 +358,14 @@
           "ease": "easeOut"
         },
         {
-          "kind": "shader",
-          "shader": "vortex",
+          "kind": "spriteSheet",
+          "sheet": "ember_explosion",
           "delay": 0,
-          "duration": 0.4,
-          "offsetY": 1.6,
-          "radiusStart": 24,
-          "radiusEnd": 64,
-          "colorOuter": "#ff1b3d",
-          "colorCore": "#ffd166",
-          "alpha": 0.95,
-          "ease": "easeOut"
+          "duration": 0.52,
+          "offsetY": 20,
+          "size": 76,
+          "orientation": "upright",
+          "alpha": 1
         },
         {
           "kind": "shader",
@@ -432,16 +423,26 @@
           "ease": "easeOut"
         },
         {
-          "kind": "shader",
-          "shader": "vortex",
+          "kind": "spriteSheet",
+          "sheet": "ember_explosion",
           "delay": 0,
+          "duration": 0.5,
+          "offsetY": 20,
+          "size": 78,
+          "orientation": "upright",
+          "alpha": 1
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0.04,
           "duration": 0.36,
           "offsetY": 1.5,
-          "radiusStart": 20,
+          "radiusStart": 16,
           "radiusEnd": 64,
           "colorOuter": "#ff3d1f",
           "colorCore": "#ffd166",
-          "alpha": 0.95
+          "alpha": 0.92
         },
         {
           "kind": "particles",
@@ -506,8 +507,8 @@
           "delay": 0,
           "duration": 0.16,
           "color": "#4deeea",
-          "intensity": 80,
-          "distance": 100,
+          "intensity": 28,
+          "distance": 95,
           "offsetY": 10
         }
       ]
@@ -631,21 +632,18 @@
       ]
     },
     "shade_rift_slash": {
-      "duration": 0.36,
+      "duration": 0.4,
       "layers": [
         {
-          "kind": "shader",
-          "shader": "slashArc",
+          "kind": "spriteSheet",
+          "sheet": "shadow_rift",
           "delay": 0,
-          "duration": 0.28,
-          "offsetForward": 10,
-          "offsetY": 10,
-          "radiusStart": 18,
-          "radiusEnd": 38,
-          "arcSpan": 2.4,
-          "colorOuter": "#9b5cff",
-          "colorCore": "#4deeea",
-          "alpha": 0.95
+          "duration": 0.38,
+          "offsetForward": 14,
+          "offsetY": 4,
+          "size": 58,
+          "orientation": "floor",
+          "alpha": 1
         },
         {
           "kind": "shader",
@@ -694,31 +692,28 @@
           "alpha": 0.95
         },
         {
-          "kind": "shader",
-          "shader": "vortex",
+          "kind": "spriteSheet",
+          "sheet": "warden_cleave",
           "delay": 0,
-          "duration": 0.44,
-          "offsetForward": 12,
-          "offsetY": 2.0,
-          "radiusStart": 22,
-          "radiusEnd": 64,
-          "colorOuter": "#ff112e",
-          "colorCore": "#ffd166",
-          "alpha": 0.98
+          "duration": 0.46,
+          "offsetForward": 14,
+          "offsetY": 2.2,
+          "size": 86,
+          "orientation": "floor",
+          "alpha": 1
         },
         {
           "kind": "shader",
-          "shader": "slashArc",
-          "delay": 0,
-          "duration": 0.32,
+          "shader": "shockwaveRing",
+          "delay": 0.04,
+          "duration": 0.36,
           "offsetForward": 14,
-          "offsetY": 11,
-          "radiusStart": 26,
-          "radiusEnd": 52,
-          "arcSpan": 2.7,
+          "offsetY": 1.6,
+          "radiusStart": 18,
+          "radiusEnd": 64,
           "colorOuter": "#ff2442",
           "colorCore": "#fff2cc",
-          "alpha": 0.98
+          "alpha": 0.92
         },
         {
           "kind": "particles",
@@ -818,31 +813,28 @@
       ]
     },
     "enemy_death_dissolve": {
-      "duration": 0.36,
+      "duration": 0.42,
       "layers": [
         {
-          "kind": "shader",
-          "shader": "shockwaveRing",
+          "kind": "spriteSheet",
+          "sheet": "death_poof",
           "delay": 0,
-          "duration": 0.28,
-          "offsetY": 2,
-          "radiusStart": 4,
-          "radiusEnd": 24,
-          "colorOuter": "#ff4d3b",
-          "colorCore": "#ffd166",
-          "alpha": 0.85,
-          "ease": "easeOut"
+          "duration": 0.42,
+          "offsetY": 14,
+          "size": 36,
+          "orientation": "upright",
+          "alpha": 1
         },
         {
           "kind": "particles",
-          "count": 14,
+          "count": 10,
           "delay": 0.02,
           "duration": 0.34,
           "liftY": 6,
           "speedMin": 22,
           "speedMax": 78,
           "spreadAngle": 6.283,
-          "sizeStart": 2.6,
+          "sizeStart": 2.4,
           "sizeEnd": 0.4,
           "gravity": -28,
           "colorStart": "#ffd166",
@@ -850,28 +842,12 @@
           "additive": true
         },
         {
-          "kind": "particles",
-          "count": 8,
-          "delay": 0.04,
-          "duration": 0.38,
-          "liftY": 5,
-          "speedMin": 14,
-          "speedMax": 42,
-          "spreadAngle": 6.283,
-          "sizeStart": 3.8,
-          "sizeEnd": 1.8,
-          "gravity": -18,
-          "colorStart": "#7a6f94",
-          "colorEnd": "#362e4a",
-          "additive": false
-        },
-        {
           "kind": "light",
           "delay": 0,
           "duration": 0.2,
           "color": "#ff6a33",
-          "intensity": 72,
-          "distance": 95,
+          "intensity": 30,
+          "distance": 90,
           "offsetY": 12
         }
       ]

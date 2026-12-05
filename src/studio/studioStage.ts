@@ -133,7 +133,10 @@ export class StudioStage {
   }
 
   public async init(): Promise<void> {
-    await this.rigBank.load();
+    await Promise.all([
+      this.rigBank.load(),
+      this.vfxPool.loadSheets().catch((err) => console.warn('VFX sheet load warning:', err)),
+    ]);
     this.resize(STAGE_W, STAGE_H);
   }
 

@@ -37,10 +37,35 @@ const PIXEL_VFX_GLSL = /* glsl */ `
     return floor(t * fps) / fps;
   }
 
-  vec3 celRamp3(float v, vec3 cDark, vec3 cMid, vec3 cHot) {
-    if (v >= 0.78) return cHot;
-    if (v >= 0.42) return cMid;
-    return cDark;
+  float bayer4(vec2 pxCoord) {
+    int x = int(mod(pxCoord.x, 4.0));
+    int y = int(mod(pxCoord.y, 4.0));
+    int idx = y * 4 + x;
+    if (idx == 0) return 0.0 / 16.0;
+    if (idx == 1) return 8.0 / 16.0;
+    if (idx == 2) return 2.0 / 16.0;
+    if (idx == 3) return 10.0 / 16.0;
+    if (idx == 4) return 12.0 / 16.0;
+    if (idx == 5) return 4.0 / 16.0;
+    if (idx == 6) return 14.0 / 16.0;
+    if (idx == 7) return 6.0 / 16.0;
+    if (idx == 8) return 3.0 / 16.0;
+    if (idx == 9) return 11.0 / 16.0;
+    if (idx == 10) return 1.0 / 16.0;
+    if (idx == 11) return 9.0 / 16.0;
+    if (idx == 12) return 15.0 / 16.0;
+    if (idx == 13) return 7.0 / 16.0;
+    if (idx == 14) return 13.0 / 16.0;
+    return 5.0 / 16.0;
+  }
+
+  vec3 hueShiftRamp5(float v, vec3 cOuter, vec3 cCore) {
+    if (v >= 0.86) return vec3(1.0, 0.985, 0.91);
+    if (v >= 0.66) return cCore;
+    if (v >= 0.44) return mix(cOuter, cCore, 0.48);
+    if (v >= 0.24) return cOuter * 0.88;
+    // Cool plum/crimson shadow shift
+    return mix(cOuter * 0.46, vec3(0.24, 0.07, 0.22), 0.45);
   }
 `;
 
@@ -55,9 +80,8 @@ const COMMON_VERT = /* glsl */ `
 const INK_RGB = 'vec3(0.043, 0.027, 0.078)';
 
 /**
- * Pixel-snapped 14fps cel-shaded slash vortex:
- * Stepped crimson/amber/white-hot ribbons with carved dark ink void gaps
- * and a crisp 1-texel #0b0714 outline.
+ * Pixel-snapped 14fps cel-shaded slash vortex with 1-frame white impact pop,
+ * 5-band hue-shifted ramp, circular cutout erosion, Bayer dither dissolve, and 1px ink border.
  */
 export function createSlashVortexMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -85,15 +109,19 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
         float ang = atan(p.y, p.x);
         float spin = ang + r * 3.1 - tStep * 7.2 - prog * 4.4;
         float n1 = fbm(vec2(spin * 2.0, r * 4.2 - tStep * 2.4));
-        float ringCenter = mix(0.28, 0.76, prog);
-        float band = step(abs(r - ringCenter) + (n1 - 0.5) * 0.2, 0.2);
-        float cutout = step(0.05, abs(r - (ringCenter - 0.09)) + (n1 - 0.5) * 0.1);
-        float star = max(step(abs(p.x), 0.05) * step(abs(p.y), 0.42), step(abs(p.y), 0.05) * step(abs(p.x), 0.42)) * step(prog, 0.65);
-        return clamp(band * cutout + star, 0.0, 1.0);
+        float ringCenter = mix(0.26, 0.78, prog);
+        float band = step(abs(r - ringCenter) + (n1 - 0.5) * 0.2, 0.21);
+        float cutout = step(0.055, abs(r - (ringCenter - 0.09)) + (n1 - 0.5) * 0.1);
+        // Circular bite-out erosion during final 35% of life
+        float erodeAmt = clamp((prog - 0.65) / 0.35, 0.0, 1.0);
+        float hole = step(erodeAmt * 0.62, valueNoise(p * 7.5 + tStep));
+        float star = max(step(abs(p.x), 0.05) * step(abs(p.y), 0.42), step(abs(p.y), 0.05) * step(abs(p.x), 0.42)) * step(prog, 0.6);
+        return clamp((band * cutout * hole) + star, 0.0, 1.0);
       }
 
       void main() {
         float px = 52.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float tStep = stepTime(uTime, 14.0);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 10.0) / 10.0;
@@ -106,9 +134,14 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
         );
         if (body < 0.5 && nMax < 0.5) discard;
 
-        float fade = uAlpha * (prog < 0.75 ? 1.0 : 0.65);
+        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, prog)), 0.0, 1.0);
+        if (fade < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, fade * 0.96);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
+          return;
+        }
+        if (prog < 0.10) {
+          gl_FragColor = vec4(1.0, 0.985, 0.91, 1.0);
           return;
         }
 
@@ -116,8 +149,8 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
         float r = length(p);
         float ang = atan(p.y, p.x);
         float detail = valueNoise(vec2((ang + r * 3.0) * 3.0 - tStep * 5.0, r * 6.0));
-        vec3 col = celRamp3(detail + 0.15 * (1.0 - r), uColorOuter * 0.88, uColorCore, vec3(1.0, 0.97, 0.88));
-        gl_FragColor = vec4(col, fade * 0.98);
+        vec3 col = hueShiftRamp5(detail + 0.18 * (1.0 - r), uColorOuter, uColorCore);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -127,7 +160,7 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp 12fps pixel-snapped arcane runic floor sigil (hard pixel ticks & rings).
+ * Crisp 12fps pixel-snapped arcane runic floor sigil with Bayer dissolve.
  */
 export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -160,6 +193,7 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float px = 52.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float tStep = stepTime(uTime, 12.0);
         float body = sampleSigil(suv, tStep);
@@ -169,14 +203,15 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
           max(sampleSigil(suv + vec2(0.0, d), tStep), sampleSigil(suv - vec2(0.0, d), tStep))
         );
         if (body < 0.5 && nMax < 0.5) discard;
+        if (uAlpha < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.85);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
         }
         vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
         vec3 col = r < 0.32 || abs(r - 0.88) < 0.03 ? mix(uColor, vec3(1.0, 0.97, 0.9), 0.45) : uColor * 1.15;
-        gl_FragColor = vec4(col, uAlpha * 0.95);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -186,7 +221,7 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Pixel-snapped 15fps cel-shaded flame spire & plasma beam with 3 hard color bands + 1px dark ink outline.
+ * Pixel-snapped 15fps cel-shaded flame spire & plasma beam with 5-tone hue shift, Bayer dither, and 1px outline.
  */
 export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -216,6 +251,7 @@ export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float px = 48.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float tStep = stepTime(uTime, 15.0);
         float body = sampleBeam(suv, tStep);
@@ -225,14 +261,15 @@ export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
           max(sampleBeam(suv + vec2(0.0, d), tStep), sampleBeam(suv - vec2(0.0, d), tStep))
         );
         if (body < 0.5 && nMax < 0.5) discard;
+        if (uAlpha < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.94);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
         }
         float y = abs(suv.y * 2.0 - 1.0);
-        float heat = clamp(1.0 - y * 1.35 + (valueNoise(vec2(suv.x * 8.0 - tStep * 10.0, y * 4.0)) - 0.5) * 0.32, 0.0, 1.0);
-        vec3 col = celRamp3(heat, uColorOuter * 0.95, mix(uColorOuter, uColorCore, 0.55), uColorCore);
-        gl_FragColor = vec4(col, uAlpha * 0.98);
+        float heat = clamp(1.0 - y * 1.28 + (valueNoise(vec2(suv.x * 8.0 - tStep * 10.0, y * 4.0)) - 0.5) * 0.34, 0.0, 1.0);
+        vec3 col = hueShiftRamp5(heat, uColorOuter, uColorCore);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -242,7 +279,7 @@ export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Jagged pixel-stepped 16fps electric lightning ribbon with crisp 1-texel dark ink border.
+ * Jagged pixel-stepped 16fps electric lightning ribbon with Bayer dissolve and crisp 1-texel dark ink border.
  */
 export function createLightningBoltMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -271,6 +308,7 @@ export function createLightningBoltMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float px = 44.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         if (suv.x < 0.03 || suv.x > 0.97) discard;
         float tFrame = floor(uTime * 16.0);
@@ -278,10 +316,10 @@ export function createLightningBoltMaterial(): THREE.ShaderMaterial {
         float core = step(dist, 0.11);
         float body = step(dist, 0.24);
         float outline = step(dist, 0.33);
-        if (outline < 0.5) discard;
+        if (outline < 0.5 || uAlpha < bayer4(pxCoord)) discard;
 
-        vec3 col = core > 0.5 ? vec3(1.0, 0.98, 0.94) : body > 0.5 ? uColor * 1.2 : ${INK_RGB};
-        gl_FragColor = vec4(col, uAlpha * 0.96);
+        vec3 col = core > 0.5 ? vec3(1.0, 0.985, 0.92) : body > 0.5 ? uColor * 1.2 : ${INK_RGB};
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -317,6 +355,7 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float px = 28.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float body = sampleStreak(suv);
         float d = 1.0 / px;
@@ -325,14 +364,15 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
           max(sampleStreak(suv + vec2(0.0, d)), sampleStreak(suv - vec2(0.0, d)))
         );
         if (body < 0.5 && nMax < 0.5) discard;
+        if (uAlpha < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.95);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
         }
         float y = abs(suv.y * 2.0 - 1.0);
         float core = step(y, 0.32) * step(0.42, suv.x);
         vec3 col = core > 0.5 ? vec3(1.0, 0.98, 0.9) : uColor * 1.15;
-        gl_FragColor = vec4(col, uAlpha);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -342,8 +382,8 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp 12-frame pixel-art directional melee / thrust crescent smear with 3-tone cel ramp
- * and 1-texel #0b0714 dark ink border (Zero blurry gradients).
+ * Crisp 12-frame pixel directional melee/thrust smear with 1-frame impact flash,
+ * 5-band hue shift, cutout erosion, Bayer dither dissolve, and 1px dark ink outline.
  */
 export function createSlashArcMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -374,11 +414,15 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
         float taper = 1.0 - (ang / halfSpan);
         float bandR = mix(0.46, 0.80, prog);
         float thick = mix(0.18, 0.09, prog) * mix(0.35, 1.0, taper);
-        return step(abs(r - bandR), thick);
+        float arc = step(abs(r - bandR), thick);
+        float erode = clamp((prog - 0.65) / 0.35, 0.0, 1.0);
+        float hole = step(erode * 0.65, valueNoise(p * 8.0 + prog * 3.0));
+        return arc * hole;
       }
 
       void main() {
         float px = 44.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
 
@@ -390,18 +434,23 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
         );
         if (body < 0.5 && nMax < 0.5) discard;
 
-        float fade = uAlpha * (prog < 0.72 ? 1.0 : 0.6);
+        float fade = clamp(uAlpha * (1.0 - smoothstep(0.66, 1.05, prog)), 0.0, 1.0);
+        if (fade < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, fade * 0.96);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
+          return;
+        }
+        if (prog < 0.09) {
+          gl_FragColor = vec4(1.0, 0.985, 0.91, 1.0);
           return;
         }
         vec2 p = suv * 2.0 - 1.0;
         float ang = abs(atan(p.y, p.x));
         float r = length(p);
         float bandR = mix(0.46, 0.80, prog);
-        float edgeScore = 1.0 - (ang / max(0.32, uArcSpan * 0.5)) * 0.45 + (r > bandR ? 0.32 : -0.1);
-        vec3 col = celRamp3(edgeScore, uColorOuter * 0.92, mix(uColorOuter, uColorCore, 0.6), uColorCore);
-        gl_FragColor = vec4(col, fade * 0.98);
+        float score = 1.0 - (ang / max(0.32, uArcSpan * 0.5)) * 0.45 + (r > bandR ? 0.32 : -0.1);
+        vec3 col = hueShiftRamp5(score, uColorOuter, uColorCore);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -411,7 +460,7 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp pixel-stepped expanding shockwave ring + inner echo ring with dark ink outline.
+ * Crisp pixel-stepped shockwave ring with circular erosion holes & Bayer dissolve.
  */
 export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -441,11 +490,14 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
         float notch = (valueNoise(vec2(atan(p.y, p.x) * 4.0, prog * 5.0)) - 0.5) * 0.04;
         float mainRing = step(abs(r - (targetR + notch)), w);
         float echoRing = step(abs(r - targetR * 0.68), w * 0.55) * step(prog, 0.65);
-        return clamp(mainRing + echoRing, 0.0, 1.0);
+        float erode = clamp((prog - 0.65) / 0.35, 0.0, 1.0);
+        float hole = step(erode * 0.62, valueNoise(p * 8.5 + prog));
+        return clamp(mainRing + echoRing, 0.0, 1.0) * hole;
       }
 
       void main() {
         float px = 48.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
 
@@ -456,16 +508,21 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
           max(sampleShock(suv + vec2(0.0, d), prog), sampleShock(suv - vec2(0.0, d), prog))
         );
         if (body < 0.5 && nMax < 0.5) discard;
-        float fade = uAlpha * (prog < 0.72 ? 1.0 : 0.6);
+        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, prog)), 0.0, 1.0);
+        if (fade < bayer4(pxCoord)) discard;
         if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, fade * 0.94);
+          gl_FragColor = vec4(${INK_RGB}, 1.0);
+          return;
+        }
+        if (prog < 0.09) {
+          gl_FragColor = vec4(1.0, 0.985, 0.91, 1.0);
           return;
         }
         vec2 p = suv * 2.0 - 1.0;
         float targetR = mix(0.20, 0.86, pow(prog, 0.72));
-        float coreScore = 1.0 - abs(length(p) - targetR) * 8.0;
-        vec3 col = celRamp3(coreScore, uColorOuter * 0.9, uColorOuter * 1.15, uColorCore);
-        gl_FragColor = vec4(col, fade * 0.96);
+        float coreScore = clamp(1.0 - abs(length(p) - targetR) * 8.0, 0.0, 1.0);
+        vec3 col = hueShiftRamp5(coreScore, uColorOuter, uColorCore);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     transparent: true,
@@ -475,7 +532,7 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Pixel-snapped molten/arcane floor crater & glowing pixel fissures.
+ * Pixel-snapped molten/arcane floor crater & glowing pixel fissures with Bayer dither dissipation.
  */
 export function createGroundScorchMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -498,6 +555,7 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float px = 48.0;
+        vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
@@ -507,10 +565,51 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
 
         float crack = step(abs(n - 0.52), 0.085) * step(r, 0.82);
         float hot = step(abs(n - 0.52), 0.032) * step(r, 0.62);
-        float lifeFade = (uProgress < 0.78 ? 1.0 : 0.55) * uAlpha;
+        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, uProgress)), 0.0, 1.0);
+        if (fade < bayer4(pxCoord)) discard;
         vec3 col = hot > 0.5 ? uColorCore : crack > 0.5 ? uColorOuter : vec3(0.055, 0.035, 0.075);
-        float a = crack > 0.5 ? lifeFade * 0.95 : lifeFade * 0.72;
-        gl_FragColor = vec4(col, a);
+        gl_FragColor = vec4(col, crack > 0.5 ? 1.0 : 0.78);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/**
+ * Pooled crisp NearestFilter horizontal sprite-sheet VFX shader with sub-frame clamping
+ * and Bayer 4x4 dither fade.
+ */
+export function createSpriteSheetVfxMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: null },
+      uFrame: { value: 0 },
+      uFrames: { value: 1 },
+      uPxW: { value: 64 },
+      uPxH: { value: 64 },
+      uAlpha: { value: 1 },
+      uTint: { value: new THREE.Color('#ffffff') },
+    },
+    vertexShader: COMMON_VERT,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D uMap;
+      uniform float uFrame;
+      uniform float uFrames;
+      uniform float uPxW;
+      uniform float uPxH;
+      uniform float uAlpha;
+      uniform vec3 uTint;
+      ${PIXEL_VFX_GLSL}
+
+      void main() {
+        vec2 frameCoord = vec2((uFrame + clamp(vUv.x, 0.002, 0.998)) / max(1.0, uFrames), vUv.y);
+        vec4 texel = texture2D(uMap, frameCoord);
+        if (texel.a < 0.5) discard;
+        if (uAlpha < 0.99 && uAlpha < bayer4(floor(vUv * vec2(uPxW, uPxH)))) discard;
+        gl_FragColor = vec4(texel.rgb * uTint, 1.0);
       }
     `,
     transparent: true,
