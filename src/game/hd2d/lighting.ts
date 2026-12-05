@@ -4,6 +4,7 @@ import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../rooms';
 import { BiomeId } from '../types';
 import { BiomeLightSpot } from './textures';
+import { VfxDynamicLight } from './vfxRecipes';
 
 interface BiomeMood {
   fogColor: number;
@@ -72,7 +73,7 @@ export class LightingRig {
 
     this.scene.add(this.ambient, this.hemi, this.dir, this.dir.target);
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const pt = new THREE.PointLight(0xff8c2b, 0, 175, 1.0);
       pt.position.set(0, 18, 0);
       this.scene.add(pt);
@@ -94,7 +95,13 @@ export class LightingRig {
     this.ambient.intensity = m.ambientIntensity;
   }
 
-  public update(engine: GameEngine, biomeSpots: BiomeLightSpot[], focusX: number, focusZ: number): void {
+  public update(
+    engine: GameEngine,
+    biomeSpots: BiomeLightSpot[],
+    focusX: number,
+    focusZ: number,
+    extraLights?: VfxDynamicLight[]
+  ): void {
     this.syncBiome(engine.room.biome);
 
     // Keep shadow frustum tightly centered around the visible arena.
@@ -135,6 +142,14 @@ export class LightingRig {
           : '#ffaa58';
       const boost = lp.inOverdrive ? 125 : 92;
       pushPoint(lp.x, 18, lp.y, col, boost, radius);
+    }
+
+    // Active VFX dynamic lights
+    if (extraLights && extraLights.length > 0) {
+      for (const xl of extraLights) {
+        if (idx >= this.pointPool.length) break;
+        pushPoint(xl.x, xl.y, xl.z, xl.color, xl.intensity, xl.distance);
+      }
     }
 
     // Dynamic skills (Pyre Pillars, Rolling Kegs, Flare Rings)

@@ -35,6 +35,8 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
 
   p.heat = 0;
   p.inOverdrive = false;
+  p.castDuration = 0.38;
+  p.castTimer = 0.38;
   host.emitSfx('flareNova');
   host.hitStopTimer = 0.04;
   host.addShake(0.22, 3.2);
@@ -163,6 +165,8 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
     }
   }
   p.recoilTimer = 0.12;
+  p.attackAnimDuration = p.weaponId === 'scattergun' ? 0.28 : p.weaponId === 'lance' ? 0.26 : 0.22;
+  p.attackAnimTimer = p.attackAnimDuration;
 
   const total = p.stats.weaponProjectiles + p.stats.extraProjectiles;
   const spreadStep = p.stats.weaponSpread;

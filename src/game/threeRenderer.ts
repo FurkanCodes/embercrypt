@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GameEngine } from './engine';
+import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
@@ -12,10 +13,30 @@ import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
+import { VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
 import { getSprites, SpriteBank } from './sprites';
+
+interface PrevActorClipState {
+  clipName: AnimClipName;
+  normT: number;
+  rigId: string;
+  x: number;
+  z: number;
+  facing: number;
+  aimAngle?: number;
+}
+
+interface DeathGhost {
+  rigId: string;
+  x: number;
+  z: number;
+  facing: number;
+  age: number;
+  duration: number;
+}
 
 const CAM_FOV = 36;
 const CAM_PITCH_RAD = (46 * Math.PI) / 180;
@@ -71,6 +92,11 @@ export class ThreeHD2DRenderer {
   private readonly skyBolts: Array<{ id: number; x: number; z: number; life: number; maxLife: number; color: string }> = [];
   private readonly seenEruptions = new Set<number>();
   private readonly seenShockwaves = new Set<number>();
+  private readonly vfxRecipes = new VfxRecipePlayer();
+  private readonly prevPlayerClips = new Map<string, PrevActorClipState>();
+  private readonly prevEnemyClips = new Map<number, PrevActorClipState>();
+  private readonly deathGhosts: DeathGhost[] = [];
+  private lastTrackedRoomVersion = -1;
 
   constructor() {
     this.floorCanvas = document.createElement('canvas');
@@ -196,6 +222,7 @@ export class ThreeHD2DRenderer {
     for (const pil of engine.pyrePillars) {
       if (pil.erupted && !this.seenEruptions.has(pil.id)) {
         this.seenEruptions.add(pil.id);
+        this.vfxRecipes.spawn('pyre_eruption', pil.x, pil.y, { scale: pil.empowered ? 1.25 : 0.95 });
         this.skyBolts.push({
           id: pil.id,
           x: pil.x,
@@ -209,6 +236,7 @@ export class ThreeHD2DRenderer {
     for (const sw of engine.shockwaves) {
       if (sw.maxRadius >= 55 && !this.seenShockwaves.has(sw.id)) {
         this.seenShockwaves.add(sw.id);
+        this.vfxRecipes.spawn('flare_nova', sw.x, sw.y, { scale: Math.min(1.5, sw.maxRadius / 62) });
         this.skyBolts.push({
           id: sw.id,
           x: sw.x,
@@ -258,18 +286,19 @@ export class ThreeHD2DRenderer {
     const focusZ = engine.camY + CANVAS_H / 2 + shakeZ + engine.camKickY;
     this.updateCameraTransform(focusX, focusZ);
 
+    perf.begin('entities');
+    this.vfxRecipes.update(dt);
+    this.tickSkyBolts(engine, dt);
+    const vfxLights = this.renderSceneEntities(engine, dt);
+    perf.end('entities');
+
     perf.begin('lightmap');
     if (this.roomHandle) {
       this.roomHandle.updateDynamicState(engine.room.gateLocked, engine.time, dt);
       this.roomHandle.updatePillarCutaway(engine.player.x, engine.player.y, dt);
-      this.lighting.update(engine, this.roomHandle.lightSpots, focusX, focusZ);
+      this.lighting.update(engine, this.roomHandle.lightSpots, focusX, focusZ, vfxLights);
     }
     perf.end('lightmap');
-
-    perf.begin('entities');
-    this.tickSkyBolts(engine, dt);
-    this.renderSceneEntities(engine);
-    perf.end('entities');
 
     perf.begin('present');
     if (this.composer) this.composer.render();
@@ -311,13 +340,48 @@ export class ThreeHD2DRenderer {
     }
   }
 
-  private renderSceneEntities(engine: GameEngine): void {
+  private fireClipEventsForActor(
+    actorId: string | number,
+    map: Map<string | number, PrevActorClipState> | Map<string, PrevActorClipState> | Map<number, PrevActorClipState>,
+    rigId: string,
+    clipName: AnimClipName,
+    normT: number,
+    x: number,
+    z: number,
+    facing: number,
+    aimAngle: number | undefined,
+    scale = 1
+  ): void {
+    const typedMap = map as Map<string | number, PrevActorClipState>;
+    const prev = typedMap.get(actorId);
+    const clip = resolveClip(rigId, clipName);
+    if (clip?.events && clip.events.length > 0) {
+      const prevNorm = !prev || prev.clipName !== clipName ? -0.001 : prev.normT;
+      const events = collectClipEvents(clip, prevNorm, normT);
+      const vfxAngle = aimAngle ?? (facing < 0 ? Math.PI : 0);
+      for (const ev of events) {
+        if (ev.type === 'vfx' && ev.id) {
+          this.vfxRecipes.spawn(ev.id, x, z, { angle: vfxAngle, scale });
+        }
+      }
+    }
+    typedMap.set(actorId, { clipName, normT, rigId, x, z, facing, aimAngle });
+  }
+
+  private renderSceneEntities(engine: GameEngine, dt: number): VfxDynamicLight[] {
     this.billboardPool.beginFrame();
     this.rigPool.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
     this.clearLines();
 
+    if (this.lastTrackedRoomVersion !== engine.roomVersion || engine.mode !== 'playing') {
+      this.prevEnemyClips.clear();
+      if (engine.mode !== 'playing') this.deathGhosts.length = 0;
+      this.lastTrackedRoomVersion = engine.roomVersion;
+    }
+
+    const vfxLights: VfxDynamicLight[] = [];
     const isMenu = isMenuBgMode(engine.mode);
     const glowTex = this.texCache.glowTexture;
     const whiteTex = this.texCache.whiteTexture;
@@ -487,6 +551,40 @@ export class ThreeHD2DRenderer {
           alpha: 0.65,
         });
 
+        // Active player clip state
+        let pClipName: AnimClipName = p.moving ? 'run' : 'idle';
+        let pNormT = 0;
+        if (p.castTimer > 0 && p.castDuration > 0) {
+          pClipName = 'cast';
+          pNormT = 1 - p.castTimer / p.castDuration;
+        } else if (p.dashTimer > 0) {
+          pClipName = 'dash';
+          pNormT = 1 - p.dashTimer / 0.15;
+        } else if (p.attackAnimTimer > 0 && p.attackAnimDuration > 0) {
+          pClipName = 'attack';
+          pNormT = 1 - p.attackAnimTimer / p.attackAnimDuration;
+        } else if (p.flashTimer > 0) {
+          pClipName = 'hurt';
+          pNormT = 1 - Math.min(1, p.flashTimer / 0.14);
+        }
+        const pClip = resolveClip(p.weaponId, pClipName);
+        if (pClipName === 'idle' || pClipName === 'run') {
+          const dur = Math.max(0.1, pClip?.duration ?? 0.5);
+          pNormT = ((p.animTime / dur) % 1 + 1) % 1;
+        }
+
+        this.fireClipEventsForActor(
+          p.id,
+          this.prevPlayerClips,
+          p.weaponId,
+          pClipName,
+          pNormT,
+          p.x,
+          p.y,
+          p.facing,
+          p.aimAngle
+        );
+
         this.rigPool.acquire({
           rig,
           x: p.x,
@@ -495,6 +593,8 @@ export class ThreeHD2DRenderer {
           facing: p.facing,
           animTime: p.animTime,
           moving: p.moving,
+          clip: pClip,
+          clipTime: pNormT,
           aimAngle: p.aimAngle,
           recoilRatio: p.recoilTimer / 0.12,
           dashRatio: p.dashTimer > 0 ? 1 : 0,
@@ -532,8 +632,10 @@ export class ThreeHD2DRenderer {
       this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
     }
 
-    // Enemies & Bosses (6-part articulated pixel rigs)
+    // Enemies & Bosses (6-part articulated pixel rigs + death collapses)
+    const aliveEnemyIds = new Set<number>();
     for (const e of engine.enemies) {
+      aliveEnemyIds.add(e.id);
       if (e.state === 'spawning') {
         const progress = 1 - Math.max(0, e.stateTimer / e.spawnDuration);
         const r = Math.max(6, e.radius * (1.4 - progress * 0.35));
@@ -574,6 +676,37 @@ export class ThreeHD2DRenderer {
           ? Math.atan2(engine.player.y - e.y, engine.player.x - e.x)
           : undefined;
 
+      let eClipName: AnimClipName = moving ? 'run' : 'idle';
+      let eNormT = 0;
+      if (e.state === 'windup') {
+        eClipName = 'windup';
+        eNormT = 1 - Math.min(1, Math.max(0, e.stateTimer / Math.max(0.05, e.telegraphDuration || 0.45)));
+      } else if (e.state === 'attack') {
+        eClipName = 'attack';
+        eNormT = 1 - Math.min(1, Math.max(0, e.stateTimer / 0.34));
+      } else if (e.flashTimer > 0) {
+        eClipName = 'hurt';
+        eNormT = 1 - Math.min(1, e.flashTimer / 0.14);
+      }
+      const eClip = resolveClip(rigId, eClipName);
+      if (eClipName === 'idle' || eClipName === 'run') {
+        const dur = Math.max(0.1, eClip?.duration ?? 0.5);
+        eNormT = ((e.animTime / dur) % 1 + 1) % 1;
+      }
+
+      this.fireClipEventsForActor(
+        e.id,
+        this.prevEnemyClips,
+        rigId,
+        eClipName,
+        eNormT,
+        e.x,
+        e.y,
+        e.facing,
+        aimAngle,
+        e.kind === 'boss' ? 1.25 : 0.9
+      );
+
       if (rig) {
         this.rigPool.acquire({
           rig,
@@ -582,6 +715,8 @@ export class ThreeHD2DRenderer {
           facing: e.facing,
           animTime: e.animTime,
           moving,
+          clip: eClip,
+          clipTime: eNormT,
           aimAngle,
           flash: e.flashTimer > 0,
           windup: e.state === 'windup',
@@ -607,6 +742,51 @@ export class ThreeHD2DRenderer {
         } else {
           this.drawRingFloor(e.x, e.y, e.radius + 6, '#ff5c33', 0.9, 0.8);
         }
+      }
+    }
+
+    // Spawn non-blocking enemy death collapse animations when an enemy dies in combat
+    for (const [eid, prev] of this.prevEnemyClips) {
+      if (!aliveEnemyIds.has(eid)) {
+        this.prevEnemyClips.delete(eid);
+        if (engine.mode === 'playing') {
+          const deathClip = resolveClip(prev.rigId, 'death');
+          const dur = deathClip?.duration ?? 0.36;
+          this.deathGhosts.push({
+            rigId: prev.rigId,
+            x: prev.x,
+            z: prev.z,
+            facing: prev.facing,
+            age: 0,
+            duration: dur,
+          });
+          this.vfxRecipes.spawn('enemy_death_dissolve', prev.x, prev.z, {
+            scale: prev.rigId.startsWith('boss') ? 1.6 : 1,
+          });
+        }
+      }
+    }
+
+    for (let i = this.deathGhosts.length - 1; i >= 0; i--) {
+      const dg = this.deathGhosts[i];
+      dg.age += dt;
+      if (dg.age >= dg.duration) {
+        this.deathGhosts.splice(i, 1);
+        continue;
+      }
+      const rig = this.rigBank.getRig(dg.rigId);
+      const deathClip = resolveClip(dg.rigId, 'death');
+      if (rig) {
+        this.rigPool.acquire({
+          rig,
+          x: dg.x,
+          z: dg.z,
+          facing: dg.facing,
+          animTime: dg.age,
+          moving: false,
+          clip: deathClip,
+          clipTime: dg.age / Math.max(0.05, dg.duration),
+        });
       }
     }
 
@@ -760,13 +940,17 @@ export class ThreeHD2DRenderer {
       });
     }
 
+    this.vfxRecipes.render(this.vfxPool, this.fxPool, this.texCache, (l) => vfxLights.push(l));
+
     this.billboardPool.endFrame();
     this.rigPool.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
+    return vfxLights;
   }
 
   public destroy(): void {
+    this.vfxRecipes.clear();
     this.hudOverlay?.destroy();
     this.billboardPool?.dispose();
     this.rigPool?.dispose();

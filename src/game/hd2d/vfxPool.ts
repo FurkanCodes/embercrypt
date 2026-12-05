@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import {
   createArcaneSigilMaterial,
   createEnergyBeamMaterial,
+  createGroundScorchMaterial,
   createLightningBoltMaterial,
   createProjectileStreakMaterial,
+  createShockwaveRingMaterial,
+  createSlashArcMaterial,
   createSlashVortexMaterial,
 } from './vfxShaders';
 
@@ -54,6 +57,9 @@ export class ShaderVfxPool {
   private readonly beams: ReturnType<typeof makePool>;
   private readonly bolts: ReturnType<typeof makePool>;
   private readonly streaks: ReturnType<typeof makePool>;
+  private readonly slashArcs: ReturnType<typeof makePool>;
+  private readonly shockwaves: ReturnType<typeof makePool>;
+  private readonly scorches: ReturnType<typeof makePool>;
 
   constructor(parent: THREE.Group) {
     this.vortices = makePool(parent, this.unitGeo, createSlashVortexMaterial, 10);
@@ -61,6 +67,9 @@ export class ShaderVfxPool {
     this.beams = makePool(parent, this.unitGeo, createEnergyBeamMaterial, 16);
     this.bolts = makePool(parent, this.unitGeo, createLightningBoltMaterial, 16);
     this.streaks = makePool(parent, this.unitGeo, createProjectileStreakMaterial, 72);
+    this.slashArcs = makePool(parent, this.unitGeo, createSlashArcMaterial, 16);
+    this.shockwaves = makePool(parent, this.unitGeo, createShockwaveRingMaterial, 16);
+    this.scorches = makePool(parent, this.unitGeo, createGroundScorchMaterial, 16);
   }
 
   public beginFrame(): void {
@@ -69,6 +78,9 @@ export class ShaderVfxPool {
     this.beams.beginFrame();
     this.bolts.beginFrame();
     this.streaks.beginFrame();
+    this.slashArcs.beginFrame();
+    this.shockwaves.beginFrame();
+    this.scorches.beginFrame();
   }
 
   public spawnVortex(
@@ -228,12 +240,84 @@ export class ShaderVfxPool {
     mat.uniforms.uColor.value.set(color);
   }
 
+  public spawnSlashArc(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    angle: number,
+    progress: number,
+    outerColor: string | number,
+    coreColor: string | number,
+    alpha: number,
+    arcSpan = 1.8
+  ): void {
+    const { mesh, mat } = this.slashArcs.acquire();
+    const size = Math.max(8, radius * 2);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(-Math.PI / 2, 0, -angle);
+    mesh.scale.set(size, size, 1);
+    mat.uniforms.uProgress.value = progress;
+    mat.uniforms.uAlpha.value = alpha;
+    mat.uniforms.uArcSpan.value = arcSpan;
+    mat.uniforms.uColorOuter.value.set(outerColor);
+    mat.uniforms.uColorCore.value.set(coreColor);
+  }
+
+  public spawnShockwaveRing(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    progress: number,
+    outerColor: string | number,
+    coreColor: string | number,
+    alpha: number,
+    time: number
+  ): void {
+    const { mesh, mat } = this.shockwaves.acquire();
+    const size = Math.max(8, radius * 2);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(-Math.PI / 2, 0, 0);
+    mesh.scale.set(size, size, 1);
+    mat.uniforms.uTime.value = time;
+    mat.uniforms.uProgress.value = progress;
+    mat.uniforms.uAlpha.value = alpha;
+    mat.uniforms.uColorOuter.value.set(outerColor);
+    mat.uniforms.uColorCore.value.set(coreColor);
+  }
+
+  public spawnGroundScorch(
+    x: number,
+    z: number,
+    radius: number,
+    progress: number,
+    outerColor: string | number,
+    coreColor: string | number,
+    alpha: number,
+    time: number
+  ): void {
+    const { mesh, mat } = this.scorches.acquire();
+    const size = Math.max(8, radius * 2);
+    mesh.position.set(x, 0.2, z);
+    mesh.rotation.set(-Math.PI / 2, 0, 0);
+    mesh.scale.set(size, size, 1);
+    mat.uniforms.uTime.value = time;
+    mat.uniforms.uProgress.value = progress;
+    mat.uniforms.uAlpha.value = alpha;
+    mat.uniforms.uColorOuter.value.set(outerColor);
+    mat.uniforms.uColorCore.value.set(coreColor);
+  }
+
   public endFrame(): void {
     this.vortices.endFrame();
     this.sigils.endFrame();
     this.beams.endFrame();
     this.bolts.endFrame();
     this.streaks.endFrame();
+    this.slashArcs.endFrame();
+    this.shockwaves.endFrame();
+    this.scorches.endFrame();
   }
 
   public dispose(): void {
@@ -242,6 +326,9 @@ export class ShaderVfxPool {
     this.beams.dispose();
     this.bolts.dispose();
     this.streaks.dispose();
+    this.slashArcs.dispose();
+    this.shockwaves.dispose();
+    this.scorches.dispose();
     this.unitGeo.dispose();
   }
 }

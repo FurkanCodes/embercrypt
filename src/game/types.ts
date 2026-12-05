@@ -180,6 +180,10 @@ export interface Player {
   hazardCooldown: number;
   // Visual juice timers
   recoilTimer: number;
+  attackAnimTimer: number;
+  attackAnimDuration: number;
+  castTimer: number;
+  castDuration: number;
   stepDustTimer: number;
   hurtVignetteTimer: number;
   burnoutFlashTimer: number;

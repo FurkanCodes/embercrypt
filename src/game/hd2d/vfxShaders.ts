@@ -288,3 +288,152 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
   });
 }
+
+/**
+ * Directional curved crescent melee / thrust smear with razor-bright leading edge
+ * and dark ink contrast trail.
+ */
+export function createSlashArcMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uProgress: { value: 0 },
+      uAlpha: { value: 1 },
+      uArcSpan: { value: 1.8 },
+      uColorOuter: { value: new THREE.Color('#ff7b29') },
+      uColorCore: { value: new THREE.Color('#fff4d2') },
+    },
+    vertexShader: COMMON_VERT,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uProgress;
+      uniform float uAlpha;
+      uniform float uArcSpan;
+      uniform vec3 uColorOuter;
+      uniform vec3 uColorCore;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        // Forward points along +X (ang = 0)
+        float ang = atan(p.y, p.x);
+        float halfSpan = max(0.35, uArcSpan * 0.5);
+        float angMask = smoothstep(halfSpan, halfSpan * 0.28, abs(ang));
+
+        float bandR = mix(0.45, 0.86, uProgress);
+        float thick = mix(0.24, 0.08, uProgress);
+        float arcBody = smoothstep(thick, 0.015, abs(r - bandR)) * angMask;
+        float coreTip = smoothstep(thick * 0.42, 0.005, abs(r - (bandR + 0.04))) * smoothstep(halfSpan * 0.65, 0.0, abs(ang));
+        float darkEdge = smoothstep(0.08, 0.0, abs(r - (bandR - 0.11))) * angMask;
+
+        float fade = smoothstep(1.0, 0.55, uProgress) * smoothstep(0.0, 0.12, uProgress + 0.1) * uAlpha;
+        float alpha = clamp(arcBody + darkEdge * 0.72, 0.0, 1.0) * fade;
+        if (alpha < 0.02) discard;
+
+        vec3 col = mix(uColorOuter * 1.32, uColorCore * 1.45, coreTip);
+        col = mix(col, vec3(0.02, 0.01, 0.04), clamp(darkEdge * (1.0 - coreTip), 0.0, 0.85));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/**
+ * Crisp expanding double-ring shockwave with turbulent edge breakup.
+ */
+export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uAlpha: { value: 1 },
+      uColorOuter: { value: new THREE.Color('#ff7b29') },
+      uColorCore: { value: new THREE.Color('#fff5d6') },
+    },
+    vertexShader: COMMON_VERT,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uAlpha;
+      uniform vec3 uColorOuter;
+      uniform vec3 uColorCore;
+      ${NOISE_GLSL}
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float a = atan(p.y, p.x);
+        float n = fbm(vec2(a * 4.0 + uTime * 2.5, r * 6.0 - uTime * 4.0));
+        float targetR = mix(0.18, 0.92, pow(uProgress, 0.72));
+        float ringW = mix(0.16, 0.045, uProgress);
+
+        float outerRing = smoothstep(ringW, 0.01, abs(r - targetR) + (n - 0.5) * 0.06);
+        float echoRing = smoothstep(ringW * 0.65, 0.01, abs(r - targetR * 0.72)) * 0.55;
+        float alpha = clamp(outerRing + echoRing, 0.0, 1.0) * smoothstep(1.0, 0.5, uProgress) * uAlpha;
+        if (alpha < 0.02) discard;
+
+        vec3 col = mix(uColorOuter * 1.4, uColorCore * 1.6, smoothstep(0.06, 0.0, abs(r - targetR)));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/**
+ * Glowing fissured molten/arcane floor scorch decal that pulses and dissolves cleanly.
+ */
+export function createGroundScorchMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uAlpha: { value: 1 },
+      uColorOuter: { value: new THREE.Color('#ff551a') },
+      uColorCore: { value: new THREE.Color('#ffd166') },
+    },
+    vertexShader: COMMON_VERT,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uAlpha;
+      uniform vec3 uColorOuter;
+      uniform vec3 uColorCore;
+      ${NOISE_GLSL}
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float n = fbm(p * 3.8 + vec2(0.0, uTime * 0.4));
+        float radialMask = smoothstep(0.96, 0.35, r + (n - 0.5) * 0.32);
+        float crackLine = smoothstep(0.12, 0.02, abs(n - 0.52)) * smoothstep(0.92, 0.25, r);
+        float emberPulse = 0.75 + 0.25 * sin(uTime * 8.0 - r * 5.0);
+        float lifeFade = smoothstep(1.0, 0.65, uProgress) * smoothstep(0.0, 0.12, uProgress + 0.05);
+
+        float alpha = clamp(radialMask * 0.55 + crackLine * 0.85, 0.0, 1.0) * lifeFade * uAlpha;
+        if (alpha < 0.02) discard;
+
+        vec3 scorchBase = vec3(0.05, 0.025, 0.045);
+        vec3 col = mix(scorchBase, uColorOuter * 1.25 * emberPulse, crackLine * 0.9);
+        col = mix(col, uColorCore * 1.4, pow(crackLine, 2.0) * (1.0 - r * 0.5));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}

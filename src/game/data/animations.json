@@ -1,0 +1,2884 @@
+{
+  "version": 1,
+  "rigArchetype": {
+    "wand": "hero_base",
+    "scattergun": "hero_base",
+    "lance": "hero_base",
+    "slime": "slime_base",
+    "mini_slime": "slime_base",
+    "skeleton": "biped_enemy",
+    "imp": "flyer_base",
+    "brute": "biped_enemy",
+    "shade": "flyer_base",
+    "bossWarden": "boss_base",
+    "bossShade": "boss_base",
+    "bossSeraph": "boss_base"
+  },
+  "archetypes": {
+    "hero_base": {
+      "idle": {
+        "duration": 1.1,
+        "loop": true,
+        "tracks": {
+          "torso": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.5,
+              "dy": 0.45,
+              "sx": 1.02,
+              "sy": 0.98,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeInOut"
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "dy": 0.1
+            },
+            {
+              "t": 0.55,
+              "dy": 0.6,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0.1,
+              "ease": "easeInOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "rot": -0.04,
+              "dy": 0
+            },
+            {
+              "t": 0.5,
+              "rot": 0.06,
+              "dy": 0.35,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "rot": -0.04,
+              "dy": 0,
+              "ease": "easeInOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": 0
+            },
+            {
+              "t": 0.5,
+              "dy": 0.35,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "run": {
+        "duration": 0.36,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": 0.06
+            },
+            {
+              "t": 0.25,
+              "dy": 1.4,
+              "rot": 0.09,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dy": 0,
+              "rot": 0.06,
+              "ease": "easeIn"
+            },
+            {
+              "t": 0.75,
+              "dy": 1.4,
+              "rot": 0.09,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0.06,
+              "ease": "easeIn"
+            }
+          ],
+          "footL": [
+            {
+              "t": 0,
+              "dx": -1.8,
+              "dy": 0.2,
+              "rot": -0.18
+            },
+            {
+              "t": 0.25,
+              "dx": 0,
+              "dy": 2.1,
+              "rot": 0,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dx": 2,
+              "dy": 0,
+              "rot": 0.2,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dx": -1.8,
+              "dy": 0.2,
+              "rot": -0.18,
+              "ease": "easeInOut"
+            }
+          ],
+          "footR": [
+            {
+              "t": 0,
+              "dx": 2,
+              "dy": 0,
+              "rot": 0.2
+            },
+            {
+              "t": 0.5,
+              "dx": -1.8,
+              "dy": 0.2,
+              "rot": -0.18,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 0.75,
+              "dx": 0,
+              "dy": 2.1,
+              "rot": 0,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 2,
+              "dy": 0,
+              "rot": 0.2,
+              "ease": "easeIn"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "dx": -1.3,
+              "rot": 0.16,
+              "sx": 1.06
+            },
+            {
+              "t": 0.5,
+              "dx": -1.6,
+              "rot": 0.28,
+              "sx": 1.1,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dx": -1.3,
+              "rot": 0.16,
+              "sx": 1.06,
+              "ease": "easeInOut"
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "dx": 0.6,
+              "dy": 0
+            },
+            {
+              "t": 0.25,
+              "dx": 0.8,
+              "dy": 0.5,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dx": 0.6,
+              "dy": -0.2,
+              "ease": "easeIn"
+            },
+            {
+              "t": 0.75,
+              "dx": 0.8,
+              "dy": 0.5,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0.6,
+              "dy": 0,
+              "ease": "easeIn"
+            }
+          ]
+        }
+      },
+      "dash": {
+        "duration": 0.16,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 2.4,
+              "rot": -0.34,
+              "sx": 1.28,
+              "sy": 0.78
+            },
+            {
+              "t": 0.75,
+              "dy": 2.8,
+              "rot": -0.28,
+              "sx": 1.24,
+              "sy": 0.8,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1.16,
+              "sy": 0.86,
+              "ease": "easeOutBack"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "dx": -3.2,
+              "rot": 0.45,
+              "sx": 1.25
+            },
+            {
+              "t": 1,
+              "dx": -1,
+              "rot": 0.12,
+              "sx": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "rot": 0.25
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.22,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -1.2,
+              "sx": 0.94,
+              "sy": 1.06
+            },
+            {
+              "t": 0.3,
+              "dx": 2.4,
+              "sx": 1.08,
+              "sy": 0.94,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "rot": -0.35
+            },
+            {
+              "t": 0.28,
+              "dx": 4.2,
+              "rot": 0.45,
+              "emissive": 0.55,
+              "emissiveColor": "#ffaa44",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.24,
+            "type": "hitFrame"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": -1.4,
+              "sx": 1.1,
+              "sy": 0.88
+            },
+            {
+              "t": 0.34,
+              "dy": 3.4,
+              "sx": 0.92,
+              "sy": 1.12,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 0.65,
+              "dy": 1.2,
+              "sx": 1.04,
+              "sy": 0.96,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.15,
+              "emissiveColor": "#4deeea"
+            },
+            {
+              "t": 0.38,
+              "emissive": 0.85,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": -1,
+              "rot": -0.45
+            },
+            {
+              "t": 0.34,
+              "dy": 4.8,
+              "rot": 1.15,
+              "emissive": 1.1,
+              "emissiveColor": "#4deeea",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "rot": 0.08
+            },
+            {
+              "t": 0.38,
+              "dx": -1.8,
+              "rot": 0.42,
+              "sx": 1.18,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "sx": 1,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.34,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.34,
+            "type": "vfx",
+            "id": "pyre_cast_burst"
+          }
+        ]
+      },
+      "windup": {
+        "duration": 0.4,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.75,
+              "dx": -2,
+              "dy": -1.8,
+              "sx": 1.12,
+              "sy": 0.86,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": -2.4,
+              "dy": -2,
+              "sx": 1.14,
+              "sy": 0.84,
+              "ease": "easeIn"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": 0
+            },
+            {
+              "t": 0.8,
+              "dx": -2,
+              "dy": 2.4,
+              "rot": -0.95,
+              "emissive": 0.7,
+              "emissiveColor": "#ff5533",
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": -2,
+              "dy": 2.6,
+              "rot": -1.05,
+              "emissive": 0.9,
+              "emissiveColor": "#ff5533"
+            }
+          ]
+        }
+      },
+      "hurt": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.4,
+              "dy": 1.6,
+              "rot": 0.22,
+              "sx": 0.9,
+              "sy": 1.12
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOutBack"
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "dx": -1.2,
+              "rot": 0.28
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "death": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 1.2,
+              "rot": 0,
+              "sx": 1.05,
+              "sy": 0.95,
+              "alpha": 1
+            },
+            {
+              "t": 0.45,
+              "dy": -1.5,
+              "rot": 0.85,
+              "sx": 1.18,
+              "sy": 0.65,
+              "alpha": 0.88,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dy": -5,
+              "rot": 1.48,
+              "sx": 1.26,
+              "sy": 0.25,
+              "alpha": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.8,
+              "emissiveColor": "#ff3b55"
+            },
+            {
+              "t": 1,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.05,
+            "type": "vfx",
+            "id": "enemy_death_dissolve"
+          }
+        ]
+      }
+    },
+    "biped_enemy": {
+      "idle": {
+        "duration": 1,
+        "loop": true,
+        "tracks": {
+          "torso": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": 0.03
+            },
+            {
+              "t": 0.5,
+              "dy": 0.5,
+              "rot": -0.03,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0.03,
+              "ease": "easeInOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": -0.1
+            },
+            {
+              "t": 0.5,
+              "rot": 0.08,
+              "dy": 0.4,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "rot": -0.1,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "run": {
+        "duration": 0.4,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": -0.07
+            },
+            {
+              "t": 0.25,
+              "dy": 1.5,
+              "rot": -0.11,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dy": 0,
+              "rot": -0.07,
+              "ease": "easeIn"
+            },
+            {
+              "t": 0.75,
+              "dy": 1.5,
+              "rot": -0.11,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": -0.07,
+              "ease": "easeIn"
+            }
+          ],
+          "footL": [
+            {
+              "t": 0,
+              "dx": -1.8,
+              "dy": 0
+            },
+            {
+              "t": 0.25,
+              "dx": 0,
+              "dy": 2,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dx": 1.8,
+              "dy": 0,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dx": -1.8,
+              "dy": 0,
+              "ease": "easeInOut"
+            }
+          ],
+          "footR": [
+            {
+              "t": 0,
+              "dx": 1.8,
+              "dy": 0
+            },
+            {
+              "t": 0.5,
+              "dx": -1.8,
+              "dy": 0,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 0.75,
+              "dx": 0,
+              "dy": 2,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 1.8,
+              "dy": 0,
+              "ease": "easeIn"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": -0.15
+            },
+            {
+              "t": 0.5,
+              "rot": 0.15,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "rot": -0.15,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "windup": {
+        "duration": 0.48,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.7,
+              "dx": -2.2,
+              "dy": -1.8,
+              "rot": -0.14,
+              "sx": 1.14,
+              "sy": 0.86,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": -2.8,
+              "dy": -2.1,
+              "rot": -0.18,
+              "sx": 1.16,
+              "sy": 0.84,
+              "ease": "easeIn"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.1,
+              "emissiveColor": "#ff4522"
+            },
+            {
+              "t": 1,
+              "emissive": 0.65,
+              "emissiveColor": "#ff4522",
+              "ease": "easeIn"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": 0,
+              "dy": 0
+            },
+            {
+              "t": 0.75,
+              "dx": -1.5,
+              "dy": 3,
+              "rot": 1.1,
+              "emissive": 0.8,
+              "emissiveColor": "#ff5533",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": -2,
+              "dy": 3.2,
+              "rot": 1.25,
+              "emissive": 1,
+              "emissiveColor": "#ff5533"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.34,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -1.5,
+              "dy": 1.2,
+              "rot": -0.12,
+              "sx": 0.94,
+              "sy": 1.08
+            },
+            {
+              "t": 0.28,
+              "dx": 4.8,
+              "dy": 0,
+              "rot": 0.2,
+              "sx": 1.14,
+              "sy": 0.88,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -1.5,
+              "dy": 2.8,
+              "rot": 1.1,
+              "emissive": 0.7,
+              "emissiveColor": "#ff5533"
+            },
+            {
+              "t": 0.3,
+              "dx": 5.2,
+              "dy": -1.4,
+              "rot": -1.15,
+              "emissive": 1,
+              "emissiveColor": "#ff7b29",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.28,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.28,
+            "type": "vfx",
+            "id": "enemy_slash_arc"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": -1,
+              "sx": 1.08,
+              "sy": 0.92
+            },
+            {
+              "t": 0.4,
+              "dy": 2.5,
+              "sx": 0.94,
+              "sy": 1.08,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": -0.3
+            },
+            {
+              "t": 0.4,
+              "dy": 4,
+              "rot": 0.8,
+              "emissive": 0.9,
+              "emissiveColor": "#ff3b55",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.38,
+            "type": "vfx",
+            "id": "enemy_slash_arc"
+          }
+        ]
+      },
+      "dash": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": 0,
+              "sx": 1.2,
+              "sy": 0.84,
+              "rot": -0.2
+            },
+            {
+              "t": 1,
+              "dx": 2,
+              "sx": 1,
+              "sy": 1,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "hurt": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "dy": 1.2,
+              "rot": 0.24,
+              "sx": 0.88,
+              "sy": 1.14
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOutBack"
+            }
+          ]
+        }
+      },
+      "death": {
+        "duration": 0.36,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 1.2,
+              "rot": 0,
+              "sx": 1.05,
+              "sy": 0.95,
+              "alpha": 1
+            },
+            {
+              "t": 0.45,
+              "dy": -1.5,
+              "rot": 0.85,
+              "sx": 1.2,
+              "sy": 0.6,
+              "alpha": 0.9,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dy": -5,
+              "rot": 1.5,
+              "sx": 1.3,
+              "sy": 0.2,
+              "alpha": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.9,
+              "emissiveColor": "#ff3b55"
+            },
+            {
+              "t": 1,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.04,
+            "type": "vfx",
+            "id": "enemy_death_dissolve"
+          }
+        ]
+      }
+    },
+    "slime_base": {
+      "idle": {
+        "duration": 0.75,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1.08,
+              "sy": 0.92
+            },
+            {
+              "t": 0.5,
+              "dy": 0.5,
+              "sx": 0.94,
+              "sy": 1.08,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1.08,
+              "sy": 0.92,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "run": {
+        "duration": 0.46,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1.22,
+              "sy": 0.8
+            },
+            {
+              "t": 0.35,
+              "dy": 5.2,
+              "sx": 0.84,
+              "sy": 1.22,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.8,
+              "dy": 0.4,
+              "sx": 1.18,
+              "sy": 0.84,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1.22,
+              "sy": 0.8,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "windup": {
+        "duration": 0.42,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.85,
+              "dy": -1.5,
+              "sx": 1.38,
+              "sy": 0.68,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": -1.6,
+              "sx": 1.42,
+              "sy": 0.64
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.15,
+              "emissiveColor": "#7dff6b"
+            },
+            {
+              "t": 1,
+              "emissive": 0.75,
+              "emissiveColor": "#ff5533"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.35,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": 0,
+              "dy": 0,
+              "sx": 1.35,
+              "sy": 0.68
+            },
+            {
+              "t": 0.35,
+              "dx": 5.5,
+              "dy": 7,
+              "rot": -0.22,
+              "sx": 0.82,
+              "sy": 1.28,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 0.8,
+              "dx": 2,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1.24,
+              "sy": 0.78,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.35,
+            "type": "hitFrame"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.35,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "sx": 1.3,
+              "sy": 0.72
+            },
+            {
+              "t": 0.4,
+              "dy": 4.5,
+              "sx": 0.85,
+              "sy": 1.22,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "dash": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 3.5,
+              "sx": 1.25,
+              "sy": 0.78
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "hurt": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2,
+              "sx": 1.3,
+              "sy": 0.74
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOutBack"
+            }
+          ]
+        }
+      },
+      "death": {
+        "duration": 0.34,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "sx": 1.1,
+              "sy": 0.9,
+              "alpha": 1
+            },
+            {
+              "t": 0.5,
+              "dy": -1.5,
+              "sx": 1.55,
+              "sy": 0.38,
+              "alpha": 0.85,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": -2.5,
+              "sx": 1.75,
+              "sy": 0.14,
+              "alpha": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.05,
+            "type": "vfx",
+            "id": "enemy_death_dissolve"
+          }
+        ]
+      }
+    },
+    "flyer_base": {
+      "idle": {
+        "duration": 0.65,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 2.4
+            },
+            {
+              "t": 0.5,
+              "dy": 4.4,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 2.4,
+              "ease": "easeInOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "sx": 1.12,
+              "rot": 0.12
+            },
+            {
+              "t": 0.5,
+              "sx": 0.74,
+              "rot": -0.14,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "sx": 1.12,
+              "rot": 0.12,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "run": {
+        "duration": 0.38,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 2.8,
+              "rot": -0.12
+            },
+            {
+              "t": 0.5,
+              "dy": 4.8,
+              "rot": -0.18,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 2.8,
+              "rot": -0.12,
+              "ease": "easeInOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "sx": 1.18,
+              "rot": 0.22
+            },
+            {
+              "t": 0.5,
+              "sx": 0.68,
+              "rot": -0.12,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "sx": 1.18,
+              "rot": 0.22,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "windup": {
+        "duration": 0.45,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 3
+            },
+            {
+              "t": 0.8,
+              "dx": -2.4,
+              "dy": 6.2,
+              "rot": 0.18,
+              "sx": 0.94,
+              "sy": 1.1,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": -2.8,
+              "dy": 6.5,
+              "rot": 0.2,
+              "sx": 0.92,
+              "sy": 1.12
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.15,
+              "emissiveColor": "#ff5533"
+            },
+            {
+              "t": 1,
+              "emissive": 0.8,
+              "emissiveColor": "#ff5533"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.32,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2,
+              "dy": 5.5,
+              "rot": 0.18
+            },
+            {
+              "t": 0.32,
+              "dx": 4.2,
+              "dy": 2,
+              "rot": -0.26,
+              "sx": 1.15,
+              "sy": 0.9,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 3,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.3,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.3,
+            "type": "vfx",
+            "id": "imp_cast_flare"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 4
+            },
+            {
+              "t": 0.45,
+              "dy": 7.5,
+              "sx": 0.92,
+              "sy": 1.12,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 3,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "dash": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 4,
+              "sx": 1.25,
+              "sy": 0.82
+            },
+            {
+              "t": 1,
+              "dy": 2.8,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "hurt": {
+        "duration": 0.2,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "dy": 4.5,
+              "rot": 0.26
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 2.8,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "death": {
+        "duration": 0.36,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 4,
+              "rot": 0,
+              "alpha": 1
+            },
+            {
+              "t": 0.5,
+              "dy": 0,
+              "rot": 0.9,
+              "sx": 1.2,
+              "sy": 0.5,
+              "alpha": 0.85,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dy": -4,
+              "rot": 1.5,
+              "sx": 1.3,
+              "sy": 0.2,
+              "alpha": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.04,
+            "type": "vfx",
+            "id": "enemy_death_dissolve"
+          }
+        ]
+      }
+    },
+    "boss_base": {
+      "idle": {
+        "duration": 1.2,
+        "loop": true,
+        "tracks": {
+          "torso": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.5,
+              "dy": 0.7,
+              "sx": 1.03,
+              "sy": 0.98,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeInOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "rot": -0.05
+            },
+            {
+              "t": 0.5,
+              "rot": 0.08,
+              "dy": 0.4,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "rot": -0.05,
+              "ease": "easeInOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": -0.08
+            },
+            {
+              "t": 0.5,
+              "rot": 0.06,
+              "dy": 0.5,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "rot": -0.08,
+              "ease": "easeInOut"
+            }
+          ]
+        }
+      },
+      "run": {
+        "duration": 0.48,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": -0.06
+            },
+            {
+              "t": 0.25,
+              "dy": 1.8,
+              "rot": -0.1,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dy": 0,
+              "rot": -0.05,
+              "ease": "easeIn"
+            },
+            {
+              "t": 0.75,
+              "dy": 1.8,
+              "rot": -0.1,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": -0.06,
+              "ease": "easeIn"
+            }
+          ],
+          "footL": [
+            {
+              "t": 0,
+              "dx": -2.2,
+              "dy": 0
+            },
+            {
+              "t": 0.25,
+              "dx": 0,
+              "dy": 2.4,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dx": 2.2,
+              "dy": 0,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dx": -2.2,
+              "dy": 0,
+              "ease": "easeInOut"
+            }
+          ],
+          "footR": [
+            {
+              "t": 0,
+              "dx": 2.2,
+              "dy": 0
+            },
+            {
+              "t": 0.5,
+              "dx": -2.2,
+              "dy": 0,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 0.75,
+              "dx": 0,
+              "dy": 2.4,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 2.2,
+              "dy": 0,
+              "ease": "easeIn"
+            }
+          ]
+        }
+      },
+      "windup": {
+        "duration": 0.55,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1
+            },
+            {
+              "t": 0.7,
+              "dx": -2.5,
+              "dy": -2.5,
+              "rot": -0.16,
+              "sx": 1.16,
+              "sy": 0.85,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": -3,
+              "dy": -2.8,
+              "rot": -0.2,
+              "sx": 1.18,
+              "sy": 0.82
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.15,
+              "emissiveColor": "#ff2e4c"
+            },
+            {
+              "t": 1,
+              "emissive": 0.65,
+              "emissiveColor": "#ff2e4c"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": 0
+            },
+            {
+              "t": 0.8,
+              "dx": -2.5,
+              "dy": 4.8,
+              "rot": 1.25,
+              "emissive": 0.75,
+              "emissiveColor": "#ff4522",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": -3,
+              "dy": 5.2,
+              "rot": 1.35,
+              "emissive": 0.9,
+              "emissiveColor": "#ff4522"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.42,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "dy": 2.2,
+              "rot": -0.16,
+              "sx": 0.92,
+              "sy": 1.12
+            },
+            {
+              "t": 0.38,
+              "dx": 6,
+              "dy": -1.4,
+              "rot": 0.22,
+              "sx": 1.24,
+              "sy": 0.8,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -2,
+              "dy": 5.5,
+              "rot": 1.35,
+              "emissive": 0.7,
+              "emissiveColor": "#ff4522"
+            },
+            {
+              "t": 0.38,
+              "dx": 6.8,
+              "dy": -2.2,
+              "rot": -1.15,
+              "emissive": 0.95,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.38,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.38,
+            "type": "vfx",
+            "id": "warden_cleave_vortex"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.45,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": -2,
+              "sx": 1.12,
+              "sy": 0.88
+            },
+            {
+              "t": 0.42,
+              "dy": 5,
+              "sx": 0.9,
+              "sy": 1.14,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": 0,
+              "rot": -0.5
+            },
+            {
+              "t": 0.42,
+              "dy": 6,
+              "rot": 1.2,
+              "emissive": 1.2,
+              "emissiveColor": "#b86bff",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "dash": {
+        "duration": 0.22,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 3,
+              "sx": 1.25,
+              "sy": 0.8,
+              "rot": -0.22
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        }
+      },
+      "hurt": {
+        "duration": 0.22,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "dy": 1.2,
+              "rot": 0.16,
+              "sx": 0.92,
+              "sy": 1.08
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOutBack"
+            }
+          ]
+        }
+      },
+      "death": {
+        "duration": 0.5,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 2,
+              "sx": 1.08,
+              "sy": 0.92,
+              "alpha": 1
+            },
+            {
+              "t": 0.5,
+              "dy": -2.5,
+              "rot": 0.95,
+              "sx": 1.25,
+              "sy": 0.55,
+              "alpha": 0.92,
+              "ease": "easeIn"
+            },
+            {
+              "t": 1,
+              "dy": -7,
+              "rot": 1.55,
+              "sx": 1.38,
+              "sy": 0.18,
+              "alpha": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 1.1,
+              "emissiveColor": "#ff3b55"
+            },
+            {
+              "t": 1,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.05,
+            "type": "vfx",
+            "id": "warden_cleave_vortex"
+          },
+          {
+            "t": 0.15,
+            "type": "vfx",
+            "id": "enemy_death_dissolve"
+          }
+        ]
+      }
+    }
+  },
+  "rigs": {
+    "wand": {
+      "attack": {
+        "duration": 0.22,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -1,
+              "sx": 0.94,
+              "sy": 1.06
+            },
+            {
+              "t": 0.25,
+              "dx": 1.8,
+              "sx": 1.06,
+              "sy": 0.95,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -1.8,
+              "dy": 1.2,
+              "rot": -0.45
+            },
+            {
+              "t": 0.22,
+              "dx": 3.8,
+              "dy": 1.8,
+              "rot": 0.52,
+              "emissive": 0.85,
+              "emissiveColor": "#ff9e38",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "rot": 0.05
+            },
+            {
+              "t": 0.28,
+              "dx": -1.4,
+              "rot": 0.24,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.22,
+            "type": "hitFrame"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": -1.6,
+              "sx": 1.12,
+              "sy": 0.88
+            },
+            {
+              "t": 0.35,
+              "dy": 4.2,
+              "sx": 0.9,
+              "sy": 1.14,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": -0.8,
+              "rot": -0.55
+            },
+            {
+              "t": 0.35,
+              "dx": 2.2,
+              "dy": 5.5,
+              "rot": 1.15,
+              "emissive": 0.95,
+              "emissiveColor": "#4deeea",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "rot": 0.1
+            },
+            {
+              "t": 0.38,
+              "dx": -2.2,
+              "rot": 0.45,
+              "sx": 1.2,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "sx": 1,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.35,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.35,
+            "type": "vfx",
+            "id": "pyre_cast_burst"
+          }
+        ]
+      }
+    },
+    "scattergun": {
+      "attack": {
+        "duration": 0.28,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": 0.8,
+              "rot": -0.08,
+              "sx": 0.95,
+              "sy": 1.05
+            },
+            {
+              "t": 0.18,
+              "dx": -4.6,
+              "dy": 1,
+              "rot": 0.22,
+              "sx": 1.16,
+              "sy": 0.86,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 0.6,
+              "dx": -1.4,
+              "dy": 0,
+              "rot": 0.06,
+              "sx": 1.02,
+              "sy": 0.98,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": 1.5,
+              "rot": 0
+            },
+            {
+              "t": 0.14,
+              "dx": -5.5,
+              "dy": 1.2,
+              "rot": -0.38,
+              "emissive": 1.05,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "dx": 0
+            },
+            {
+              "t": 0.2,
+              "dx": -1.8,
+              "rot": 0.18,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.14,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.14,
+            "type": "vfx",
+            "id": "scatter_muzzle_blast"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.36,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -1.8,
+              "dy": -1.5,
+              "rot": 0.14,
+              "sx": 1.12,
+              "sy": 0.88
+            },
+            {
+              "t": 0.38,
+              "dx": 3.8,
+              "dy": 1.6,
+              "rot": -0.18,
+              "sx": 1.06,
+              "sy": 0.95,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -1.5,
+              "rot": 0.35
+            },
+            {
+              "t": 0.38,
+              "dx": 4.2,
+              "dy": 1.5,
+              "rot": -0.75,
+              "emissive": 0.75,
+              "emissiveColor": "#ff7b29",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.36,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.36,
+            "type": "vfx",
+            "id": "scatter_muzzle_blast"
+          }
+        ]
+      }
+    },
+    "lance": {
+      "attack": {
+        "duration": 0.26,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -3.2,
+              "dy": -0.8,
+              "rot": -0.08,
+              "sx": 0.9,
+              "sy": 1.1
+            },
+            {
+              "t": 0.28,
+              "dx": 7,
+              "dy": 0.8,
+              "rot": 0.16,
+              "sx": 1.2,
+              "sy": 0.86,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 0.65,
+              "dx": 2.4,
+              "dy": 0.2,
+              "rot": 0.06,
+              "sx": 1.04,
+              "sy": 0.96,
+              "ease": "easeInOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "dx": -1,
+              "rot": -0.08
+            },
+            {
+              "t": 0.28,
+              "dx": 2,
+              "rot": 0.16,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -6.5,
+              "dy": -0.2,
+              "rot": 0.06
+            },
+            {
+              "t": 0.28,
+              "dx": 12.5,
+              "dy": 0.2,
+              "rot": -0.04,
+              "emissive": 0.8,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "dx": 0,
+              "rot": 0
+            },
+            {
+              "t": 0.3,
+              "dx": -3.2,
+              "rot": 0.42,
+              "sx": 1.22,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "sx": 1,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.28,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.28,
+            "type": "vfx",
+            "id": "lance_thrust_arc"
+          }
+        ]
+      },
+      "cast": {
+        "duration": 0.38,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": -1.4,
+              "sx": 1.14,
+              "sy": 0.88
+            },
+            {
+              "t": 0.24,
+              "dx": 2.4,
+              "dy": 1.8,
+              "rot": -0.12,
+              "sx": 1.06,
+              "sy": 1.06,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -2,
+              "rot": -0.6
+            },
+            {
+              "t": 0.22,
+              "dx": 4,
+              "dy": 2.4,
+              "rot": -1.35,
+              "emissive": 1.25,
+              "emissiveColor": "#4deeea",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.22,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.22,
+            "type": "vfx",
+            "id": "aegis_guard_flash"
+          }
+        ]
+      }
+    },
+    "brute": {
+      "run": {
+        "duration": 0.55,
+        "loop": true,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 0,
+              "sx": 1.08,
+              "sy": 0.92
+            },
+            {
+              "t": 0.25,
+              "dy": 1.4,
+              "rot": -0.1,
+              "sx": 0.96,
+              "sy": 1.04,
+              "ease": "easeOut"
+            },
+            {
+              "t": 0.5,
+              "dy": -0.4,
+              "sx": 1.12,
+              "sy": 0.88,
+              "ease": "easeIn"
+            },
+            {
+              "t": 0.75,
+              "dy": 1.4,
+              "rot": -0.1,
+              "sx": 0.96,
+              "sy": 1.04,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "sx": 1.08,
+              "sy": 0.92,
+              "ease": "easeIn"
+            }
+          ]
+        }
+      },
+      "attack": {
+        "duration": 0.42,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -3,
+              "dy": 2.2,
+              "rot": -0.16,
+              "sx": 0.92,
+              "sy": 1.12
+            },
+            {
+              "t": 0.38,
+              "dx": 5.5,
+              "dy": -2.2,
+              "rot": 0.24,
+              "sx": 1.26,
+              "sy": 0.78,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dx": -2,
+              "dy": 4.2,
+              "rot": 1.3
+            },
+            {
+              "t": 0.38,
+              "dx": 5,
+              "dy": -2.2,
+              "rot": -1.15,
+              "emissive": 0.85,
+              "emissiveColor": "#ff5533",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.38,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.38,
+            "type": "vfx",
+            "id": "brute_slam_shockwave"
+          }
+        ]
+      }
+    },
+    "shade": {
+      "attack": {
+        "duration": 0.32,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dx": -2.5,
+              "dy": 4.5,
+              "alpha": 0.65
+            },
+            {
+              "t": 0.3,
+              "dx": 6,
+              "dy": 2,
+              "sx": 1.2,
+              "sy": 0.88,
+              "alpha": 1,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 3,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "torso": [
+            {
+              "t": 0,
+              "emissive": 0.4,
+              "emissiveColor": "#a855f7"
+            },
+            {
+              "t": 0.3,
+              "emissive": 1.1,
+              "emissiveColor": "#4deeea"
+            },
+            {
+              "t": 1,
+              "emissive": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.3,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.3,
+            "type": "vfx",
+            "id": "shade_rift_slash"
+          }
+        ]
+      }
+    },
+    "bossShade": {
+      "attack": {
+        "duration": 0.4,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 5.5,
+              "sx": 0.92,
+              "sy": 1.1,
+              "alpha": 0.65
+            },
+            {
+              "t": 0.36,
+              "dx": 5,
+              "dy": 1.5,
+              "sx": 1.18,
+              "sy": 0.88,
+              "alpha": 1,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "dy": 2.5,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "rot": -0.9,
+              "dy": 3
+            },
+            {
+              "t": 0.36,
+              "dx": 5.5,
+              "rot": 1.2,
+              "emissive": 1.2,
+              "emissiveColor": "#b86bff",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dx": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.35,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.35,
+            "type": "vfx",
+            "id": "shade_rift_slash"
+          }
+        ]
+      }
+    },
+    "bossSeraph": {
+      "attack": {
+        "duration": 0.42,
+        "loop": false,
+        "tracks": {
+          "root": [
+            {
+              "t": 0,
+              "dy": 3.5,
+              "sx": 0.92,
+              "sy": 1.12
+            },
+            {
+              "t": 0.4,
+              "dy": 6.5,
+              "sx": 1.14,
+              "sy": 0.9,
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 3,
+              "sx": 1,
+              "sy": 1,
+              "ease": "easeOut"
+            }
+          ],
+          "cape": [
+            {
+              "t": 0,
+              "sx": 0.75,
+              "rot": -0.2
+            },
+            {
+              "t": 0.4,
+              "sx": 1.38,
+              "rot": 0.35,
+              "emissive": 0.9,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "sx": 1,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ],
+          "weapon": [
+            {
+              "t": 0,
+              "dy": 1.5,
+              "rot": -0.8
+            },
+            {
+              "t": 0.4,
+              "dy": 4.8,
+              "rot": 0.9,
+              "emissive": 1.3,
+              "emissiveColor": "#ffd166",
+              "ease": "easeOutBack"
+            },
+            {
+              "t": 1,
+              "dy": 0,
+              "rot": 0,
+              "emissive": 0,
+              "ease": "easeOut"
+            }
+          ]
+        },
+        "events": [
+          {
+            "t": 0.4,
+            "type": "hitFrame"
+          },
+          {
+            "t": 0.4,
+            "type": "vfx",
+            "id": "seraph_radiant_nova"
+          }
+        ]
+      }
+    }
+  }
+}

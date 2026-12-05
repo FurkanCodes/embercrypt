@@ -1,0 +1,797 @@
+{
+  "version": 1,
+  "recipes": {
+    "lance_thrust_arc": {
+      "duration": 0.28,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.24,
+          "offsetForward": 16,
+          "offsetY": 8,
+          "radiusStart": 20,
+          "radiusEnd": 46,
+          "arcSpan": 1.45,
+          "colorOuter": "#ff8828",
+          "colorCore": "#fff6d6",
+          "alpha": 0.95,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 12,
+          "delay": 0,
+          "duration": 0.26,
+          "offsetForward": 20,
+          "liftY": 8,
+          "speedMin": 42,
+          "speedMax": 102,
+          "spreadAngle": 0.9,
+          "sizeStart": 2.4,
+          "sizeEnd": 0.6,
+          "colorStart": "#ffd166",
+          "colorEnd": "#ff6a28",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.18,
+          "color": "#ffbb55",
+          "intensity": 28,
+          "distance": 88,
+          "offsetY": 12
+        }
+      ]
+    },
+    "pyre_cast_burst": {
+      "duration": 0.42,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "sigil",
+          "delay": 0,
+          "duration": 0.4,
+          "offsetY": 0.4,
+          "radiusStart": 12,
+          "radiusEnd": 26,
+          "colorOuter": "#4deeea",
+          "colorCore": "#ffffff",
+          "alpha": 0.85,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0.04,
+          "duration": 0.34,
+          "offsetY": 2,
+          "radiusStart": 8,
+          "radiusEnd": 32,
+          "colorOuter": "#4deeea",
+          "colorCore": "#fff6e0",
+          "alpha": 0.9,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 14,
+          "delay": 0.02,
+          "duration": 0.38,
+          "liftY": 10,
+          "speedMin": 28,
+          "speedMax": 85,
+          "spreadAngle": 6.283,
+          "sizeStart": 2.4,
+          "sizeEnd": 0.5,
+          "gravity": -28,
+          "colorStart": "#4deeea",
+          "colorEnd": "#ffaa44",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.28,
+          "color": "#4deeea",
+          "intensity": 38,
+          "distance": 130,
+          "offsetY": 16
+        }
+      ]
+    },
+    "pyre_eruption": {
+      "duration": 0.65,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "groundScorch",
+          "delay": 0,
+          "duration": 0.65,
+          "offsetY": 0.25,
+          "radiusStart": 24,
+          "radiusEnd": 42,
+          "colorOuter": "#ff5e1f",
+          "colorCore": "#ffe08a",
+          "alpha": 0.92,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "sigil",
+          "delay": 0,
+          "duration": 0.58,
+          "offsetY": 0.4,
+          "radiusStart": 26,
+          "radiusEnd": 44,
+          "colorOuter": "#00f6ff",
+          "colorCore": "#ffffff",
+          "alpha": 0.9,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "spire",
+          "delay": 0.02,
+          "duration": 0.55,
+          "width": 22,
+          "height": 58,
+          "colorOuter": "#00e5ff",
+          "colorCore": "#ffffff",
+          "alpha": 0.82,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "bolt",
+          "delay": 0.02,
+          "duration": 0.32,
+          "width": 24,
+          "height": 130,
+          "colorOuter": "#4deeea",
+          "colorCore": "#ffffff",
+          "alpha": 0.84
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0.03,
+          "duration": 0.42,
+          "offsetY": 1.6,
+          "radiusStart": 10,
+          "radiusEnd": 48,
+          "colorOuter": "#ff9e38",
+          "colorCore": "#ffffff",
+          "alpha": 0.88,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 22,
+          "delay": 0.02,
+          "duration": 0.55,
+          "liftY": 8,
+          "speedMin": 36,
+          "speedMax": 125,
+          "spreadAngle": 6.283,
+          "sizeStart": 3.0,
+          "sizeEnd": 0.6,
+          "gravity": -36,
+          "colorStart": "#fff2aa",
+          "colorEnd": "#00e5ff",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.42,
+          "color": "#4deeea",
+          "intensity": 48,
+          "distance": 175,
+          "offsetY": 24
+        }
+      ]
+    },
+    "scatter_muzzle_blast": {
+      "duration": 0.24,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.18,
+          "offsetForward": 11,
+          "offsetY": 8,
+          "radiusStart": 12,
+          "radiusEnd": 24,
+          "arcSpan": 1.25,
+          "colorOuter": "#ff7b29",
+          "colorCore": "#fff9de",
+          "alpha": 0.95,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 12,
+          "delay": 0,
+          "duration": 0.24,
+          "offsetForward": 12,
+          "liftY": 8,
+          "speedMin": 48,
+          "speedMax": 118,
+          "spreadAngle": 0.85,
+          "sizeStart": 2.6,
+          "sizeEnd": 0.6,
+          "colorStart": "#ffd166",
+          "colorEnd": "#ff5522",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.14,
+          "color": "#ff9e38",
+          "intensity": 34,
+          "distance": 100,
+          "offsetY": 10
+        }
+      ]
+    },
+    "aegis_guard_flash": {
+      "duration": 0.44,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "sigil",
+          "delay": 0,
+          "duration": 0.44,
+          "offsetY": 0.45,
+          "radiusStart": 20,
+          "radiusEnd": 30,
+          "colorOuter": "#4deeea",
+          "colorCore": "#ffffff",
+          "alpha": 0.85,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.34,
+          "offsetForward": 8,
+          "offsetY": 9,
+          "radiusStart": 18,
+          "radiusEnd": 28,
+          "arcSpan": 2.3,
+          "colorOuter": "#4deeea",
+          "colorCore": "#ffffff",
+          "alpha": 0.92,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 12,
+          "delay": 0.02,
+          "duration": 0.36,
+          "offsetForward": 10,
+          "liftY": 9,
+          "speedMin": 30,
+          "speedMax": 78,
+          "spreadAngle": 2.2,
+          "sizeStart": 2.2,
+          "sizeEnd": 0.5,
+          "colorStart": "#ffffff",
+          "colorEnd": "#4deeea",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.25,
+          "color": "#4deeea",
+          "intensity": 38,
+          "distance": 125,
+          "offsetY": 14
+        }
+      ]
+    },
+    "flare_nova": {
+      "duration": 0.48,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "groundScorch",
+          "delay": 0,
+          "duration": 0.48,
+          "offsetY": 0.22,
+          "radiusStart": 22,
+          "radiusEnd": 56,
+          "colorOuter": "#ff4522",
+          "colorCore": "#ffd166",
+          "alpha": 0.9,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "vortex",
+          "delay": 0,
+          "duration": 0.4,
+          "offsetY": 1.6,
+          "radiusStart": 24,
+          "radiusEnd": 64,
+          "colorOuter": "#ff1b3d",
+          "colorCore": "#ffd166",
+          "alpha": 0.95,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0.04,
+          "duration": 0.4,
+          "offsetY": 1.8,
+          "radiusStart": 12,
+          "radiusEnd": 70,
+          "colorOuter": "#ff9e38",
+          "colorCore": "#fff8e0",
+          "alpha": 0.95,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 24,
+          "delay": 0,
+          "duration": 0.45,
+          "liftY": 7,
+          "speedMin": 50,
+          "speedMax": 145,
+          "spreadAngle": 6.283,
+          "sizeStart": 3.0,
+          "sizeEnd": 0.5,
+          "colorStart": "#ffd166",
+          "colorEnd": "#ff3824",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.34,
+          "color": "#ff8c2b",
+          "intensity": 52,
+          "distance": 185,
+          "offsetY": 20
+        }
+      ]
+    },
+    "keg_detonation": {
+      "duration": 0.5,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "groundScorch",
+          "delay": 0,
+          "duration": 0.5,
+          "offsetY": 0.22,
+          "radiusStart": 20,
+          "radiusEnd": 60,
+          "colorOuter": "#ff4f1a",
+          "colorCore": "#ffd166",
+          "alpha": 0.94,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "shader",
+          "shader": "vortex",
+          "delay": 0,
+          "duration": 0.36,
+          "offsetY": 1.5,
+          "radiusStart": 20,
+          "radiusEnd": 64,
+          "colorOuter": "#ff3d1f",
+          "colorCore": "#ffd166",
+          "alpha": 0.95
+        },
+        {
+          "kind": "particles",
+          "count": 26,
+          "delay": 0,
+          "duration": 0.48,
+          "liftY": 6,
+          "speedMin": 55,
+          "speedMax": 155,
+          "spreadAngle": 6.283,
+          "sizeStart": 3.2,
+          "sizeEnd": 0.8,
+          "gravity": -20,
+          "colorStart": "#fff0aa",
+          "colorEnd": "#ff4422",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.32,
+          "color": "#ff7b29",
+          "intensity": 52,
+          "distance": 180,
+          "offsetY": 20
+        }
+      ]
+    },
+    "dash_burst": {
+      "duration": 0.25,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0,
+          "duration": 0.22,
+          "offsetY": 2,
+          "radiusStart": 6,
+          "radiusEnd": 24,
+          "colorOuter": "#4deeea",
+          "colorCore": "#ffffff",
+          "alpha": 0.85,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 10,
+          "delay": 0,
+          "duration": 0.25,
+          "liftY": 5,
+          "speedMin": 32,
+          "speedMax": 82,
+          "spreadAngle": 6.283,
+          "sizeStart": 2.2,
+          "sizeEnd": 0.5,
+          "colorStart": "#4deeea",
+          "colorEnd": "#9befff",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.16,
+          "color": "#4deeea",
+          "intensity": 80,
+          "distance": 100,
+          "offsetY": 10
+        }
+      ]
+    },
+    "enemy_slash_arc": {
+      "duration": 0.28,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.24,
+          "offsetForward": 8,
+          "offsetY": 8,
+          "radiusStart": 14,
+          "radiusEnd": 26,
+          "arcSpan": 2.0,
+          "colorOuter": "#ff2442",
+          "colorCore": "#ffd2bf",
+          "alpha": 0.92,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 8,
+          "delay": 0.02,
+          "duration": 0.24,
+          "offsetForward": 10,
+          "liftY": 8,
+          "speedMin": 30,
+          "speedMax": 74,
+          "spreadAngle": 1.6,
+          "sizeStart": 2.0,
+          "sizeEnd": 0.5,
+          "colorStart": "#ff5544",
+          "colorEnd": "#b0152c",
+          "additive": true
+        }
+      ]
+    },
+    "imp_cast_flare": {
+      "duration": 0.3,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0,
+          "duration": 0.28,
+          "offsetForward": 6,
+          "offsetY": 9,
+          "radiusStart": 5,
+          "radiusEnd": 18,
+          "colorOuter": "#ff5a2a",
+          "colorCore": "#ffd166",
+          "alpha": 0.88
+        },
+        {
+          "kind": "particles",
+          "count": 9,
+          "delay": 0,
+          "duration": 0.28,
+          "offsetForward": 6,
+          "liftY": 9,
+          "speedMin": 25,
+          "speedMax": 66,
+          "spreadAngle": 1.4,
+          "sizeStart": 2.2,
+          "sizeEnd": 0.5,
+          "colorStart": "#ffd166",
+          "colorEnd": "#ff3824",
+          "additive": true
+        }
+      ]
+    },
+    "brute_slam_shockwave": {
+      "duration": 0.45,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "groundScorch",
+          "delay": 0,
+          "duration": 0.45,
+          "offsetForward": 12,
+          "offsetY": 0.2,
+          "radiusStart": 16,
+          "radiusEnd": 42,
+          "colorOuter": "#ff4522",
+          "colorCore": "#ffbb55",
+          "alpha": 0.9
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0,
+          "duration": 0.38,
+          "offsetForward": 12,
+          "offsetY": 1.6,
+          "radiusStart": 10,
+          "radiusEnd": 48,
+          "colorOuter": "#ff3824",
+          "colorCore": "#ffd166",
+          "alpha": 0.94
+        },
+        {
+          "kind": "particles",
+          "count": 18,
+          "delay": 0,
+          "duration": 0.42,
+          "offsetForward": 12,
+          "liftY": 5,
+          "speedMin": 42,
+          "speedMax": 110,
+          "spreadAngle": 6.283,
+          "sizeStart": 2.8,
+          "sizeEnd": 0.6,
+          "gravity": -16,
+          "colorStart": "#ff9e38",
+          "colorEnd": "#7a5244",
+          "additive": true
+        }
+      ]
+    },
+    "shade_rift_slash": {
+      "duration": 0.36,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.28,
+          "offsetForward": 10,
+          "offsetY": 10,
+          "radiusStart": 18,
+          "radiusEnd": 38,
+          "arcSpan": 2.4,
+          "colorOuter": "#9b5cff",
+          "colorCore": "#4deeea",
+          "alpha": 0.95
+        },
+        {
+          "kind": "shader",
+          "shader": "sigil",
+          "delay": 0,
+          "duration": 0.34,
+          "offsetY": 0.4,
+          "radiusStart": 14,
+          "radiusEnd": 28,
+          "colorOuter": "#9b5cff",
+          "colorCore": "#4deeea",
+          "alpha": 0.72
+        },
+        {
+          "kind": "particles",
+          "count": 12,
+          "delay": 0,
+          "duration": 0.32,
+          "offsetForward": 10,
+          "liftY": 10,
+          "speedMin": 34,
+          "speedMax": 88,
+          "spreadAngle": 3.14,
+          "sizeStart": 2.4,
+          "sizeEnd": 0.5,
+          "colorStart": "#4deeea",
+          "colorEnd": "#7b2cbf",
+          "additive": true
+        }
+      ]
+    },
+    "warden_cleave_vortex": {
+      "duration": 0.5,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "groundScorch",
+          "delay": 0,
+          "duration": 0.5,
+          "offsetForward": 14,
+          "offsetY": 0.22,
+          "radiusStart": 24,
+          "radiusEnd": 58,
+          "colorOuter": "#d91638",
+          "colorCore": "#ff9e38",
+          "alpha": 0.95
+        },
+        {
+          "kind": "shader",
+          "shader": "vortex",
+          "delay": 0,
+          "duration": 0.44,
+          "offsetForward": 12,
+          "offsetY": 2.0,
+          "radiusStart": 22,
+          "radiusEnd": 64,
+          "colorOuter": "#ff112e",
+          "colorCore": "#ffd166",
+          "alpha": 0.98
+        },
+        {
+          "kind": "shader",
+          "shader": "slashArc",
+          "delay": 0,
+          "duration": 0.32,
+          "offsetForward": 14,
+          "offsetY": 11,
+          "radiusStart": 26,
+          "radiusEnd": 52,
+          "arcSpan": 2.7,
+          "colorOuter": "#ff2442",
+          "colorCore": "#fff2cc",
+          "alpha": 0.98
+        },
+        {
+          "kind": "particles",
+          "count": 24,
+          "delay": 0.02,
+          "duration": 0.46,
+          "offsetForward": 14,
+          "liftY": 8,
+          "speedMin": 48,
+          "speedMax": 140,
+          "spreadAngle": 6.283,
+          "sizeStart": 3.0,
+          "sizeEnd": 0.6,
+          "colorStart": "#ffd166",
+          "colorEnd": "#ff112e",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.36,
+          "color": "#ff384c",
+          "intensity": 44,
+          "distance": 160,
+          "offsetY": 22
+        }
+      ]
+    },
+    "seraph_radiant_nova": {
+      "duration": 0.48,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "sigil",
+          "delay": 0,
+          "duration": 0.46,
+          "offsetY": 0.4,
+          "radiusStart": 22,
+          "radiusEnd": 48,
+          "colorOuter": "#ffd166",
+          "colorCore": "#ffffff",
+          "alpha": 0.9
+        },
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0.04,
+          "duration": 0.4,
+          "offsetY": 2.5,
+          "radiusStart": 12,
+          "radiusEnd": 56,
+          "colorOuter": "#ffd166",
+          "colorCore": "#ffffff",
+          "alpha": 0.95
+        },
+        {
+          "kind": "particles",
+          "count": 18,
+          "delay": 0.02,
+          "duration": 0.44,
+          "liftY": 12,
+          "speedMin": 40,
+          "speedMax": 115,
+          "spreadAngle": 6.283,
+          "sizeStart": 2.6,
+          "sizeEnd": 0.5,
+          "colorStart": "#ffffff",
+          "colorEnd": "#ffd166",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.34,
+          "color": "#ffd166",
+          "intensity": 46,
+          "distance": 165,
+          "offsetY": 24
+        }
+      ]
+    },
+    "enemy_death_dissolve": {
+      "duration": 0.36,
+      "layers": [
+        {
+          "kind": "shader",
+          "shader": "shockwaveRing",
+          "delay": 0,
+          "duration": 0.28,
+          "offsetY": 2,
+          "radiusStart": 4,
+          "radiusEnd": 24,
+          "colorOuter": "#ff4d3b",
+          "colorCore": "#ffd166",
+          "alpha": 0.85,
+          "ease": "easeOut"
+        },
+        {
+          "kind": "particles",
+          "count": 16,
+          "delay": 0.02,
+          "duration": 0.34,
+          "liftY": 6,
+          "speedMin": 22,
+          "speedMax": 78,
+          "spreadAngle": 6.283,
+          "sizeStart": 2.6,
+          "sizeEnd": 0.4,
+          "gravity": -28,
+          "colorStart": "#ffd166",
+          "colorEnd": "#b0152c",
+          "additive": true
+        },
+        {
+          "kind": "light",
+          "delay": 0,
+          "duration": 0.2,
+          "color": "#ff6a33",
+          "intensity": 72,
+          "distance": 95,
+          "offsetY": 12
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,375 @@
+import {
+  AnimationsLibrary,
+  AnimClipName,
+  AnimTrackName,
+  getAnimationsLibrary,
+  resolveClip,
+  setAnimationsLibrary,
+} from '../game/hd2d/animClips';
+import { getVfxLibrary, getVfxRecipe, setVfxLibrary, VfxLibrary } from '../game/hd2d/vfxRecipes';
+import { BiomeId } from '../game/types';
+import { InspectorHostState, renderInspectorPanel } from './inspector';
+import { StudioPreviewState, StudioStage } from './studioStage';
+
+interface StudioAppState extends InspectorHostState {
+  biome: BiomeId;
+  timeSec: number;
+  playing: boolean;
+  speed: number;
+  loop: boolean;
+  showGrid: boolean;
+  showDummy: boolean;
+  dummyDist: number;
+  mode: 'live' | 'filmstrip';
+  filmstripFrames: number;
+}
+
+function readUrlState(): Partial<StudioAppState> {
+  const q = new URLSearchParams(window.location.search);
+  const res: Partial<StudioAppState> = {};
+  const tab = q.get('tab');
+  if (tab === 'anim' || tab === 'vfx') res.tab = tab;
+  const rig = q.get('rig');
+  if (rig) res.rigId = rig;
+  const clip = q.get('clip');
+  if (clip) res.clipName = clip as AnimClipName;
+  const recipe = q.get('recipe');
+  if (recipe) res.recipeId = recipe;
+  const biome = q.get('biome');
+  if (biome === 'crypt' || biome === 'catacombs' || biome === 'sanctum') res.biome = biome;
+  const mode = q.get('mode');
+  if (mode === 'live' || mode === 'filmstrip') res.mode = mode;
+  const frames = Number(q.get('frames'));
+  if (frames >= 2 && frames <= 12) res.filmstripFrames = frames;
+  if (q.has('dummy')) res.showDummy = q.get('dummy') !== '0';
+  if (q.has('grid')) res.showGrid = q.get('grid') !== '0';
+  const dist = Number(q.get('dist'));
+  if (!Number.isNaN(dist) && dist >= 20 && dist <= 120) res.dummyDist = dist;
+  const t = q.get('t');
+  if (t !== null && !Number.isNaN(Number(t))) {
+    res.timeSec = Math.max(0, Number(t));
+    res.playing = false;
+  }
+  return res;
+}
+
+async function boot(): Promise<void> {
+  const webglCanvas = document.getElementById('studio-webgl') as HTMLCanvasElement;
+  const filmstripCanvas = document.getElementById('studio-filmstrip') as HTMLCanvasElement;
+  const stageHud = document.getElementById('stage-hud') as HTMLDivElement;
+  const saveToast = document.getElementById('save-toast') as HTMLDivElement;
+  const inspectorEl = document.getElementById('inspector-panel') as HTMLElement;
+
+  const btnAnim = document.getElementById('tab-anim') as HTMLButtonElement;
+  const btnVfx = document.getElementById('tab-vfx') as HTMLButtonElement;
+  const selBiome = document.getElementById('sel-biome') as HTMLSelectElement;
+  const btnGrid = document.getElementById('btn-grid') as HTMLButtonElement;
+  const btnDummy = document.getElementById('btn-dummy') as HTMLButtonElement;
+  const rngDummyDist = document.getElementById('rng-dummy-dist') as HTMLInputElement;
+  const lblDummyDist = document.getElementById('lbl-dummy-dist') as HTMLSpanElement;
+  const btnFilmstrip = document.getElementById('btn-filmstrip') as HTMLButtonElement;
+  const btnSave = document.getElementById('btn-save') as HTMLButtonElement;
+  const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
+  const btnStepBack = document.getElementById('btn-step-back') as HTMLButtonElement;
+  const btnStepFwd = document.getElementById('btn-step-fwd') as HTMLButtonElement;
+  const selSpeed = document.getElementById('sel-speed') as HTMLSelectElement;
+  const btnLoop = document.getElementById('btn-loop') as HTMLButtonElement;
+  const rngScrub = document.getElementById('rng-scrub') as HTMLInputElement;
+  const markersEl = document.getElementById('timeline-markers') as HTMLDivElement;
+  const lblTime = document.getElementById('lbl-time') as HTMLSpanElement;
+
+  const urlInit = readUrlState();
+  const state: StudioAppState = {
+    tab: urlInit.tab ?? 'anim',
+    rigId: urlInit.rigId ?? 'lance',
+    clipName: urlInit.clipName ?? 'attack',
+    trackName: 'weapon' as AnimTrackName,
+    keyIndex: 0,
+    recipeId: urlInit.recipeId ?? 'pyre_eruption',
+    layerIndex: 0,
+    jsonOpen: false,
+    biome: urlInit.biome ?? 'crypt',
+    timeSec: urlInit.timeSec ?? 0,
+    playing: urlInit.playing ?? (urlInit.mode !== 'filmstrip'),
+    speed: 1,
+    loop: true,
+    showGrid: urlInit.showGrid ?? true,
+    showDummy: urlInit.showDummy ?? true,
+    dummyDist: urlInit.dummyDist ?? 44,
+    mode: urlInit.mode ?? 'live',
+    filmstripFrames: urlInit.filmstripFrames ?? 6,
+  };
+
+  const stage = new StudioStage(webglCanvas);
+  await stage.init();
+
+  const currentDuration = () => {
+    if (state.tab === 'anim') {
+      return Math.max(0.1, resolveClip(state.rigId, state.clipName)?.duration ?? 0.5);
+    }
+    return Math.max(0.1, getVfxRecipe(state.recipeId)?.duration ?? 0.5);
+  };
+
+  const toPreviewState = (): StudioPreviewState => ({
+    tab: state.tab,
+    rigId: state.rigId,
+    clipName: state.clipName,
+    recipeId: state.recipeId,
+    biome: state.biome,
+    timeSec: state.timeSec,
+    showGrid: state.showGrid,
+    showDummy: state.showDummy,
+    dummyDist: state.dummyDist,
+  });
+
+  const syncStageSize = () => {
+    const vp = webglCanvas.parentElement!;
+    stage.resize(vp.clientWidth || 800, vp.clientHeight || 500);
+  };
+  window.addEventListener('resize', () => {
+    syncStageSize();
+    renderVisuals();
+  });
+  syncStageSize();
+
+  const showToast = (msg: string, isErr = false) => {
+    saveToast.textContent = msg;
+    saveToast.style.borderColor = isErr ? '#e83b4a' : '#4deeea';
+    saveToast.style.color = isErr ? '#ff949e' : '#4deeea';
+    saveToast.classList.remove('hidden');
+    window.setTimeout(() => saveToast.classList.add('hidden'), 2400);
+  };
+
+  const renderMarkers = () => {
+    markersEl.innerHTML = '';
+    if (state.tab === 'anim') {
+      const clip = resolveClip(state.rigId, state.clipName);
+      if (!clip) return;
+      for (const kf of clip.tracks[state.trackName] ?? []) {
+        const dot = document.createElement('div');
+        dot.className = 'tl-dot';
+        dot.style.left = `${kf.t * 100}%`;
+        markersEl.appendChild(dot);
+      }
+      for (const ev of clip.events ?? []) {
+        const dot = document.createElement('div');
+        dot.className = 'tl-dot event';
+        dot.style.left = `${ev.t * 100}%`;
+        markersEl.appendChild(dot);
+      }
+    } else {
+      const rec = getVfxRecipe(state.recipeId);
+      if (!rec) return;
+      const dur = Math.max(0.05, rec.duration);
+      for (const layer of rec.layers) {
+        const dot = document.createElement('div');
+        dot.className = 'tl-dot event';
+        dot.style.left = `${Math.min(100, ((layer.delay ?? 0) / dur) * 100)}%`;
+        markersEl.appendChild(dot);
+      }
+    }
+  };
+
+  const renderTransportLabels = () => {
+    const dur = currentDuration();
+    const norm = Math.max(0, Math.min(1, state.timeSec / dur));
+    rngScrub.value = norm.toFixed(3);
+    lblTime.textContent = `${state.timeSec.toFixed(2)}s / ${dur.toFixed(2)}s`;
+    btnPlay.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+    btnAnim.classList.toggle('active', state.tab === 'anim');
+    btnVfx.classList.toggle('active', state.tab === 'vfx');
+    selBiome.value = state.biome;
+    btnGrid.classList.toggle('active', state.showGrid);
+    btnDummy.classList.toggle('active', state.showDummy);
+    rngDummyDist.value = String(state.dummyDist);
+    lblDummyDist.textContent = String(state.dummyDist);
+    btnLoop.classList.toggle('active', state.loop);
+    btnFilmstrip.classList.toggle('active', state.mode === 'filmstrip');
+    btnFilmstrip.textContent = `Filmstrip ${state.filmstripFrames}f`;
+
+    stageHud.textContent =
+      state.tab === 'anim'
+        ? `${state.rigId} · ${state.clipName} · ${state.biome}${state.showDummy ? ` · dummy@${state.dummyDist}px` : ''}`
+        : `VFX: ${state.recipeId} · ${state.biome}${state.showDummy ? ` · dummy@${state.dummyDist}px` : ''}`;
+  };
+
+  const renderVisuals = () => {
+    if (state.mode === 'filmstrip') {
+      filmstripCanvas.classList.remove('hidden');
+      webglCanvas.classList.add('hidden');
+      stage.renderFilmstripToCanvas(filmstripCanvas, toPreviewState(), state.filmstripFrames);
+    } else {
+      filmstripCanvas.classList.add('hidden');
+      webglCanvas.classList.remove('hidden');
+      stage.renderFrame(toPreviewState());
+    }
+  };
+
+  const refreshAll = () => {
+    renderTransportLabels();
+    renderMarkers();
+    renderInspectorPanel(inspectorEl, state, {
+      onChange: () => {
+        refreshAll();
+        renderVisuals();
+      },
+      onSeekNormalized: (normT) => {
+        state.playing = false;
+        state.timeSec = normT * currentDuration();
+        renderTransportLabels();
+        renderVisuals();
+      },
+    });
+    renderVisuals();
+  };
+
+  const saveToRepo = async (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') => {
+    const data = target === 'animations' ? getAnimationsLibrary() : getVfxLibrary();
+    const res = await fetch('/__studio/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, data }),
+    });
+    const body = (await res.json()) as { ok: boolean; error?: string };
+    if (!res.ok || !body.ok) {
+      showToast(`Save failed: ${body.error ?? res.statusText}`, true);
+      throw new Error(body.error ?? 'Save failed');
+    }
+    showToast(`Saved src/game/data/${target}.json`);
+    return body;
+  };
+
+  // Wire toolbar & transport
+  btnAnim.addEventListener('click', () => {
+    state.tab = 'anim';
+    state.timeSec = 0;
+    refreshAll();
+  });
+  btnVfx.addEventListener('click', () => {
+    state.tab = 'vfx';
+    state.timeSec = 0;
+    refreshAll();
+  });
+  selBiome.addEventListener('change', () => {
+    state.biome = selBiome.value as BiomeId;
+    refreshAll();
+  });
+  btnGrid.addEventListener('click', () => {
+    state.showGrid = !state.showGrid;
+    refreshAll();
+  });
+  btnDummy.addEventListener('click', () => {
+    state.showDummy = !state.showDummy;
+    refreshAll();
+  });
+  rngDummyDist.addEventListener('input', () => {
+    state.dummyDist = Number(rngDummyDist.value);
+    renderTransportLabels();
+    renderVisuals();
+  });
+  btnFilmstrip.addEventListener('click', () => {
+    state.mode = state.mode === 'filmstrip' ? 'live' : 'filmstrip';
+    if (state.mode === 'filmstrip') state.playing = false;
+    refreshAll();
+  });
+  btnSave.addEventListener('click', () => {
+    void saveToRepo();
+  });
+
+  btnPlay.addEventListener('click', () => {
+    state.playing = !state.playing;
+    if (state.playing && state.mode === 'filmstrip') state.mode = 'live';
+    refreshAll();
+  });
+  btnStepBack.addEventListener('click', () => {
+    state.playing = false;
+    const dur = currentDuration();
+    state.timeSec = Math.max(0, state.timeSec - 0.05);
+    if (state.timeSec > dur) state.timeSec = dur;
+    renderTransportLabels();
+    renderVisuals();
+  });
+  btnStepFwd.addEventListener('click', () => {
+    state.playing = false;
+    const dur = currentDuration();
+    state.timeSec = Math.min(dur, state.timeSec + 0.05);
+    renderTransportLabels();
+    renderVisuals();
+  });
+  selSpeed.addEventListener('change', () => {
+    state.speed = Number(selSpeed.value);
+  });
+  btnLoop.addEventListener('click', () => {
+    state.loop = !state.loop;
+    renderTransportLabels();
+  });
+  rngScrub.addEventListener('input', () => {
+    state.playing = false;
+    state.timeSec = Number(rngScrub.value) * currentDuration();
+    renderTransportLabels();
+    renderVisuals();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      state.playing = !state.playing;
+      if (state.playing && state.mode === 'filmstrip') state.mode = 'live';
+      refreshAll();
+    }
+  });
+
+  // Expose AI & automation API
+  (window as unknown as { studio: Record<string, unknown> }).studio = {
+    getState: () => ({ ...state, duration: currentDuration() }),
+    setState: (patch: Partial<StudioAppState>) => {
+      Object.assign(state, patch);
+      refreshAll();
+    },
+    seek: (timeSec: number) => {
+      state.playing = false;
+      state.timeSec = Math.max(0, timeSec);
+      renderTransportLabels();
+      renderVisuals();
+    },
+    setMode: (mode: 'live' | 'filmstrip', frames = state.filmstripFrames) => {
+      state.mode = mode;
+      state.filmstripFrames = frames;
+      if (mode === 'filmstrip') state.playing = false;
+      refreshAll();
+    },
+    applyAnimationsJson: (lib: AnimationsLibrary) => {
+      setAnimationsLibrary(lib);
+      refreshAll();
+    },
+    applyVfxJson: (lib: VfxLibrary) => {
+      setVfxLibrary(lib);
+      refreshAll();
+    },
+    save: saveToRepo,
+  };
+
+  refreshAll();
+
+  let lastTs = performance.now();
+  const loop = (now: number) => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+    if (state.playing && state.mode === 'live') {
+      const dur = currentDuration();
+      state.timeSec += dt * state.speed;
+      if (state.timeSec >= dur) {
+        state.timeSec = state.loop ? state.timeSec % dur : dur;
+        if (!state.loop) state.playing = false;
+      }
+      renderTransportLabels();
+      renderVisuals();
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+void boot();

@@ -189,6 +189,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.flashTimer > 0) p.flashTimer = Math.max(0, p.flashTimer - dt);
   if (p.fireTimer > 0) p.fireTimer = Math.max(0, p.fireTimer - dt);
   if (p.recoilTimer > 0) p.recoilTimer = Math.max(0, p.recoilTimer - dt);
+  if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
+  if (p.castTimer > 0) p.castTimer = Math.max(0, p.castTimer - dt);
   if (p.hurtVignetteTimer > 0) p.hurtVignetteTimer = Math.max(0, p.hurtVignetteTimer - dt);
   if (p.burnoutFlashTimer > 0) p.burnoutFlashTimer = Math.max(0, p.burnoutFlashTimer - dt);
   if (p.hazardCooldown > 0) p.hazardCooldown = Math.max(0, p.hazardCooldown - dt);

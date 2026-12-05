@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EMBERCRYPT · Forge Studio</title>
+    <link rel="stylesheet" href="/src/studio/studio.css" />
+  </head>
+  <body>
+    <div id="studio-app">
+      <header class="forge-topbar">
+        <div class="forge-brand">
+          <span class="forge-crest">◆</span>
+          <div>
+            <div class="forge-title">EMBERCRYPT <span class="forge-sub">FORGE STUDIO</span></div>
+          </div>
+        </div>
+
+        <nav class="forge-tabs" role="tablist">
+          <button id="tab-anim" class="tab-btn active" data-tab="anim">Rig Animator</button>
+          <button id="tab-vfx" class="tab-btn" data-tab="vfx">VFX Forge</button>
+        </nav>
+
+        <div class="forge-toolbar-group">
+          <label class="ctrl-inline">
+            <span>Biome</span>
+            <select id="sel-biome">
+              <option value="crypt">Crypt</option>
+              <option value="catacombs">Catacombs</option>
+              <option value="sanctum">Sanctum</option>
+            </select>
+          </label>
+          <button id="btn-grid" class="toggle-btn active" title="Toggle 16px world tile grid">Grid</button>
+          <button id="btn-dummy" class="toggle-btn active" title="Toggle target dummy">Dummy</button>
+          <label class="ctrl-inline" title="Dummy target distance in world px">
+            <span>Dist</span>
+            <input id="rng-dummy-dist" type="range" min="24" max="96" step="2" value="44" />
+            <span id="lbl-dummy-dist" class="mono">44</span>
+          </label>
+        </div>
+
+        <div class="forge-actions">
+          <button id="btn-filmstrip" class="toggle-btn" title="Deterministic Contact Sheet view">Filmstrip 6f</button>
+          <button id="btn-save" class="save-btn">Save to Repo</button>
+          <a href="/" class="link-btn" target="_blank" rel="noopener">Play Game ↗</a>
+        </div>
+      </header>
+
+      <div class="forge-workspace">
+        <section class="stage-column">
+          <div class="stage-viewport">
+            <canvas id="studio-webgl"></canvas>
+            <canvas id="studio-filmstrip" class="filmstrip-canvas hidden"></canvas>
+            <div id="stage-hud" class="stage-hud mono"></div>
+            <div id="save-toast" class="save-toast hidden"></div>
+          </div>
+
+          <footer class="transport-bar">
+            <div class="transport-controls">
+              <button id="btn-play" class="icon-btn" title="Play / Pause (Space)">▶ Play</button>
+              <button id="btn-step-back" class="icon-btn" title="Step -0.05s">−0.05s</button>
+              <button id="btn-step-fwd" class="icon-btn" title="Step +0.05s">+0.05s</button>
+              <select id="sel-speed" title="Playback speed">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1.0×</option>
+              </select>
+              <button id="btn-loop" class="toggle-btn active">Loop</button>
+            </div>
+
+            <div class="scrubber-wrap">
+              <div id="timeline-markers" class="timeline-markers"></div>
+              <input id="rng-scrub" type="range" min="0" max="1" step="0.002" value="0" />
+            </div>
+
+            <div class="transport-readout mono">
+              <span id="lbl-time">0.00s / 0.26s</span>
+            </div>
+          </footer>
+        </section>
+
+        <aside id="inspector-panel" class="inspector-panel"></aside>
+      </div>
+    </div>
+    <script type="module" src="/src/studio/main.ts"></script>
+  </body>
+</html>

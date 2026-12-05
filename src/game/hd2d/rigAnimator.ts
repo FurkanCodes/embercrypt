@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AnimClip, sampleClip } from './animClips';
 import { LoadedRigDef, RigPartName, RigPartTextures } from './rigManifest';
 
 const TILT_X = -0.44;
@@ -12,6 +13,8 @@ export interface RigPoseState {
   facing: number;
   animTime: number;
   moving: boolean;
+  clip?: AnimClip;
+  clipTime?: number;
   aimAngle?: number;
   recoilRatio?: number;
   dashRatio?: number;
@@ -85,7 +88,7 @@ export class RigPool {
       alpha: number;
       tint: string | number;
       flash: boolean;
-      emissiveHex: number;
+      emissiveHex: string | number;
       emissiveInt: number;
       castShadow: boolean;
     }
@@ -107,9 +110,9 @@ export class RigPool {
 
     if (opts.flash) {
       mat.emissive.setHex(0xffffff);
-      mat.emissiveIntensity = 1.75;
+      mat.emissiveIntensity = 0.78;
     } else if (opts.emissiveInt > 0) {
-      mat.emissive.setHex(opts.emissiveHex);
+      mat.emissive.set(opts.emissiveHex);
       mat.emissiveIntensity = opts.emissiveInt;
     } else {
       mat.emissive.setHex(0x000000);
@@ -128,11 +131,103 @@ export class RigPool {
 
     const t = pose.animTime;
     const facing = pose.facing < 0 ? -1 : 1;
-    const alpha = pose.alpha ?? 1;
-    const tint = pose.tint ?? 0xffffff;
-    const flash = Boolean(pose.flash);
     const scaleMult = pose.scaleMult ?? 1;
     const pop = pose.popScale ?? 1;
+    const tint = pose.tint ?? 0xffffff;
+    const flash = Boolean(pose.flash);
+    const sampled = pose.clip ? sampleClip(pose.clip, pose.clipTime ?? 0) : null;
+
+    if (sampled) {
+      const rp = sampled.root;
+      const alpha = (pose.alpha ?? 1) * rp.alpha;
+      const rootSx = pop * scaleMult * rp.sx;
+      const rootSy = pop * scaleMult * rp.sy;
+
+      inst.root.position.set(
+        pose.x + rp.dx * facing,
+        (pose.y ?? 0) + rp.dy,
+        pose.z + rp.dz
+      );
+      inst.root.rotation.set(TILT_X, 0, -rp.rot * facing);
+      inst.root.scale.set(rootSx, rootSy, 1);
+      inst.root.visible = alpha > 0.02;
+
+      const baseEmissiveHex = pose.windup ? '#ff4522' : pose.overdrive ? '#ff9b2a' : '#000000';
+      const baseEmissiveInt = pose.windup ? 0.35 : pose.overdrive ? 0.24 : 0;
+
+      const applySimplePart = (name: Exclude<RigPartName, 'weapon'>) => {
+        const spec = pose.rig.parts[name];
+        const mesh = inst.parts[name];
+        if (!spec) {
+          mesh.visible = false;
+          return;
+        }
+        const pt = sampled[name];
+        const partAlpha = alpha * pt.alpha;
+        const emInt = pt.emissive > 0 ? pt.emissive : baseEmissiveInt;
+        const emCol = pt.emissive > 0 && pt.emissiveColor ? pt.emissiveColor : baseEmissiveHex;
+        this.applyPartMaterial(mesh, spec, {
+          alpha: partAlpha,
+          tint,
+          flash,
+          emissiveHex: emCol,
+          emissiveInt: emInt,
+          castShadow: partAlpha >= 0.99,
+        });
+        mesh.position.set(
+          (spec.ox + pt.dx) * facing,
+          spec.oy + pt.dy,
+          spec.oz + pt.dz
+        );
+        mesh.rotation.set(0, 0, -pt.rot * facing);
+        mesh.scale.set(spec.w * facing * pt.sx, spec.h * pt.sy, 1);
+        mesh.visible = partAlpha > 0.02;
+      };
+
+      applySimplePart('cape');
+      applySimplePart('footL');
+      applySimplePart('footR');
+      applySimplePart('torso');
+      applySimplePart('head');
+
+      const weaponSpec = pose.rig.parts.weapon;
+      if (weaponSpec && pose.aimAngle !== undefined) {
+        const m = inst.parts.weapon;
+        const wt = sampled.weapon;
+        const emInt = wt.emissive > 0 ? wt.emissive : pose.overdrive ? 0.52 : baseEmissiveInt;
+        const emCol =
+          wt.emissive > 0 && wt.emissiveColor
+            ? wt.emissiveColor
+            : pose.overdrive
+              ? '#ffbf45'
+              : baseEmissiveHex;
+        this.applyPartMaterial(m, weaponSpec, {
+          alpha: alpha * wt.alpha,
+          tint,
+          flash,
+          emissiveHex: emCol,
+          emissiveInt: emInt,
+          castShadow: false,
+        });
+        const ang = pose.aimAngle;
+        const aimCos = Math.cos(ang);
+        const aimSin = Math.sin(ang);
+        const rotSign = aimCos < 0 ? -1 : 1;
+        m.position.set(
+          aimCos * (2.6 + wt.dx),
+          weaponSpec.oy + wt.dy,
+          weaponSpec.oz + (aimSin >= 0 ? 0.3 : -0.35) + aimSin * wt.dx * 0.4 + wt.dz
+        );
+        m.rotation.set(0, 0, -ang + wt.rot * rotSign);
+        m.scale.set(weaponSpec.w * wt.sx, weaponSpec.h * rotSign * wt.sy, 1);
+        m.visible = alpha * wt.alpha > 0.02;
+      } else {
+        inst.parts.weapon.visible = false;
+      }
+      return;
+    }
+
+    const alpha = pose.alpha ?? 1;
     const dash = pose.dashRatio ?? 0;
     const squash = pose.dashSquashRatio ?? 0;
     const recoil = pose.recoilRatio ?? 0;

@@ -1,0 +1,396 @@
+import rawVfx from '../data/vfx.json';
+import { UnlitFxPool } from './billboardPool';
+import { ThreeTextureCache } from './textures';
+import { ShaderVfxPool } from './vfxPool';
+
+export type VfxShaderKind =
+  | 'vortex'
+  | 'sigil'
+  | 'spire'
+  | 'beam'
+  | 'bolt'
+  | 'streak'
+  | 'slashArc'
+  | 'shockwaveRing'
+  | 'groundScorch';
+
+export type VfxEase = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
+
+export interface VfxShaderLayer {
+  kind: 'shader';
+  shader: VfxShaderKind;
+  enabled?: boolean;
+  delay?: number;
+  duration: number;
+  offsetForward?: number;
+  offsetY?: number;
+  radiusStart?: number;
+  radiusEnd?: number;
+  width?: number;
+  height?: number;
+  rotSpeed?: number;
+  arcSpan?: number;
+  colorOuter: string;
+  colorCore?: string;
+  alpha?: number;
+  ease?: VfxEase;
+}
+
+export interface VfxParticleLayer {
+  kind: 'particles';
+  enabled?: boolean;
+  count: number;
+  delay?: number;
+  duration: number;
+  offsetForward?: number;
+  liftY?: number;
+  speedMin: number;
+  speedMax: number;
+  spreadAngle: number;
+  sizeStart: number;
+  sizeEnd: number;
+  gravity?: number;
+  colorStart: string;
+  colorEnd?: string;
+  additive?: boolean;
+}
+
+export interface VfxLightLayer {
+  kind: 'light';
+  enabled?: boolean;
+  delay?: number;
+  duration: number;
+  color: string;
+  intensity: number;
+  distance: number;
+  offsetY?: number;
+}
+
+export interface VfxShakeLayer {
+  kind: 'shake';
+  enabled?: boolean;
+  delay?: number;
+  intensity: number;
+  duration: number;
+}
+
+export type VfxLayer = VfxShaderLayer | VfxParticleLayer | VfxLightLayer | VfxShakeLayer;
+
+export interface VfxRecipe {
+  duration: number;
+  loop?: boolean;
+  layers: VfxLayer[];
+}
+
+export interface VfxLibrary {
+  version: number;
+  recipes: Record<string, VfxRecipe>;
+}
+
+export interface VfxDynamicLight {
+  x: number;
+  y: number;
+  z: number;
+  color: string;
+  intensity: number;
+  distance: number;
+}
+
+let currentVfxLib: VfxLibrary = rawVfx as VfxLibrary;
+const vfxListeners = new Set<() => void>();
+
+export function getVfxLibrary(): VfxLibrary {
+  return currentVfxLib;
+}
+
+export function setVfxLibrary(lib: VfxLibrary): void {
+  currentVfxLib = lib;
+  for (const fn of vfxListeners) fn();
+}
+
+export function subscribeVfx(fn: () => void): () => void {
+  vfxListeners.add(fn);
+  return () => vfxListeners.delete(fn);
+}
+
+export function getVfxRecipe(id: string): VfxRecipe | undefined {
+  return currentVfxLib.recipes[id];
+}
+
+function easeVal(ease: VfxEase | undefined, x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  if (ease === 'easeIn') return t * t;
+  if (ease === 'easeOut') return 1 - (1 - t) * (1 - t);
+  if (ease === 'easeInOut') return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  return t;
+}
+
+function detHash(seed: number): number {
+  const s = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function lerpHex(hexA: string, hexB: string, t: number): number {
+  const a = parseInt(hexA.replace('#', ''), 16) || 0xffffff;
+  const b = parseInt(hexB.replace('#', ''), 16) || 0xffffff;
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return (r << 16) | (g << 8) | bl;
+}
+
+export function renderRecipeAtTime(
+  recipe: VfxRecipe,
+  elapsed: number,
+  x: number,
+  z: number,
+  angle: number,
+  scale: number,
+  vfxPool: ShaderVfxPool,
+  fxPool: UnlitFxPool,
+  texCache: ThreeTextureCache,
+  onLight?: (light: VfxDynamicLight) => void
+): void {
+  const tRecipe = recipe.loop
+    ? ((elapsed % Math.max(0.05, recipe.duration)) + recipe.duration) % recipe.duration
+    : elapsed;
+  if (tRecipe < 0 || tRecipe > recipe.duration) return;
+
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  for (let li = 0; li < recipe.layers.length; li++) {
+    const layer = recipe.layers[li];
+    if (layer.enabled === false) continue;
+
+    const delay = layer.delay ?? 0;
+    const localT = tRecipe - delay;
+    if (localT < 0) continue;
+
+    if (layer.kind === 'shader') {
+      if (localT > layer.duration) continue;
+      const p = Math.max(0, Math.min(1, localT / Math.max(0.01, layer.duration)));
+      const ep = easeVal(layer.ease, p);
+      const fwd = (layer.offsetForward ?? 0) * scale;
+      const px = x + cos * fwd;
+      const pz = z + sin * fwd;
+      const py = layer.offsetY ?? 1.2;
+      const r0 = layer.radiusStart ?? 14;
+      const r1 = layer.radiusEnd ?? r0;
+      const rad = (r0 + (r1 - r0) * ep) * scale;
+      const baseAlpha = (layer.alpha ?? 1) * (1 - p * 0.25);
+      const fadeAlpha = p > 0.7 ? baseAlpha * ((1 - p) / 0.3) : baseAlpha;
+      const core = layer.colorCore ?? '#ffffff';
+
+      switch (layer.shader) {
+        case 'vortex':
+          vfxPool.spawnVortex(px, py, pz, rad, p, layer.colorOuter, core, layer.alpha ?? 0.95, tRecipe);
+          break;
+        case 'sigil':
+          vfxPool.spawnSigil(px, pz, rad, layer.colorOuter, fadeAlpha, tRecipe * (1 + (layer.rotSpeed ?? 0)));
+          break;
+        case 'spire':
+          vfxPool.spawnVerticalSpire(
+            px,
+            pz,
+            (layer.height ?? 50) * scale * (0.7 + 0.3 * Math.sin(p * Math.PI)),
+            (layer.width ?? 20) * scale,
+            layer.colorOuter,
+            core,
+            fadeAlpha,
+            tRecipe
+          );
+          break;
+        case 'beam':
+          vfxPool.spawnFloorBeam(
+            px,
+            pz,
+            angle,
+            (layer.radiusEnd ?? 160) * scale,
+            (layer.width ?? 22) * scale,
+            layer.colorOuter,
+            core,
+            fadeAlpha,
+            tRecipe
+          );
+          break;
+        case 'bolt':
+          vfxPool.spawnSkyBolt(px, pz, (layer.height ?? 120) * scale, layer.colorOuter, fadeAlpha, tRecipe, li + 1);
+          break;
+        case 'streak':
+          vfxPool.spawnStreak(
+            px,
+            py,
+            pz,
+            (layer.radiusEnd ?? 24) * scale,
+            (layer.width ?? 8) * scale,
+            angle,
+            layer.colorOuter,
+            fadeAlpha
+          );
+          break;
+        case 'slashArc':
+          vfxPool.spawnSlashArc(
+            px,
+            py,
+            pz,
+            rad,
+            angle,
+            p,
+            layer.colorOuter,
+            core,
+            layer.alpha ?? 0.95,
+            layer.arcSpan ?? 1.8
+          );
+          break;
+        case 'shockwaveRing':
+          vfxPool.spawnShockwaveRing(
+            px,
+            py,
+            pz,
+            rad,
+            p,
+            layer.colorOuter,
+            core,
+            layer.alpha ?? 0.9,
+            tRecipe
+          );
+          break;
+        case 'groundScorch':
+          vfxPool.spawnGroundScorch(px, pz, rad, p, layer.colorOuter, core, layer.alpha ?? 0.9, tRecipe);
+          break;
+      }
+    } else if (layer.kind === 'particles') {
+      if (localT > layer.duration) continue;
+      const p = localT / Math.max(0.01, layer.duration);
+      const fwd = (layer.offsetForward ?? 0) * scale;
+      const ox = x + cos * fwd;
+      const oz = z + sin * fwd;
+      const count = Math.max(1, Math.min(64, Math.round(layer.count)));
+      const tex = layer.additive !== false ? texCache.glowTexture : texCache.whiteTexture;
+
+      for (let pi = 0; pi < count; pi++) {
+        const s0 = detHash((li + 1) * 97 + pi * 13);
+        const s1 = detHash((li + 1) * 53 + pi * 29);
+        const s2 = detHash((li + 1) * 19 + pi * 41);
+        const ang = angle + (s0 - 0.5) * layer.spreadAngle;
+        const speed = (layer.speedMin + (layer.speedMax - layer.speedMin) * s1) * scale;
+        const dragDist = speed * localT * Math.pow(0.75, localT * 3.5);
+        const px = ox + Math.cos(ang) * dragDist;
+        const pz = oz + Math.sin(ang) * dragDist;
+        const grav = layer.gravity ?? 0;
+        const py = Math.max(
+          0.3,
+          (layer.liftY ?? 6) + (s2 - 0.25) * 8 * localT - 0.5 * grav * localT * localT
+        );
+        const size = (layer.sizeStart + (layer.sizeEnd - layer.sizeStart) * p) * scale;
+        const color = lerpHex(layer.colorStart, layer.colorEnd ?? layer.colorStart, p);
+        const alpha = (1 - p) * (layer.additive !== false ? 0.95 : 0.72);
+        if (alpha <= 0.02 || size <= 0.1) continue;
+
+        fxPool.acquire({
+          tex,
+          x: px,
+          y: py,
+          z: pz,
+          w: size * (layer.additive !== false ? 2.4 : 1),
+          h: size * (layer.additive !== false ? 2.4 : 1),
+          color,
+          alpha,
+          additive: layer.additive !== false,
+          rotX: -0.45,
+        });
+      }
+    } else if (layer.kind === 'light' && onLight) {
+      if (localT > layer.duration) continue;
+      const p = localT / Math.max(0.01, layer.duration);
+      const env = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
+      if (env > 0.02) {
+        onLight({
+          x,
+          y: layer.offsetY ?? 14,
+          z,
+          color: layer.color,
+          intensity: layer.intensity * env,
+          distance: layer.distance * scale,
+        });
+      }
+    }
+  }
+}
+
+export interface ActiveVfxInstance {
+  recipeId: string;
+  x: number;
+  z: number;
+  angle: number;
+  scale: number;
+  age: number;
+}
+
+export class VfxRecipePlayer {
+  private readonly active: ActiveVfxInstance[] = [];
+
+  public spawn(
+    recipeId: string,
+    x: number,
+    z: number,
+    opts?: { angle?: number; scale?: number }
+  ): void {
+    if (!getVfxRecipe(recipeId)) return;
+    if (this.active.length > 48) this.active.shift();
+    this.active.push({
+      recipeId,
+      x,
+      z,
+      angle: opts?.angle ?? 0,
+      scale: opts?.scale ?? 1,
+      age: 0,
+    });
+  }
+
+  public update(dt: number): void {
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const inst = this.active[i];
+      inst.age += dt;
+      const recipe = getVfxRecipe(inst.recipeId);
+      if (!recipe || (!recipe.loop && inst.age > recipe.duration)) {
+        this.active.splice(i, 1);
+      }
+    }
+  }
+
+  public render(
+    vfxPool: ShaderVfxPool,
+    fxPool: UnlitFxPool,
+    texCache: ThreeTextureCache,
+    onLight?: (light: VfxDynamicLight) => void
+  ): void {
+    for (const inst of this.active) {
+      const recipe = getVfxRecipe(inst.recipeId);
+      if (!recipe) continue;
+      renderRecipeAtTime(
+        recipe,
+        inst.age,
+        inst.x,
+        inst.z,
+        inst.angle,
+        inst.scale,
+        vfxPool,
+        fxPool,
+        texCache,
+        onLight
+      );
+    }
+  }
+
+  public clear(): void {
+    this.active.length = 0;
+  }
+}

@@ -25,6 +25,8 @@ export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
   }
 
   p.skillCooldown = p.skillMaxCooldown;
+  p.castDuration = 0.38;
+  p.castTimer = 0.38;
 
   if (p.weaponId === 'wand') {
     const dx = p.input.mouseX - p.x;
