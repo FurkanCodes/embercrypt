@@ -124,7 +124,7 @@ export class StudioStage {
     try {
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(STAGE_W, STAGE_H), 0.28, 0.38, 0.84));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(STAGE_W, STAGE_H), 0.12, 0.18, 0.92));
       composer.addPass(new OutputPass());
       this.composer = composer;
     } catch {
@@ -290,6 +290,21 @@ export class StudioStage {
           color: 0x05040a,
           alpha: 0.65,
         });
+        if ((state.clipName === 'attack' || state.clipName === 'cast') && normT >= 0.22 && normT <= 0.52) {
+          this.rigPool.acquire({
+            rig,
+            x: actorX - 1.5,
+            z: 0,
+            facing: 1,
+            animTime: state.timeSec,
+            moving: false,
+            clip,
+            clipTime: Math.max(0, normT - 0.11),
+            aimAngle: 0,
+            alpha: 0.34,
+            tint: '#ffb35c',
+          });
+        }
         this.rigPool.acquire({
           rig,
           x: actorX,

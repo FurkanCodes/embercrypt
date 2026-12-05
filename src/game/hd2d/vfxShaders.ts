@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const NOISE_GLSL = /* glsl */ `
+const PIXEL_VFX_GLSL = /* glsl */ `
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -28,6 +28,20 @@ const NOISE_GLSL = /* glsl */ `
     }
     return v;
   }
+
+  vec2 snapUv(vec2 uv, float px) {
+    return (floor(uv * px) + 0.5) / px;
+  }
+
+  float stepTime(float t, float fps) {
+    return floor(t * fps) / fps;
+  }
+
+  vec3 celRamp3(float v, vec3 cDark, vec3 cMid, vec3 cHot) {
+    if (v >= 0.78) return cHot;
+    if (v >= 0.42) return cMid;
+    return cDark;
+  }
 `;
 
 const COMMON_VERT = /* glsl */ `
@@ -38,10 +52,12 @@ const COMMON_VERT = /* glsl */ `
   }
 `;
 
+const INK_RGB = 'vec3(0.043, 0.027, 0.078)';
+
 /**
- * High-contrast anime/Guildrun slash vortex shader:
- * Blazing outer crimson/ember/cyan swirling crescent ribbons,
- * pitch-black ink void inner contrast streaks, and a crisp 4-point center star.
+ * Pixel-snapped 14fps cel-shaded slash vortex:
+ * Stepped crimson/amber/white-hot ribbons with carved dark ink void gaps
+ * and a crisp 1-texel #0b0714 outline.
  */
 export function createSlashVortexMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -60,47 +76,48 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
-      ${NOISE_GLSL}
+      ${PIXEL_VFX_GLSL}
+
+      float sampleVortex(vec2 uv, float tStep, float prog) {
+        vec2 p = uv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 0.94 || r < 0.05) return 0.0;
+        float ang = atan(p.y, p.x);
+        float spin = ang + r * 3.1 - tStep * 7.2 - prog * 4.4;
+        float n1 = fbm(vec2(spin * 2.0, r * 4.2 - tStep * 2.4));
+        float ringCenter = mix(0.28, 0.76, prog);
+        float band = step(abs(r - ringCenter) + (n1 - 0.5) * 0.2, 0.2);
+        float cutout = step(0.05, abs(r - (ringCenter - 0.09)) + (n1 - 0.5) * 0.1);
+        float star = max(step(abs(p.x), 0.05) * step(abs(p.y), 0.42), step(abs(p.y), 0.05) * step(abs(p.x), 0.42)) * step(prog, 0.65);
+        return clamp(band * cutout + star, 0.0, 1.0);
+      }
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
+        float px = 52.0;
+        vec2 suv = snapUv(vUv, px);
+        float tStep = stepTime(uTime, 14.0);
+        float prog = floor(clamp(uProgress, 0.0, 1.0) * 10.0) / 10.0;
+
+        float body = sampleVortex(suv, tStep, prog);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleVortex(suv + vec2(d, 0.0), tStep, prog), sampleVortex(suv - vec2(d, 0.0), tStep, prog)),
+          max(sampleVortex(suv + vec2(0.0, d), tStep, prog), sampleVortex(suv - vec2(0.0, d), tStep, prog))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+
+        float fade = uAlpha * (prog < 0.75 ? 1.0 : 0.65);
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, fade * 0.96);
+          return;
+        }
+
+        vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
-        if (r > 1.0) discard;
-
         float ang = atan(p.y, p.x);
-        float spin = ang + r * 3.4 - uTime * 7.5 - uProgress * 4.5;
-        float n1 = fbm(vec2(spin * 2.2, r * 4.5 - uTime * 2.5));
-        float n2 = fbm(vec2(spin * 4.0 + 3.1, r * 7.0 + uTime * 3.2));
-
-        // Concentric crescent bands expanding outward
-        float ringCenter = mix(0.28, 0.78, uProgress);
-        float ringDist = abs(r - ringCenter);
-        float ringMask = smoothstep(0.32, 0.04, ringDist + (n1 - 0.5) * 0.22);
-
-        // Ink-black inner contrast slash ribbon inside the bright arc
-        float inkBand = smoothstep(0.11, 0.01, abs(r - (ringCenter - 0.12)) + (n2 - 0.5) * 0.11);
-        float rimArc = smoothstep(0.08, 0.0, abs(r - (ringCenter + 0.1)) + (n1 - 0.5) * 0.08);
-
-        // 4-point impact star flare at the epicenter
-        float sx = abs(p.x);
-        float sy = abs(p.y);
-        float starA = max(
-          smoothstep(0.06, 0.0, sx) * smoothstep(0.55, 0.0, sy),
-          smoothstep(0.06, 0.0, sy) * smoothstep(0.55, 0.0, sx)
-        ) * smoothstep(0.7, 0.0, uProgress);
-
-        float slashAlpha = clamp(ringMask * 0.95 + rimArc * 0.95 + inkBand * 0.92 + starA, 0.0, 1.0);
-        float fadeOut = smoothstep(1.0, 0.62, uProgress) * uAlpha;
-        float alpha = slashAlpha * fadeOut * smoothstep(1.0, 0.88, r);
-        if (alpha < 0.03) discard;
-
-        // Deep saturated Guildrun crimson/core without blooming into pale white
-        vec3 col = mix(uColorOuter * 1.18, uColorCore * 1.15, rimArc * 0.55 + n2 * 0.2);
-        // Carve crisp jet-black anime void slash streaks across inner wake
-        col = mix(col, vec3(0.015, 0.01, 0.03), clamp(inkBand * (1.1 - rimArc * 0.55), 0.0, 1.0));
-        col += vec3(1.0, 0.92, 0.85) * starA * 1.15;
-
-        gl_FragColor = vec4(col, alpha);
+        float detail = valueNoise(vec2((ang + r * 3.0) * 3.0 - tStep * 5.0, r * 6.0));
+        vec3 col = celRamp3(detail + 0.15 * (1.0 - r), uColorOuter * 0.88, uColorCore, vec3(1.0, 0.97, 0.88));
+        gl_FragColor = vec4(col, fade * 0.98);
       }
     `,
     transparent: true,
@@ -110,8 +127,7 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Rotating inscribed arcane floor sigil with concentric rings,
- * crisp hexagram spokes, and outer runic notches.
+ * Crisp 12fps pixel-snapped arcane runic floor sigil (hard pixel ticks & rings).
  */
 export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -126,43 +142,51 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
       uniform float uTime;
       uniform float uAlpha;
       uniform vec3 uColor;
+      ${PIXEL_VFX_GLSL}
+
+      float sampleSigil(vec2 uv, float tStep) {
+        vec2 p = uv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 0.96) return 0.0;
+        float a = atan(p.y, p.x);
+        float outer = step(abs(r - 0.88), 0.036);
+        float mid = step(abs(r - 0.62), 0.028);
+        float inner = step(abs(r - 0.30), 0.028);
+        float spokes = step(abs(sin((a + tStep * 1.1) * 3.0)), 0.075) * step(0.30, r) * step(r, 0.88);
+        float ticks = step(abs(sin((a - tStep * 0.8) * 6.0)), 0.24) * step(0.74, r) * step(r, 0.88);
+        float coreDia = step(abs(p.x) + abs(p.y), 0.16);
+        return clamp(outer + mid + inner + spokes + ticks + coreDia, 0.0, 1.0);
+      }
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
+        float px = 52.0;
+        vec2 suv = snapUv(vUv, px);
+        float tStep = stepTime(uTime, 12.0);
+        float body = sampleSigil(suv, tStep);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleSigil(suv + vec2(d, 0.0), tStep), sampleSigil(suv - vec2(d, 0.0), tStep)),
+          max(sampleSigil(suv + vec2(0.0, d), tStep), sampleSigil(suv - vec2(0.0, d), tStep))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.85);
+          return;
+        }
+        vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
-        if (r > 1.0) discard;
-
-        float a = atan(p.y, p.x);
-        float outerRing = smoothstep(0.032, 0.008, abs(r - 0.92));
-        float midRing = smoothstep(0.028, 0.008, abs(r - 0.66));
-        float innerRing = smoothstep(0.025, 0.006, abs(r - 0.34));
-
-        // 6 rotating rune spokes
-        float rotA = a + uTime * 1.2;
-        float spokes = smoothstep(0.06, 0.0, abs(sin(rotA * 3.0))) * step(0.34, r) * step(r, 0.92);
-        // 12 outer runic ticks
-        float ticks = smoothstep(0.28, 0.0, abs(sin((a - uTime * 0.8) * 6.0))) * step(0.76, r) * step(r, 0.90);
-
-        float centerGlow = exp(-r * 3.2) * 0.55;
-        float mask = clamp(outerRing + midRing * 0.85 + innerRing + spokes * 0.5 + ticks * 0.7 + centerGlow, 0.0, 1.0);
-        float alpha = mask * uAlpha;
-        if (alpha < 0.02) discard;
-
-        vec3 col = uColor * 1.4 + vec3(1.0, 0.95, 0.85) * (outerRing * 0.4 + centerGlow * 0.5);
-        gl_FragColor = vec4(col, alpha);
+        vec3 col = r < 0.32 || abs(r - 0.88) < 0.03 ? mix(uColor, vec3(1.0, 0.97, 0.9), 0.45) : uColor * 1.15;
+        gl_FragColor = vec4(col, uAlpha * 0.95);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
 /**
- * Sweeping painterly plasma beam / flame spire shader:
- * Scrolling turbulent energy streaks, sharp jagged silhouette,
- * white-hot inner core, and saturated outer bloom rim.
+ * Pixel-snapped 15fps cel-shaded flame spire & plasma beam with 3 hard color bands + 1px dark ink outline.
  */
 export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -179,35 +203,46 @@ export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
-      ${NOISE_GLSL}
+      ${PIXEL_VFX_GLSL}
+
+      float sampleBeam(vec2 uv, float tStep) {
+        if (uv.x < 0.04 || uv.x > 0.96 || uv.y < 0.04 || uv.y > 0.96) return 0.0;
+        float x = uv.x;
+        float y = abs(uv.y * 2.0 - 1.0);
+        float n = fbm(vec2(x * 5.0 - tStep * 9.0, y * 3.0));
+        float edge = mix(0.32, 0.82, smoothstep(0.04, 0.2, x) * smoothstep(0.96, 0.72, x));
+        return step(y + (n - 0.5) * 0.36, edge);
+      }
 
       void main() {
-        float x = vUv.x;
-        float y = vUv.y * 2.0 - 1.0;
-
-        float n = fbm(vec2(x * 5.0 - uTime * 9.0, y * 3.2));
-        float warpY = abs(y) + (n - 0.5) * 0.42;
-
-        float taper = smoothstep(0.0, 0.08, x) * smoothstep(1.0, 0.82, x);
-        float outerMask = smoothstep(0.95, 0.35, warpY) * taper;
-        float coreMask = smoothstep(0.42, 0.08, abs(y) + (n - 0.5) * 0.16) * taper;
-
-        float alpha = clamp(outerMask, 0.0, 1.0) * uAlpha;
-        if (alpha < 0.03) discard;
-
-        vec3 col = mix(uColorOuter * 1.45, uColorCore * 1.65, coreMask);
-        gl_FragColor = vec4(col, alpha);
+        float px = 48.0;
+        vec2 suv = snapUv(vUv, px);
+        float tStep = stepTime(uTime, 15.0);
+        float body = sampleBeam(suv, tStep);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleBeam(suv + vec2(d, 0.0), tStep), sampleBeam(suv - vec2(d, 0.0), tStep)),
+          max(sampleBeam(suv + vec2(0.0, d), tStep), sampleBeam(suv - vec2(0.0, d), tStep))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.94);
+          return;
+        }
+        float y = abs(suv.y * 2.0 - 1.0);
+        float heat = clamp(1.0 - y * 1.35 + (valueNoise(vec2(suv.x * 8.0 - tStep * 10.0, y * 4.0)) - 0.5) * 0.32, 0.0, 1.0);
+        vec3 col = celRamp3(heat, uColorOuter * 0.95, mix(uColorOuter, uColorCore, 0.55), uColorCore);
+        gl_FragColor = vec4(col, uAlpha * 0.98);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
 /**
- * Jagged electric lightning bolt ribbon for sky strikes & chain arcs.
+ * Jagged pixel-stepped 16fps electric lightning ribbon with crisp 1-texel dark ink border.
  */
 export function createLightningBoltMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -224,36 +259,39 @@ export function createLightningBoltMaterial(): THREE.ShaderMaterial {
       uniform float uAlpha;
       uniform float uSeed;
       uniform vec3 uColor;
-      ${NOISE_GLSL}
+      ${PIXEL_VFX_GLSL}
+
+      float boltDist(vec2 uv, float tFrame) {
+        float x = uv.x;
+        float y = uv.y * 2.0 - 1.0;
+        float jag = (valueNoise(vec2(floor(x * 12.0) + uSeed * 7.3, tFrame)) - 0.5) * 0.9;
+        float fork = (valueNoise(vec2(floor(x * 24.0) - uSeed * 3.1, tFrame * 1.3)) - 0.5) * 0.3;
+        return abs(y - jag - fork);
+      }
 
       void main() {
-        float x = vUv.x;
-        float y = vUv.y * 2.0 - 1.0;
+        float px = 44.0;
+        vec2 suv = snapUv(vUv, px);
+        if (suv.x < 0.03 || suv.x > 0.97) discard;
+        float tFrame = floor(uTime * 16.0);
+        float dist = boltDist(suv, tFrame);
+        float core = step(dist, 0.11);
+        float body = step(dist, 0.24);
+        float outline = step(dist, 0.33);
+        if (outline < 0.5) discard;
 
-        float jag = (valueNoise(vec2(x * 9.0 + uSeed * 7.3, floor(uTime * 28.0))) - 0.5) * 0.95;
-        float fork = (valueNoise(vec2(x * 18.0 - uSeed * 3.1, floor(uTime * 22.0))) - 0.5) * 0.38;
-        float dist = abs(y - jag - fork);
-
-        float endFade = smoothstep(0.0, 0.06, x) * smoothstep(1.0, 0.92, x);
-        float glow = smoothstep(0.55, 0.08, dist) * endFade;
-        float core = smoothstep(0.16, 0.02, dist) * endFade;
-
-        float alpha = clamp(glow * 0.88 + core, 0.0, 1.0) * uAlpha;
-        if (alpha < 0.03) discard;
-
-        vec3 col = mix(uColor * 1.45, vec3(1.0, 0.98, 0.95) * 1.75, core);
-        gl_FragColor = vec4(col, alpha);
+        vec3 col = core > 0.5 ? vec3(1.0, 0.98, 0.94) : body > 0.5 ? uColor * 1.2 : ${INK_RGB};
+        gl_FragColor = vec4(col, uAlpha * 0.96);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
 /**
- * Tapered glowing projectile streak aligned along velocity.
+ * Crisp pixel diamond projectile bolt with stepped pixel wake & 1-texel dark outline.
  */
 export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -266,32 +304,46 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
       varying vec2 vUv;
       uniform float uAlpha;
       uniform vec3 uColor;
+      ${PIXEL_VFX_GLSL}
+
+      float sampleStreak(vec2 uv) {
+        if (uv.x < 0.06 || uv.x > 0.96) return 0.0;
+        float x = uv.x;
+        float y = abs(uv.y * 2.0 - 1.0);
+        float widthCurve = mix(0.14, 0.85, pow(x, 0.7)) * step(x, 0.94);
+        if (x > 0.82) widthCurve *= max(0.0, (0.95 - x) / 0.13);
+        return step(y, widthCurve);
+      }
 
       void main() {
-        float x = vUv.x;
-        float y = abs(vUv.y * 2.0 - 1.0);
-        // Narrow tail on left (x=0), bright bulbous tip near right (x=0.88)
-        float widthCurve = mix(0.15, 1.0, pow(x, 0.7)) * smoothstep(1.0, 0.85, x);
-        float body = smoothstep(widthCurve, widthCurve * 0.25, y);
-        float core = smoothstep(widthCurve * 0.45, 0.0, y) * smoothstep(0.25, 0.85, x);
-
-        float alpha = body * uAlpha;
-        if (alpha < 0.03) discard;
-
-        vec3 col = mix(uColor * 1.45, vec3(1.0, 0.98, 0.92) * 1.65, core);
-        gl_FragColor = vec4(col, alpha);
+        float px = 28.0;
+        vec2 suv = snapUv(vUv, px);
+        float body = sampleStreak(suv);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleStreak(suv + vec2(d, 0.0)), sampleStreak(suv - vec2(d, 0.0))),
+          max(sampleStreak(suv + vec2(0.0, d)), sampleStreak(suv - vec2(0.0, d)))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, uAlpha * 0.95);
+          return;
+        }
+        float y = abs(suv.y * 2.0 - 1.0);
+        float core = step(y, 0.32) * step(0.42, suv.x);
+        vec3 col = core > 0.5 ? vec3(1.0, 0.98, 0.9) : uColor * 1.15;
+        gl_FragColor = vec4(col, uAlpha);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
 /**
- * Directional curved crescent melee / thrust smear with razor-bright leading edge
- * and dark ink contrast trail.
+ * Crisp 12-frame pixel-art directional melee / thrust crescent smear with 3-tone cel ramp
+ * and 1-texel #0b0714 dark ink border (Zero blurry gradients).
  */
 export function createSlashArcMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -310,30 +362,46 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
       uniform float uArcSpan;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
+      ${PIXEL_VFX_GLSL}
+
+      float sampleArc(vec2 uv, float prog) {
+        vec2 p = uv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 0.94) return 0.0;
+        float ang = abs(atan(p.y, p.x));
+        float halfSpan = max(0.32, uArcSpan * 0.5);
+        if (ang > halfSpan) return 0.0;
+        float taper = 1.0 - (ang / halfSpan);
+        float bandR = mix(0.46, 0.80, prog);
+        float thick = mix(0.18, 0.09, prog) * mix(0.35, 1.0, taper);
+        return step(abs(r - bandR), thick);
+      }
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
+        float px = 44.0;
+        vec2 suv = snapUv(vUv, px);
+        float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
+
+        float body = sampleArc(suv, prog);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleArc(suv + vec2(d, 0.0), prog), sampleArc(suv - vec2(d, 0.0), prog)),
+          max(sampleArc(suv + vec2(0.0, d), prog), sampleArc(suv - vec2(0.0, d), prog))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+
+        float fade = uAlpha * (prog < 0.72 ? 1.0 : 0.6);
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, fade * 0.96);
+          return;
+        }
+        vec2 p = suv * 2.0 - 1.0;
+        float ang = abs(atan(p.y, p.x));
         float r = length(p);
-        if (r > 1.0) discard;
-
-        // Forward points along +X (ang = 0)
-        float ang = atan(p.y, p.x);
-        float halfSpan = max(0.35, uArcSpan * 0.5);
-        float angMask = smoothstep(halfSpan, halfSpan * 0.28, abs(ang));
-
-        float bandR = mix(0.45, 0.86, uProgress);
-        float thick = mix(0.24, 0.08, uProgress);
-        float arcBody = smoothstep(thick, 0.015, abs(r - bandR)) * angMask;
-        float coreTip = smoothstep(thick * 0.42, 0.005, abs(r - (bandR + 0.04))) * smoothstep(halfSpan * 0.65, 0.0, abs(ang));
-        float darkEdge = smoothstep(0.08, 0.0, abs(r - (bandR - 0.11))) * angMask;
-
-        float fade = smoothstep(1.0, 0.55, uProgress) * smoothstep(0.0, 0.12, uProgress + 0.1) * uAlpha;
-        float alpha = clamp(arcBody + darkEdge * 0.72, 0.0, 1.0) * fade;
-        if (alpha < 0.02) discard;
-
-        vec3 col = mix(uColorOuter * 1.32, uColorCore * 1.45, coreTip);
-        col = mix(col, vec3(0.02, 0.01, 0.04), clamp(darkEdge * (1.0 - coreTip), 0.0, 0.85));
-        gl_FragColor = vec4(col, alpha);
+        float bandR = mix(0.46, 0.80, prog);
+        float edgeScore = 1.0 - (ang / max(0.32, uArcSpan * 0.5)) * 0.45 + (r > bandR ? 0.32 : -0.1);
+        vec3 col = celRamp3(edgeScore, uColorOuter * 0.92, mix(uColorOuter, uColorCore, 0.6), uColorCore);
+        gl_FragColor = vec4(col, fade * 0.98);
       }
     `,
     transparent: true,
@@ -343,7 +411,7 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp expanding double-ring shockwave with turbulent edge breakup.
+ * Crisp pixel-stepped expanding shockwave ring + inner echo ring with dark ink outline.
  */
 export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -362,36 +430,52 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
-      ${NOISE_GLSL}
+      ${PIXEL_VFX_GLSL}
+
+      float sampleShock(vec2 uv, float prog) {
+        vec2 p = uv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 0.95) return 0.0;
+        float targetR = mix(0.20, 0.86, pow(prog, 0.72));
+        float w = mix(0.11, 0.055, prog);
+        float notch = (valueNoise(vec2(atan(p.y, p.x) * 4.0, prog * 5.0)) - 0.5) * 0.04;
+        float mainRing = step(abs(r - (targetR + notch)), w);
+        float echoRing = step(abs(r - targetR * 0.68), w * 0.55) * step(prog, 0.65);
+        return clamp(mainRing + echoRing, 0.0, 1.0);
+      }
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p);
-        if (r > 1.0) discard;
+        float px = 48.0;
+        vec2 suv = snapUv(vUv, px);
+        float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
 
-        float a = atan(p.y, p.x);
-        float n = fbm(vec2(a * 4.0 + uTime * 2.5, r * 6.0 - uTime * 4.0));
-        float targetR = mix(0.18, 0.92, pow(uProgress, 0.72));
-        float ringW = mix(0.16, 0.045, uProgress);
-
-        float outerRing = smoothstep(ringW, 0.01, abs(r - targetR) + (n - 0.5) * 0.06);
-        float echoRing = smoothstep(ringW * 0.65, 0.01, abs(r - targetR * 0.72)) * 0.55;
-        float alpha = clamp(outerRing + echoRing, 0.0, 1.0) * smoothstep(1.0, 0.5, uProgress) * uAlpha;
-        if (alpha < 0.02) discard;
-
-        vec3 col = mix(uColorOuter * 1.4, uColorCore * 1.6, smoothstep(0.06, 0.0, abs(r - targetR)));
-        gl_FragColor = vec4(col, alpha);
+        float body = sampleShock(suv, prog);
+        float d = 1.0 / px;
+        float nMax = max(
+          max(sampleShock(suv + vec2(d, 0.0), prog), sampleShock(suv - vec2(d, 0.0), prog)),
+          max(sampleShock(suv + vec2(0.0, d), prog), sampleShock(suv - vec2(0.0, d), prog))
+        );
+        if (body < 0.5 && nMax < 0.5) discard;
+        float fade = uAlpha * (prog < 0.72 ? 1.0 : 0.6);
+        if (body < 0.5) {
+          gl_FragColor = vec4(${INK_RGB}, fade * 0.94);
+          return;
+        }
+        vec2 p = suv * 2.0 - 1.0;
+        float targetR = mix(0.20, 0.86, pow(prog, 0.72));
+        float coreScore = 1.0 - abs(length(p) - targetR) * 8.0;
+        vec3 col = celRamp3(coreScore, uColorOuter * 0.9, uColorOuter * 1.15, uColorCore);
+        gl_FragColor = vec4(col, fade * 0.96);
       }
     `,
     transparent: true,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
 
 /**
- * Glowing fissured molten/arcane floor scorch decal that pulses and dissolves cleanly.
+ * Pixel-snapped molten/arcane floor crater & glowing pixel fissures.
  */
 export function createGroundScorchMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -410,26 +494,23 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
-      ${NOISE_GLSL}
+      ${PIXEL_VFX_GLSL}
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
+        float px = 48.0;
+        vec2 suv = snapUv(vUv, px);
+        vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
-        if (r > 1.0) discard;
+        float n = fbm(p * 4.0);
+        float crater = step(r + (n - 0.5) * 0.34, 0.86);
+        if (crater < 0.5) discard;
 
-        float n = fbm(p * 3.8 + vec2(0.0, uTime * 0.4));
-        float radialMask = smoothstep(0.96, 0.35, r + (n - 0.5) * 0.32);
-        float crackLine = smoothstep(0.12, 0.02, abs(n - 0.52)) * smoothstep(0.92, 0.25, r);
-        float emberPulse = 0.75 + 0.25 * sin(uTime * 8.0 - r * 5.0);
-        float lifeFade = smoothstep(1.0, 0.65, uProgress) * smoothstep(0.0, 0.12, uProgress + 0.05);
-
-        float alpha = clamp(radialMask * 0.55 + crackLine * 0.85, 0.0, 1.0) * lifeFade * uAlpha;
-        if (alpha < 0.02) discard;
-
-        vec3 scorchBase = vec3(0.05, 0.025, 0.045);
-        vec3 col = mix(scorchBase, uColorOuter * 1.25 * emberPulse, crackLine * 0.9);
-        col = mix(col, uColorCore * 1.4, pow(crackLine, 2.0) * (1.0 - r * 0.5));
-        gl_FragColor = vec4(col, alpha);
+        float crack = step(abs(n - 0.52), 0.085) * step(r, 0.82);
+        float hot = step(abs(n - 0.52), 0.032) * step(r, 0.62);
+        float lifeFade = (uProgress < 0.78 ? 1.0 : 0.55) * uAlpha;
+        vec3 col = hot > 0.5 ? uColorCore : crack > 0.5 ? uColorOuter : vec3(0.055, 0.035, 0.075);
+        float a = crack > 0.5 ? lifeFade * 0.95 : lifeFade * 0.72;
+        gl_FragColor = vec4(col, a);
       }
     `,
     transparent: true,

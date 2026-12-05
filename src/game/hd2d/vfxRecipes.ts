@@ -268,12 +268,15 @@ export function renderRecipeAtTime(
       }
     } else if (layer.kind === 'particles') {
       if (localT > layer.duration) continue;
-      const p = localT / Math.max(0.01, layer.duration);
+      // 15fps stepped motion & cel-shaded alpha for authentic pixel-art cadence
+      const qLocalT = Math.floor(localT * 15) / 15;
+      const p = Math.min(1, qLocalT / Math.max(0.01, layer.duration));
       const fwd = (layer.offsetForward ?? 0) * scale;
       const ox = x + cos * fwd;
       const oz = z + sin * fwd;
       const count = Math.max(1, Math.min(64, Math.round(layer.count)));
-      const tex = layer.additive !== false ? texCache.glowTexture : texCache.whiteTexture;
+      const isSpark = layer.additive !== false;
+      const tex = isSpark ? texCache.pixelSparkTexture : texCache.pixelSmokeTexture;
 
       for (let pi = 0; pi < count; pi++) {
         const s0 = detHash((li + 1) * 97 + pi * 13);
@@ -281,29 +284,30 @@ export function renderRecipeAtTime(
         const s2 = detHash((li + 1) * 19 + pi * 41);
         const ang = angle + (s0 - 0.5) * layer.spreadAngle;
         const speed = (layer.speedMin + (layer.speedMax - layer.speedMin) * s1) * scale;
-        const dragDist = speed * localT * Math.pow(0.75, localT * 3.5);
+        const dragDist = speed * qLocalT * Math.pow(0.75, qLocalT * 3.5);
         const px = ox + Math.cos(ang) * dragDist;
         const pz = oz + Math.sin(ang) * dragDist;
         const grav = layer.gravity ?? 0;
         const py = Math.max(
           0.3,
-          (layer.liftY ?? 6) + (s2 - 0.25) * 8 * localT - 0.5 * grav * localT * localT
+          (layer.liftY ?? 6) + (s2 - 0.25) * 8 * qLocalT - 0.5 * grav * qLocalT * qLocalT
         );
         const size = (layer.sizeStart + (layer.sizeEnd - layer.sizeStart) * p) * scale;
         const color = lerpHex(layer.colorStart, layer.colorEnd ?? layer.colorStart, p);
-        const alpha = (1 - p) * (layer.additive !== false ? 0.95 : 0.72);
+        const alpha = p < 0.72 ? (isSpark ? 0.96 : 0.92) : isSpark ? 0.55 : 0.5;
         if (alpha <= 0.02 || size <= 0.1) continue;
 
+        const quadSize = size * (isSpark ? 1.8 : 2.8);
         fxPool.acquire({
           tex,
           x: px,
           y: py,
           z: pz,
-          w: size * (layer.additive !== false ? 2.4 : 1),
-          h: size * (layer.additive !== false ? 2.4 : 1),
+          w: quadSize,
+          h: quadSize,
           color,
           alpha,
-          additive: layer.additive !== false,
+          additive: isSpark,
           rotX: -0.45,
         });
       }

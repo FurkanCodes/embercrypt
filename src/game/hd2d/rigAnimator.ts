@@ -135,7 +135,12 @@ export class RigPool {
     const pop = pose.popScale ?? 1;
     const tint = pose.tint ?? 0xffffff;
     const flash = Boolean(pose.flash);
-    const sampled = pose.clip ? sampleClip(pose.clip, pose.clipTime ?? 0) : null;
+    let qClipTime = pose.clipTime ?? 0;
+    if (pose.clip && !pose.clip.loop) {
+      const steps = Math.max(5, Math.round(pose.clip.duration * 18));
+      qClipTime = Math.floor(Math.max(0, Math.min(1, qClipTime)) * steps) / steps;
+    }
+    const sampled = pose.clip ? sampleClip(pose.clip, qClipTime) : null;
 
     if (sampled) {
       const rp = sampled.root;

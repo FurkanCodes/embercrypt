@@ -1813,19 +1813,19 @@
           "root": [
             {
               "t": 0,
-              "dx": -2.5,
-              "dy": 2.2,
-              "rot": -0.16,
-              "sx": 0.92,
-              "sy": 1.12
+              "dx": -3.2,
+              "dy": 2.6,
+              "rot": -0.18,
+              "sx": 0.9,
+              "sy": 1.14
             },
             {
               "t": 0.38,
-              "dx": 6,
-              "dy": -1.4,
-              "rot": 0.22,
-              "sx": 1.24,
-              "sy": 0.8,
+              "dx": 7.2,
+              "dy": -1.6,
+              "rot": 0.26,
+              "sx": 1.28,
+              "sy": 0.78,
               "ease": "easeOutBack"
             },
             {
@@ -1838,21 +1838,38 @@
               "ease": "easeOut"
             }
           ],
+          "footL": [
+            { "t": 0, "dx": -1.2, "dy": 0.8 },
+            { "t": 0.38, "dx": -4.6, "dy": -0.4, "rot": -0.25, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "dy": 0, "rot": 0, "ease": "easeOut" }
+          ],
+          "footR": [
+            { "t": 0, "dx": 0.6, "dy": 2.2 },
+            { "t": 0.38, "dx": 5.2, "dy": -0.5, "rot": 0.25, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "dy": 0, "rot": 0, "ease": "easeOut" }
+          ],
+          "cape": [
+            { "t": 0, "dx": 0.8, "rot": -0.18 },
+            { "t": 0.4, "dx": -4.2, "rot": 0.42, "sx": 1.32, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "rot": 0, "sx": 1, "ease": "easeOut" }
+          ],
           "weapon": [
             {
               "t": 0,
-              "dx": -2,
-              "dy": 5.5,
-              "rot": 1.35,
-              "emissive": 0.7,
+              "dx": -2.4,
+              "dy": 6,
+              "rot": 1.4,
+              "emissive": 0.6,
               "emissiveColor": "#ff4522"
             },
             {
               "t": 0.38,
-              "dx": 6.8,
+              "dx": 7.6,
               "dy": -2.2,
-              "rot": -1.15,
-              "emissive": 0.95,
+              "rot": -1.2,
+              "sx": 1.38,
+              "sy": 0.84,
+              "emissive": 0.85,
               "emissiveColor": "#ffd166",
               "ease": "easeOutBack"
             },
@@ -1861,6 +1878,8 @@
               "dx": 0,
               "dy": 0,
               "rot": 0,
+              "sx": 1,
+              "sy": 1,
               "emissive": 0,
               "ease": "easeOut"
             }
@@ -2372,24 +2391,24 @@
           "root": [
             {
               "t": 0,
-              "dx": -3.2,
-              "dy": -0.8,
-              "rot": -0.08,
-              "sx": 0.9,
-              "sy": 1.1
+              "dx": -3.8,
+              "dy": -1,
+              "rot": -0.1,
+              "sx": 0.88,
+              "sy": 1.12
             },
             {
               "t": 0.28,
-              "dx": 7,
+              "dx": 8.4,
               "dy": 0.8,
-              "rot": 0.16,
-              "sx": 1.2,
-              "sy": 0.86,
+              "rot": 0.2,
+              "sx": 1.24,
+              "sy": 0.84,
               "ease": "easeOutBack"
             },
             {
               "t": 0.65,
-              "dx": 2.4,
+              "dx": 2.6,
               "dy": 0.2,
               "rot": 0.06,
               "sx": 1.04,
@@ -2406,16 +2425,31 @@
               "ease": "easeOut"
             }
           ],
+          "footL": [
+            { "t": 0, "dx": -1.8, "dy": 0.2 },
+            { "t": 0.28, "dx": -4.4, "dy": -0.4, "rot": -0.24, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "dy": 0, "rot": 0, "ease": "easeOut" }
+          ],
+          "footR": [
+            { "t": 0, "dx": 0.5, "dy": 0.8 },
+            { "t": 0.28, "dx": 4.8, "dy": -0.4, "rot": 0.22, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "dy": 0, "rot": 0, "ease": "easeOut" }
+          ],
+          "head": [
+            { "t": 0, "dx": -0.8, "dy": -0.4 },
+            { "t": 0.28, "dx": 1.4, "dy": -0.6, "rot": 0.14, "ease": "easeOut" },
+            { "t": 1, "dx": 0, "dy": 0, "rot": 0, "ease": "easeOut" }
+          ],
           "torso": [
             {
               "t": 0,
-              "dx": -1,
-              "rot": -0.08
+              "dx": -1.2,
+              "rot": -0.1
             },
             {
               "t": 0.28,
-              "dx": 2,
-              "rot": 0.16,
+              "dx": 2.4,
+              "rot": 0.2,
               "ease": "easeOutBack"
             },
             {
@@ -2428,16 +2462,19 @@
           "weapon": [
             {
               "t": 0,
-              "dx": -6.5,
+              "dx": -7.2,
               "dy": -0.2,
-              "rot": 0.06
+              "rot": 0.06,
+              "sx": 0.95
             },
             {
               "t": 0.28,
-              "dx": 12.5,
+              "dx": 14,
               "dy": 0.2,
-              "rot": -0.04,
-              "emissive": 0.8,
+              "rot": -0.03,
+              "sx": 1.42,
+              "sy": 0.84,
+              "emissive": 0.65,
               "emissiveColor": "#ffd166",
               "ease": "easeOutBack"
             },
@@ -2446,6 +2483,8 @@
               "dx": 0,
               "dy": 0,
               "rot": 0,
+              "sx": 1,
+              "sy": 1,
               "emissive": 0,
               "ease": "easeOut"
             }
@@ -2453,14 +2492,14 @@
           "cape": [
             {
               "t": 0,
-              "dx": 0,
-              "rot": 0
+              "dx": 0.6,
+              "rot": -0.08
             },
             {
               "t": 0.3,
-              "dx": -3.2,
+              "dx": -4.5,
               "rot": 0.42,
-              "sx": 1.22,
+              "sx": 1.35,
               "ease": "easeOut"
             },
             {

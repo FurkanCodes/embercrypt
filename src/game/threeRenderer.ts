@@ -140,7 +140,7 @@ export class ThreeHD2DRenderer {
       composer.setPixelRatio(dpr);
       composer.setSize(cssW, cssH);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(cssW, cssH), 0.28, 0.38, 0.84));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(cssW, cssH), 0.12, 0.18, 0.92));
       composer.addPass(new OutputPass());
       this.composer = composer;
     } catch {
@@ -584,6 +584,23 @@ export class ThreeHD2DRenderer {
           p.facing,
           p.aimAngle
         );
+
+        if ((pClipName === 'attack' || pClipName === 'cast') && pNormT >= 0.22 && pNormT <= 0.52) {
+          this.rigPool.acquire({
+            rig,
+            x: p.x,
+            y: p.dashTimer > 0 ? 3 : 0,
+            z: p.y,
+            facing: p.facing,
+            animTime: p.animTime,
+            moving: false,
+            clip: pClip,
+            clipTime: Math.max(0, pNormT - 0.11),
+            aimAngle: p.aimAngle,
+            alpha: 0.34,
+            tint: '#ffb35c',
+          });
+        }
 
         this.rigPool.acquire({
           rig,

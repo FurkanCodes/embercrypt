@@ -21,7 +21,7 @@
         },
         {
           "kind": "particles",
-          "count": 12,
+          "count": 10,
           "delay": 0,
           "duration": 0.26,
           "offsetForward": 20,
@@ -34,6 +34,23 @@
           "colorStart": "#ffd166",
           "colorEnd": "#ff6a28",
           "additive": true
+        },
+        {
+          "kind": "particles",
+          "count": 5,
+          "delay": 0.02,
+          "duration": 0.28,
+          "offsetForward": 22,
+          "liftY": 6,
+          "speedMin": 16,
+          "speedMax": 42,
+          "spreadAngle": 1.1,
+          "sizeStart": 3.4,
+          "sizeEnd": 1.6,
+          "gravity": -12,
+          "colorStart": "#8b81a6",
+          "colorEnd": "#494061",
+          "additive": false
         },
         {
           "kind": "light",
@@ -169,7 +186,7 @@
         },
         {
           "kind": "particles",
-          "count": 22,
+          "count": 20,
           "delay": 0.02,
           "duration": 0.55,
           "liftY": 8,
@@ -182,6 +199,22 @@
           "colorStart": "#fff2aa",
           "colorEnd": "#00e5ff",
           "additive": true
+        },
+        {
+          "kind": "particles",
+          "count": 10,
+          "delay": 0.04,
+          "duration": 0.58,
+          "liftY": 5,
+          "speedMin": 20,
+          "speedMax": 58,
+          "spreadAngle": 6.283,
+          "sizeStart": 4.2,
+          "sizeEnd": 2.2,
+          "gravity": -18,
+          "colorStart": "#7cdde8",
+          "colorEnd": "#3e4666",
+          "additive": false
         },
         {
           "kind": "light",
@@ -214,7 +247,7 @@
         },
         {
           "kind": "particles",
-          "count": 12,
+          "count": 10,
           "delay": 0,
           "duration": 0.24,
           "offsetForward": 12,
@@ -227,6 +260,23 @@
           "colorStart": "#ffd166",
           "colorEnd": "#ff5522",
           "additive": true
+        },
+        {
+          "kind": "particles",
+          "count": 7,
+          "delay": 0.02,
+          "duration": 0.3,
+          "offsetForward": 14,
+          "liftY": 7,
+          "speedMin": 18,
+          "speedMax": 48,
+          "spreadAngle": 1.0,
+          "sizeStart": 3.8,
+          "sizeEnd": 1.8,
+          "gravity": -14,
+          "colorStart": "#9b91b5",
+          "colorEnd": "#423a57",
+          "additive": false
         },
         {
           "kind": "light",
@@ -672,7 +722,7 @@
         },
         {
           "kind": "particles",
-          "count": 24,
+          "count": 20,
           "delay": 0.02,
           "duration": 0.46,
           "offsetForward": 14,
@@ -685,6 +735,23 @@
           "colorStart": "#ffd166",
           "colorEnd": "#ff112e",
           "additive": true
+        },
+        {
+          "kind": "particles",
+          "count": 10,
+          "delay": 0.04,
+          "duration": 0.48,
+          "offsetForward": 14,
+          "liftY": 5,
+          "speedMin": 24,
+          "speedMax": 68,
+          "spreadAngle": 6.283,
+          "sizeStart": 4.5,
+          "sizeEnd": 2.0,
+          "gravity": -16,
+          "colorStart": "#8b7088",
+          "colorEnd": "#382940",
+          "additive": false
         },
         {
           "kind": "light",
@@ -768,7 +835,7 @@
         },
         {
           "kind": "particles",
-          "count": 16,
+          "count": 14,
           "delay": 0.02,
           "duration": 0.34,
           "liftY": 6,
@@ -781,6 +848,22 @@
           "colorStart": "#ffd166",
           "colorEnd": "#b0152c",
           "additive": true
+        },
+        {
+          "kind": "particles",
+          "count": 8,
+          "delay": 0.04,
+          "duration": 0.38,
+          "liftY": 5,
+          "speedMin": 14,
+          "speedMax": 42,
+          "spreadAngle": 6.283,
+          "sizeStart": 3.8,
+          "sizeEnd": 1.8,
+          "gravity": -18,
+          "colorStart": "#7a6f94",
+          "colorEnd": "#362e4a",
+          "additive": false
         },
         {
           "kind": "light",

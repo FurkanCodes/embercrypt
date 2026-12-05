@@ -18,10 +18,14 @@ export class ThreeTextureCache {
   private readonly allOwned: THREE.Texture[] = [];
   public readonly glowTexture: THREE.CanvasTexture;
   public readonly whiteTexture: THREE.CanvasTexture;
+  public readonly pixelSparkTexture: THREE.CanvasTexture;
+  public readonly pixelSmokeTexture: THREE.CanvasTexture;
 
   constructor() {
     this.glowTexture = this.buildGlowTexture();
     this.whiteTexture = this.buildWhiteTexture();
+    this.pixelSparkTexture = this.buildPixelSparkTexture();
+    this.pixelSmokeTexture = this.buildPixelSmokeTexture();
   }
 
   public get(canvas: HTMLCanvasElement): THREE.CanvasTexture {
@@ -122,6 +126,84 @@ export class ThreeTextureCache {
     const tex = new THREE.CanvasTexture(c);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.allOwned.push(tex);
+    return tex;
+  }
+
+  /** Crisp 8x8 diamond pixel spark with hot center pixel & hard silhouette. */
+  private buildPixelSparkTexture(): THREE.CanvasTexture {
+    const pattern = [
+      '........',
+      '...##...',
+      '..#WW#..',
+      '.#WWWW#.',
+      '.#WWWW#.',
+      '..#WW#..',
+      '...##...',
+      '........',
+    ];
+    const c = document.createElement('canvas');
+    c.width = 8;
+    c.height = 8;
+    const g = c.getContext('2d')!;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const ch = pattern[y][x];
+        if (ch === '.') continue;
+        g.fillStyle = ch === 'W' ? '#ffffff' : '#ffd2a6';
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.allOwned.push(tex);
+    return tex;
+  }
+
+  /** Crisp 12x12 cel-shaded pixel puff with lit highlight, mid shadow, and 1px dark outline. */
+  private buildPixelSmokeTexture(): THREE.CanvasTexture {
+    const pattern = [
+      '....oooo....',
+      '..ooLLLLoo..',
+      '.oLLLLLLLLo.',
+      '.oLLLLLLMMo.',
+      'oLLLLLLMMMMo',
+      'oLLLLMMMMMMo',
+      'oLLLMMMMMMMo',
+      'oLLMMMMMSSSo',
+      '.oMMMMSSSSo.',
+      '.oMMSSSSSSo.',
+      '..ooSSSSoo..',
+      '....oooo....',
+    ];
+    const c = document.createElement('canvas');
+    c.width = 12;
+    c.height = 12;
+    const g = c.getContext('2d')!;
+    const pal: Record<string, string> = {
+      o: '#1b1426',
+      L: '#ffffff',
+      M: '#c9c2d8',
+      S: '#8f86a6',
+    };
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const col = pal[pattern[y][x]];
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     this.allOwned.push(tex);
