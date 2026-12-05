@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../assetUrl';
 
 export type RigPartName = 'cape' | 'footL' | 'footR' | 'torso' | 'head' | 'weapon';
 
@@ -70,7 +71,7 @@ export class RigAssetBank {
 
   public async load(): Promise<void> {
     if (this.ready) return;
-    const res = await fetch('/assets/sprites/manifest.json');
+    const res = await fetch(assetUrl('assets/sprites/manifest.json'));
     if (!res.ok) {
       throw new Error(`Failed to fetch sprite manifest (${res.status})`);
     }
@@ -94,8 +95,8 @@ export class RigAssetBank {
         if (!entry) continue;
         jobs.push(
           Promise.all([
-            loadPixelTexture(entry.file, false),
-            loadPixelTexture(entry.normalFile, true),
+            loadPixelTexture(assetUrl(entry.file), false),
+            loadPixelTexture(assetUrl(entry.normalFile), true),
           ]).then(([tex, normalTex]) => {
             this.ownedTextures.push(tex, normalTex);
             loadedParts[partName] = { ...entry, tex, normalTex };
@@ -107,8 +108,8 @@ export class RigAssetBank {
     for (const [propKey, entry] of Object.entries(manifest.props)) {
       jobs.push(
         Promise.all([
-          loadPixelTexture(entry.file, false),
-          loadPixelTexture(entry.normalFile, true),
+          loadPixelTexture(assetUrl(entry.file), false),
+          loadPixelTexture(assetUrl(entry.normalFile), true),
         ]).then(([tex, normalTex]) => {
           this.ownedTextures.push(tex, normalTex);
           this.props.set(propKey, { ...entry, tex, normalTex });

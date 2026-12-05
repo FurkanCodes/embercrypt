@@ -4,6 +4,7 @@ import '@fontsource/crimson-pro/700.css';
 import './ui/tokens.css';
 import './ui/components.css';
 import './style.css';
+import { assetUrl } from './game/assetUrl';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
@@ -37,6 +38,19 @@ const sound = new SoundEngine();
 const renderer = new GameRenderer();
 const sprites = getSprites();
 const net = new NetClient();
+
+document.documentElement.style.setProperty('--title-bg-image', `url("${assetUrl('assets/art/title-bg.png')}")`);
+if ('FontFace' in window) {
+  const displayFont = new FontFace(
+    'EmbercryptDisplay',
+    `url("${assetUrl('assets/fonts/EmbercryptDisplay.otf')}") format("opentype")`,
+    { weight: '400 900', style: 'normal', display: 'swap' }
+  );
+  displayFont
+    .load()
+    .then((loaded) => document.fonts.add(loaded))
+    .catch(() => {});
+}
 
 let activeCleanups: Array<() => void> = [];
 

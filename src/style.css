@@ -13,6 +13,7 @@
   --gold: var(--ec-gold-500);
   --bone: var(--ec-bone-100);
   --muted: var(--ec-bone-500);
+  --title-bg-image: none;
 }
 
 * {
@@ -78,7 +79,7 @@ body {
   padding: 24px 26px;
   background:
     linear-gradient(180deg, rgba(16, 13, 27, 0.86) 0%, rgba(11, 9, 19, 0.94) 100%),
-    url('/assets/art/title-bg.png') center / cover no-repeat;
+    var(--title-bg-image) center / cover no-repeat;
   border: 2px solid var(--wall-trim);
   box-shadow:
     inset 0 2px 0 rgba(115, 101, 153, 0.35),

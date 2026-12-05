@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../rooms';
@@ -79,7 +80,7 @@ export class HudOverlay3D {
     (['wand', 'scattergun', 'lance'] as WeaponId[]).forEach((id) => {
       const img = new Image();
       img.decoding = 'async';
-      img.src = `/assets/art/hero-${id}.png`;
+      img.src = assetUrl(`assets/art/hero-${id}.png`);
       img.onload = () => {
         this.paintedPortraits[id] = img;
       };

@@ -1,3 +1,4 @@
+import { assetUrl } from '../../game/assetUrl';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
 import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
@@ -154,7 +155,7 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
     const artWrap = document.createElement('div');
     artWrap.className = 'guild-hero-art-wrap';
     const artImg = document.createElement('img');
-    artImg.src = `/assets/art/hero-full-${h.id}.png`;
+    artImg.src = assetUrl(`assets/art/hero-full-${h.id}.png`);
     artImg.alt = h.heroName;
     artImg.className = 'guild-hero-full-img';
     artImg.decoding = 'async';

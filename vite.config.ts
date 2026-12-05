@@ -62,7 +62,16 @@ function embercryptStudioSavePlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: process.env.VITE_BASE || '/',
   plugins: [embercryptWsPlugin(), embercryptStudioSavePlugin()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(process.cwd(), 'index.html'),
+        studio: path.resolve(process.cwd(), 'studio.html'),
+      },
+    },
+  },
   server: {
     host: true,
   },

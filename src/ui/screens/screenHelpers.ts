@@ -1,3 +1,4 @@
+import { assetUrl } from '../../game/assetUrl';
 import { SoundEngine } from '../../game/audio';
 import { GameEngine } from '../../game/engine';
 import { SpriteBank } from '../../game/sprites';
@@ -15,7 +16,7 @@ export interface ScreenContext {
 
 export function createHeroPortrait(weaponId: WeaponId, cls: string): HTMLImageElement {
   const img = document.createElement('img');
-  img.src = `/assets/art/hero-${weaponId}.png`;
+  img.src = assetUrl(`assets/art/hero-${weaponId}.png`);
   img.alt = WEAPONS[weaponId].heroName;
   img.className = cls;
   img.decoding = 'async';

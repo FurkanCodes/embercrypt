@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../assetUrl';
 import {
   createArcaneSigilMaterial,
   createEnergyBeamMaterial,
@@ -163,7 +164,7 @@ export class ShaderVfxPool {
 
   public async loadSheets(): Promise<void> {
     if (this.sheetBank.size > 0 && this.atlasTex) return;
-    const res = await fetch('/assets/vfx/manifest.json');
+    const res = await fetch(assetUrl('assets/vfx/manifest.json'));
     if (!res.ok) return;
     const raw = (await res.json()) as {
       atlas: string;
@@ -193,7 +194,7 @@ export class ShaderVfxPool {
         resolve();
       };
       img.onerror = () => resolve();
-      img.src = raw.atlas;
+      img.src = assetUrl(raw.atlas);
     });
   }
 
