@@ -42,6 +42,13 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
   host.addShake(0.22, 3.2);
   const flareColor = p.stats.flareFreeze ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
   host.emitShockwave(p.x, p.y, radius * 1.25, 0.055, 0.42, flareColor);
+  const novaId =
+    p.weaponId === 'lance'
+      ? 'lance_flare_nova'
+      : p.weaponId === 'scattergun'
+        ? 'marauder_flare_nova'
+        : 'wand_flare_nova';
+  host.emitVfx(novaId, p.x, p.y, p.aimAngle, Math.min(1.5, radius / 62));
 
   host.flareRings.push({
     x: p.x,
@@ -114,6 +121,13 @@ export function triggerDashNova(host: EngineHost, p: Player): void {
   host.spawnBurst(p.x, p.y, 18, PALETTE.EMBER, 110);
   host.decals.push({ x: p.x, y: p.y, radius: 14, color: PALETTE.EMBER_DARK, alpha: 0.35 });
   host.emitShockwave(p.x, p.y, novaRadius * 1.2, 0.03, 0.28, PALETTE.EMBER);
+  const dashNovaId =
+    p.weaponId === 'lance'
+      ? 'lance_flare_nova'
+      : p.weaponId === 'scattergun'
+        ? 'marauder_flare_nova'
+        : 'wand_flare_nova';
+  host.emitVfx(dashNovaId, p.x, p.y, p.aimAngle, 0.72);
 
   for (let i = host.props.length - 1; i >= 0; i--) {
     const prop = host.props[i];
@@ -146,6 +160,7 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
       p.burnoutFlashTimer = 0.35;
       p.inOverdrive = false;
       host.emitSfx('burnout');
+      host.emitVfx('burnout_steam', p.x, p.y, 0, 1);
       host.addShake(0.18, 2.5);
       host.spawnBurst(p.x, p.y, 14, PALETTE.CRIMSON, 85);
       for (let s = 0; s < 6; s++) {
@@ -190,6 +205,7 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
     host.projectiles.push({
       id: allocId(),
       owner: 'player',
+      style: p.weaponId,
       x: p.x + Math.cos(angle) * muzzleDist,
       y: p.y + Math.sin(angle) * muzzleDist,
       vx: Math.cos(angle) * speed,
@@ -418,6 +434,15 @@ export function damageEnemy(
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
+
+  const hitVfxId = isCrit
+    ? 'crit_impact'
+    : attacker.weaponId === 'lance'
+      ? 'hit_spark_lance'
+      : attacker.weaponId === 'scattergun'
+        ? 'hit_spark_scatter'
+        : 'hit_spark_wand';
+  host.emitVfx(hitVfxId, enemy.x, enemy.y, Math.atan2(kbY, kbX), isCrit ? 1.15 : 0.85);
 
   host.spawnBurst(
     enemy.x,

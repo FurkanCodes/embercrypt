@@ -150,6 +150,7 @@ export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player)
   host.hitStopTimer = 0.045;
   host.addShake(0.26, 4);
   host.emitShockwave(barrel.x, barrel.y, blastRadius * 1.15, 0.042, 0.36, PALETTE.EMBER_BRIGHT);
+  host.emitVfx('barrel_explosion', barrel.x, barrel.y, 0, Math.min(1.5, blastRadius / 68));
 
   host.flareRings.push({
     x: barrel.x,

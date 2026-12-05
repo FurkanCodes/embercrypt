@@ -36,6 +36,7 @@ import {
   ShrineOption,
   SolarBeam,
   UpgradeDef,
+  VfxSpawnEvent,
   WeaponId,
 } from '../types';
 import { rollMerchantInventory } from '../upgrades';
@@ -102,6 +103,7 @@ export class GameEngine implements EngineHost {
   public pyrePillars: PyrePillar[] = [];
   public rollingKegs: RollingKeg[] = [];
   public solarBeams: SolarBeam[] = [];
+  public readonly vfxEvents: VfxSpawnEvent[] = [];
   public bossIntro: BossIntroState = {
     active: false,
     timer: 0,
@@ -897,6 +899,10 @@ export class GameEngine implements EngineHost {
         }
       });
     }
+  }
+
+  public emitVfx(id: string, x: number, y: number, angle = 0, scale = 1): void {
+    if (this.vfxEvents.length < 96) this.vfxEvents.push({ id, x, y, angle, scale });
   }
 
   public spawnBurst(x: number, y: number, count: number, color: string, speed: number): void {

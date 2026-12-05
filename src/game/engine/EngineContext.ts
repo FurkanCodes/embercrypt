@@ -21,6 +21,7 @@ import type {
   ScreenMode,
   ShockwaveEvent,
   SolarBeam,
+  VfxSpawnEvent,
 } from '../types';
 
 export interface EngineHost {
@@ -43,6 +44,7 @@ export interface EngineHost {
   pyrePillars: PyrePillar[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
+  vfxEvents: VfxSpawnEvent[];
   bossIntro: BossIntroState;
   pickups: Pickup[];
   props: Prop[];
@@ -79,6 +81,7 @@ export interface EngineHost {
   screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
 
   emitSfx(name: SfxName): void;
+  emitVfx(id: string, x: number, y: number, angle?: number, scale?: number): void;
   playSfxByName(name: string): void;
   setMode(next: ScreenMode): void;
   showBanner(text: string, duration?: number): void;

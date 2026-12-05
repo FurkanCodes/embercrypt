@@ -247,9 +247,28 @@ export interface Enemy {
   isDecoy?: boolean;
 }
 
+export type ProjectileStyle =
+  | 'wand'
+  | 'scattergun'
+  | 'lance'
+  | 'enemy_imp'
+  | 'enemy_skeleton'
+  | 'enemy_shade'
+  | 'enemy_seraph'
+  | 'enemy_warden';
+
+export interface VfxSpawnEvent {
+  id: string;
+  x: number;
+  y: number;
+  angle?: number;
+  scale?: number;
+}
+
 export interface Projectile {
   id: number;
   owner: 'player' | 'enemy';
+  style?: ProjectileStyle;
   x: number;
   y: number;
   vx: number;

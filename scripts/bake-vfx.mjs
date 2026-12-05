@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PixelCanvas, writePng } from './lib/pixelCanvas.mjs';
 import { buildAllVfxEffects } from './lib/vfxEffects.mjs';
@@ -38,7 +38,6 @@ function buildContactSheet(effect, scale = 4) {
     const x = pad + c * (cellW + pad);
     const y = pad + r * (cellH + pad);
     sheet.rect(x, y, cellW, cellH, '#161224');
-    // Border
     for (let bx = 0; bx < cellW; bx++) {
       sheet.px(x + bx, y, '#38304d');
       sheet.px(x + bx, y + cellH - 1, '#38304d');
@@ -56,31 +55,58 @@ function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   mkdirSync(PREVIEW_DIR, { recursive: true });
 
-  const effects = buildAllVfxEffects();
-  const manifest = { version: 1, sheets: {} };
-
-  for (const fx of effects) {
-    const strip = new PixelCanvas(fx.frameW * fx.frames, fx.frameH);
-    for (let i = 0; i < fx.frames; i++) {
-      blitScaled(strip, fx.canvases[i], i * fx.frameW, 0, 1);
+  // Clean legacy individual strip PNGs so public/assets/vfx/ holds only vfx_atlas.png + manifest.json
+  for (const name of readdirSync(OUT_DIR)) {
+    if (name.endsWith('.png') && name !== 'vfx_atlas.png') {
+      rmSync(join(OUT_DIR, name), { force: true });
     }
-    const stripFile = `${fx.id}.png`;
-    writePng(join(OUT_DIR, stripFile), strip);
+  }
+
+  const effects = buildAllVfxEffects();
+  const rowPad = 2;
+  let maxRowW = 0;
+  let totalH = rowPad;
+  for (const fx of effects) {
+    maxRowW = Math.max(maxRowW, fx.frameW * fx.frames);
+    totalH += fx.frameH + rowPad;
+  }
+  const atlasW = Math.ceil(maxRowW / 64) * 64;
+  const atlasH = Math.ceil(totalH / 64) * 64;
+  const atlas = new PixelCanvas(atlasW, atlasH);
+
+  const manifest = {
+    version: 2,
+    atlas: '/assets/vfx/vfx_atlas.png',
+    atlasW,
+    atlasH,
+    sheets: {},
+  };
+
+  let curY = rowPad;
+  for (const fx of effects) {
+    for (let i = 0; i < fx.frames; i++) {
+      blitScaled(atlas, fx.canvases[i], i * fx.frameW, curY, 1);
+    }
 
     const preview = buildContactSheet(fx, 4);
     writePng(join(PREVIEW_DIR, `${fx.id}_sheet.png`), preview);
 
     manifest.sheets[fx.id] = {
-      file: `/assets/vfx/${stripFile}`,
+      x: 0,
+      y: curY,
       frameW: fx.frameW,
       frameH: fx.frameH,
       frames: fx.frames,
       fps: fx.fps,
     };
+    curY += fx.frameH + rowPad;
   }
 
+  writePng(join(OUT_DIR, 'vfx_atlas.png'), atlas);
   writeFileSync(join(OUT_DIR, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`Baked ${effects.length} pixel VFX sprite sheets + 4x contact sheets -> public/assets/vfx/`);
+  console.log(
+    `Baked ${effects.length} pixel VFX sheets into single ${atlasW}x${atlasH} vfx_atlas.png + manifest.json (v2) + 4x contact sheets`
+  );
 }
 
 main();

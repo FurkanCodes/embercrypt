@@ -617,3 +617,114 @@ export function createSpriteSheetVfxMaterial(): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
   });
 }
+
+/**
+ * 1-draw-call InstancedMesh atlas sprite-sheet VFX shader with per-instance UV rect,
+ * RGB tint + Bayer 4x4 alpha fade. (Note: Three.js injects instanceMatrix automatically.)
+ */
+export function createInstancedSpriteSheetMaterial(atlasTex: THREE.Texture | null): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: atlasTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aUvRect;
+      attribute vec4 aTintAlpha;
+      attribute vec2 aPixelDim;
+      varying vec2 vLocalUv;
+      varying vec2 vAtlasUv;
+      varying vec4 vTintAlpha;
+      varying vec2 vPixelDim;
+
+      void main() {
+        vLocalUv = uv;
+        vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
+        vTintAlpha = aTintAlpha;
+        vPixelDim = aPixelDim;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec2 vLocalUv;
+      varying vec2 vAtlasUv;
+      varying vec4 vTintAlpha;
+      varying vec2 vPixelDim;
+      ${PIXEL_VFX_GLSL}
+
+      void main() {
+        vec4 texel = texture2D(uMap, vAtlasUv);
+        if (texel.a < 0.5) discard;
+        if (vTintAlpha.a < 0.99 && vTintAlpha.a < bayer4(floor(vLocalUv * vPixelDim))) discard;
+        gl_FragColor = vec4(texel.rgb * vTintAlpha.rgb, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/**
+ * 1-draw-call InstancedMesh crisp pixel-art projectile streak shader with per-instance
+ * silhouette variants:
+ *   0 = Wand arcane bolt comet (diamond head + fiery wake)
+ *   1 = Scattergun buckshot pellet (stout jagged slug)
+ *   2 = Solarian Lance piercing spear (needle lance with crisp white rim)
+ *   3 = Enemy hex bolt / orb
+ */
+export function createInstancedStreakMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      attribute vec4 aColorAlpha;
+      attribute float aStyle;
+      varying vec2 vUv;
+      varying vec4 vColorAlpha;
+      varying float vStyle;
+
+      void main() {
+        vUv = uv;
+        vColorAlpha = aColorAlpha;
+        vStyle = aStyle;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec4 vColorAlpha;
+      varying float vStyle;
+      ${PIXEL_VFX_GLSL}
+
+      void main() {
+        vec2 suv = vec2((floor(vUv.x * 24.0) + 0.5) / 24.0, (floor(vUv.y * 10.0) + 0.5) / 10.0);
+        float headX = suv.x;
+        float distY = abs(suv.y - 0.5) * 2.0;
+
+        float halfH = 0.0;
+        if (vStyle < 0.5) {
+          // Wand fireball comet
+          halfH = smoothstep(0.05, 0.95, headX) * 0.85;
+        } else if (vStyle < 1.5) {
+          // Scattergun chunky slug
+          halfH = step(0.18, headX) * (0.9 - headX * 0.25);
+        } else if (vStyle < 2.5) {
+          // Solarian Lance long needle spear
+          halfH = headX < 0.7 ? 0.25 + headX * 0.72 : max(0.0, (1.0 - headX) * 3.1);
+        } else {
+          // Enemy hex orb / talon dart
+          halfH = max(0.0, sin(clamp(headX, 0.0, 1.0) * 3.14159) * 0.92);
+        }
+
+        if (distY > halfH || vColorAlpha.a < 0.04) discard;
+        float core = step(distY, halfH * 0.42) * step(0.45, headX);
+        float rim = step(distY, halfH * 0.76);
+        vec3 baseCol = vColorAlpha.rgb;
+        vec3 finalCol = core > 0.5 ? vec3(1.0, 0.99, 0.92) : rim > 0.5 ? baseCol : baseCol * 0.45;
+        gl_FragColor = vec4(finalCol, vColorAlpha.a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}

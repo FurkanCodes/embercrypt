@@ -8,6 +8,7 @@ import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
+import { FloorLineBatch } from './hd2d/lineBatch';
 import { RigPool } from './hd2d/rigAnimator';
 import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, Room3DHandle } from './hd2d/roomGeometry';
@@ -61,20 +62,19 @@ export class ThreeHD2DRenderer {
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
 
   private lighting!: LightingRig;
   private billboardPool!: UprightBillboardPool;
   private rigPool!: RigPool;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
+  private lineBatch!: FloorLineBatch;
   private hudOverlay!: HudOverlay3D;
 
   private readonly worldGroup = new THREE.Group();
   private readonly entityGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
-  private readonly lineGroup = new THREE.Group();
-  private readonly lineGeometries: THREE.BufferGeometry[] = [];
-  private readonly lineMaterials: THREE.LineBasicMaterial[] = [];
 
   private readonly floorCanvas: HTMLCanvasElement;
   private readonly normalCanvas: HTMLCanvasElement;
@@ -91,7 +91,6 @@ export class ThreeHD2DRenderer {
 
   private readonly skyBolts: Array<{ id: number; x: number; z: number; life: number; maxLife: number; color: string }> = [];
   private readonly seenEruptions = new Set<number>();
-  private readonly seenShockwaves = new Set<number>();
   private readonly vfxRecipes = new VfxRecipePlayer();
   private readonly prevPlayerClips = new Map<string, PrevActorClipState>();
   private readonly prevEnemyClips = new Map<number, PrevActorClipState>();
@@ -119,7 +118,7 @@ export class ThreeHD2DRenderer {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup, this.lineGroup);
+    this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup);
 
     this.camera = new THREE.PerspectiveCamera(CAM_FOV, CANVAS_W / CANVAS_H, 20, 1200);
     this.updateCameraTransform(WORLD_W / 2, WORLD_H / 2);
@@ -129,6 +128,7 @@ export class ThreeHD2DRenderer {
     this.rigPool = new RigPool(this.entityGroup, 40);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
+    this.lineBatch = new FloorLineBatch(this.fxGroup);
 
     await Promise.all([
       this.rigBank.load().catch((err) => console.warn('Rig asset bank warning:', err)),
@@ -143,11 +143,16 @@ export class ThreeHD2DRenderer {
       composer.setPixelRatio(dpr);
       composer.setSize(cssW, cssH);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(cssW, cssH), 0.12, 0.18, 0.92));
+      const bloomW = Math.max(1, Math.floor(cssW / 2));
+      const bloomH = Math.max(1, Math.floor(cssH / 2));
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.12, 0.18, 0.92);
+      composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
+      this.bloomPass = bloomPass;
       this.composer = composer;
     } catch {
       this.composer = null;
+      this.bloomPass = null;
     }
   }
 
@@ -159,6 +164,9 @@ export class ThreeHD2DRenderer {
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(cssW, cssH);
+      if (this.bloomPass) {
+        this.bloomPass.setSize(Math.max(1, Math.floor(cssW / 2)), Math.max(1, Math.floor(cssH / 2)));
+      }
     }
     this.hudOverlay?.resize(cssW, cssH, dpr);
   }
@@ -182,39 +190,13 @@ export class ThreeHD2DRenderer {
   }
 
   public describePerf(engine: GameEngine): string[] {
+    const vfx = this.vfxPool?.getActiveCounts() ?? { sheets: 0, streaks: 0, shaders: 0 };
+    const draws = this.renderer?.info.render.calls ?? 0;
     return [
-      `renderer ThreeJS HD-2D Pixel Art (46° pitch)`,
+      `renderer ThreeJS HD-2D Instanced (draws ${draws})`,
       `rigsReady ${this.rigBank.ready}  pillars ${this.roomHandle?.pillars.length ?? 0}`,
-      `enemies ${engine.enemies.length}  proj ${engine.projectiles.length}  particles ${engine.particles.length}`,
+      `enemies ${engine.enemies.length}  proj ${engine.projectiles.length}  particles ${engine.particles.length}  vfxSht ${vfx.sheets} strk ${vfx.streaks} fx ${this.fxPool?.getActiveCount() ?? 0}`,
     ];
-  }
-
-  private clearLines(): void {
-    while (this.lineGroup.children.length > 0) {
-      this.lineGroup.remove(this.lineGroup.children[0]);
-    }
-    for (const g of this.lineGeometries) g.dispose();
-    for (const m of this.lineMaterials) m.dispose();
-    this.lineGeometries.length = 0;
-    this.lineMaterials.length = 0;
-  }
-
-  private drawFloorLine(points: THREE.Vector3[], color: string | number, alpha = 1): void {
-    if (points.length < 2) return;
-    const geo = new THREE.BufferGeometry().setFromPoints(points);
-    const mat = new THREE.LineBasicMaterial({ color, transparent: alpha < 1, opacity: alpha });
-    this.lineGeometries.push(geo);
-    this.lineMaterials.push(mat);
-    this.lineGroup.add(new THREE.Line(geo, mat));
-  }
-
-  private drawRingFloor(x: number, z: number, r: number, color: string | number, alpha: number, y = 0.28): void {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      pts.push(new THREE.Vector3(x + Math.cos(a) * r, y, z + Math.sin(a) * r));
-    }
-    this.drawFloorLine(pts, color, alpha);
   }
 
   private tickSkyBolts(engine: GameEngine, dt: number): void {
@@ -225,33 +207,17 @@ export class ThreeHD2DRenderer {
     for (const pil of engine.pyrePillars) {
       if (pil.erupted && !this.seenEruptions.has(pil.id)) {
         this.seenEruptions.add(pil.id);
-        this.vfxRecipes.spawn('pyre_eruption', pil.x, pil.y, { scale: pil.empowered ? 1.25 : 0.95 });
         this.skyBolts.push({
           id: pil.id,
           x: pil.x,
           z: pil.y,
           life: 0.34,
           maxLife: 0.34,
-          color: pil.empowered ? PALETTE.CYAN : '#3de8ff',
-        });
-      }
-    }
-    for (const sw of engine.shockwaves) {
-      if (sw.maxRadius >= 55 && !this.seenShockwaves.has(sw.id)) {
-        this.seenShockwaves.add(sw.id);
-        this.vfxRecipes.spawn('flare_nova', sw.x, sw.y, { scale: Math.min(1.5, sw.maxRadius / 62) });
-        this.skyBolts.push({
-          id: sw.id,
-          x: sw.x,
-          z: sw.y,
-          life: 0.3,
-          maxLife: 0.3,
-          color: sw.color === PALETTE.EMBER || sw.color === PALETTE.EMBER_BRIGHT ? PALETTE.CYAN : sw.color,
+          color: pil.empowered ? PALETTE.CYAN : '#ffe066',
         });
       }
     }
     if (this.seenEruptions.size > 64) this.seenEruptions.clear();
-    if (this.seenShockwaves.size > 64) this.seenShockwaves.clear();
   }
 
   public render(engine: GameEngine): void {
@@ -290,6 +256,11 @@ export class ThreeHD2DRenderer {
     this.updateCameraTransform(focusX, focusZ);
 
     perf.begin('entities');
+    for (let i = 0; i < engine.vfxEvents.length; i++) {
+      const ev = engine.vfxEvents[i];
+      this.vfxRecipes.spawn(ev.id, ev.x, ev.y, { angle: ev.angle, scale: ev.scale });
+    }
+    engine.vfxEvents.length = 0;
     this.vfxRecipes.update(dt);
     this.tickSkyBolts(engine, dt);
     const vfxLights = this.renderSceneEntities(engine, dt);
@@ -376,7 +347,7 @@ export class ThreeHD2DRenderer {
     this.rigPool.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
-    this.clearLines();
+    this.lineBatch.beginFrame();
 
     if (this.lastTrackedRoomVersion !== engine.roomVersion || engine.mode !== 'playing') {
       this.prevEnemyClips.clear();
@@ -415,7 +386,7 @@ export class ThreeHD2DRenderer {
           prop.lit ? this.sprites.torchLit[litIdx] : this.sprites.torchUnlit
         );
         if (prop.lit) {
-          this.drawRingFloor(prop.x, prop.y, lightPoolR, PALETTE.EMBER_BRIGHT, poolAlpha);
+          this.lineBatch.addRing(prop.x, prop.y, lightPoolR, PALETTE.EMBER_BRIGHT, poolAlpha, 0.28, 24);
           const flick = Math.sin(engine.time * 11 + prop.id * 3) * 4;
           this.fxPool.acquire({
             tex: glowTex,
@@ -754,13 +725,9 @@ export class ThreeHD2DRenderer {
       }
       if (e.state === 'windup') {
         if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {
-          this.drawFloorLine(
-            [new THREE.Vector3(e.x, 1.5, e.y), new THREE.Vector3(e.telegraphX, 1.5, e.telegraphY)],
-            '#ff2640',
-            0.9
-          );
+          this.lineBatch.addSegment(e.x, 1.5, e.y, e.telegraphX, 1.5, e.telegraphY, '#ff2640', 0.9);
         } else {
-          this.drawRingFloor(e.x, e.y, e.radius + 6, '#ff5c33', 0.9, 0.8);
+          this.lineBatch.addRing(e.x, e.y, e.radius + 6, '#ff5c33', 0.9, 0.8, 20);
         }
       }
     }
@@ -780,8 +747,16 @@ export class ThreeHD2DRenderer {
             age: 0,
             duration: dur,
           });
-          this.vfxRecipes.spawn('enemy_death_dissolve', prev.x, prev.z, {
-            scale: prev.rigId.startsWith('boss') ? 1.6 : 1,
+          const deathVfxId =
+            prev.rigId === 'slime' || prev.rigId === 'mini_slime'
+              ? 'slime_death'
+              : prev.rigId === 'shade' || prev.rigId === 'bossShade'
+                ? 'shade_blink_rift'
+                : prev.rigId === 'bossSeraph'
+                  ? 'seraph_radiant_nova'
+                  : 'enemy_death_dissolve';
+          this.vfxRecipes.spawn(deathVfxId, prev.x, prev.z, {
+            scale: prev.rigId.startsWith('boss') ? 1.5 : 1,
           });
         }
       }
@@ -837,11 +812,7 @@ export class ThreeHD2DRenderer {
       const ex = beam.originX + Math.cos(beam.angle) * beam.length;
       const ey = beam.originY + Math.sin(beam.angle) * beam.length;
       if (beam.telegraph > 0) {
-        this.drawFloorLine(
-          [new THREE.Vector3(beam.originX, 6, beam.originY), new THREE.Vector3(ex, 6, ey)],
-          PALETTE.CYAN,
-          0.75
-        );
+        this.lineBatch.addSegment(beam.originX, 6, beam.originY, ex, 6, ey, PALETTE.CYAN, 0.75);
       } else {
         const fade = Math.min(1, beam.life * 2);
         this.vfxPool.spawnFloorBeam(
@@ -880,19 +851,51 @@ export class ThreeHD2DRenderer {
       }
     }
 
-    // Tapered Projectile Streaks
+    // Instanced Per-Character Projectile Streaks (1 draw call)
     for (const proj of engine.projectiles) {
       const ang = Math.atan2(proj.vy, proj.vx);
-      const streakLen = proj.owner === 'player' ? proj.radius * 5.5 : proj.radius * 3.6;
+      let streakLen = proj.radius * 4.5;
+      let streakW = proj.radius * 2.2;
+      let col: string = proj.color;
+      let styleIdx = 3;
+      if (proj.style === 'lance') {
+        styleIdx = 2;
+        streakLen = proj.radius * 7.8;
+        streakW = proj.radius * 2.1;
+        col = '#4deeea';
+      } else if (proj.style === 'scattergun') {
+        styleIdx = 1;
+        streakLen = proj.radius * 3.8;
+        streakW = proj.radius * 2.8;
+        col = '#ff7b29';
+      } else if (proj.style === 'wand') {
+        styleIdx = 0;
+        streakLen = proj.radius * 5.2;
+        streakW = proj.radius * 2.5;
+        col = proj.isCrit ? '#ffe066' : '#ff942e';
+      } else if (proj.owner === 'player') {
+        styleIdx = 0;
+        streakLen = proj.radius * 5.2;
+      } else {
+        styleIdx = 3;
+        streakLen = proj.radius * 3.6;
+        col =
+          proj.style === 'enemy_shade'
+            ? '#9d6bff'
+            : proj.style === 'enemy_seraph'
+              ? '#ffd166'
+              : '#ff1f44';
+      }
       this.vfxPool.spawnStreak(
         proj.x - Math.cos(ang) * (streakLen * 0.25),
         8,
         proj.y - Math.sin(ang) * (streakLen * 0.25),
         streakLen,
-        proj.radius * 2.4,
+        streakW,
         ang,
-        proj.owner === 'player' ? '#ff942e' : '#ff1f44',
-        0.95
+        col,
+        0.96,
+        styleIdx
       );
     }
 
@@ -966,6 +969,7 @@ export class ThreeHD2DRenderer {
     this.rigPool.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
+    this.lineBatch.endFrame();
     return vfxLights;
   }
 
@@ -977,8 +981,8 @@ export class ThreeHD2DRenderer {
     this.rigBank.dispose();
     this.fxPool?.dispose();
     this.vfxPool?.dispose();
+    this.lineBatch?.dispose();
     this.roomHandle?.dispose();
-    this.clearLines();
     this.texCache.dispose();
     this.composer?.dispose();
     this.renderer?.dispose();

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../rooms';
-import { BiomeId } from '../types';
+import { BiomeId, Prop } from '../types';
 import { BiomeLightSpot } from './textures';
 import { VfxDynamicLight } from './vfxRecipes';
 
@@ -55,6 +55,7 @@ export class LightingRig {
   private readonly hemi: THREE.HemisphereLight;
   private readonly dir: THREE.DirectionalLight;
   private readonly pointPool: THREE.PointLight[] = [];
+  private readonly scratchTorches: Prop[] = [];
   private activeBiome: BiomeId | null = null;
 
   constructor(private readonly scene: THREE.Scene) {
@@ -171,14 +172,16 @@ export class LightingRig {
       pushPoint(ring.x, 18, ring.y, ring.color, 135 * a, ring.maxRadius * 1.7);
     }
 
-    // Nearest lit torches sorted toward camera focus
+    // Nearest lit torches sorted toward camera focus (zero per-frame heap allocation)
     const cx = engine.camX + CANVAS_W / 2;
     const cz = engine.camY + CANVAS_H / 2;
-    const litTorches = engine.props
-      .filter((p) => p.kind === 'torch' && p.lit)
-      .sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
+    this.scratchTorches.length = 0;
+    for (const pr of engine.props) {
+      if (pr.kind === 'torch' && pr.lit) this.scratchTorches.push(pr);
+    }
+    this.scratchTorches.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
 
-    for (const torch of litTorches) {
+    for (const torch of this.scratchTorches) {
       if (idx >= this.pointPool.length - 1) break;
       const flicker = 0.88 + 0.14 * Math.sin(engine.time * 11 + torch.id * 3);
       pushPoint(torch.x, 18, torch.y, PALETTE.EMBER, 82 * flicker, 145);

@@ -1,6 +1,6 @@
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
-import { Enemy, Player, Prop } from '../types';
+import { Enemy, Player, ProjectileStyle, Prop } from '../types';
 import { updateBossEntity } from './bosses';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
@@ -47,11 +47,13 @@ export function spawnEnemyProjectile(
   angle: number,
   speed: number,
   damage: number,
-  color: string
+  color: string,
+  style: ProjectileStyle = 'enemy_skeleton'
 ): void {
   host.projectiles.push({
     id: allocId(),
     owner: 'enemy',
+    style,
     x,
     y,
     vx: Math.cos(angle) * speed,
@@ -129,7 +131,8 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
         if (e.stateTimer <= 0) {
           const ang = Math.atan2(target.y - e.y, target.x - e.x);
-          spawnEnemyProjectile(host, e.x, e.y, ang, 148, 1, PALETTE.EMBER);
+          spawnEnemyProjectile(host, e.x, e.y, ang, 148, 1, PALETTE.EMBER, 'enemy_imp');
+          host.emitVfx('imp_cast_flare', e.x, e.y, ang, 0.85);
           e.state = 'chase';
           e.stateTimer = 1.35 + Math.random() * 0.5;
         }
@@ -169,6 +172,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       if (huntingTorch && td < 14) {
         huntingTorch.lit = false;
         host.emitSfx('torchSnuff');
+        host.emitVfx('shade_blink_rift', huntingTorch.x, huntingTorch.y, 0, 0.85);
         host.spawnBurst(huntingTorch.x, huntingTorch.y, 10, PALETTE.VIOLET, 60);
       }
     } else if (e.kind === 'skeleton') {
@@ -195,7 +199,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
         if (e.stateTimer <= 0) {
           const ang = Math.atan2(target.y - e.y, target.x - e.x);
-          spawnEnemyProjectile(host, e.x, e.y, ang, 138, 1, PALETTE.CRIMSON);
+          spawnEnemyProjectile(host, e.x, e.y, ang, 138, 1, PALETTE.CRIMSON, 'enemy_skeleton');
           e.state = 'chase';
           e.stateTimer = 1.6 + Math.random() * 0.6;
         }
@@ -246,8 +250,8 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         }
       }
     } else if (e.kind === 'boss') {
-      updateBossEntity(host, e, dt, target, nx, ny, slowMult, (px, py, ang, spd, dmg, col) =>
-        spawnEnemyProjectile(host, px, py, ang, spd, dmg, col)
+      updateBossEntity(host, e, dt, target, nx, ny, slowMult, (px, py, ang, spd, dmg, col, st) =>
+        spawnEnemyProjectile(host, px, py, ang, spd, dmg, col, st)
       );
     }
 

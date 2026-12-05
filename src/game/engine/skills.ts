@@ -96,6 +96,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
     host.hitStopTimer = 0.04;
     host.addShake(0.24, 3.8);
     host.emitShockwave(bx, by, rad * 1.15, 0.042, 0.34, PALETTE.EMBER_BRIGHT);
+    host.emitVfx('keg_detonation', bx, by, 0, Math.min(1.4, rad / 62));
     host.flareRings.push({
       x: bx,
       y: by,
@@ -150,6 +151,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
         host.emitSfx('flareNova');
         host.addShake(0.18, 2.8);
+        host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, pillar.empowered ? 1.25 : 0.95);
         host.emitShockwave(
           pillar.x,
           pillar.y,
@@ -192,6 +194,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
             host.projectiles.push({
               id: allocId(),
               owner: 'player',
+              style: 'wand',
               x: pillar.x,
               y: pillar.y,
               vx: Math.cos(ang) * 235,
@@ -310,6 +313,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         host.projectiles.push({
           id: allocId(),
           owner: 'player',
+          style: 'lance',
           x: proj.x,
           y: proj.y,
           vx: Math.cos(ang) * spd,
@@ -330,6 +334,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
       }
 
       host.emitSfx('parryReflect');
+      host.emitVfx('aegis_parry_counter', proj.x, proj.y, baseReflectAng, p.aegisEmpowered ? 1.25 : 1);
       host.hitStopTimer = 0.035;
       host.addShake(0.12, 2.5);
       host.emitShockwave(proj.x, proj.y, 44, 0.025, 0.24, PALETTE.CYAN);

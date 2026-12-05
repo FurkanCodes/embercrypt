@@ -1,43 +1,156 @@
 {
-  "version": 1,
+  "version": 2,
+  "atlas": "/assets/vfx/vfx_atlas.png",
+  "atlasW": 640,
+  "atlasH": 1152,
   "sheets": {
+    "wand_rune_bolt": {
+      "x": 0,
+      "y": 2,
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 20
+    },
+    "pyre_column": {
+      "x": 0,
+      "y": 52,
+      "frameW": 48,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "wand_flame_blink": {
+      "x": 0,
+      "y": 118,
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 20
+    },
+    "cinder_supernova": {
+      "x": 0,
+      "y": 168,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 16
+    },
+    "scatter_cone": {
+      "x": 0,
+      "y": 234,
+      "frameW": 64,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 22
+    },
     "ember_explosion": {
-      "file": "/assets/vfx/ember_explosion.png",
+      "x": 0,
+      "y": 284,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "marauder_thruster": {
+      "x": 0,
+      "y": 350,
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 20
+    },
+    "shrapnel_nova": {
+      "x": 0,
+      "y": 400,
       "frameW": 64,
       "frameH": 64,
       "frames": 10,
       "fps": 18
     },
     "lance_smear": {
-      "file": "/assets/vfx/lance_smear.png",
+      "x": 0,
+      "y": 466,
       "frameW": 64,
       "frameH": 48,
       "frames": 8,
       "fps": 22
     },
-    "warden_cleave": {
-      "file": "/assets/vfx/warden_cleave.png",
-      "frameW": 64,
-      "frameH": 64,
-      "frames": 10,
-      "fps": 20
-    },
-    "pyre_column": {
-      "file": "/assets/vfx/pyre_column.png",
-      "frameW": 48,
-      "frameH": 64,
-      "frames": 10,
-      "fps": 18
-    },
-    "shadow_rift": {
-      "file": "/assets/vfx/shadow_rift.png",
+    "aegis_dome": {
+      "x": 0,
+      "y": 516,
       "frameW": 64,
       "frameH": 64,
       "frames": 8,
       "fps": 18
     },
+    "aegis_parry_burst": {
+      "x": 0,
+      "y": 582,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 8,
+      "fps": 24
+    },
+    "solar_lance_nova": {
+      "x": 0,
+      "y": 648,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "slime_splat": {
+      "x": 0,
+      "y": 714,
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 18
+    },
+    "seismic_slam": {
+      "x": 0,
+      "y": 764,
+      "frameW": 64,
+      "frameH": 48,
+      "frames": 8,
+      "fps": 18
+    },
+    "shadow_rift": {
+      "x": 0,
+      "y": 814,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 8,
+      "fps": 20
+    },
+    "warden_cleave": {
+      "x": 0,
+      "y": 880,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 18
+    },
+    "solar_cross_nova": {
+      "x": 0,
+      "y": 946,
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 10,
+      "fps": 16
+    },
+    "impact_star": {
+      "x": 0,
+      "y": 1012,
+      "frameW": 48,
+      "frameH": 48,
+      "frames": 6,
+      "fps": 24
+    },
     "death_poof": {
-      "file": "/assets/vfx/death_poof.png",
+      "x": 0,
+      "y": 1062,
       "frameW": 48,
       "frameH": 48,
       "frames": 8,

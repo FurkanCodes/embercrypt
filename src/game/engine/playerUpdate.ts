@@ -355,6 +355,14 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.dashDirY = Math.sin(p.aimAngle);
     }
     host.emitSfx('dash');
+    const dashAng = Math.atan2(p.dashDirY, p.dashDirX);
+    if (p.weaponId === 'wand') {
+      host.emitVfx('wand_flame_dash', p.x, p.y, dashAng, 1);
+    } else if (p.weaponId === 'scattergun') {
+      host.emitVfx('marauder_blast_dash', p.x, p.y, dashAng + Math.PI, 1);
+    } else {
+      host.emitVfx('lance_solar_dash', p.x, p.y, dashAng, 1);
+    }
     host.spawnBurst(p.x, p.y, 10, PALETTE.CYAN, 65);
     kindleNearbyTorches(host, p.x, p.y, p.stats.ashVeil ? 54 : 26);
     if (p.stats.dashNova) {

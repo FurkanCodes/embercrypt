@@ -149,9 +149,19 @@ function detHash(seed: number): number {
   return s - Math.floor(s);
 }
 
+const HEX_INT_CACHE = new Map<string, number>();
+
+function hexToInt(hex: string): number {
+  let cached = HEX_INT_CACHE.get(hex);
+  if (cached !== undefined) return cached;
+  cached = parseInt(hex.replace('#', ''), 16) || 0xffffff;
+  HEX_INT_CACHE.set(hex, cached);
+  return cached;
+}
+
 function lerpHex(hexA: string, hexB: string, t: number): number {
-  const a = parseInt(hexA.replace('#', ''), 16) || 0xffffff;
-  const b = parseInt(hexB.replace('#', ''), 16) || 0xffffff;
+  const a = hexToInt(hexA);
+  const b = hexToInt(hexB);
   const ar = (a >> 16) & 255;
   const ag = (a >> 8) & 255;
   const ab = a & 255;
@@ -386,7 +396,7 @@ export class VfxRecipePlayer {
     opts?: { angle?: number; scale?: number }
   ): void {
     if (!getVfxRecipe(recipeId)) return;
-    if (this.active.length > 48) this.active.shift();
+    if (this.active.length > 96) this.active.shift();
     this.active.push({
       recipeId,
       x,

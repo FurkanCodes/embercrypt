@@ -2130,6 +2130,11 @@
           {
             "t": 0.22,
             "type": "hitFrame"
+          },
+          {
+            "t": 0.22,
+            "type": "vfx",
+            "id": "wand_bolt_cast"
           }
         ]
       },
@@ -2378,7 +2383,7 @@
           {
             "t": 0.36,
             "type": "vfx",
-            "id": "scatter_muzzle_blast"
+            "id": "keg_toss_flare"
           }
         ]
       }
