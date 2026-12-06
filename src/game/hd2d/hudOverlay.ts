@@ -74,6 +74,7 @@ export class HudOverlay3D {
     this.monumentCanvas.className = 'hud-overlay-canvas';
     this.mctx = this.monumentCanvas.getContext('2d')!;
 
+    this.monumentCanvas.style.display = 'none';
     this.stage.appendChild(this.uiCanvas);
     this.stage.appendChild(this.monumentCanvas);
     this.preloadPortraits();
@@ -105,6 +106,11 @@ export class HudOverlay3D {
       c.height = Math.max(1, Math.round(cssH * dpr));
     }
     this.monumentKey = '';
+
+    // Subtle Guildrun foreground vignette corners. A CSS background is painted once, not every frame.
+    const inner = Math.round(Math.min(cssW, cssH) * 0.38);
+    const outer = Math.round(Math.max(cssW, cssH) * 0.65);
+    this.uiCanvas.style.background = `radial-gradient(circle at 50% 49%, rgba(6, 5, 10, 0) ${inner}px, rgba(6, 5, 10, 0.52) ${outer}px)`;
   }
 
   private projectToLogical(wx: number, wy: number, wz: number, cam: THREE.Camera): { x: number; y: number } {
@@ -152,20 +158,6 @@ export class HudOverlay3D {
 
     const showHud = !isMenuMode(engine.mode);
     const livingCount = Math.max(1, engine.players.filter((pl) => !pl.downed).length);
-
-    // Subtle Guildrun foreground vignette corners
-    const cornerG = ctx.createRadialGradient(
-      this.viewW * 0.5,
-      this.viewH * 0.48,
-      Math.min(this.viewW, this.viewH) * 0.38,
-      this.viewW * 0.5,
-      this.viewH * 0.5,
-      Math.max(this.viewW, this.viewH) * 0.65
-    );
-    cornerG.addColorStop(0, 'rgba(6, 5, 10, 0)');
-    cornerG.addColorStop(1, 'rgba(6, 5, 10, 0.52)');
-    ctx.fillStyle = cornerG;
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     // 1. 3D-Projected Door Labels & Interact Prompts
     engine.room.doors.forEach((door, doorIdx) => {
@@ -539,6 +531,8 @@ export class HudOverlay3D {
       mctx.restore();
     }
     this.monumentHadContent = needsMonument;
+    // An empty full-window layer still costs the browser a full-window blend.
+    this.monumentCanvas.style.display = needsMonument ? 'block' : 'none';
   }
 
   public destroy(): void {

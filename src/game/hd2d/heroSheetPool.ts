@@ -165,6 +165,7 @@ export class HeroSpriteSheetPool {
       alphaTest: 0.42,
       side: THREE.DoubleSide,
       transparent: false,
+      forceSinglePass: true,
     });
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.castShadow = true;
@@ -176,6 +177,7 @@ export class HeroSpriteSheetPool {
       alphaTest: 0.42,
       side: THREE.DoubleSide,
       transparent: false,
+      forceSinglePass: true,
     });
     const weaponMesh = new THREE.Mesh(this.weaponGeo, weaponMat);
     weaponMesh.castShadow = false;
@@ -277,11 +279,9 @@ export class HeroSpriteSheetPool {
     if (showHybridWeapon && opts.weaponSpec && opts.aimAngle !== undefined) {
       const ws = opts.weaponSpec;
       const wm = entry.weaponMat;
-      if (wm.map !== ws.tex) {
-        wm.map = ws.tex;
-        wm.normalMap = ws.normalTex;
-        wm.needsUpdate = true;
-      }
+      if (!wm.map || !wm.normalMap !== !ws.normalTex) wm.needsUpdate = true;
+      wm.map = ws.tex;
+      wm.normalMap = ws.normalTex;
       if (wm.transparent !== isTrans) {
         wm.transparent = isTrans;
         wm.alphaTest = isTrans ? 0.08 : 0.42;

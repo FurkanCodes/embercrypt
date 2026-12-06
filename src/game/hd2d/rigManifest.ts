@@ -129,6 +129,10 @@ export class RigAssetBank {
     return this.props.get(key);
   }
 
+  public textures(): readonly THREE.Texture[] {
+    return this.ownedTextures;
+  }
+
   public dispose(): void {
     for (const tex of this.ownedTextures) {
       tex.dispose();

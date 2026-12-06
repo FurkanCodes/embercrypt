@@ -516,6 +516,21 @@ export class ShaderVfxPool {
     this.sheetDimData[dimBase + 1] = def.frameH;
   }
 
+  /** Draws one of every effect so its shader is ready before the first shot. */
+  public spawnWarmupSet(x: number, z: number): void {
+    const c = '#ffffff';
+    this.spawnVortex(x, 1, z, 12, 0.3, c, c, 1, 0);
+    this.spawnSigil(x, z, 12, c, 1, 0);
+    this.spawnFloorBeam(x, z, 0, 20, 8, c, c, 1, 0);
+    this.spawnSegmentBolt(x, z, x + 20, z, c, 1, 0, 1);
+    this.spawnStreak(x, 8, z, 12, 6, 0, c, 1);
+    this.spawnSlashArc(x, 1, z, 12, 0, 0.3, c, c, 1);
+    this.spawnShockwaveRing(x, 1, z, 12, 0.3, c, c, 1, 0);
+    this.spawnGroundScorch(x, z, 12, 0.3, c, c, 1, 0);
+    const sheet = this.sheetBank.keys().next().value;
+    if (sheet) this.spawnSpriteSheet(sheet, x, 8, z, 12, 0, 0.3);
+  }
+
   public endFrame(): void {
     this.vortices.endFrame();
     this.sigils.endFrame();

@@ -131,6 +131,8 @@ function openSettings(): void {
         if (boost !== getSettings().performanceBoost) {
           boost = !boost;
           resizeCanvas();
+          // The boost changes the lighting setup, which needs its own set of shaders.
+          renderer.warmUp(engine);
         }
       },
       onClose: closeSettings,
@@ -355,6 +357,7 @@ async function boot(): Promise<void> {
   sound.prewarm();
   await document.fonts.ready.catch(() => {});
   resizeCanvas();
+  renderer.warmUp(engine);
   renderOverlay(engine.mode);
 
   perf.info = () => renderer.describePerf(engine);

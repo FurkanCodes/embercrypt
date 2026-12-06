@@ -47,6 +47,8 @@ export class UprightBillboardPool {
       alphaTest: 0.18,
       side: THREE.DoubleSide,
       transparent: false,
+      // The quad is flat, so three.js's back-then-front double pass would only redraw it.
+      forceSinglePass: true,
     });
     const m = new THREE.Mesh(this.geo, mat);
     m.visible = false;
@@ -69,11 +71,11 @@ export class UprightBillboardPool {
     this.cursor++;
 
     const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.map !== opts.tex || mat.normalMap !== (opts.normalTex ?? null)) {
-      mat.map = opts.tex;
-      mat.normalMap = opts.normalTex ?? null;
-      mat.needsUpdate = true;
-    }
+    const normalTex = opts.normalTex ?? null;
+    // Swapping one texture for another keeps the same shader; only adding or removing one needs a new one.
+    if (!mat.map || !mat.normalMap !== !normalTex) mat.needsUpdate = true;
+    mat.map = opts.tex;
+    mat.normalMap = normalTex;
 
     const alpha = opts.alpha ?? 1;
     const isTrans = alpha < 0.99;

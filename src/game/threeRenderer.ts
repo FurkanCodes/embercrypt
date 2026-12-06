@@ -10,9 +10,10 @@ import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './h
 import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
+import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { RigPool } from './hd2d/rigAnimator';
 import { RigAssetBank } from './hd2d/rigManifest';
-import { buildRoom3D, Room3DHandle } from './hd2d/roomGeometry';
+import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
 import { VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
@@ -46,6 +47,15 @@ const CAM_DIST = 266;
 const BASE_ASPECT = CANVAS_W / CANVAS_H;
 /** Beyond this the camera starts to see past the far wall toward the horizon. */
 const MAX_VERTICAL_FOV = 55;
+/**
+ * Most pixels the 3D scene renders, whatever the window size; the browser scales
+ * the result up and the HUD stays at full resolution. Every pixel is lit by up to
+ * 12 lights, so native 4K costs four times as much for little visible gain.
+ */
+const MAX_SCENE_PIXELS = 1920 * 1200;
+const BOOST_SCENE_PIXELS = 1280 * 800;
+const MIN_SCENE_PIXELS = 854 * 480;
+const MAX_BLOOM_W = 960;
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 function isMenuBgMode(mode: GameEngine['mode']): boolean {
@@ -68,6 +78,9 @@ export class ThreeHD2DRenderer {
   private camera!: THREE.PerspectiveCamera;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private readonly governor = new ResolutionGovernor();
+  private cssW = CANVAS_W;
+  private cssH = CANVAS_H;
 
   private lighting!: LightingRig;
   private billboardPool!: UprightBillboardPool;
@@ -86,6 +99,7 @@ export class ThreeHD2DRenderer {
   private readonly normalCanvas: HTMLCanvasElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private roomHandle: Room3DHandle | null = null;
+  private shaderKeeperRoom: Room3DHandle | null = null;
   private cachedRoomVersion = -1;
 
   private readonly raycaster = new THREE.Raycaster();
@@ -111,17 +125,16 @@ export class ThreeHD2DRenderer {
   }
 
   public async init(canvas: HTMLCanvasElement, cssW: number, cssH: number): Promise<void> {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const sceneDpr = getSettings().performanceBoost ? Math.min(dpr, 1) : dpr;
+    this.cssW = cssW;
+    this.cssH = cssH;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      // The scene renders into the composer's own buffers, so canvas MSAA would only cost fill rate.
+      antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(sceneDpr);
-    this.renderer.setSize(cssW, cssH, false);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
 
@@ -147,16 +160,11 @@ export class ThreeHD2DRenderer {
     ]);
 
     this.hudOverlay = new HudOverlay3D(canvas.parentElement ?? document.body);
-    this.hudOverlay.resize(cssW, cssH, dpr);
 
     try {
       const composer = new EffectComposer(this.renderer);
-      composer.setPixelRatio(sceneDpr);
-      composer.setSize(cssW, cssH);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      const bloomW = Math.max(1, Math.floor(cssW / 2));
-      const bloomH = Math.max(1, Math.floor(cssH / 2));
-      const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.12, 0.18, 0.92);
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92);
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
       this.bloomPass = bloomPass;
@@ -166,6 +174,7 @@ export class ThreeHD2DRenderer {
       this.bloomPass = null;
     }
     this.applyQuality();
+    this.resize(cssW, cssH);
   }
 
   private applyQuality(): void {
@@ -206,22 +215,78 @@ export class ThreeHD2DRenderer {
 
   public resize(cssW: number, cssH: number): void {
     if (!this.renderer) return;
+    this.cssW = cssW;
+    this.cssH = cssH;
+    this.governor.reset();
     if (this.camera) {
       this.camera.aspect = cssW / cssH;
       this.updateProjection();
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const sceneDpr = getSettings().performanceBoost ? Math.min(dpr, 1) : dpr;
+    this.applySceneResolution();
+    this.hudOverlay?.resize(cssW, cssH, this.windowDpr());
+  }
+
+  private windowDpr(): number {
+    return Math.min(window.devicePixelRatio || 1, 2);
+  }
+
+  private applySceneResolution(): void {
+    const { cssW, cssH } = this;
+    const boost = getSettings().performanceBoost;
+    const dprForPixels = (pixels: number) => Math.sqrt(pixels / (cssW * cssH));
+    const full = Math.min(this.windowDpr(), dprForPixels(boost ? BOOST_SCENE_PIXELS : MAX_SCENE_PIXELS));
+    const sceneDpr = Math.min(full, Math.max(full * this.governor.scale, dprForPixels(MIN_SCENE_PIXELS)));
     this.renderer.setPixelRatio(sceneDpr);
     this.renderer.setSize(cssW, cssH, false);
     if (this.composer) {
       this.composer.setPixelRatio(sceneDpr);
       this.composer.setSize(cssW, cssH);
-      if (this.bloomPass) {
-        this.bloomPass.setSize(Math.max(1, Math.floor(cssW / 2)), Math.max(1, Math.floor(cssH / 2)));
-      }
+      const bloomW = Math.min(MAX_BLOOM_W, cssW / 2);
+      this.bloomPass?.setSize(Math.max(1, Math.floor(bloomW)), Math.max(1, Math.floor((bloomW * cssH) / cssW)));
     }
-    this.hudOverlay?.resize(cssW, cssH, dpr);
+  }
+
+  /**
+   * Draws one of everything while the page is still loading. Browsers compile a
+   * shader the first time it is drawn, which used to freeze the first shot,
+   * skill and kill for up to half a second.
+   */
+  public warmUp(engine: GameEngine): void {
+    this.render(engine);
+    for (const tex of this.rigBank.textures()) this.renderer.initTexture(tex);
+
+    const x = this.lastCamFocusX;
+    const z = this.lastCamFocusZ;
+    this.beginEntityFrame();
+    const rig = this.rigBank.getRig('skeleton');
+    const heroId = engine.player.weaponId;
+    for (const alpha of [1, 0.5]) {
+      if (rig) this.rigPool.acquire({ rig, x, z, facing: 1, animTime: 0, moving: false, aimAngle: 0, alpha });
+      this.heroSheetPool.acquire({ heroId, clipName: 'attack', clipTime: 0, x, z, facing: 1, alpha });
+    }
+    this.drawProp('barrel', x, z, this.sprites.barrel);
+    this.billboardPool.acquire({ tex: this.texCache.get(this.sprites.coin), x, z, w: 8, h: 8 });
+    for (const tex of [
+      this.texCache.glowTexture,
+      this.texCache.whiteTexture,
+      this.texCache.pixelSparkTexture,
+      this.texCache.pixelSmokeTexture,
+    ]) {
+      for (const additive of [false, true]) this.fxPool.acquire({ tex, x, y: 1, z, w: 4, h: 4, additive });
+    }
+    this.vfxPool.spawnWarmupSet(x, z);
+    this.lineBatch.addSegment(x, 1, z, x + 10, 1, z, '#ffffff');
+    this.endEntityFrame();
+
+    this.shaderKeeperRoom ??= buildShaderKeeperRoom(engine.room, this.sprites, this.texCache);
+    const keeper = this.shaderKeeperRoom.group;
+    keeper.position.set(x - 32, 0, z - 32);
+    this.worldGroup.add(keeper);
+    this.drawScene();
+    this.worldGroup.remove(keeper);
+
+    // Replace the warm-up picture before the browser shows it.
+    this.render(engine);
   }
 
   private updateCameraTransform(focusX: number, focusZ: number): void {
@@ -245,8 +310,9 @@ export class ThreeHD2DRenderer {
   public describePerf(engine: GameEngine): string[] {
     const vfx = this.vfxPool?.getActiveCounts() ?? { sheets: 0, streaks: 0, shaders: 0 };
     const draws = this.renderer?.info.render.calls ?? 0;
+    const buf = this.renderer?.domElement;
     return [
-      `renderer ThreeJS HD-2D Instanced (draws ${draws})`,
+      `renderer ThreeJS HD-2D Instanced (draws ${draws})  scene ${buf?.width}x${buf?.height}`,
       `rigsReady ${this.rigBank.ready}  pillars ${this.roomHandle?.pillars.length ?? 0}`,
       `enemies ${engine.enemies.length}  proj ${engine.projectiles.length}  particles ${engine.particles.length}  vfxSht ${vfx.sheets} strk ${vfx.streaks} fx ${this.fxPool?.getActiveCount() ?? 0}`,
     ];
@@ -275,12 +341,15 @@ export class ThreeHD2DRenderer {
 
   public render(engine: GameEngine): void {
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
+    const frameMs = now - this.lastRenderTime;
+    const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000));
     this.lastRenderTime = now;
     engine.camMargin = this.camMargin;
+    if (this.governor.sample(frameMs)) this.applySceneResolution();
 
     if (this.cachedRoomVersion !== engine.roomVersion) {
       perf.begin('bake');
+      if (this.governor.onRoomChange()) this.applySceneResolution();
       if (this.roomHandle) {
         this.worldGroup.remove(this.roomHandle.group);
         this.roomHandle.dispose();
@@ -329,13 +398,35 @@ export class ThreeHD2DRenderer {
     perf.end('lightmap');
 
     perf.begin('present');
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.drawScene();
     perf.end('present');
 
     perf.begin('hud');
     this.hudOverlay.render(engine, this.sprites, this.minimapCanvas, this.camera);
     perf.end('hud');
+  }
+
+  private drawScene(): void {
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  private beginEntityFrame(): void {
+    this.billboardPool.beginFrame();
+    this.rigPool.beginFrame();
+    this.heroSheetPool.beginFrame();
+    this.fxPool.beginFrame();
+    this.vfxPool.beginFrame();
+    this.lineBatch.beginFrame();
+  }
+
+  private endEntityFrame(): void {
+    this.billboardPool.endFrame();
+    this.rigPool.endFrame();
+    this.heroSheetPool.endFrame();
+    this.fxPool.endFrame();
+    this.vfxPool.endFrame();
+    this.lineBatch.endFrame();
   }
 
   private drawProp(
@@ -397,12 +488,7 @@ export class ThreeHD2DRenderer {
   }
 
   private renderSceneEntities(engine: GameEngine, dt: number): VfxDynamicLight[] {
-    this.billboardPool.beginFrame();
-    this.rigPool.beginFrame();
-    this.heroSheetPool.beginFrame();
-    this.fxPool.beginFrame();
-    this.vfxPool.beginFrame();
-    this.lineBatch.beginFrame();
+    this.beginEntityFrame();
 
     if (this.lastTrackedRoomVersion !== engine.roomVersion || engine.mode !== 'playing') {
       this.prevEnemyClips.clear();
@@ -940,12 +1026,7 @@ export class ThreeHD2DRenderer {
 
     this.vfxRecipes.render(this.vfxPool, this.fxPool, this.texCache, (l) => vfxLights.push(l));
 
-    this.billboardPool.endFrame();
-    this.rigPool.endFrame();
-    this.heroSheetPool.endFrame();
-    this.fxPool.endFrame();
-    this.vfxPool.endFrame();
-    this.lineBatch.endFrame();
+    this.endEntityFrame();
     return vfxLights;
   }
 
@@ -961,6 +1042,7 @@ export class ThreeHD2DRenderer {
     this.vfxPool?.dispose();
     this.lineBatch?.dispose();
     this.roomHandle?.dispose();
+    this.shaderKeeperRoom?.dispose();
     this.texCache.dispose();
     this.composer?.dispose();
     this.renderer?.dispose();

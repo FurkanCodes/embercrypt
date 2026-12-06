@@ -50,6 +50,17 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
   },
 };
 
+const POINT_LIGHT_CALL = 'RE_Direct( directLight,';
+const lightsChunk = THREE.ShaderChunk.lights_fragment_begin;
+if (!lightsChunk.includes(`if ( directLight.visible ) ${POINT_LIGHT_CALL}`)) {
+  // three.js shades every pixel with every point light, even ones that are off or
+  // out of range. Skip those. The first match is the point light loop.
+  THREE.ShaderChunk.lights_fragment_begin = lightsChunk.replace(
+    POINT_LIGHT_CALL,
+    `if ( directLight.visible ) ${POINT_LIGHT_CALL}`
+  );
+}
+
 const MAX_POINT_LIGHTS = 12;
 const BOOST_POINT_LIGHTS = 8;
 

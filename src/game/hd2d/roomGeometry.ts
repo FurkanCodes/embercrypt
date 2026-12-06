@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
-import { FloorHazard, RoomState } from '../types';
+import { FloorHazard, RoomState, TileKind } from '../types';
 import { BiomeLightSpot, bakeHD2DRoomSurfaces, ThreeTextureCache } from './textures';
 
 export interface Pillar3DRef {
@@ -411,4 +411,45 @@ export function buildRoom3D(
       for (const t of ownedTextures) t.dispose();
     },
   };
+}
+
+/**
+ * A tiny room holding one of every tile, door and hazard, so it uses every shader
+ * a real room can. Keep it undisposed: three.js deletes a shader once its last
+ * material is disposed, so without this each new room recompiled all of them.
+ */
+export function buildShaderKeeperRoom(
+  template: RoomState,
+  sprites: SpriteBank,
+  cache: ThreeTextureCache
+): Room3DHandle {
+  const tiles: TileKind[][] = [
+    ['wall', 'wall', 'wall', 'wall'],
+    ['floor', 'chasm', 'pillar', 'floor'],
+    ['floor', 'spike', 'lava_vent', 'floor'],
+    ['wall', 'wall', 'wall', 'wall'],
+  ];
+  const hazard = (kind: FloorHazard['kind'], col: number): FloorHazard => ({
+    id: -col,
+    kind,
+    col,
+    row: 2,
+    x: col * TILE_SIZE,
+    y: 2 * TILE_SIZE,
+    state: 'idle',
+    timer: 0,
+  });
+  const room: RoomState = {
+    ...template,
+    rows: tiles.length,
+    cols: tiles[0].length,
+    worldW: tiles[0].length * TILE_SIZE,
+    worldH: tiles.length * TILE_SIZE,
+    tiles,
+    floorVariants: [],
+    hazards: [hazard('spike', 1), hazard('lava_vent', 2)],
+    doors: template.doors.slice(0, 1).map((door) => ({ ...door, rect: { x: 16, y: 0, w: 32, h: 16 } })),
+  };
+  const canvas = () => document.createElement('canvas');
+  return buildRoom3D(room, sprites, cache, canvas(), canvas(), canvas());
 }
