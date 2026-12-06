@@ -1,9 +1,11 @@
-import { NetClient, PlayerSnapshot, WorldSnapshot } from '../net';
+import { NetClient, PlayerSnapshot, RoomSnapshot, WorldSnapshot } from '../net';
 import { PALETTE } from '../palette';
 import { decodeTileRows, encodeTileRows, WORLD_H, WORLD_W } from '../rooms';
-import { Particle, ScreenMode, UpgradeDef } from '../types';
+import { ScreenMode, UpgradeDef } from '../types';
 import { getUpgradeById } from '../upgrades';
+import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
+import { correctProjectile, glideTo } from './guestMotion';
 import { clamp, createInitialPlayer } from './helpers';
 
 export function attachNetHandlers(host: EngineHost, net: NetClient): void {
@@ -16,6 +18,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.lobbyMembers = data.members;
     host.selectedAscension = data.ascensionLevel;
     host.lobbyError = '';
+    host.hostRoomVersion = 0;
     host.setMode('lobby');
   };
 
@@ -26,11 +29,6 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     if (host.mode === 'lobby') {
       host.onModeChange?.('lobby');
     }
-  };
-
-  net.onRoomError = (message) => {
-    host.lobbyError = message;
-    host.onModeChange?.(host.mode);
   };
 
   net.onRunStarted = (data) => {
@@ -82,6 +80,17 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     applySnapshotToHost(host, snap);
   };
 
+  net.onHostRoom = (data) => {
+    if (host.role !== 'guest') return;
+    const { tileRows, room, version, fresh } = data;
+    host.hostRoomVersion = version;
+    host.enterSharedRoom({ ...room, tiles: decodeTileRows(tileRows) }, fresh);
+  };
+
+  net.onHostFx = (fx) => {
+    if (host.role === 'guest') applyFxBatch(host, fx);
+  };
+
   net.onHostEvent = (event) => {
     if (host.role !== 'guest') return;
     if (event.type === 'sfx') {
@@ -93,37 +102,32 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
 
   net.onHostLeft = () => {
     if (host.role === 'guest') {
-      host.lobbyError = 'Host disconnected.';
       host.returnToTitle();
+      host.lobbyError = 'The host left, so the room has closed.';
+      host.setMode('coop');
     }
   };
 }
 
+export function buildRoomSnapshot(host: EngineHost, fresh: boolean): RoomSnapshot {
+  const { tiles, ...room } = host.room;
+  return { version: host.roomVersion, fresh, tileRows: encodeTileRows(tiles), room };
+}
+
+/** Screens only the host has open; for everyone else the run goes on. */
+function sharedMode(mode: ScreenMode): ScreenMode {
+  return mode === 'paused' || mode === 'merchant' || mode === 'shrine' ? 'playing' : mode;
+}
+
 export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
   return {
-    mode: host.mode,
+    mode: sharedMode(host.mode),
     time: host.time,
     runTime: host.players[0]?.runTime ?? 0,
     roomVersion: host.roomVersion,
-    floor: host.room.floor,
-    roomIndex: host.room.roomIndex,
-    biome: host.room.biome,
-    biomeName: host.room.biomeName,
-    roomType: host.room.roomType,
-    isBossRoom: host.room.isBossRoom,
-    templateName: host.room.templateName,
-    cols: host.room.cols,
-    rows: host.room.rows,
-    worldW: host.room.worldW,
-    worldH: host.room.worldH,
-    tileRows: encodeTileRows(host.room.tiles),
-    hazards: host.room.hazards,
-    floorVariants: host.room.floorVariants,
-    obstacles: host.room.obstacles,
-    doors: host.room.doors,
+    hazards: host.room.hazards.map((h) => [h.state, h.timer]),
     gateLocked: host.room.gateLocked,
     cleared: host.room.cleared,
-    bossName: host.room.bossName,
     ascensionLevel: host.selectedAscension,
     partyLevel: host.partyLevel,
     partyXp: host.partyXp,
@@ -172,7 +176,13 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       relics: p.relics,
       relicOrder: p.relicOrder,
       afterimages: p.afterimages,
-      capeHistory: p.capeHistory,
+      attackAnimTimer: p.attackAnimTimer,
+      attackAnimDuration: p.attackAnimDuration,
+      castTimer: p.castTimer,
+      castDuration: p.castDuration,
+      dashEndSquash: p.dashEndSquash,
+      hurtVignetteTimer: p.hurtVignetteTimer,
+      burnoutFlashTimer: p.burnoutFlashTimer,
       lightRadiusMult: p.stats.lightRadiusMult,
       skillCooldown: p.skillCooldown,
       skillMaxCooldown: p.skillMaxCooldown,
@@ -187,12 +197,15 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       name: e.name,
       x: Math.round(e.x * 10) / 10,
       y: Math.round(e.y * 10) / 10,
+      vx: Math.round(e.vx),
+      vy: Math.round(e.vy),
       radius: e.radius,
       hp: e.hp,
       maxHp: e.maxHp,
       state: e.state,
       stateTimer: e.stateTimer,
       spawnDuration: e.spawnDuration,
+      telegraphDuration: e.telegraphDuration,
       telegraphX: e.telegraphX,
       telegraphY: e.telegraphY,
       flashTimer: e.flashTimer,
@@ -205,6 +218,8 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
     projectiles: host.projectiles.map((pr) => ({
       id: pr.id,
       owner: pr.owner,
+      style: pr.style,
+      isCrit: pr.isCrit,
       x: Math.round(pr.x * 10) / 10,
       y: Math.round(pr.y * 10) / 10,
       vx: pr.vx,
@@ -212,7 +227,6 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       radius: pr.radius,
       color: pr.color,
       coreColor: pr.coreColor,
-      trail: pr.trail,
     })),
     props: host.props.map((pr) => ({
       id: pr.id,
@@ -230,34 +244,6 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       y: Math.round(pk.y),
       bobPhase: pk.bobPhase,
     })),
-    decals: host.decals,
-    floatingTexts: host.floatingTexts.map((f) => ({
-      x: Math.round(f.x),
-      y: Math.round(f.y),
-      text: f.text,
-      color: f.color,
-      life: f.life,
-      maxLife: f.maxLife,
-    })),
-    lightningArcs: host.lightningArcs,
-    flareRings: host.flareRings,
-    muzzleFlashes: host.muzzleFlashes,
-    particles: host.particles.map((pt) => ({
-      x: Math.round(pt.x),
-      y: Math.round(pt.y),
-      size: pt.size,
-      color: pt.color,
-      life: pt.life,
-      maxLife: pt.maxLife,
-      kind: pt.kind,
-    })),
-    ambientParticles: host.ambientParticles.map((am) => ({
-      x: Math.round(am.x),
-      y: Math.round(am.y),
-      color: am.color,
-      life: am.life,
-      maxLife: am.maxLife,
-    })),
     pyrePillars: host.pyrePillars,
     rollingKegs: host.rollingKegs,
     solarBeams: host.solarBeams,
@@ -266,9 +252,11 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
 }
 
 export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void {
-  const roomChanged = host.roomVersion !== snap.roomVersion;
-  host.time = snap.time;
-  host.roomVersion = snap.roomVersion;
+  // The layout travels on the other channel; until it lands this snapshot has no room to go in.
+  if (snap.roomVersion !== host.hostRoomVersion) return;
+  host.lastHostStateAt = performance.now();
+  // Our own clock keeps ticking between snapshots; only step it when it has really drifted.
+  if (Math.abs(host.time - snap.time) > 0.25) host.time = snap.time;
   host.partyLevel = snap.partyLevel;
   host.partyXp = snap.partyXp;
   host.partyXpToNext = snap.partyXpToNext;
@@ -277,44 +265,25 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   host.roomTransitionAlpha = snap.roomTransitionAlpha;
   host.doorVoteCounts = snap.doorVoteCounts;
 
-  host.room = {
-    floor: snap.floor,
-    roomIndex: snap.roomIndex,
-    biome: snap.biome,
-    biomeName: snap.biomeName,
-    roomType: snap.roomType,
-    isBossRoom: snap.isBossRoom,
-    templateName: snap.templateName,
-    cols: snap.cols,
-    rows: snap.rows,
-    tileSize: 16,
-    worldW: snap.worldW,
-    worldH: snap.worldH,
-    tiles: decodeTileRows(snap.tileRows),
-    hazards: snap.hazards,
-    floorVariants: snap.floorVariants,
-    obstacles: snap.obstacles,
-    doors: snap.doors,
-    gateLocked: snap.gateLocked,
-    cleared: snap.cleared,
-    bossRewardGiven: false,
-    bossName: snap.bossName,
-    shrineUsed: false,
-    merchantItems: [],
-    cursedRewardPending: false,
-  };
+  host.room.gateLocked = snap.gateLocked;
+  host.room.cleared = snap.cleared;
+  // The renderer holds on to these hazard objects, so update them in place.
+  snap.hazards.forEach(([state, timer], i) => {
+    const hazard = host.room.hazards[i];
+    if (hazard) Object.assign(hazard, { state, timer });
+  });
 
   const existingMap = new Map(host.players.map((pl) => [pl.id, pl]));
   host.players = snap.players.map((ps) => {
+    const known = existingMap.get(ps.id);
     const p =
-      existingMap.get(ps.id) ??
+      known ??
       createInitialPlayer(ps.id, ps.slot, ps.name, ps.weaponId, snap.ascensionLevel);
     p.slot = ps.slot;
     p.name = ps.name;
     p.accentColor = ps.accentColor;
     p.weaponId = ps.weaponId;
-    p.x = ps.x;
-    p.y = ps.y;
+    glideTo(p, ps.x, ps.y, !known || host.snapActors);
     p.aimAngle = ps.aimAngle;
     p.facing = ps.facing;
     p.hp = ps.hp;
@@ -353,7 +322,13 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     p.relics = ps.relics;
     p.relicOrder = ps.relicOrder;
     p.afterimages = ps.afterimages;
-    p.capeHistory = ps.capeHistory;
+    p.attackAnimTimer = ps.attackAnimTimer;
+    p.attackAnimDuration = ps.attackAnimDuration;
+    p.castTimer = ps.castTimer;
+    p.castDuration = ps.castDuration;
+    p.dashEndSquash = ps.dashEndSquash;
+    p.hurtVignetteTimer = ps.hurtVignetteTimer;
+    p.burnoutFlashTimer = ps.burnoutFlashTimer;
     p.stats.lightRadiusMult = ps.lightRadiusMult;
     p.skillCooldown = ps.skillCooldown;
     p.skillMaxCooldown = ps.skillMaxCooldown;
@@ -363,61 +338,51 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     return p;
   });
 
-  host.enemies = snap.enemies.map((es) => ({
-    id: es.id,
-    kind: es.kind,
-    bossVariant: es.bossVariant,
-    name: es.name,
-    x: es.x,
-    y: es.y,
-    vx: 0,
-    vy: 0,
-    radius: es.radius,
-    hp: es.hp,
-    maxHp: es.maxHp,
-    speed: 0,
-    damage: 1,
-    xpValue: 0,
-    scoreValue: 0,
-    state: es.state,
-    stateTimer: es.stateTimer,
-    spawnDuration: es.spawnDuration,
-    telegraphDuration: 0.4,
-    telegraphX: es.telegraphX,
-    telegraphY: es.telegraphY,
-    chargeDirX: 0,
-    chargeDirY: 0,
-    flashTimer: es.flashTimer,
-    animTime: es.animTime,
-    facing: es.facing,
-    bossPhase: 1,
-    bossPatternIndex: es.bossPatternIndex,
-    slowTimer: es.slowTimer,
-    blinkCooldown: 0,
-    hazardCooldown: 0,
-    isDecoy: es.isDecoy,
-  }));
+  const knownEnemies = new Map(host.enemies.map((e) => [e.id, e]));
+  host.enemies = snap.enemies.map(({ x, y, ...es }) => {
+    const known = knownEnemies.get(es.id);
+    const e = Object.assign(
+      known ?? {
+        x,
+        y,
+        speed: 0,
+        damage: 1,
+        xpValue: 0,
+        scoreValue: 0,
+        chargeDirX: 0,
+        chargeDirY: 0,
+        bossPhase: 1,
+        blinkCooldown: 0,
+        hazardCooldown: 0,
+      },
+      es
+    );
+    glideTo(e, x, y, !known);
+    return e;
+  });
 
-  host.projectiles = snap.projectiles.map((pr) => ({
-    id: pr.id,
-    owner: pr.owner,
-    x: pr.x,
-    y: pr.y,
-    vx: pr.vx,
-    vy: pr.vy,
-    radius: pr.radius,
-    damage: 0,
-    knockback: 0,
-    color: pr.color,
-    coreColor: pr.coreColor,
-    pierceLeft: 0,
-    bouncesLeft: 0,
-    homing: false,
-    life: 1,
-    isCrit: false,
-    hitIds: new Set<number>(),
-    trail: pr.trail,
-  }));
+  const knownShots = new Map(host.projectiles.map((pr) => [pr.id, pr]));
+  host.projectiles = snap.projectiles.map(({ x, y, ...ps }) => {
+    const known = knownShots.get(ps.id);
+    if (known) {
+      correctProjectile(known, x, y);
+      return Object.assign(known, ps);
+    }
+    return {
+      ...ps,
+      x,
+      y,
+      damage: 0,
+      knockback: 0,
+      pierceLeft: 0,
+      bouncesLeft: 0,
+      homing: false,
+      life: 1,
+      hitIds: new Set<number>(),
+      trail: [],
+    };
+  });
+  host.snapActors = false;
 
   host.props = snap.props.map((pr) => ({
     id: pr.id,
@@ -443,27 +408,10 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     life: 10,
   }));
 
-  host.decals = snap.decals;
-  host.floatingTexts = snap.floatingTexts.map((f) => ({ ...f, vy: 0 }));
-  host.lightningArcs = snap.lightningArcs;
-  host.flareRings = snap.flareRings;
-  host.muzzleFlashes = snap.muzzleFlashes;
   host.pyrePillars = snap.pyrePillars ?? [];
   host.rollingKegs = snap.rollingKegs ?? [];
   host.solarBeams = snap.solarBeams ?? [];
   host.bossIntro = snap.bossIntro ?? host.bossIntro;
-  host.particles = snap.particles.map((pt) => ({
-    ...pt,
-    vx: 0,
-    vy: 0,
-    kind: pt.kind as Particle['kind'],
-  }));
-  host.ambientParticles = snap.ambientParticles.map((am) => ({
-    ...am,
-    vx: 0,
-    vy: 0,
-    size: 1.5,
-  }));
 
   const local = host.players.find((p) => p.id === host.localPlayerId) ?? host.players[0];
   host.nearbyInteractable = null;
@@ -492,7 +440,7 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
           ? `shrine:${local.gold}:${local.hp}:${local.shrineUsed}`
           : desiredMode;
 
-  if (host.mode !== desiredMode || roomChanged) {
+  if (host.mode !== desiredMode) {
     host.setMode(desiredMode);
     host.lastUiSignature = uiSig;
   } else if (uiSig !== host.lastUiSignature) {

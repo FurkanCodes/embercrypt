@@ -263,7 +263,7 @@ export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
   const panel = createEmberPanel();
   appendSectionHeader(panel, 'Online Co-op', {
-    kicker: '2–4 Player WebSocket Relay',
+    kicker: '2–4 Players',
     sub: 'Revive downed allies as Ashen Spirits, share Gold & XP, and draft personal Relics.',
   });
 
@@ -280,7 +280,7 @@ export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
 
   const hostBtn = createScreenButton(sound, {
     id: 'btn-host-coop',
-    label: 'Host Co-op Room',
+    label: engine.lobbyBusy === 'hosting' ? 'Opening Room…' : 'Host Co-op Room',
     variant: 'primary',
     onClick: () => void engine.hostLobby(),
   });
@@ -295,10 +295,11 @@ export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
   codeInput.className = 'room-input';
   codeInput.id = 'input-room-code';
   codeInput.setAttribute('aria-label', 'Room code');
+  codeInput.value = engine.joinCode;
 
   const joinBtn = createScreenButton(sound, {
     id: 'btn-join-coop',
-    label: 'Join Room',
+    label: engine.lobbyBusy === 'joining' ? 'Joining…' : 'Join Room',
     variant: 'ghost',
     size: 'sm',
     onClick: () => void engine.joinLobby(codeInput.value),
@@ -311,6 +312,11 @@ export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
     }
   });
 
+  const isBusy = engine.lobbyBusy !== null;
+  hostBtn.disabled = isBusy;
+  joinBtn.disabled = isBusy;
+  codeInput.disabled = isBusy;
+
   joinBar.appendChild(codeInput);
   joinBar.appendChild(joinBtn);
   box.appendChild(hostBtn);
@@ -319,6 +325,7 @@ export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
   if (engine.lobbyError) {
     const err = document.createElement('div');
     err.className = 'error-line';
+    err.setAttribute('role', 'alert');
     err.textContent = engine.lobbyError;
     box.appendChild(err);
   }
