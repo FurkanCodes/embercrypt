@@ -11,12 +11,14 @@ import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
+import { drawOrbs, EMPOWERED_ORB_COLORS } from './hd2d/orbRibbons';
 import { RigPool } from './hd2d/rigAnimator';
 import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
-import { VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
+import { getOrbLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
+import { OrbPoint, orbPointAt } from './orbFlight';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
@@ -487,6 +489,40 @@ export class ThreeHD2DRenderer {
     typedMap.set(actorId, { clipName, normT, rigId, x, z, facing, aimAngle });
   }
 
+  private drawEmberOrbs(engine: GameEngine, lights: VfxDynamicLight[]): void {
+    const flight = getOrbLayer();
+    if (!flight || engine.emberOrbs.length === 0) return;
+    for (const empowered of [false, true]) {
+      const orbs = engine.emberOrbs.filter((o) => o.empowered === empowered);
+      drawOrbs(this.vfxPool, flight, empowered ? EMPOWERED_ORB_COLORS : flight, orbs);
+
+      const flying = orbs.filter((o) => o.age >= 0 && o.age < flight.duration);
+      if (flying.length === 0) continue;
+      const color = empowered ? EMPOWERED_ORB_COLORS.colorOuter : flight.colorOuter;
+      const at: OrbPoint = { x: 0, y: 0, z: 0 };
+      // One light for the lot: every extra one would put out a torch.
+      const light: VfxDynamicLight = { x: 0, y: 20, z: 0, color, intensity: 70, distance: 130 };
+      for (const o of flying) {
+        orbPointAt(flight, o.index, o.fromX, o.fromY, o.toX, o.toY, o.age, at);
+        light.x += at.x / flying.length;
+        light.z += at.z / flying.length;
+        this.fxPool.acquire({
+          tex: this.texCache.glowTexture,
+          x: at.x,
+          y: 0.3,
+          z: at.z,
+          w: 30,
+          h: 30,
+          color,
+          alpha: 0.4,
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+      }
+      lights.push(light);
+    }
+  }
+
   private renderSceneEntities(engine: GameEngine, dt: number): VfxDynamicLight[] {
     this.beginEntityFrame();
 
@@ -867,6 +903,8 @@ export class ThreeHD2DRenderer {
         );
       }
     }
+
+    this.drawEmberOrbs(engine, vfxLights);
 
     // Solar Beams (Guildrun Image 5 Sweeping Cyan/White Plasma)
     for (const beam of engine.solarBeams) {

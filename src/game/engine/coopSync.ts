@@ -5,7 +5,7 @@ import { ScreenMode, UpgradeDef } from '../types';
 import { getUpgradeById } from '../upgrades';
 import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
-import { correctProjectile, glideTo } from './guestMotion';
+import { correctOrb, correctProjectile, glideTo } from './guestMotion';
 import { clamp, createInitialPlayer } from './helpers';
 
 export function attachNetHandlers(host: EngineHost, net: NetClient): void {
@@ -245,6 +245,7 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       bobPhase: pk.bobPhase,
     })),
     pyrePillars: host.pyrePillars,
+    emberOrbs: host.emberOrbs,
     rollingKegs: host.rollingKegs,
     solarBeams: host.solarBeams,
     bossIntro: host.bossIntro,
@@ -409,6 +410,11 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   }));
 
   host.pyrePillars = snap.pyrePillars ?? [];
+  const knownOrbs = new Map(host.emberOrbs.map((o) => [o.id, o]));
+  host.emberOrbs = (snap.emberOrbs ?? []).map((os) => {
+    const known = knownOrbs.get(os.id);
+    return known ? correctOrb(known, os) : os;
+  });
   host.rollingKegs = snap.rollingKegs ?? [];
   host.solarBeams = snap.solarBeams ?? [];
   host.bossIntro = snap.bossIntro ?? host.bossIntro;

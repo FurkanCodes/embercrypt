@@ -359,6 +359,25 @@ export interface PyrePillar {
   empowered: boolean;
 }
 
+export interface EmberOrb {
+  id: number;
+  ownerId: string;
+  /** Place in the volley, which decides its curve. */
+  index: number;
+  fromX: number;
+  fromY: number;
+  /** Where its path ends now; eases towards aimX/aimY. */
+  toX: number;
+  toY: number;
+  aimX: number;
+  aimY: number;
+  targetId: number | null;
+  /** Seconds since launch; negative while waiting its turn. */
+  age: number;
+  hit: boolean;
+  empowered: boolean;
+}
+
 export interface RollingKeg {
   id: number;
   ownerId: string;

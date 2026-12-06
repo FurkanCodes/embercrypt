@@ -14,6 +14,7 @@ import {
   BossIntroState,
   Decal,
   DoorOption,
+  EmberOrb,
   Enemy,
   FlareRing,
   FloatingText,
@@ -106,6 +107,7 @@ export class GameEngine implements EngineHost {
   public flareRings: FlareRing[] = [];
   public shockwaves: ShockwaveEvent[] = [];
   public pyrePillars: PyrePillar[] = [];
+  public emberOrbs: EmberOrb[] = [];
   public rollingKegs: RollingKeg[] = [];
   public solarBeams: SolarBeam[] = [];
   public readonly vfxEvents: VfxSpawnEvent[] = [];
@@ -526,6 +528,7 @@ export class GameEngine implements EngineHost {
     this.flareRings = [];
     this.shockwaves = [];
     this.decals = [];
+    this.emberOrbs = [];
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);

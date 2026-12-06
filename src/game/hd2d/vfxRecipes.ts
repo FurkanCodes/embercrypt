@@ -1,5 +1,7 @@
 import rawVfx from '../data/vfx.json';
+import { OrbFlight } from '../orbFlight';
 import { UnlitFxPool } from './billboardPool';
+import { drawOrbs, OrbColors } from './orbRibbons';
 import { ThreeTextureCache } from './textures';
 import { ShaderVfxPool } from './vfxPool';
 
@@ -88,7 +90,16 @@ export interface VfxSpriteSheetLayer {
   tint?: string;
 }
 
+/** Orbs that curve from the caster to a target. `impact` is the recipe played where each one lands. */
+export interface VfxOrbLayer extends OrbFlight, OrbColors {
+  kind: 'orbs';
+  enabled?: boolean;
+  delay?: number;
+  impact?: string;
+}
+
 export type VfxLayer =
+  | VfxOrbLayer
   | VfxShaderLayer
   | VfxParticleLayer
   | VfxLightLayer
@@ -134,6 +145,11 @@ export function subscribeVfx(fn: () => void): () => void {
 
 export function getVfxRecipe(id: string): VfxRecipe | undefined {
   return currentVfxLib.recipes[id];
+}
+
+/** The flight the mage's orbs use in play. */
+export function getOrbLayer(): VfxOrbLayer | undefined {
+  return getVfxRecipe('ember_orbs')?.layers.find((l): l is VfxOrbLayer => l.kind === 'orbs');
 }
 
 function easeVal(ease: VfxEase | undefined, x: number): number {
@@ -184,7 +200,8 @@ export function renderRecipeAtTime(
   vfxPool: ShaderVfxPool,
   fxPool: UnlitFxPool,
   texCache: ThreeTextureCache,
-  onLight?: (light: VfxDynamicLight) => void
+  onLight?: (light: VfxDynamicLight) => void,
+  targetDist = 120
 ): void {
   const tRecipe = recipe.loop
     ? ((elapsed % Math.max(0.05, recipe.duration)) + recipe.duration) % recipe.duration
@@ -359,6 +376,23 @@ export function renderRecipeAtTime(
         layer.alpha ?? 1,
         layer.tint ?? '#ffffff'
       );
+    } else if (layer.kind === 'orbs') {
+      const toX = x + cos * targetDist;
+      const toZ = z + sin * targetDist;
+      const impact = layer.impact ? getVfxRecipe(layer.impact) : undefined;
+      const orbs = Array.from({ length: layer.count }, (_, index) => ({
+        index,
+        fromX: x,
+        fromY: z,
+        toX,
+        toY: toZ,
+        age: localT - index * layer.stagger,
+      }));
+      drawOrbs(vfxPool, layer, layer, orbs);
+      if (!impact || impact === recipe) continue;
+      for (const orb of orbs) {
+        renderRecipeAtTime(impact, orb.age - layer.duration, toX, toZ, 0, scale, vfxPool, fxPool, texCache, onLight);
+      }
     } else if (layer.kind === 'light' && onLight) {
       if (localT > layer.duration) continue;
       const p = localT / Math.max(0.01, layer.duration);

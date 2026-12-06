@@ -11,11 +11,14 @@ import {
   resolveClip,
   setAnimationsLibrary,
 } from '../game/hd2d/animClips';
+import { OrbFlight } from '../game/orbFlight';
+import { OrbColors } from '../game/hd2d/orbRibbons';
 import {
   getVfxLibrary,
   getVfxRecipe,
   setVfxLibrary,
   VfxLayer,
+  VfxOrbLayer,
   VfxRecipe,
   VfxShaderKind,
 } from '../game/hd2d/vfxRecipes';
@@ -70,6 +73,45 @@ const SHEET_IDS = [
   'pyre_column',
   'shadow_rift',
   'death_poof',
+];
+
+const NEW_ORB_LAYER: VfxOrbLayer = {
+  kind: 'orbs',
+  impact: 'ember_orb_impact',
+  count: 5,
+  duration: 0.72,
+  stagger: 0.05,
+  fan: 2,
+  swing: 80,
+  approach: 1.5,
+  lift: 22,
+  curl: 0,
+  slam: 0.5,
+  orbRadius: 4.6,
+  trail: 0.26,
+  colorEdge: '#b3202a',
+  colorOuter: '#ff6a1f',
+  colorCore: '#ffc04a',
+};
+
+const ORB_SLIDERS: [label: string, key: keyof OrbFlight, min: number, max: number, step: number][] = [
+  ['Count', 'count', 1, 9, 1],
+  ['Flight (s)', 'duration', 0.2, 2, 0.02],
+  ['Stagger (s)', 'stagger', 0, 0.3, 0.01],
+  ['Fan out', 'fan', 0, 3.14, 0.05],
+  ['Swing', 'swing', 0, 180, 2],
+  ['Approach', 'approach', -3.14, 3.14, 0.05],
+  ['Lift', 'lift', 0, 80, 1],
+  ['Spiral', 'curl', 0, 30, 0.5],
+  ['Slam', 'slam', 0, 1, 0.05],
+  ['Orb size', 'orbRadius', 1.5, 12, 0.1],
+  ['Ribbon (s)', 'trail', 0.04, 0.6, 0.02],
+];
+
+const ORB_COLORS: [label: string, key: keyof OrbColors][] = [
+  ['Edge', 'colorEdge'],
+  ['Body', 'colorOuter'],
+  ['Core', 'colorCore'],
 ];
 
 const EASE_KINDS: AnimEase[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeOutBack'];
@@ -322,6 +364,7 @@ function renderAnimInspector(
         if (k) {
           fn(k);
           list!.sort((a, b) => a.t - b.t);
+          state.keyIndex = list!.indexOf(k);
         }
       });
       cb.onChange();
@@ -520,7 +563,9 @@ function renderVfxInspector(
           ? `sheet · ${layer.sheet}`
           : layer.kind === 'particles'
             ? `particles ×${layer.count}`
-            : `${layer.kind}`;
+            : layer.kind === 'orbs'
+              ? `orbs ×${layer.count}`
+              : `${layer.kind}`;
     const left = document.createElement('span');
     left.textContent = `${idx + 1}. ${label}`;
     const tog = document.createElement('input');
@@ -605,7 +650,18 @@ function renderVfxInspector(
     });
     cb.onChange();
   });
-  addRow.append(addShader, addPts, addSheet);
+  const addOrbs = document.createElement('button');
+  addOrbs.className = 'small-btn';
+  addOrbs.textContent = '+ Orbs';
+  addOrbs.addEventListener('click', () => {
+    mutateVfxRecipe(state, (r) => {
+      r.layers.push({ ...NEW_ORB_LAYER });
+      r.duration = Math.max(r.duration, 1.3);
+      state.layerIndex = r.layers.length - 1;
+    });
+    cb.onChange();
+  });
+  addRow.append(addShader, addPts, addSheet, addOrbs);
   listCard.appendChild(addRow);
   root.appendChild(listCard);
 
@@ -753,6 +809,21 @@ function renderVfxInspector(
           if (l.kind === 'spriteSheet') l.alpha = v;
         })
       );
+    } else if (curLayer.kind === 'orbs') {
+      for (const [label, key, min, max, step] of ORB_SLIDERS) {
+        addSliderRow(detCard, label, curLayer[key], min, max, step, (v) =>
+          updateLayer((l) => {
+            if (l.kind === 'orbs') l[key] = v;
+          })
+        );
+      }
+      for (const [label, key] of ORB_COLORS) {
+        addColorRow(detCard, label, curLayer[key], (hex) =>
+          updateLayer((l) => {
+            if (l.kind === 'orbs') l[key] = hex;
+          })
+        );
+      }
     } else if (curLayer.kind === 'light') {
       addSliderRow(detCard, 'Intensity', curLayer.intensity, 10, 260, 5, (v) =>
         updateLayer((l) => {

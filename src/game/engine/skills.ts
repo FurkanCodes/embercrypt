@@ -4,6 +4,7 @@ import { Player, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
 import { findHitObstacle } from './collision';
 import { damageEnemy } from './combat';
+import { castEmberOrbs, updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
 import { destroyProp, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
@@ -50,6 +51,7 @@ export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
       maxLife: 5.0,
       empowered,
     });
+    castEmberOrbs(host, p, tx, ty, empowered);
     host.emitSfx('skillPyre');
     host.spawnBurst(tx, ty, 8, PALETTE.EMBER, 65);
   } else if (p.weaponId === 'scattergun') {
@@ -139,6 +141,8 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
 }
 
 export function updateHeroSkills(host: EngineHost, dt: number): void {
+  updateEmberOrbs(host, dt);
+
   // 1. Update Cinder Mage Pyre Pillars
   for (let i = host.pyrePillars.length - 1; i >= 0; i--) {
     const pillar = host.pyrePillars[i];

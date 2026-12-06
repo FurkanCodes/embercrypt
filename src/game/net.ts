@@ -3,6 +3,7 @@ import {
   BossIntroState,
   BossVariant,
   Decal,
+  EmberOrb,
   EnemyKind,
   EnemyState,
   FlareRing,
@@ -180,6 +181,7 @@ export interface WorldSnapshot {
   props: PropSnapshot[];
   pickups: PickupSnapshot[];
   pyrePillars: PyrePillar[];
+  emberOrbs: EmberOrb[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
   bossIntro: BossIntroState;

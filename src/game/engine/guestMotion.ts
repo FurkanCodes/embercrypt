@@ -1,4 +1,5 @@
-import type { Vec2 } from '../types';
+import { flyOrb } from '../orbFlight';
+import type { EmberOrb, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
 
 /** A little longer than the 33ms between snapshots, so movement never reaches its target and stalls. */
@@ -8,6 +9,7 @@ const TELEPORT_DIST = 48;
 /** Projectiles fly on their own between snapshots; this much of any drift is corrected each time. */
 const DRIFT_CORRECTION = 0.3;
 const PROJECTILE_SNAP_DIST = 24;
+const ORB_SNAP_SEC = 0.15;
 
 interface Glide {
   fromX: number;
@@ -34,6 +36,17 @@ export function correctProjectile(shot: Vec2, x: number, y: number): void {
   shot.y += (y - shot.y) * k;
 }
 
+/** The path's end keeps easing on its own, so only where it is heading needs the host's word. */
+export function correctOrb(orb: EmberOrb, next: EmberOrb): EmberOrb {
+  const drift = next.age - orb.age;
+  const { toX, toY } = orb;
+  return Object.assign(orb, next, {
+    toX,
+    toY,
+    age: orb.age + drift * (Math.abs(drift) > ORB_SNAP_SEC ? 1 : DRIFT_CORRECTION),
+  });
+}
+
 /** Keeps a guest's screen moving at full frame rate between the host's 30 updates a second. */
 export function updateGuestMotion(host: EngineHost, dt: number): void {
   for (const actor of [...host.players, ...host.enemies]) {
@@ -48,6 +61,7 @@ export function updateGuestMotion(host: EngineHost, dt: number): void {
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
   }
+  for (const orb of host.emberOrbs) flyOrb(orb, dt);
   // Turn our own hero to the cursor now rather than after a round trip to the host.
   const local = host.player;
   if (!local.downed && local.localModal === 'none') {
