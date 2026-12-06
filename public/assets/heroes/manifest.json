@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "atlas": "/assets/heroes/heroes_atlas.png",
+  "normalAtlas": "/assets/heroes/heroes_atlas_normal.png",
+  "atlasW": 320,
+  "atlasH": 1088,
+  "frameW": 48,
+  "frameH": 48,
+  "worldW": 22,
+  "worldH": 22,
+  "heroes": {
+    "wand": {
+      "clips": {
+        "idle": {
+          "y": 2,
+          "frames": 4,
+          "fps": 6
+        },
+        "run": {
+          "y": 52,
+          "frames": 6,
+          "fps": 12
+        },
+        "attack": {
+          "y": 102,
+          "frames": 6,
+          "fps": 20
+        },
+        "cast": {
+          "y": 152,
+          "frames": 6,
+          "fps": 15
+        },
+        "dash": {
+          "y": 202,
+          "frames": 4,
+          "fps": 18
+        },
+        "hurt": {
+          "y": 252,
+          "frames": 3,
+          "fps": 16
+        },
+        "death": {
+          "y": 302,
+          "frames": 6,
+          "fps": 12
+        }
+      }
+    },
+    "scattergun": {
+      "clips": {
+        "idle": {
+          "y": 352,
+          "frames": 4,
+          "fps": 6
+        },
+        "run": {
+          "y": 402,
+          "frames": 6,
+          "fps": 12
+        },
+        "attack": {
+          "y": 452,
+          "frames": 6,
+          "fps": 20
+        },
+        "cast": {
+          "y": 502,
+          "frames": 6,
+          "fps": 15
+        },
+        "dash": {
+          "y": 552,
+          "frames": 4,
+          "fps": 18
+        },
+        "hurt": {
+          "y": 602,
+          "frames": 3,
+          "fps": 16
+        },
+        "death": {
+          "y": 652,
+          "frames": 6,
+          "fps": 12
+        }
+      }
+    },
+    "lance": {
+      "clips": {
+        "idle": {
+          "y": 702,
+          "frames": 4,
+          "fps": 6
+        },
+        "run": {
+          "y": 752,
+          "frames": 6,
+          "fps": 12
+        },
+        "attack": {
+          "y": 802,
+          "frames": 6,
+          "fps": 20
+        },
+        "cast": {
+          "y": 852,
+          "frames": 6,
+          "fps": 15
+        },
+        "dash": {
+          "y": 902,
+          "frames": 4,
+          "fps": 18
+        },
+        "hurt": {
+          "y": 952,
+          "frames": 3,
+          "fps": 16
+        },
+        "death": {
+          "y": 1002,
+          "frames": 6,
+          "fps": 12
+        }
+      }
+    }
+  }
+}
