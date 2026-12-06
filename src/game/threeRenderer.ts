@@ -332,8 +332,8 @@ export class ThreeHD2DRenderer {
           id: pil.id,
           x: pil.x,
           z: pil.y,
-          life: 0.34,
-          maxLife: 0.34,
+          life: 0.18,
+          maxLife: 0.18,
           color: pil.empowered ? PALETTE.CYAN : '#ffe066',
         });
       }
@@ -890,14 +890,14 @@ export class ThreeHD2DRenderer {
       } else {
         const alpha = Math.min(1, pil.life / 0.8);
         const col = pil.empowered ? '#00f6ff' : '#ffaa33';
-        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, col, alpha * 0.78, engine.time);
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, col, alpha * 0.42, engine.time);
         this.vfxPool.spawnVerticalSpire(
           pil.x,
           pil.y,
-          50 + Math.sin(engine.time * 22 + pil.id) * 4,
-          20,
-          pil.empowered ? '#00e5ff' : '#ff551a',
-          PALETTE.WHITE,
+          40 + Math.sin(engine.time * 22 + pil.id) * 3,
+          15,
+          pil.empowered ? '#00b4e0' : '#e8481a',
+          pil.empowered ? '#8cecff' : '#ffb347',
           alpha * 0.95,
           engine.time
         );

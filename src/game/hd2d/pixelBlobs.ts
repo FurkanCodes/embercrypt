@@ -24,7 +24,8 @@ export class PixelBlobBatch {
     this.geometry.setAttribute('aTint', this.tints.setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 18;
+    // Above the sprite-sheet effects, so an explosion never hides an orb in flight.
+    this.mesh.renderOrder = 22;
     this.parent.add(this.mesh);
   }
 
