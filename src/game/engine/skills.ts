@@ -156,14 +156,6 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         host.emitSfx('flareNova');
         host.addShake(0.18, 2.8);
         host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, pillar.empowered ? 1.25 : 0.95);
-        host.emitShockwave(
-          pillar.x,
-          pillar.y,
-          pillar.radius * 1.25,
-          0.04,
-          0.34,
-          pillar.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT
-        );
         host.flareRings.push({
           x: pillar.x,
           y: pillar.y,
@@ -172,7 +164,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
           maxLife: 0.24,
           color: PALETTE.EMBER_BRIGHT,
         });
-        host.spawnBurst(pillar.x, pillar.y, 20, PALETTE.EMBER_BRIGHT, 125);
+        host.spawnBurst(pillar.x, pillar.y, 10, PALETTE.EMBER_BRIGHT, 125);
         host.decals.push({ x: pillar.x, y: pillar.y, radius: 15, color: PALETTE.EMBER_DARK, alpha: 0.4 });
         kindleNearbyTorches(host, pillar.x, pillar.y, pillar.radius + 18);
 

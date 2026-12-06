@@ -32,6 +32,8 @@ export const SFX_NAMES = [
   'barrelExplode',
   'trapTrigger',
   'skillPyre',
+  'orbLaunch',
+  'orbImpact',
   'skillKeg',
   'skillParry',
   'parryReflect',
@@ -57,6 +59,8 @@ interface TrackPattern {
 }
 
 const MAX_VOICES = 24;
+/** Minor pentatonic steps, as multiples of the first note. */
+const ORB_SCALE = [1, 1.189, 1.335, 1.498, 1.782];
 
 const TRACKS: Record<Exclude<MusicTrack, 'none'>, TrackPattern> = {
   title: {
@@ -115,6 +119,7 @@ export class SoundEngine {
   private killComboUntil = 0;
   private pickupComboCount = 0;
   private pickupComboUntil = 0;
+  private readonly orbRuns = new Map<string, { note: number; at: number }>();
 
   private ensureMasterGraph(): void {
     if (!this.ctx || this.masterFilter) return;
@@ -273,6 +278,49 @@ export class SoundEngine {
     };
     src.start(now);
     src.stop(now + 0.05);
+  }
+
+  /** Noise swept through a band: rising is a whoosh, falling is a burst. */
+  private airRush(fromHz: number, toHz: number, duration: number, gainPeak: number): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeVoices >= MAX_VOICES) return;
+    const buf = this.getNoiseBuffer();
+    if (!buf) return;
+    this.ensureMasterGraph();
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.4;
+    band.frequency.setValueAtTime(fromHz, now);
+    band.frequency.exponentialRampToValueAtTime(toHz, now + duration);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(band);
+    band.connect(gain);
+    gain.connect(this.masterFilter ?? this.ctx.destination);
+    this.activeVoices++;
+    src.onended = () => {
+      this.activeVoices--;
+      src.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
+    src.start(now);
+    src.stop(now + duration + 0.01);
+  }
+
+  /** Each orb in a volley plays the next note up; a pause starts again from the bottom. */
+  private nextOrbPitch(key: string): number {
+    const now = this.ctx?.currentTime ?? 0;
+    const run = this.orbRuns.get(key);
+    const note = run && now - run.at < 0.3 ? (run.note + 1) % ORB_SCALE.length : 0;
+    this.orbRuns.set(key, { note, at: now });
+    return ORB_SCALE[note];
   }
 
   private jitter(freq: number, pct = 0.06): number {
@@ -469,6 +517,20 @@ export class SoundEngine {
   public skillPyre(): void {
     this.tone('triangle', 260, 580, 0.14, 0.06, 0);
     this.tone('sawtooth', 180, 90, 0.22, 0.07, 0.06);
+  }
+
+  public orbLaunch(): void {
+    if (!this.allow('orbLaunch', 0.03)) return;
+    const pitch = this.nextOrbPitch('launch');
+    this.airRush(500 * pitch, 1900 * pitch, 0.16, 0.1);
+    this.tone('triangle', 330 * pitch, 440 * pitch, 0.1, 0.045);
+  }
+
+  public orbImpact(): void {
+    if (!this.allow('orbImpact', 0.03)) return;
+    const pitch = this.nextOrbPitch('impact');
+    this.airRush(1500 * pitch, 220, 0.15, 0.11);
+    this.tone('sine', 165 * pitch, 55, 0.14, 0.095);
   }
 
   public skillKeg(): void {
