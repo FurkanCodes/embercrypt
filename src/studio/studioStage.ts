@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { AnimClipName, collectClipEvents, resolveClip } from '../game/hd2d/animClips';
 import { UnlitFxPool, UprightBillboardPool } from '../game/hd2d/billboardPool';
 import { HeroSheetBank, HeroSpriteSheetPool } from '../game/hd2d/heroSheetPool';
+import { drawOrbPaths } from '../game/hd2d/orbRibbons';
 import { RigPool } from '../game/hd2d/rigAnimator';
 import { RigAssetBank } from '../game/hd2d/rigManifest';
 import { ThreeTextureCache } from '../game/hd2d/textures';
@@ -275,7 +276,10 @@ export class StudioStage {
 
     let duration = 0.6;
     const vfxLights: VfxDynamicLight[] = [];
-    const actorX = state.showDummy ? -10 : 0;
+    const isTravelling =
+      state.tab === 'vfx' && getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs');
+    // Effects that travel need both ends of the trip in view.
+    const actorX = isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0;
     const dummyX = actorX + state.dummyDist;
     let dummyHitFlash = false;
 
@@ -424,9 +428,18 @@ export class StudioStage {
           this.vfxPool,
           this.fxPool,
           this.texCache,
-          (l) => vfxLights.push(l)
+          (l) => vfxLights.push(l),
+          state.dummyDist
         );
-        if (elapsed > 0.08 && elapsed < duration * 0.55) {
+        if (state.showGrid) {
+          for (const layer of recipe.layers) {
+            if (layer.kind === 'orbs') drawOrbPaths(this.vfxPool, layer, state.dummyDist, actorX);
+          }
+        }
+        const orbs = recipe.layers.find((l) => l.kind === 'orbs');
+        const hitAt = orbs ? (orbs.delay ?? 0) + orbs.duration : 0.08;
+        const hitEnd = orbs ? hitAt + orbs.stagger * orbs.count : duration * 0.55;
+        if (elapsed > hitAt && elapsed < hitEnd) {
           dummyHitFlash = true;
         }
       }

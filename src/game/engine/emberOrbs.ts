@@ -1,0 +1,92 @@
+import { getOrbLayer } from '../hd2d/vfxRecipes';
+import { flyOrb } from '../orbFlight';
+import { allocId } from '../rooms';
+import { Enemy, Player } from '../types';
+import { findNearestEnemy } from './ai';
+import { damageEnemy } from './combat';
+import type { EngineHost } from './EngineContext';
+
+const SEEK_RADIUS = 110;
+const HIT_RADIUS = 24;
+const DAMAGE = 5;
+const EMPOWERED_DAMAGE = 7;
+/** Past this much of the flight an orb keeps its landing spot, or it would visibly swerve. */
+const LAST_RETARGET = 0.7;
+const NOBODY = new Set<number>();
+
+/** One enemy per orb, nearest the aim point first; spare orbs double up. */
+function pickTargets(host: EngineHost, x: number, y: number, count: number): Enemy[] {
+  const taken = new Set<number>();
+  const targets: Enemy[] = [];
+  while (targets.length < count) {
+    const next = findNearestEnemy(host, x, y, SEEK_RADIUS, taken);
+    if (!next) break;
+    taken.add(next.id);
+    targets.push(next);
+  }
+  return targets;
+}
+
+export function castEmberOrbs(host: EngineHost, p: Player, x: number, y: number, empowered: boolean): void {
+  const flight = getOrbLayer();
+  if (!flight) return;
+  const targets = pickTargets(host, x, y, flight.count);
+  for (let i = 0; i < flight.count; i++) {
+    const target = targets[i % Math.max(1, targets.length)];
+    const ring = (i / flight.count) * Math.PI * 2;
+    const aimX = target ? target.x : x + Math.cos(ring) * 12;
+    const aimY = target ? target.y : y + Math.sin(ring) * 12;
+    host.emberOrbs.push({
+      id: allocId(),
+      ownerId: p.id,
+      index: i,
+      fromX: p.x,
+      fromY: p.y,
+      toX: aimX,
+      toY: aimY,
+      aimX,
+      aimY,
+      targetId: target?.id ?? null,
+      age: -i * flight.stagger,
+      hit: false,
+      empowered,
+    });
+  }
+}
+
+export function updateEmberOrbs(host: EngineHost, dt: number): void {
+  const flight = getOrbLayer();
+  if (!flight) return;
+  for (const orb of host.emberOrbs) {
+    const owner = host.players.find((pl) => pl.id === orb.ownerId) ?? host.players[0];
+    if (orb.age < 0) {
+      orb.fromX = owner.x;
+      orb.fromY = owner.y;
+    }
+    if (!orb.hit && orb.targetId !== null) {
+      let target = host.enemies.find((e) => e.id === orb.targetId) ?? null;
+      if (!target && orb.age < flight.duration * LAST_RETARGET) {
+        target = findNearestEnemy(host, orb.aimX, orb.aimY, SEEK_RADIUS, NOBODY);
+      }
+      orb.targetId = target?.id ?? null;
+      if (target) {
+        orb.aimX = target.x;
+        orb.aimY = target.y;
+      }
+    }
+    flyOrb(orb, dt);
+    if (orb.hit || orb.age < flight.duration) continue;
+
+    orb.hit = true;
+    host.emitVfx('ember_orb_impact', orb.toX, orb.toY, 0, orb.empowered ? 1.2 : 1);
+    host.addShake(0.07, 1.2);
+    const victim = findNearestEnemy(host, orb.toX, orb.toY, HIT_RADIUS, NOBODY);
+    if (victim) {
+      const ang = Math.atan2(orb.toY - orb.fromY, orb.toX - orb.fromX);
+      const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * owner.stats.cursedDamageMult;
+      damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner);
+    }
+  }
+  // A landed orb stays until its ribbon has followed it in.
+  host.emberOrbs = host.emberOrbs.filter((o) => o.age < flight.duration + flight.trail);
+}

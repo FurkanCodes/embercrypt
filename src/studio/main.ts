@@ -205,9 +205,26 @@ async function boot(): Promise<void> {
     }
   };
 
+  // Rebuilding the panel replaces the slider under the cursor, which would end the drag.
+  let sliderHeld = false;
   const refreshAll = () => {
     renderTransportLabels();
     renderMarkers();
+    if (!sliderHeld) renderInspector();
+    renderVisuals();
+  };
+  inspectorEl.addEventListener('pointerdown', (e) => {
+    sliderHeld = (e.target as HTMLInputElement).type === 'range';
+  });
+  for (const release of ['pointerup', 'pointercancel']) {
+    window.addEventListener(release, () => {
+      if (!sliderHeld) return;
+      sliderHeld = false;
+      refreshAll();
+    });
+  }
+
+  const renderInspector = () => {
     renderInspectorPanel(inspectorEl, state, {
       onChange: () => {
         refreshAll();
@@ -220,7 +237,6 @@ async function boot(): Promise<void> {
         renderVisuals();
       },
     });
-    renderVisuals();
   };
 
   const saveToRepo = async (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') => {

@@ -3,6 +3,7 @@ import type { NetClient, NetRole } from '../net';
 import type {
   BossIntroState,
   Decal,
+  EmberOrb,
   Enemy,
   FlareRing,
   FloatingText,
@@ -43,6 +44,7 @@ export interface EngineHost {
   flareRings: FlareRing[];
   shockwaves: ShockwaveEvent[];
   pyrePillars: PyrePillar[];
+  emberOrbs: EmberOrb[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
   vfxEvents: VfxSpawnEvent[];

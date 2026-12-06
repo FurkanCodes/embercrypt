@@ -750,3 +750,48 @@ export function createInstancedStreakMaterial(): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
   });
 }
+
+/**
+ * Screen-facing discs that share one pixel grid fixed to the world, so overlapping
+ * stamps join cleanly and the pixels don't crawl when the camera moves.
+ */
+export function createPixelBlobMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      attribute vec4 aDisc;
+      attribute vec4 aTint;
+      varying vec2 vGrid;
+      varying vec2 vCentre;
+      varying float vRadius;
+      varying vec4 vTint;
+      const float PX = 0.8;
+
+      void main() {
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 corner = aDisc.xyz + (right * position.x + up * position.y) * 2.0 * (aDisc.w + PX);
+        vGrid = vec2(dot(corner, right), dot(corner, up)) / PX;
+        vCentre = vec2(dot(aDisc.xyz, right), dot(aDisc.xyz, up)) / PX;
+        vRadius = aDisc.w / PX;
+        vTint = aTint;
+        gl_Position = projectionMatrix * viewMatrix * vec4(corner, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vGrid;
+      varying vec2 vCentre;
+      varying float vRadius;
+      varying vec4 vTint;
+      ${PIXEL_VFX_GLSL}
+
+      void main() {
+        vec2 cell = floor(vGrid);
+        if (distance(cell + 0.5, vCentre) > vRadius) discard;
+        if (vTint.a < 0.99 && vTint.a < bayer4(cell)) discard;
+        gl_FragColor = vec4(vTint.rgb, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+}

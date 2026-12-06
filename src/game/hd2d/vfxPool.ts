@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
+import { PixelBlobBatch } from './pixelBlobs';
 import {
   createArcaneSigilMaterial,
   createEnergyBeamMaterial,
@@ -106,6 +107,8 @@ export class ShaderVfxPool {
   private readonly streakStyleAttr: THREE.InstancedBufferAttribute;
   private streakCursor = 0;
 
+  private readonly blobs: PixelBlobBatch;
+
   private readonly sheetBank = new Map<string, LoadedSheetDef>();
   private atlasTex: THREE.Texture | null = null;
   private atlasW = 640;
@@ -119,6 +122,8 @@ export class ShaderVfxPool {
     this.slashArcs = makePool(parent, this.unitGeo, createSlashArcMaterial, 16);
     this.shockwaves = makePool(parent, this.unitGeo, createShockwaveRingMaterial, 16);
     this.scorches = makePool(parent, this.unitGeo, createGroundScorchMaterial, 16);
+
+    this.blobs = new PixelBlobBatch(parent, this.unitGeo);
 
     // Setup instanced atlas sheet batch
     this.sheetGeo.index = this.unitGeo.index;
@@ -222,6 +227,7 @@ export class ShaderVfxPool {
     this.slashArcs.beginFrame();
     this.shockwaves.beginFrame();
     this.scorches.beginFrame();
+    this.blobs.beginFrame();
     this.sheetCursor = 0;
     this.streakCursor = 0;
   }
@@ -392,6 +398,11 @@ export class ShaderVfxPool {
     this.streakStyleData[idx] = style;
   }
 
+  /** A round, flat-coloured pixel stamp. Later stamps cover earlier ones. */
+  public spawnBlob(x: number, y: number, z: number, radius: number, color: string, alpha = 1): void {
+    this.blobs.add(x, y, z, radius, color, alpha);
+  }
+
   public spawnSlashArc(
     x: number,
     y: number,
@@ -527,6 +538,7 @@ export class ShaderVfxPool {
     this.spawnSlashArc(x, 1, z, 12, 0, 0.3, c, c, 1);
     this.spawnShockwaveRing(x, 1, z, 12, 0.3, c, c, 1, 0);
     this.spawnGroundScorch(x, z, 12, 0.3, c, c, 1, 0);
+    this.spawnBlob(x, 8, z, 4, c);
     const sheet = this.sheetBank.keys().next().value;
     if (sheet) this.spawnSpriteSheet(sheet, x, 8, z, 12, 0, 0.3);
   }
@@ -539,6 +551,7 @@ export class ShaderVfxPool {
     this.slashArcs.endFrame();
     this.shockwaves.endFrame();
     this.scorches.endFrame();
+    this.blobs.endFrame();
 
     const activeSheets = this.atlasTex ? this.sheetCursor : 0;
     this.sheetMesh.count = activeSheets;
@@ -567,6 +580,7 @@ export class ShaderVfxPool {
     this.slashArcs.dispose();
     this.shockwaves.dispose();
     this.scorches.dispose();
+    this.blobs.dispose();
     this.parent.remove(this.sheetMesh);
     this.sheetMat.dispose();
     this.sheetGeo.dispose();
