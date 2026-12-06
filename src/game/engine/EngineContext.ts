@@ -6,6 +6,7 @@ import type {
   Enemy,
   FlareRing,
   FloatingText,
+  InputState,
   LightningArc,
   MuzzleFlash,
   Particle,
@@ -60,6 +61,11 @@ export interface EngineHost {
   roomCode: string;
   lobbyMembers: import('../net').LobbyMember[];
   lobbyError: string;
+  /** Guest: the host's version number for the room we are in (0 = none received yet). */
+  hostRoomVersion: number;
+  /** Guest: place players directly on the next snapshot, because the room just changed. */
+  snapActors: boolean;
+  lastHostStateAt: number;
   lastUiSignature: string;
 
   time: number;
@@ -76,6 +82,7 @@ export interface EngineHost {
   roomVersion: number;
   records: SaveRecords;
 
+  readonly input: InputState;
   readonly sound: SoundEngine;
   net?: NetClient;
   screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
@@ -98,6 +105,7 @@ export interface EngineHost {
   startNewRun(): void;
   startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;
   initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;
+  enterSharedRoom(room: RoomState, fresh: boolean): void;
   returnToTitle(): void;
   handlePlayerAction(playerId: string, action: import('../net').ClientAction): void;
   onModeChange?: (mode: ScreenMode) => void;

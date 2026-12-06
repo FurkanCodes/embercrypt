@@ -376,6 +376,26 @@ async function boot(): Promise<void> {
   }
 
   requestAnimationFrame(loop);
+  keepCoopAliveInBackground();
+}
+
+/**
+ * Browsers stop drawing a hidden tab, which would freeze the run for the whole
+ * party whenever the host looks away. A worker's timer keeps ticking, so it
+ * drives the game (without drawing) until the tab is visible again.
+ */
+function keepCoopAliveInBackground(): void {
+  const TICK_MS = 33;
+  const source = `setInterval(() => postMessage(0), ${TICK_MS})`;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  let ticker: Worker | null = null;
+  document.addEventListener('visibilitychange', () => {
+    ticker?.terminate();
+    ticker = null;
+    if (!document.hidden || engine.role === 'solo') return;
+    ticker = new Worker(url);
+    ticker.onmessage = () => engine.update(TICK_MS / 1000);
+  });
 }
 
 void boot();

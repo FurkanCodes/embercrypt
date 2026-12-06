@@ -329,19 +329,27 @@ function buildRunSummaryPanel(
   }
 ): HTMLElement {
   const panel = createEmberPanel();
-  const statsHtml = opts.stats
-    .map(
-      ([label, val]) =>
-        `<div class="stat-item"><span class="stat-label">${label}</span><span class="stat-value">${val}</span></div>`
-    )
-    .join('');
-
-  panel.innerHTML = `
-    <div class="kicker">${opts.kicker}</div>
-    <h2 class="section-title">${opts.title}</h2>
-    <p class="section-sub">${opts.sub}</p>
-    <div class="stats-row">${statsHtml}</div>
-  `;
+  // In co-op these values come from another player's browser, so they are only ever set as text.
+  const addText = (parent: HTMLElement, tag: string, className: string, text: string): void => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    parent.appendChild(el);
+  };
+  panel.replaceChildren();
+  addText(panel, 'div', 'kicker', opts.kicker);
+  addText(panel, 'h2', 'section-title', opts.title);
+  addText(panel, 'p', 'section-sub', opts.sub);
+  const statsRow = document.createElement('div');
+  statsRow.className = 'stats-row';
+  for (const [label, val] of opts.stats) {
+    const item = document.createElement('div');
+    item.className = 'stat-item';
+    addText(item, 'span', 'stat-label', label);
+    addText(item, 'span', 'stat-value', String(val));
+    statsRow.appendChild(item);
+  }
+  panel.appendChild(statsRow);
 
   const actions = document.createElement('div');
   actions.className = 'action-row';

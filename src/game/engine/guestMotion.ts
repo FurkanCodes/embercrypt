@@ -1,0 +1,58 @@
+import type { Vec2 } from '../types';
+import type { EngineHost } from './EngineContext';
+
+/** A little longer than the 33ms between snapshots, so movement never reaches its target and stalls. */
+const GLIDE_SEC = 0.045;
+/** Further than anything walks between snapshots: a blink or respawn, shown instantly. */
+const TELEPORT_DIST = 48;
+/** Projectiles fly on their own between snapshots; this much of any drift is corrected each time. */
+const DRIFT_CORRECTION = 0.3;
+const PROJECTILE_SNAP_DIST = 24;
+
+interface Glide {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  t: number;
+}
+
+const glides = new WeakMap<object, Glide>();
+
+/** Heads a player or enemy towards where the host says it is. */
+export function glideTo(actor: Vec2, x: number, y: number, instant: boolean): void {
+  if (instant || Math.hypot(x - actor.x, y - actor.y) > TELEPORT_DIST) {
+    actor.x = x;
+    actor.y = y;
+  }
+  glides.set(actor, { fromX: actor.x, fromY: actor.y, toX: x, toY: y, t: 0 });
+}
+
+export function correctProjectile(shot: Vec2, x: number, y: number): void {
+  const k = Math.hypot(x - shot.x, y - shot.y) > PROJECTILE_SNAP_DIST ? 1 : DRIFT_CORRECTION;
+  shot.x += (x - shot.x) * k;
+  shot.y += (y - shot.y) * k;
+}
+
+/** Keeps a guest's screen moving at full frame rate between the host's 30 updates a second. */
+export function updateGuestMotion(host: EngineHost, dt: number): void {
+  for (const actor of [...host.players, ...host.enemies]) {
+    const g = glides.get(actor);
+    if (!g) continue;
+    g.t = Math.min(1, g.t + dt / GLIDE_SEC);
+    actor.x = g.fromX + (g.toX - g.fromX) * g.t;
+    actor.y = g.fromY + (g.toY - g.fromY) * g.t;
+  }
+  if (host.mode === 'draft') return;
+  for (const shot of host.projectiles) {
+    shot.x += shot.vx * dt;
+    shot.y += shot.vy * dt;
+  }
+  // Turn our own hero to the cursor now rather than after a round trip to the host.
+  const local = host.player;
+  if (!local.downed && local.localModal === 'none') {
+    local.aimAngle = Math.atan2(host.input.mouseY - local.y, host.input.mouseX - local.x);
+    const side = Math.cos(local.aimAngle);
+    if (Math.abs(side) > 0.1) local.facing = side < 0 ? -1 : 1;
+  }
+}

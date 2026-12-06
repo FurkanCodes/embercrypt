@@ -1,5 +1,5 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
-import { ClientAction, LobbyMember, NetClient, NetRole, WorldSnapshot } from '../net';
+import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { PALETTE } from '../palette';
 import {
   allocId,
@@ -44,8 +44,10 @@ import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
 import { extractShadowOccluders } from './collision';
 import { updateProjectiles } from './combat';
-import { applySnapshotToHost, attachNetHandlers, buildSnapshotFromHost } from './coopSync';
+import { FxOutbox } from './coopFx';
+import { attachNetHandlers, buildRoomSnapshot, buildSnapshotFromHost } from './coopSync';
 import type { EngineHost } from './EngineContext';
+import { updateGuestMotion } from './guestMotion';
 import { updateHazards, updateTorches } from './hazards';
 import { updateHeroSkills } from './skills';
 import {
@@ -80,6 +82,9 @@ import {
 let nextShockwaveId = 1;
 
 const MAX_FLOATING_TEXTS = 24;
+const SNAPSHOT_SEC = 1 / 30;
+/** Silence from the host before a guest is told why the screen has stopped. */
+const HOST_STALL_MS = 1500;
 
 export class GameEngine implements EngineHost {
   public mode: ScreenMode = 'title';
@@ -130,6 +135,12 @@ export class GameEngine implements EngineHost {
   public roomCode = '';
   public lobbyMembers: LobbyMember[] = [];
   public lobbyError = '';
+  /** Set while a connection is being made, so the co-op screen can say so. */
+  public lobbyBusy: 'hosting' | 'joining' | null = null;
+  public joinCode = '';
+  public hostRoomVersion = 0;
+  public snapActors = false;
+  public lastHostStateAt = 0;
   public lastUiSignature = '';
 
   public time = 0;
@@ -155,6 +166,9 @@ export class GameEngine implements EngineHost {
   public endlessVictoryTriggered = false;
 
   private snapshotTimer = 0;
+  private readonly fxOutbox = new FxOutbox();
+  private sentRoom: RoomState | null = null;
+  private sentRoomVersion = 0;
   private guestInputTimer = 0;
 
   public records: SaveRecords = loadRecordsFromStorage();
@@ -289,33 +303,37 @@ export class GameEngine implements EngineHost {
   }
 
   public async hostLobby(): Promise<void> {
-    if (!this.net) return;
+    const { net } = this;
+    if (!net) return;
+    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, this.selectedAscension));
+  }
+
+  private async connectLobby(busy: 'hosting' | 'joining', connect: () => Promise<void>): Promise<void> {
+    if (this.lobbyBusy) return;
     this.sound.unlock();
     this.lobbyError = '';
+    this.lobbyBusy = busy;
+    this.onModeChange?.(this.mode);
     try {
-      await this.net.hostRoom(this.selectedWeapon, this.selectedAscension);
+      await connect();
     } catch (err) {
-      this.lobbyError = err instanceof Error ? err.message : 'Failed to host room.';
-      this.onModeChange?.(this.mode);
+      this.lobbyError = err instanceof Error ? err.message : "Couldn't connect. Try again.";
     }
+    this.lobbyBusy = null;
+    if (this.mode === 'coop') this.onModeChange?.('coop');
   }
 
   public async joinLobby(code: string): Promise<void> {
-    if (!this.net) return;
+    const { net } = this;
+    if (!net) return;
     const cleaned = code.trim().toUpperCase();
+    this.joinCode = cleaned;
     if (cleaned.length < 4) {
       this.lobbyError = 'Enter a 4-character room code.';
       this.onModeChange?.(this.mode);
       return;
     }
-    this.sound.unlock();
-    this.lobbyError = '';
-    try {
-      await this.net.joinRoom(cleaned, this.selectedWeapon);
-    } catch (err) {
-      this.lobbyError = err instanceof Error ? err.message : 'Failed to join room.';
-      this.onModeChange?.(this.mode);
-    }
+    await this.connectLobby('joining', () => net.joinRoom(cleaned, this.selectedWeapon));
   }
 
   public startLobbyRun(): void {
@@ -365,7 +383,21 @@ export class GameEngine implements EngineHost {
     );
     this.resetRunState();
     this.loadRoom(1, 0, 'combat', true);
+    this.hostRoomVersion = 0;
+    this.lastHostStateAt = performance.now();
     this.setMode('playing');
+  }
+
+  /** Guest: move into the room the host sent, or update the one we're in if it was only altered. */
+  public enterSharedRoom(room: RoomState, fresh: boolean): void {
+    this.room = room;
+    this.shadowOccluders = extractShadowOccluders(room);
+    // Counted separately from the host's number so the renderer always sees a change.
+    this.roomVersion++;
+    if (!fresh) return;
+    this.snapActors = true;
+    this.clearTransients();
+    this.syncMusicTrack();
   }
 
   private resetRunState(): void {
@@ -393,6 +425,7 @@ export class GameEngine implements EngineHost {
     this.role = 'solo';
     this.localPlayerId = 'p1';
     this.roomCode = '';
+    this.lobbyError = '';
     this.lobbyMembers = [];
     this.players = [
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
@@ -483,6 +516,22 @@ export class GameEngine implements EngineHost {
     this.bannerTimer = duration;
   }
 
+  /** Effects belong to the room they happened in. */
+  private clearTransients(): void {
+    this.particles = [];
+    this.ambientParticles = [];
+    this.muzzleFlashes = [];
+    this.floatingTexts = [];
+    this.lightningArcs = [];
+    this.flareRings = [];
+    this.shockwaves = [];
+    this.decals = [];
+    this.fxOutbox.clear();
+    for (let i = 0; i < 24; i++) {
+      spawnAmbientMote(this, true);
+    }
+  }
+
   private loadRoom(
     floor: number,
     roomIndex: number,
@@ -504,13 +553,7 @@ export class GameEngine implements EngineHost {
     this.props = generated.props;
     this.enemies = isTitlePreview ? [] : generated.enemies;
     this.projectiles = [];
-    this.particles = [];
-    this.ambientParticles = [];
-    this.muzzleFlashes = [];
-    this.floatingTexts = [];
-    this.lightningArcs = [];
-    this.flareRings = [];
-    this.shockwaves = [];
+    this.clearTransients();
     this.pyrePillars = [];
     this.rollingKegs = [];
     this.solarBeams = [];
@@ -524,7 +567,6 @@ export class GameEngine implements EngineHost {
       bossY: 128,
     };
     this.pickups = [];
-    this.decals = [];
     this.slowMoTimer = 0;
     this.slowMoScale = 1;
     this.camKickX = 0;
@@ -533,10 +575,6 @@ export class GameEngine implements EngineHost {
     this.hoveredDoor = null;
     this.doorVoteCounts = [0, 0];
     this.doorVoteTimers = [0, 0];
-
-    for (let i = 0; i < 24; i++) {
-      spawnAmbientMote(this, true);
-    }
 
     const count = this.players.length;
     this.players.forEach((p, idx) => {
@@ -630,12 +668,9 @@ export class GameEngine implements EngineHost {
     }
 
     if (this.role === 'guest') {
-      const prevVersion = this.roomVersion;
+      updateGuestMotion(this, baseDt);
       this.updateGuestClient(baseDt);
-      if (this.roomVersion !== prevVersion && this.room) {
-        this.shadowOccluders = extractShadowOccluders(this.room);
-      }
-      updateShockwaves(this, baseDt);
+      updateVfx(this, baseDt, true);
       return;
     }
 
@@ -678,14 +713,14 @@ export class GameEngine implements EngineHost {
       if (this.bossIntro.timer <= 0) {
         this.bossIntro.active = false;
       }
-      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     }
 
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       updateHitStopVfx(this, dt);
-      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     }
 
@@ -694,7 +729,7 @@ export class GameEngine implements EngineHost {
       if (this.roomTransitionAlpha >= 1) {
         this.advanceToDoor(this.transitioningDoor);
       }
-      if (this.role === 'host') this.tickSnapshotBroadcast(dt);
+      if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     } else if (this.roomTransitionAlpha > 0) {
       this.roomTransitionAlpha = Math.max(0, this.roomTransitionAlpha - dt * 4.5);
@@ -715,7 +750,7 @@ export class GameEngine implements EngineHost {
     this.checkRoomClearAndDoors(dt);
 
     if (this.role === 'host') {
-      this.tickSnapshotBroadcast(dt);
+      this.tickSnapshotBroadcast(baseDt);
     }
   }
 
@@ -783,6 +818,9 @@ export class GameEngine implements EngineHost {
       this.updateCameraSway(dt);
     }
     syncAimCoords(this);
+    if (performance.now() - this.lastHostStateAt > HOST_STALL_MS) {
+      this.showBanner('WAITING FOR THE HOST', 0.5);
+    }
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
@@ -799,7 +837,7 @@ export class GameEngine implements EngineHost {
       this.input.flarePressed = false;
       this.input.skillPressed = false;
       this.input.interactPressed = false;
-      this.net?.sendGuestInput(sendPayload);
+      this.net?.sendGuestInput(sendPayload, hasDiscrete);
     }
   }
 
@@ -916,7 +954,9 @@ export class GameEngine implements EngineHost {
   }
 
   public emitVfx(id: string, x: number, y: number, angle = 0, scale = 1): void {
-    if (this.vfxEvents.length < 96) this.vfxEvents.push({ id, x, y, angle, scale });
+    const ev: VfxSpawnEvent = { id, x, y, angle, scale };
+    if (this.vfxEvents.length < 96) this.vfxEvents.push(ev);
+    if (this.role === 'host') this.fxOutbox.vfx(ev);
   }
 
   public spawnBurst(x: number, y: number, count: number, color: string, speed: number): void {
@@ -934,6 +974,9 @@ export class GameEngine implements EngineHost {
         life,
         maxLife: life,
       });
+    }
+    if (this.role === 'host' && count > 0) {
+      this.fxOutbox.burst([x, y, count, color, speed], this.particles.slice(-count));
     }
   }
 
@@ -953,6 +996,7 @@ export class GameEngine implements EngineHost {
   public addShake(duration: number, intensity: number): void {
     this.shakeTimer = Math.max(this.shakeTimer, duration);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    if (this.role === 'host') this.fxOutbox.shake(duration, intensity);
   }
 
   public addCameraKick(dx: number, dy: number): void {
@@ -981,30 +1025,27 @@ export class GameEngine implements EngineHost {
     if (this.shockwaves.length > 4) {
       this.shockwaves.shift();
     }
+    if (this.role === 'host') this.fxOutbox.wave([x, y, maxRadius, strength, maxAge, color]);
   }
 
   private tickSnapshotBroadcast(dt: number): void {
     this.snapshotTimer -= dt;
     if (this.snapshotTimer <= 0) {
-      this.snapshotTimer = 1 / 30;
+      // Carry the remainder over, or frame timing drags the rate well below 30 a second.
+      this.snapshotTimer = Math.max(0, this.snapshotTimer + SNAPSHOT_SEC);
       this.pushSnapshotNow();
     }
   }
 
   public pushSnapshotNow(): void {
     if (this.role !== 'host' || !this.net?.isConnected()) return;
-    this.net.sendHostSnapshot(this.buildSnapshot());
-  }
-
-  public buildSnapshot(): WorldSnapshot {
-    return buildSnapshotFromHost(this);
-  }
-
-  public applySnapshot(snap: WorldSnapshot): void {
-    const prevVersion = this.roomVersion;
-    applySnapshotToHost(this, snap);
-    if (this.roomVersion !== prevVersion && this.room) {
-      this.shadowOccluders = extractShadowOccluders(this.room);
+    if (this.sentRoomVersion !== this.roomVersion) {
+      this.net.sendHostRoom(buildRoomSnapshot(this, this.sentRoom !== this.room));
+      this.sentRoom = this.room;
+      this.sentRoomVersion = this.roomVersion;
     }
+    const fx = this.fxOutbox.take(this);
+    if (fx) this.net.sendHostFx(fx);
+    this.net.sendHostSnapshot(buildSnapshotFromHost(this));
   }
 }

@@ -1,25 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { HttpServer } from 'http';
 import { defineConfig, type Plugin } from 'vite';
-import { attachEmbercryptWs } from './server/wsRelay';
 
 const STUDIO_SAVE_TARGETS: Record<string, string> = {
   animations: path.resolve(process.cwd(), 'src/game/data/animations.json'),
   vfx: path.resolve(process.cwd(), 'src/game/data/vfx.json'),
 };
-
-function embercryptWsPlugin(): Plugin {
-  return {
-    name: 'embercrypt-ws-relay',
-    configureServer(server) {
-      attachEmbercryptWs(server.httpServer as HttpServer | null);
-    },
-    configurePreviewServer(server) {
-      attachEmbercryptWs(server.httpServer as HttpServer | null);
-    },
-  };
-}
 
 function embercryptStudioSavePlugin(): Plugin {
   return {
@@ -63,7 +49,7 @@ function embercryptStudioSavePlugin(): Plugin {
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
-  plugins: [embercryptWsPlugin(), embercryptStudioSavePlugin()],
+  plugins: [embercryptStudioSavePlugin()],
   build: {
     rollupOptions: {
       input: {
