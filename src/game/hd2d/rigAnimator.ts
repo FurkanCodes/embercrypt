@@ -66,6 +66,7 @@ export class RigPool {
         alphaTest: 0.42,
         side: THREE.DoubleSide,
         transparent: false,
+        forceSinglePass: true,
       });
       const mesh = new THREE.Mesh(name === 'weapon' ? this.weaponGeo : this.centerGeo, mat);
       mesh.castShadow = true;
@@ -94,11 +95,9 @@ export class RigPool {
     }
   ): void {
     const mat = mesh.material as THREE.MeshStandardMaterial;
-    if (mat.map !== spec.tex) {
-      mat.map = spec.tex;
-      mat.normalMap = spec.normalTex;
-      mat.needsUpdate = true;
-    }
+    if (!mat.map || !mat.normalMap !== !spec.normalTex) mat.needsUpdate = true;
+    mat.map = spec.tex;
+    mat.normalMap = spec.normalTex;
     const isTrans = opts.alpha < 0.99;
     if (mat.transparent !== isTrans) {
       mat.transparent = isTrans;

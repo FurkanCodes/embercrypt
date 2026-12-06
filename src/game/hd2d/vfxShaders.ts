@@ -106,17 +106,19 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
         vec2 p = uv * 2.0 - 1.0;
         float r = length(p);
         if (r > 0.94 || r < 0.05) return 0.0;
+        float star = max(step(abs(p.x), 0.05) * step(abs(p.y), 0.42), step(abs(p.y), 0.05) * step(abs(p.x), 0.42)) * step(prog, 0.6);
+        float ringCenter = mix(0.26, 0.78, prog);
+        // Noise moves the band edge by at most 0.1, so skip it where the band cannot reach.
+        if (star > 0.5 || abs(r - ringCenter) > 0.32) return star;
         float ang = atan(p.y, p.x);
         float spin = ang + r * 3.1 - tStep * 7.2 - prog * 4.4;
         float n1 = fbm(vec2(spin * 2.0, r * 4.2 - tStep * 2.4));
-        float ringCenter = mix(0.26, 0.78, prog);
         float band = step(abs(r - ringCenter) + (n1 - 0.5) * 0.2, 0.21);
         float cutout = step(0.055, abs(r - (ringCenter - 0.09)) + (n1 - 0.5) * 0.1);
         // Circular bite-out erosion during final 35% of life
         float erodeAmt = clamp((prog - 0.65) / 0.35, 0.0, 1.0);
         float hole = step(erodeAmt * 0.62, valueNoise(p * 7.5 + tStep));
-        float star = max(step(abs(p.x), 0.05) * step(abs(p.y), 0.42), step(abs(p.y), 0.05) * step(abs(p.x), 0.42)) * step(prog, 0.6);
-        return clamp((band * cutout * hole) + star, 0.0, 1.0);
+        return band * cutout * hole;
       }
 
       void main() {
@@ -126,16 +128,19 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
         float tStep = stepTime(uTime, 14.0);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 10.0) / 10.0;
 
-        float body = sampleVortex(suv, tStep, prog);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleVortex(suv + vec2(d, 0.0), tStep, prog), sampleVortex(suv - vec2(d, 0.0), tStep, prog)),
-          max(sampleVortex(suv + vec2(0.0, d), tStep, prog), sampleVortex(suv - vec2(0.0, d), tStep, prog))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
-
         float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, prog)), 0.0, 1.0);
         if (fade < bayer4(pxCoord)) discard;
+        float body = sampleVortex(suv, tStep, prog);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleVortex(suv + vec2(d, 0.0), tStep, prog), sampleVortex(suv - vec2(d, 0.0), tStep, prog)),
+            max(sampleVortex(suv + vec2(0.0, d), tStep, prog), sampleVortex(suv - vec2(0.0, d), tStep, prog))
+          );
+          if (nMax < 0.5) discard;
+        }
+
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -196,14 +201,17 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
         vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float tStep = stepTime(uTime, 12.0);
-        float body = sampleSigil(suv, tStep);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleSigil(suv + vec2(d, 0.0), tStep), sampleSigil(suv - vec2(d, 0.0), tStep)),
-          max(sampleSigil(suv + vec2(0.0, d), tStep), sampleSigil(suv - vec2(0.0, d), tStep))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
         if (uAlpha < bayer4(pxCoord)) discard;
+        float body = sampleSigil(suv, tStep);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleSigil(suv + vec2(d, 0.0), tStep), sampleSigil(suv - vec2(d, 0.0), tStep)),
+            max(sampleSigil(suv + vec2(0.0, d), tStep), sampleSigil(suv - vec2(0.0, d), tStep))
+          );
+          if (nMax < 0.5) discard;
+        }
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -254,14 +262,17 @@ export function createEnergyBeamMaterial(): THREE.ShaderMaterial {
         vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
         float tStep = stepTime(uTime, 15.0);
-        float body = sampleBeam(suv, tStep);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleBeam(suv + vec2(d, 0.0), tStep), sampleBeam(suv - vec2(d, 0.0), tStep)),
-          max(sampleBeam(suv + vec2(0.0, d), tStep), sampleBeam(suv - vec2(0.0, d), tStep))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
         if (uAlpha < bayer4(pxCoord)) discard;
+        float body = sampleBeam(suv, tStep);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleBeam(suv + vec2(d, 0.0), tStep), sampleBeam(suv - vec2(d, 0.0), tStep)),
+            max(sampleBeam(suv + vec2(0.0, d), tStep), sampleBeam(suv - vec2(0.0, d), tStep))
+          );
+          if (nMax < 0.5) discard;
+        }
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -357,14 +368,17 @@ export function createProjectileStreakMaterial(): THREE.ShaderMaterial {
         float px = 28.0;
         vec2 pxCoord = floor(vUv * px);
         vec2 suv = snapUv(vUv, px);
-        float body = sampleStreak(suv);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleStreak(suv + vec2(d, 0.0)), sampleStreak(suv - vec2(d, 0.0))),
-          max(sampleStreak(suv + vec2(0.0, d)), sampleStreak(suv - vec2(0.0, d)))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
         if (uAlpha < bayer4(pxCoord)) discard;
+        float body = sampleStreak(suv);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleStreak(suv + vec2(d, 0.0)), sampleStreak(suv - vec2(d, 0.0))),
+            max(sampleStreak(suv + vec2(0.0, d)), sampleStreak(suv - vec2(0.0, d)))
+          );
+          if (nMax < 0.5) discard;
+        }
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -426,16 +440,19 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
         vec2 suv = snapUv(vUv, px);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
 
-        float body = sampleArc(suv, prog);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleArc(suv + vec2(d, 0.0), prog), sampleArc(suv - vec2(d, 0.0), prog)),
-          max(sampleArc(suv + vec2(0.0, d), prog), sampleArc(suv - vec2(0.0, d), prog))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
-
         float fade = clamp(uAlpha * (1.0 - smoothstep(0.66, 1.05, prog)), 0.0, 1.0);
         if (fade < bayer4(pxCoord)) discard;
+        float body = sampleArc(suv, prog);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleArc(suv + vec2(d, 0.0), prog), sampleArc(suv - vec2(d, 0.0), prog)),
+            max(sampleArc(suv + vec2(0.0, d), prog), sampleArc(suv - vec2(0.0, d), prog))
+          );
+          if (nMax < 0.5) discard;
+        }
+
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -501,15 +518,18 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
         vec2 suv = snapUv(vUv, px);
         float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
 
-        float body = sampleShock(suv, prog);
-        float d = 1.0 / px;
-        float nMax = max(
-          max(sampleShock(suv + vec2(d, 0.0), prog), sampleShock(suv - vec2(d, 0.0), prog)),
-          max(sampleShock(suv + vec2(0.0, d), prog), sampleShock(suv - vec2(0.0, d), prog))
-        );
-        if (body < 0.5 && nMax < 0.5) discard;
         float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, prog)), 0.0, 1.0);
         if (fade < bayer4(pxCoord)) discard;
+        float body = sampleShock(suv, prog);
+        // Neighbours only decide the outline, so filled texels skip them.
+        if (body < 0.5) {
+          float d = 1.0 / px;
+          float nMax = max(
+            max(sampleShock(suv + vec2(d, 0.0), prog), sampleShock(suv - vec2(d, 0.0), prog)),
+            max(sampleShock(suv + vec2(0.0, d), prog), sampleShock(suv - vec2(0.0, d), prog))
+          );
+          if (nMax < 0.5) discard;
+        }
         if (body < 0.5) {
           gl_FragColor = vec4(${INK_RGB}, 1.0);
           return;
@@ -556,17 +576,19 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
       void main() {
         float px = 48.0;
         vec2 pxCoord = floor(vUv * px);
+        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, uProgress)), 0.0, 1.0);
+        if (fade < bayer4(pxCoord)) discard;
         vec2 suv = snapUv(vUv, px);
         vec2 p = suv * 2.0 - 1.0;
         float r = length(p);
+        // fbm stays within 0..0.97, so nothing past this radius can pass the crater test.
+        if (r > 1.04) discard;
         float n = fbm(p * 4.0);
         float crater = step(r + (n - 0.5) * 0.34, 0.86);
         if (crater < 0.5) discard;
 
         float crack = step(abs(n - 0.52), 0.085) * step(r, 0.82);
         float hot = step(abs(n - 0.52), 0.032) * step(r, 0.62);
-        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, uProgress)), 0.0, 1.0);
-        if (fade < bayer4(pxCoord)) discard;
         vec3 col = hot > 0.5 ? uColorCore : crack > 0.5 ? uColorOuter : vec3(0.055, 0.035, 0.075);
         gl_FragColor = vec4(col, crack > 0.5 ? 1.0 : 0.78);
       }
