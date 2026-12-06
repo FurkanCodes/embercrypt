@@ -135,6 +135,11 @@ export class GameEngine implements EngineHost {
   public time = 0;
   public camX = 0;
   public camY = 0;
+  /** Closest the camera focus may get to the side and south walls; the renderer sets it from what is visible. */
+  public camMargin: { readonly side: number; readonly south: number } = {
+    side: CANVAS_W / 2,
+    south: CANVAS_H / 2,
+  };
   public hitStopTimer = 0;
   public slowMoTimer = 0;
   public slowMoScale = 1;
@@ -573,8 +578,8 @@ export class GameEngine implements EngineHost {
       this.camY = Math.round(WORLD_H / 2 - CANVAS_H / 2);
     } else {
       const local = this.player;
-      this.camX = clamp(local.x - CANVAS_W / 2, 0, WORLD_W - CANVAS_W);
-      this.camY = clamp(local.y - CANVAS_H / 2, 0, WORLD_H - CANVAS_H);
+      this.camX = this.clampCamX(local.x - CANVAS_W / 2);
+      this.camY = this.clampCamY(local.y - CANVAS_H / 2);
     }
 
     this.roomVersion++;
@@ -660,8 +665,8 @@ export class GameEngine implements EngineHost {
       this.bossIntro.timer = Math.max(0, this.bossIntro.timer - dt);
       const elapsed = this.bossIntro.duration - this.bossIntro.timer;
       if (elapsed < 0.8) {
-        const bx = clamp(this.bossIntro.bossX - CANVAS_W / 2, 0, Math.max(0, WORLD_W - CANVAS_W));
-        const by = clamp(this.bossIntro.bossY - CANVAS_H / 2, 0, Math.max(0, WORLD_H - CANVAS_H));
+        const bx = this.clampCamX(this.bossIntro.bossX - CANVAS_W / 2);
+        const by = this.clampCamY(this.bossIntro.bossY - CANVAS_H / 2);
         this.camX += (bx - this.camX) * Math.min(1, dt * 8);
         this.camY += (by - this.camY) * Math.min(1, dt * 8);
       } else {
@@ -740,14 +745,23 @@ export class GameEngine implements EngineHost {
     }
   }
 
+  private clampCamX(x: number): number {
+    const { side } = this.camMargin;
+    return clamp(x, side - CANVAS_W / 2, WORLD_W - side - CANVAS_W / 2);
+  }
+
+  private clampCamY(y: number): number {
+    return clamp(y, 0, WORLD_H - this.camMargin.south - CANVAS_H / 2);
+  }
+
   private updateCameraSway(dt: number): void {
     const local = this.player;
     const msx = this.input.mouseScreenX ?? CANVAS_W / 2;
     const msy = this.input.mouseScreenY ?? CANVAS_H / 2;
     const aimOffsetX = clamp(((msx - CANVAS_W / 2) / (CANVAS_W / 2)) * 24, -24, 24);
     const aimOffsetY = clamp(((msy - CANVAS_H / 2) / (CANVAS_H / 2)) * 16, -16, 16);
-    const targetX = clamp(local.x - CANVAS_W / 2 + aimOffsetX, 0, Math.max(0, WORLD_W - CANVAS_W));
-    const targetY = clamp(local.y - CANVAS_H / 2 + aimOffsetY, 0, Math.max(0, WORLD_H - CANVAS_H));
+    const targetX = this.clampCamX(local.x - CANVAS_W / 2 + aimOffsetX);
+    const targetY = this.clampCamY(local.y - CANVAS_H / 2 + aimOffsetY);
     // Exponential smoothing: same follow speed at any frame rate.
     const lerpT = 1 - Math.exp(-9 * dt);
     this.camX += (targetX - this.camX) * lerpT;
@@ -758,8 +772,8 @@ export class GameEngine implements EngineHost {
     if (this.bossIntro.active) {
       const elapsed = this.bossIntro.duration - this.bossIntro.timer;
       if (elapsed < 0.8) {
-        const bx = clamp(this.bossIntro.bossX - CANVAS_W / 2, 0, Math.max(0, WORLD_W - CANVAS_W));
-        const by = clamp(this.bossIntro.bossY - CANVAS_H / 2, 0, Math.max(0, WORLD_H - CANVAS_H));
+        const bx = this.clampCamX(this.bossIntro.bossX - CANVAS_W / 2);
+        const by = this.clampCamY(this.bossIntro.bossY - CANVAS_H / 2);
         this.camX += (bx - this.camX) * Math.min(1, dt * 8);
         this.camY += (by - this.camY) * Math.min(1, dt * 8);
       } else {

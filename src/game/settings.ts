@@ -5,7 +5,6 @@ export interface GameSettings {
   fov: number;
 }
 
-/** Any narrower and the hero slips behind the bottom HUD at the south wall. */
 export const FOV_MIN = 34;
 export const FOV_MAX = 50;
 export const FOV_DEFAULT = 36;

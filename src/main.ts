@@ -89,16 +89,9 @@ const SCREEN_RENDERERS: Record<Exclude<ScreenMode, 'playing'>, (ctx: ScreenConte
   gameover: renderGameOverScreen,
 };
 
+/** The game always fills the whole window, whatever its shape. */
 function computeCanvasSize(): { w: number; h: number } {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const rawScale = Math.min(vw / CANVAS_W, vh / CANVAS_H);
-  const intScale = Math.floor(rawScale);
-  const scale = intScale >= 2 && (CANVAS_W * intScale) / vw >= 0.72 ? intScale : rawScale;
-  return {
-    w: Math.max(CANVAS_W, Math.floor(CANVAS_W * scale)),
-    h: Math.max(CANVAS_H, Math.floor(CANVAS_H * scale)),
-  };
+  return { w: Math.max(1, stage.clientWidth), h: Math.max(1, stage.clientHeight) };
 }
 
 function resizeCanvas(): void {

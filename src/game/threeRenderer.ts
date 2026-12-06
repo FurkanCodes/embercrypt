@@ -43,6 +43,9 @@ interface DeathGhost {
 
 const CAM_PITCH_RAD = (46 * Math.PI) / 180;
 const CAM_DIST = 266;
+const BASE_ASPECT = CANVAS_W / CANVAS_H;
+/** Beyond this the camera starts to see past the far wall toward the horizon. */
+const MAX_VERTICAL_FOV = 55;
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 function isMenuBgMode(mode: GameEngine['mode']): boolean {
@@ -88,6 +91,7 @@ export class ThreeHD2DRenderer {
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly rayHit = new THREE.Vector3();
+  private camMargin = { side: CANVAS_W / 2, south: CANVAS_H / 2 };
   private lastCamFocusX = WORLD_W / 2;
   private lastCamFocusZ = WORLD_H / 2;
   private lastRenderTime = performance.now();
@@ -124,7 +128,8 @@ export class ThreeHD2DRenderer {
     this.scene = new THREE.Scene();
     this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup);
 
-    this.camera = new THREE.PerspectiveCamera(getSettings().fov, CANVAS_W / CANVAS_H, 20, 1200);
+    this.camera = new THREE.PerspectiveCamera(getSettings().fov, cssW / cssH, 20, 1200);
+    this.updateProjection();
     this.updateCameraTransform(WORLD_W / 2, WORLD_H / 2);
 
     this.lighting = new LightingRig(this.scene);
@@ -173,13 +178,38 @@ export class ThreeHD2DRenderer {
   /** Applies saved settings to the running game. Call resize() afterwards if the resolution may have changed. */
   public applySettings(): void {
     if (!this.camera) return;
-    this.camera.fov = getSettings().fov;
-    this.camera.updateProjectionMatrix();
+    this.updateProjection();
     this.applyQuality();
+  }
+
+  /**
+   * Wide windows see more to the sides. Windows narrower than the base aspect
+   * see more vertically, to keep the usual width in view, up to MAX_VERTICAL_FOV.
+   */
+  private updateProjection(): void {
+    const halfTan = Math.tan(THREE.MathUtils.degToRad(getSettings().fov / 2));
+    const widen = Math.max(1, BASE_ASPECT / this.camera.aspect);
+    const fov = THREE.MathUtils.radToDeg(Math.atan(halfTan * widen)) * 2;
+    this.camera.fov = Math.min(MAX_VERTICAL_FOV, fov);
+    this.camera.updateProjectionMatrix();
+
+    // Floor visible beside and below the focus point. Using a bit less keeps a hero at the wall on screen and clear of the HUD.
+    const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const halfWidth = CAM_DIST * Math.tan(halfFov) * this.camera.aspect;
+    const southReach =
+      CAM_DIST * (Math.cos(CAM_PITCH_RAD) - Math.sin(CAM_PITCH_RAD) / Math.tan(CAM_PITCH_RAD + halfFov));
+    this.camMargin = {
+      side: Math.min(CANVAS_W / 2, halfWidth * 0.8),
+      south: Math.min(CANVAS_H / 2, southReach * 0.85),
+    };
   }
 
   public resize(cssW: number, cssH: number): void {
     if (!this.renderer) return;
+    if (this.camera) {
+      this.camera.aspect = cssW / cssH;
+      this.updateProjection();
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const sceneDpr = getSettings().performanceBoost ? Math.min(dpr, 1) : dpr;
     this.renderer.setPixelRatio(sceneDpr);
@@ -247,6 +277,7 @@ export class ThreeHD2DRenderer {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastRenderTime) / 1000));
     this.lastRenderTime = now;
+    engine.camMargin = this.camMargin;
 
     if (this.cachedRoomVersion !== engine.roomVersion) {
       perf.begin('bake');

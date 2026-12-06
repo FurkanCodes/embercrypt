@@ -61,6 +61,9 @@ export class HudOverlay3D {
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
   private dpr = 1;
+  /** Window size in HUD units; at least CANVAS_W x CANVAS_H. */
+  private viewW = CANVAS_W;
+  private viewH = CANVAS_H;
 
   constructor(private readonly stage: HTMLElement) {
     this.uiCanvas = document.createElement('canvas');
@@ -91,6 +94,10 @@ export class HudOverlay3D {
     this.cssW = cssW;
     this.cssH = cssH;
     this.dpr = dpr;
+    // Fit the 480x272 design area inside the window, then extend the longer side so the HUD reaches every edge.
+    const scale = Math.min(cssW / CANVAS_W, cssH / CANVAS_H);
+    this.viewW = cssW / scale;
+    this.viewH = cssH / scale;
     for (const c of [this.uiCanvas, this.monumentCanvas]) {
       c.style.width = `${cssW}px`;
       c.style.height = `${cssH}px`;
@@ -103,8 +110,8 @@ export class HudOverlay3D {
   private projectToLogical(wx: number, wy: number, wz: number, cam: THREE.Camera): { x: number; y: number } {
     this.projVec.set(wx, wy, wz).project(cam);
     return {
-      x: ((this.projVec.x + 1) * 0.5) * CANVAS_W,
-      y: ((-this.projVec.y + 1) * 0.5) * CANVAS_H,
+      x: ((this.projVec.x + 1) * 0.5) * this.viewW,
+      y: ((-this.projVec.y + 1) * 0.5) * this.viewH,
     };
   }
 
@@ -138,8 +145,8 @@ export class HudOverlay3D {
     const ctx = this.uctx;
     ctx.clearRect(0, 0, this.uiCanvas.width, this.uiCanvas.height);
 
-    const sx = (this.cssW / CANVAS_W) * this.dpr;
-    const sy = (this.cssH / CANVAS_H) * this.dpr;
+    const sx = (this.cssW / this.viewW) * this.dpr;
+    const sy = (this.cssH / this.viewH) * this.dpr;
     ctx.save();
     ctx.scale(sx, sy);
 
@@ -148,17 +155,17 @@ export class HudOverlay3D {
 
     // Subtle Guildrun foreground vignette corners
     const cornerG = ctx.createRadialGradient(
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.48,
-      CANVAS_H * 0.38,
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.5,
-      CANVAS_W * 0.65
+      this.viewW * 0.5,
+      this.viewH * 0.48,
+      Math.min(this.viewW, this.viewH) * 0.38,
+      this.viewW * 0.5,
+      this.viewH * 0.5,
+      Math.max(this.viewW, this.viewH) * 0.65
     );
     cornerG.addColorStop(0, 'rgba(6, 5, 10, 0)');
     cornerG.addColorStop(1, 'rgba(6, 5, 10, 0.52)');
     ctx.fillStyle = cornerG;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     // 1. 3D-Projected Door Labels & Interact Prompts
     engine.room.doors.forEach((door, doorIdx) => {
@@ -267,17 +274,17 @@ export class HudOverlay3D {
       // Top-center chamfered encounter header (Guildrun Image 1/5 bar)
       const hdrW = 216;
       const hdrH = 18;
-      const hdrX = (CANVAS_W - hdrW) / 2;
+      const hdrX = (this.viewW - hdrW) / 2;
       const hdrY = 4;
       drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
       const hdrText = `${roomTag}${p.gold}G   ·   F${engine.room.floor}-${engine.room.roomIndex + 1}/4   ·   ${p.score} PTS   ·   ${timeStr}`;
-      this.drawOutlinedText(ctx, hdrText, CANVAS_W / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
+      this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip
       const barW = 224;
       const barH = 26;
-      const barX = (CANVAS_W - barW) / 2;
-      const barY = CANVAS_H - barH - 5;
+      const barX = (this.viewW - barW) / 2;
+      const barY = this.viewH - barH - 5;
       drawChamferPlate(ctx, barX, barY, barW, barH, 6, p.inOverdrive ? PALETTE.GOLD : 'rgba(130, 122, 168, 0.55)');
 
       // Portrait medallion
@@ -362,7 +369,7 @@ export class HudOverlay3D {
       // Bottom-left Relic Chips
       if (p.relicOrder.length > 0) {
         const startX = 10;
-        const startY = CANVAS_H - 18;
+        const startY = this.viewH - 18;
         p.relicOrder.slice(0, 8).forEach((id, idx) => {
           const def = getUpgradeById(id);
           const rx = startX + idx * 14;
@@ -383,7 +390,7 @@ export class HudOverlay3D {
 
       // Top-right Chamfered Minimap
       const room = engine.room;
-      const mx = CANVAS_W - room.cols - 10;
+      const mx = this.viewW - room.cols - 10;
       const my = 6;
       drawChamferPlate(ctx, mx - 3, my - 3, room.cols + 6, room.rows + 6, 4, 'rgba(130, 122, 168, 0.55)');
       ctx.save();
@@ -412,20 +419,20 @@ export class HudOverlay3D {
       const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
       if (boss && !engine.bossIntro.active) {
         const bw = 200;
-        const bx = (CANVAS_W - bw) / 2;
+        const bx = (this.viewW - bw) / 2;
         const by = 26;
         drawChamferPlate(ctx, bx - 4, by - 3, bw + 8, 12, 4, PALETTE.CRIMSON);
         ctx.fillStyle = '#241019';
         ctx.fillRect(bx, by, bw, 6);
         ctx.fillStyle = boss.bossVariant === 'shade' ? PALETTE.VIOLET : '#e83b4a';
         ctx.fillRect(bx, by, Math.max(0, (boss.hp / boss.maxHp) * bw), 6);
-        this.drawOutlinedText(ctx, `${(boss.name ?? 'BOSS').toUpperCase()}  ${Math.ceil(boss.hp)}/${boss.maxHp}`, CANVAS_W / 2, by + 3.2, 5.6, '#ffffff');
+        this.drawOutlinedText(ctx, `${(boss.name ?? 'BOSS').toUpperCase()}  ${Math.ceil(boss.hp)}/${boss.maxHp}`, this.viewW / 2, by + 3.2, 5.6, '#ffffff');
       }
 
       // Crisp Native-HD Crosshair + Diegetic Heat Ring
       if (engine.mode === 'playing') {
-        const cx = engine.input.mouseScreenX ?? CANVAS_W / 2;
-        const cy = engine.input.mouseScreenY ?? CANVAS_H / 2;
+        const cx = ((engine.input.mouseScreenX ?? CANVAS_W / 2) / CANVAS_W) * this.viewW;
+        const cy = ((engine.input.mouseScreenY ?? CANVAS_H / 2) / CANVAS_H) * this.viewH;
         const spread = 2.6 + (p.recoilTimer / 0.12) * 3.5;
 
         if (p.heat > 4 || p.burnoutTimer > 0) {
@@ -468,13 +475,13 @@ export class HudOverlay3D {
     if (engine.roomTransitionAlpha > 0) {
       const a = Math.min(1, engine.roomTransitionAlpha);
       const eased = a * a * (3 - 2 * a);
-      const curtainH = eased * (CANVAS_H * 0.52);
+      const curtainH = eased * (this.viewH * 0.52);
       ctx.fillStyle = PALETTE.BG_VOID;
-      ctx.fillRect(0, 0, CANVAS_W, curtainH);
-      ctx.fillRect(0, CANVAS_H - curtainH, CANVAS_W, curtainH);
+      ctx.fillRect(0, 0, this.viewW, curtainH);
+      ctx.fillRect(0, this.viewH - curtainH, this.viewW, curtainH);
       ctx.save();
       ctx.globalAlpha = eased * 0.72;
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.restore();
     }
 
@@ -508,15 +515,15 @@ export class HudOverlay3D {
     mctx.clearRect(0, 0, this.monumentCanvas.width, this.monumentCanvas.height);
 
     if (needsMonument) {
-      const sx = (this.cssW / CANVAS_W) * this.dpr;
-      const sy = (this.cssH / CANVAS_H) * this.dpr;
+      const sx = (this.cssW / this.viewW) * this.dpr;
+      const sy = (this.cssH / this.viewH) * this.dpr;
       mctx.save();
       mctx.scale(sx, sy);
 
       if (hasBanner) {
         mctx.save();
         mctx.globalAlpha = Math.min(1, engine.bannerTimer * 1.5);
-        this.drawOutlinedText(mctx, engine.bannerText.toUpperCase(), CANVAS_W / 2, 40, 12, '#ffd166');
+        this.drawOutlinedText(mctx, engine.bannerText.toUpperCase(), this.viewW / 2, 40, 12, '#ffd166');
         mctx.restore();
       }
 
@@ -524,9 +531,9 @@ export class HudOverlay3D {
         const prog = 1 - engine.bossIntro.timer / Math.max(0.01, engine.bossIntro.duration);
         mctx.save();
         mctx.globalAlpha = Math.min(1, Math.sin(Math.min(1, prog) * Math.PI) * 1.45);
-        drawChamferPlate(mctx, CANVAS_W / 2 - 140, CANVAS_H / 2 - 22, 280, 44, 6, PALETTE.GOLD);
-        this.drawOutlinedText(mctx, engine.bossIntro.bossName.toUpperCase(), CANVAS_W / 2, CANVAS_H / 2 - 5, 14, '#ffd166');
-        this.drawOutlinedText(mctx, engine.bossIntro.subtitle, CANVAS_W / 2, CANVAS_H / 2 + 11, 8, '#cfc4ad', 'center', 'Crimson Pro');
+        drawChamferPlate(mctx, this.viewW / 2 - 140, this.viewH / 2 - 22, 280, 44, 6, PALETTE.GOLD);
+        this.drawOutlinedText(mctx, engine.bossIntro.bossName.toUpperCase(), this.viewW / 2, this.viewH / 2 - 5, 14, '#ffd166');
+        this.drawOutlinedText(mctx, engine.bossIntro.subtitle, this.viewW / 2, this.viewH / 2 + 11, 8, '#cfc4ad', 'center', 'Crimson Pro');
         mctx.restore();
       }
       mctx.restore();
