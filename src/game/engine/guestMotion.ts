@@ -1,5 +1,5 @@
 import { flyOrb } from '../orbFlight';
-import type { EmberOrb, Vec2 } from '../types';
+import type { CinderTide, EmberOrb, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
 
 /** A little longer than the 33ms between snapshots, so movement never reaches its target and stalls. */
@@ -9,7 +9,7 @@ const TELEPORT_DIST = 48;
 /** Projectiles fly on their own between snapshots; this much of any drift is corrected each time. */
 const DRIFT_CORRECTION = 0.3;
 const PROJECTILE_SNAP_DIST = 24;
-const ORB_SNAP_SEC = 0.15;
+const AGE_SNAP_SEC = 0.15;
 
 interface Glide {
   fromX: number;
@@ -36,14 +36,22 @@ export function correctProjectile(shot: Vec2, x: number, y: number): void {
   shot.y += (y - shot.y) * k;
 }
 
+function correctAge(age: number, hostAge: number): number {
+  const drift = hostAge - age;
+  return age + drift * (Math.abs(drift) > AGE_SNAP_SEC ? 1 : DRIFT_CORRECTION);
+}
+
+export function correctTide(tide: CinderTide, next: CinderTide): CinderTide {
+  return Object.assign(tide, next, { age: correctAge(tide.age, next.age) });
+}
+
 /** The path's end keeps easing on its own, so only where it is heading needs the host's word. */
 export function correctOrb(orb: EmberOrb, next: EmberOrb): EmberOrb {
-  const drift = next.age - orb.age;
   const { toX, toY } = orb;
   return Object.assign(orb, next, {
     toX,
     toY,
-    age: orb.age + drift * (Math.abs(drift) > ORB_SNAP_SEC ? 1 : DRIFT_CORRECTION),
+    age: correctAge(orb.age, next.age),
   });
 }
 
@@ -62,6 +70,7 @@ export function updateGuestMotion(host: EngineHost, dt: number): void {
     shot.y += shot.vy * dt;
   }
   for (const orb of host.emberOrbs) flyOrb(orb, dt);
+  for (const tide of host.cinderTides) tide.age += dt;
   // Turn our own hero to the cursor now rather than after a round trip to the host.
   const local = host.player;
   if (!local.downed && local.localModal === 'none') {

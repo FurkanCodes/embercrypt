@@ -12,6 +12,7 @@ import {
 } from '../rooms';
 import {
   BossIntroState,
+  CinderTide,
   Decal,
   DoorOption,
   EmberOrb,
@@ -108,6 +109,7 @@ export class GameEngine implements EngineHost {
   public shockwaves: ShockwaveEvent[] = [];
   public pyrePillars: PyrePillar[] = [];
   public emberOrbs: EmberOrb[] = [];
+  public cinderTides: CinderTide[] = [];
   public rollingKegs: RollingKeg[] = [];
   public solarBeams: SolarBeam[] = [];
   public readonly vfxEvents: VfxSpawnEvent[] = [];
@@ -529,6 +531,7 @@ export class GameEngine implements EngineHost {
     this.shockwaves = [];
     this.decals = [];
     this.emberOrbs = [];
+    this.cinderTides = [];
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);

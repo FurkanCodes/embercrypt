@@ -34,6 +34,9 @@ export const SFX_NAMES = [
   'skillPyre',
   'orbLaunch',
   'orbImpact',
+  'tideRoll',
+  'tideGather',
+  'tideSlam',
   'skillKeg',
   'skillParry',
   'parryReflect',
@@ -531,6 +534,22 @@ export class SoundEngine {
     const pitch = this.nextOrbPitch('impact');
     this.airRush(1500 * pitch, 220, 0.15, 0.11);
     this.tone('sine', 165 * pitch, 55, 0.14, 0.095);
+  }
+
+  public tideRoll(): void {
+    this.airRush(180, 900, 0.75, 0.2);
+    this.tone('sawtooth', 62, 110, 0.7, 0.06);
+  }
+
+  public tideGather(): void {
+    this.airRush(400, 3200, 0.6, 0.09);
+    this.tone('triangle', 130, 620, 0.6, 0.06);
+  }
+
+  public tideSlam(): void {
+    this.airRush(2400, 90, 0.5, 0.13);
+    this.tone('sine', 120, 32, 0.5, 0.1);
+    this.tone('sawtooth', 170, 40, 0.3, 0.05);
   }
 
   public skillKeg(): void {

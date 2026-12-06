@@ -111,6 +111,7 @@ export function createInitialPlayer(
     dashEndSquash: 0,
     skillCooldown: 0,
     skillMaxCooldown: w.skillCooldown,
+    tideCharge: 0,
     aegisTimer: 0,
     aegisAngle: -Math.PI / 2,
     aegisEmpowered: false,

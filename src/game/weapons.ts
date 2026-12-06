@@ -12,7 +12,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     passiveName: 'Kindle Affinity',
     passiveDesc: '+15% Heat cooling speed and +20% torchlight aura radius.',
     skillName: 'Pyre Pillar',
-    skillDesc: 'Raise a flame spire that burns for 5s and loose 5 seeking ember orbs. Overdrive: radial bolts.',
+    skillDesc: 'Raise a flame spire and loose 5 seeking orbs. Every third cast is Cinder Tide: a wave of fire that ends in a falling fireball. Overdrive: stronger.',
     skillCooldown: 5.0,
     capeColor: PALETTE.EMBER_DARK,
     capeTrim: PALETTE.EMBER_BRIGHT,

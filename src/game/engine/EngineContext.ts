@@ -2,6 +2,7 @@ import type { SfxName, SoundEngine } from '../audio';
 import type { NetClient, NetRole } from '../net';
 import type {
   BossIntroState,
+  CinderTide,
   Decal,
   EmberOrb,
   Enemy,
@@ -45,6 +46,7 @@ export interface EngineHost {
   shockwaves: ShockwaveEvent[];
   pyrePillars: PyrePillar[];
   emberOrbs: EmberOrb[];
+  cinderTides: CinderTide[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
   vfxEvents: VfxSpawnEvent[];

@@ -197,6 +197,8 @@ export interface Player {
   dashEndSquash: number;
   skillCooldown: number;
   skillMaxCooldown: number;
+  /** Pillars cast since the last Cinder Tide. */
+  tideCharge: number;
   aegisTimer: number;
   aegisAngle: number;
   aegisEmpowered: boolean;
@@ -375,6 +377,20 @@ export interface EmberOrb {
   /** Seconds since launch; negative while waiting its turn. */
   age: number;
   hit: boolean;
+  empowered: boolean;
+}
+
+export interface CinderTide {
+  id: number;
+  ownerId: string;
+  /** Where it was cast; it runs `dist` along `angle` and the finale lands there. */
+  x: number;
+  y: number;
+  angle: number;
+  dist: number;
+  age: number;
+  stage: 'wave' | 'gather' | 'splash';
+  hitIds: number[];
   empowered: boolean;
 }
 

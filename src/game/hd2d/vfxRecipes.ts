@@ -1,7 +1,10 @@
 import rawVfx from '../data/vfx.json';
 import { OrbFlight } from '../orbFlight';
+import { TideFlight, tideStages } from '../tideFlight';
 import { UnlitFxPool } from './billboardPool';
-import { drawOrbs, OrbColors } from './orbRibbons';
+import { EmberColors } from './emberStamps';
+import { drawOrbs } from './orbRibbons';
+import { drawTide } from './tideRender';
 import { ThreeTextureCache } from './textures';
 import { ShaderVfxPool } from './vfxPool';
 
@@ -91,14 +94,23 @@ export interface VfxSpriteSheetLayer {
 }
 
 /** Orbs that curve from the caster to a target. `impact` is the recipe played where each one lands. */
-export interface VfxOrbLayer extends OrbFlight, OrbColors {
+export interface VfxOrbLayer extends OrbFlight, EmberColors {
   kind: 'orbs';
   enabled?: boolean;
   delay?: number;
   impact?: string;
 }
 
+/** A wave that rolls to the target, then gathers and slams down. `impact` plays at the slam. */
+export interface VfxTideLayer extends TideFlight, EmberColors {
+  kind: 'tide';
+  enabled?: boolean;
+  delay?: number;
+  impact?: string;
+}
+
 export type VfxLayer =
+  | VfxTideLayer
   | VfxOrbLayer
   | VfxShaderLayer
   | VfxParticleLayer
@@ -150,6 +162,11 @@ export function getVfxRecipe(id: string): VfxRecipe | undefined {
 /** The flight the mage's orbs use in play. */
 export function getOrbLayer(): VfxOrbLayer | undefined {
   return getVfxRecipe('ember_orbs')?.layers.find((l): l is VfxOrbLayer => l.kind === 'orbs');
+}
+
+/** The shape and timing the mage's Cinder Tide uses in play. */
+export function getTideLayer(): VfxTideLayer | undefined {
+  return getVfxRecipe('cinder_tide')?.layers.find((l): l is VfxTideLayer => l.kind === 'tide');
 }
 
 function easeVal(ease: VfxEase | undefined, x: number): number {
@@ -393,6 +410,14 @@ export function renderRecipeAtTime(
       for (const orb of orbs) {
         renderRecipeAtTime(impact, orb.age - layer.duration, toX, toZ, 0, scale, vfxPool, fxPool, texCache, onLight);
       }
+    } else if (layer.kind === 'tide') {
+      drawTide(vfxPool, layer, layer, { x, y: z, angle, dist: targetDist, age: localT });
+      const impact = layer.impact ? getVfxRecipe(layer.impact) : undefined;
+      if (!impact || impact === recipe) continue;
+      const since = localT - tideStages(layer, targetDist).blast;
+      const hitX = x + cos * targetDist;
+      const hitZ = z + sin * targetDist;
+      renderRecipeAtTime(impact, since, hitX, hitZ, 0, layer.blast / 62, vfxPool, fxPool, texCache, onLight);
     } else if (layer.kind === 'light' && onLight) {
       if (localT > layer.duration) continue;
       const p = localT / Math.max(0.01, layer.duration);

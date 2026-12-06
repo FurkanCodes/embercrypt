@@ -45,6 +45,23 @@
         { "kind": "particles", "count": 7, "delay": 0, "duration": 0.3, "liftY": 8, "speedMin": 45, "speedMax": 110, "spreadAngle": 6.28, "sizeStart": 2.4, "sizeEnd": 0.7, "gravity": 60, "colorStart": "#fff6d8", "colorEnd": "#e83845", "additive": true }
       ]
     },
+    "cinder_tide": {
+      "duration": 1.9,
+      "layers": [
+        { "kind": "tide", "impact": "cinder_finale", "waveSpeed": 215, "waveWidth": 104, "waveHeight": 30, "gather": 0.62, "tendrils": 7, "spin": 5, "lift": 58, "ballRadius": 11, "blast": 62, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a" }
+      ]
+    },
+    "cinder_finale": {
+      "duration": 0.7,
+      "layers": [
+        { "kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "delay": 0, "duration": 0.5, "offsetForward": 0, "offsetY": 0.5, "size": 128, "alpha": 0.95, "tint": "#ffffff" },
+        { "kind": "spriteSheet", "sheet": "ember_explosion", "orientation": "upright", "delay": 0, "duration": 0.55, "offsetForward": 0, "offsetY": 26, "size": 84, "alpha": 1, "tint": "#ffffff" },
+        { "kind": "shader", "shader": "shockwaveRing", "delay": 0.02, "duration": 0.36, "offsetY": 1.5, "radiusStart": 18, "radiusEnd": 72, "colorOuter": "#ff6a1f", "colorCore": "#fff1c4", "alpha": 0.95, "ease": "easeOut" },
+        { "kind": "shader", "shader": "groundScorch", "delay": 0.04, "duration": 0.66, "radiusStart": 30, "radiusEnd": 48, "colorOuter": "#ff942e", "colorCore": "#fffdf2", "alpha": 0.85, "ease": "easeOut" },
+        { "kind": "particles", "count": 22, "delay": 0, "duration": 0.55, "liftY": 10, "speedMin": 60, "speedMax": 190, "spreadAngle": 6.28, "sizeStart": 3.2, "sizeEnd": 0.8, "gravity": 60, "colorStart": "#fff6d8", "colorEnd": "#e83845", "additive": true },
+        { "kind": "light", "delay": 0, "duration": 0.45, "color": "#ff942e", "intensity": 190, "distance": 230, "offsetY": 26 }
+      ]
+    },
     "wand_flame_dash": {
       "duration": 0.34,
       "layers": [

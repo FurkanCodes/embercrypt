@@ -5,7 +5,7 @@ import { ScreenMode, UpgradeDef } from '../types';
 import { getUpgradeById } from '../upgrades';
 import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
-import { correctOrb, correctProjectile, glideTo } from './guestMotion';
+import { correctOrb, correctProjectile, correctTide, glideTo } from './guestMotion';
 import { clamp, createInitialPlayer } from './helpers';
 
 export function attachNetHandlers(host: EngineHost, net: NetClient): void {
@@ -186,6 +186,7 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       lightRadiusMult: p.stats.lightRadiusMult,
       skillCooldown: p.skillCooldown,
       skillMaxCooldown: p.skillMaxCooldown,
+      tideCharge: p.tideCharge,
       aegisTimer: p.aegisTimer,
       aegisAngle: p.aegisAngle,
       aegisEmpowered: p.aegisEmpowered,
@@ -246,6 +247,7 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
     })),
     pyrePillars: host.pyrePillars,
     emberOrbs: host.emberOrbs,
+    cinderTides: host.cinderTides,
     rollingKegs: host.rollingKegs,
     solarBeams: host.solarBeams,
     bossIntro: host.bossIntro,
@@ -333,6 +335,7 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     p.stats.lightRadiusMult = ps.lightRadiusMult;
     p.skillCooldown = ps.skillCooldown;
     p.skillMaxCooldown = ps.skillMaxCooldown;
+    p.tideCharge = ps.tideCharge ?? 0;
     p.aegisTimer = ps.aegisTimer;
     p.aegisAngle = ps.aegisAngle;
     p.aegisEmpowered = ps.aegisEmpowered;
@@ -414,6 +417,11 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   host.emberOrbs = (snap.emberOrbs ?? []).map((os) => {
     const known = knownOrbs.get(os.id);
     return known ? correctOrb(known, os) : os;
+  });
+  const knownTides = new Map(host.cinderTides.map((t) => [t.id, t]));
+  host.cinderTides = (snap.cinderTides ?? []).map((ts) => {
+    const known = knownTides.get(ts.id);
+    return known ? correctTide(known, ts) : ts;
   });
   host.rollingKegs = snap.rollingKegs ?? [];
   host.solarBeams = snap.solarBeams ?? [];
