@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { GameEngine } from './engine';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
+import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './hd2d/heroSheetPool';
 import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
@@ -58,6 +59,7 @@ export class ThreeHD2DRenderer {
   private readonly sprites: SpriteBank = getSprites();
   private readonly texCache = new ThreeTextureCache();
   private readonly rigBank = new RigAssetBank();
+  private readonly heroSheetBank = new HeroSheetBank();
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
@@ -67,6 +69,7 @@ export class ThreeHD2DRenderer {
   private lighting!: LightingRig;
   private billboardPool!: UprightBillboardPool;
   private rigPool!: RigPool;
+  private heroSheetPool!: HeroSpriteSheetPool;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
   private lineBatch!: FloorLineBatch;
@@ -127,12 +130,14 @@ export class ThreeHD2DRenderer {
     this.lighting = new LightingRig(this.scene);
     this.billboardPool = new UprightBillboardPool(this.entityGroup, 72);
     this.rigPool = new RigPool(this.entityGroup, 40);
+    this.heroSheetPool = new HeroSpriteSheetPool(this.entityGroup, this.heroSheetBank, 14);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
     this.lineBatch = new FloorLineBatch(this.fxGroup);
 
     await Promise.all([
       this.rigBank.load().catch((err) => console.warn('Rig asset bank warning:', err)),
+      this.heroSheetBank.load().catch((err) => console.warn('Hero sheet load warning:', err)),
       this.vfxPool.loadSheets().catch((err) => console.warn('VFX sheet load warning:', err)),
     ]);
 
@@ -363,6 +368,7 @@ export class ThreeHD2DRenderer {
   private renderSceneEntities(engine: GameEngine, dt: number): VfxDynamicLight[] {
     this.billboardPool.beginFrame();
     this.rigPool.beginFrame();
+    this.heroSheetPool.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
     this.lineBatch.beginFrame();
@@ -492,58 +498,22 @@ export class ThreeHD2DRenderer {
       });
     }
 
-    // Players (6-part articulated 60fps pixel rigs)
+    // Players (frame-by-frame baked pixel-art hero sprite sheets + hybrid 360° aimed weapons)
     for (const p of engine.players) {
       const rig = this.rigBank.getRig(p.weaponId);
+      const useSheet = this.heroSheetBank.hasHero(p.weaponId);
 
       if (p.downed) {
-        if (rig) {
-          this.rigPool.acquire({
-            rig,
-            x: p.x,
-            y: 3 + Math.sin(engine.time * 5 + p.slot) * 2,
-            z: p.y,
-            facing: p.facing,
-            animTime: p.animTime,
-            moving: false,
-            hover: true,
-            alpha: 0.45,
-            tint: PALETTE.CYAN,
-          });
-        }
+        renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, 'hurt', undefined, 0.5, engine.time);
         continue;
       }
 
       const blinkHide = p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(engine.time * 24) % 2 === 0;
       if (blinkHide) continue;
 
-      if (rig) {
-        for (const ghost of p.afterimages) {
-          this.rigPool.acquire({
-            rig,
-            x: ghost.x,
-            z: ghost.y,
-            facing: ghost.facing,
-            animTime: p.animTime,
-            moving: true,
-            alpha: ghost.alpha * 0.4,
-            tint: PALETTE.CYAN,
-          });
-        }
+      if (useSheet || rig) {
+        this.fxPool.acquire({ tex: glowTex, x: p.x, y: 0.12, z: p.y, w: 18, h: 10, color: 0x05040a, alpha: 0.65 });
 
-        // Grounded contact shadow
-        this.fxPool.acquire({
-          tex: glowTex,
-          x: p.x,
-          y: 0.12,
-          z: p.y,
-          w: 18,
-          h: 10,
-          color: 0x05040a,
-          alpha: 0.65,
-        });
-
-        // Active player clip state
         let pClipName: AnimClipName = p.moving ? 'run' : 'idle';
         let pNormT = 0;
         if (p.castTimer > 0 && p.castDuration > 0) {
@@ -565,52 +535,8 @@ export class ThreeHD2DRenderer {
           pNormT = ((p.animTime / dur) % 1 + 1) % 1;
         }
 
-        this.fireClipEventsForActor(
-          p.id,
-          this.prevPlayerClips,
-          p.weaponId,
-          pClipName,
-          pNormT,
-          p.x,
-          p.y,
-          p.facing,
-          p.aimAngle
-        );
-
-        if ((pClipName === 'attack' || pClipName === 'cast') && pNormT >= 0.22 && pNormT <= 0.52) {
-          this.rigPool.acquire({
-            rig,
-            x: p.x,
-            y: p.dashTimer > 0 ? 3 : 0,
-            z: p.y,
-            facing: p.facing,
-            animTime: p.animTime,
-            moving: false,
-            clip: pClip,
-            clipTime: Math.max(0, pNormT - 0.11),
-            aimAngle: p.aimAngle,
-            alpha: 0.34,
-            tint: '#ffb35c',
-          });
-        }
-
-        this.rigPool.acquire({
-          rig,
-          x: p.x,
-          y: p.dashTimer > 0 ? 3 : 0,
-          z: p.y,
-          facing: p.facing,
-          animTime: p.animTime,
-          moving: p.moving,
-          clip: pClip,
-          clipTime: pNormT,
-          aimAngle: p.aimAngle,
-          recoilRatio: p.recoilTimer / 0.12,
-          dashRatio: p.dashTimer > 0 ? 1 : 0,
-          dashSquashRatio: p.dashEndSquash / 0.12,
-          flash: p.flashTimer > 0,
-          overdrive: p.inOverdrive,
-        });
+        this.fireClipEventsForActor(p.id, this.prevPlayerClips, p.weaponId, pClipName, pNormT, p.x, p.y, p.facing, p.aimAngle);
+        renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, pClipName, pClip, pNormT, engine.time);
       } else {
         const heroSet = this.sprites.heroes[p.weaponId];
         const frameIdx = p.moving ? Math.floor(p.animTime * 8) % heroSet.run.length : Math.floor(p.animTime * 3) % heroSet.idle.length;
@@ -985,6 +911,7 @@ export class ThreeHD2DRenderer {
 
     this.billboardPool.endFrame();
     this.rigPool.endFrame();
+    this.heroSheetPool.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
     this.lineBatch.endFrame();
@@ -997,6 +924,8 @@ export class ThreeHD2DRenderer {
     this.billboardPool?.dispose();
     this.rigPool?.dispose();
     this.rigBank.dispose();
+    this.heroSheetPool?.dispose();
+    this.heroSheetBank.dispose();
     this.fxPool?.dispose();
     this.vfxPool?.dispose();
     this.lineBatch?.dispose();

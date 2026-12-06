@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { AnimClipName, collectClipEvents, resolveClip } from '../game/hd2d/animClips';
 import { UnlitFxPool, UprightBillboardPool } from '../game/hd2d/billboardPool';
+import { HeroSheetBank, HeroSpriteSheetPool } from '../game/hd2d/heroSheetPool';
 import { RigPool } from '../game/hd2d/rigAnimator';
 import { RigAssetBank } from '../game/hd2d/rigManifest';
 import { ThreeTextureCache } from '../game/hd2d/textures';
@@ -42,6 +43,7 @@ export class StudioStage {
   private readonly sprites: SpriteBank = getSprites();
   private readonly texCache = new ThreeTextureCache();
   public readonly rigBank = new RigAssetBank();
+  private readonly heroSheetBank = new HeroSheetBank();
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -55,6 +57,7 @@ export class StudioStage {
 
   private readonly billboardPool: UprightBillboardPool;
   private readonly rigPool: RigPool;
+  private readonly heroSheetPool: HeroSpriteSheetPool;
   private readonly fxPool: UnlitFxPool;
   private readonly vfxPool: ShaderVfxPool;
 
@@ -118,6 +121,7 @@ export class StudioStage {
 
     this.billboardPool = new UprightBillboardPool(this.entityGroup, 24);
     this.rigPool = new RigPool(this.entityGroup, 16);
+    this.heroSheetPool = new HeroSpriteSheetPool(this.entityGroup, this.heroSheetBank, 8);
     this.fxPool = new UnlitFxPool(this.fxGroup, 160);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
 
@@ -135,6 +139,7 @@ export class StudioStage {
   public async init(): Promise<void> {
     await Promise.all([
       this.rigBank.load(),
+      this.heroSheetBank.load().catch((err) => console.warn('Hero sheet load warning:', err)),
       this.vfxPool.loadSheets().catch((err) => console.warn('VFX sheet load warning:', err)),
     ]);
     this.resize(STAGE_W, STAGE_H);
@@ -233,6 +238,7 @@ export class StudioStage {
 
     this.billboardPool.beginFrame();
     this.rigPool.beginFrame();
+    this.heroSheetPool.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
 
@@ -282,7 +288,8 @@ export class StudioStage {
       const elapsedInClip = normT * duration;
 
       const rig = this.rigBank.getRig(state.rigId);
-      if (rig) {
+      const useSheet = this.heroSheetBank.hasHero(state.rigId);
+      if (useSheet || rig) {
         this.fxPool.acquire({
           tex: glowTex,
           x: actorX,
@@ -294,32 +301,59 @@ export class StudioStage {
           alpha: 0.65,
         });
         if ((state.clipName === 'attack' || state.clipName === 'cast') && normT >= 0.22 && normT <= 0.52) {
+          if (useSheet) {
+            this.heroSheetPool.acquire({
+              heroId: state.rigId,
+              clipName: state.clipName,
+              clipTime: Math.max(0, normT - 0.11),
+              x: actorX - 1.5,
+              z: 0,
+              facing: 1,
+              alpha: 0.34,
+              tint: '#ffb35c',
+            });
+          } else if (rig) {
+            this.rigPool.acquire({
+              rig,
+              x: actorX - 1.5,
+              z: 0,
+              facing: 1,
+              animTime: state.timeSec,
+              moving: false,
+              clip,
+              clipTime: Math.max(0, normT - 0.11),
+              aimAngle: 0,
+              alpha: 0.34,
+              tint: '#ffb35c',
+            });
+          }
+        }
+        if (useSheet) {
+          this.heroSheetPool.acquire({
+            heroId: state.rigId,
+            clipName: state.clipName,
+            clipTime: normT,
+            x: actorX,
+            z: 0,
+            facing: 1,
+            aimAngle: 0,
+            weaponSpec: rig?.parts.weapon,
+            overdrive: false,
+          });
+        } else if (rig) {
           this.rigPool.acquire({
             rig,
-            x: actorX - 1.5,
+            x: actorX,
             z: 0,
             facing: 1,
             animTime: state.timeSec,
-            moving: false,
+            moving: state.clipName === 'run',
             clip,
-            clipTime: Math.max(0, normT - 0.11),
+            clipTime: normT,
             aimAngle: 0,
-            alpha: 0.34,
-            tint: '#ffb35c',
+            overdrive: false,
           });
         }
-        this.rigPool.acquire({
-          rig,
-          x: actorX,
-          z: 0,
-          facing: 1,
-          animTime: state.timeSec,
-          moving: state.clipName === 'run',
-          clip,
-          clipTime: normT,
-          aimAngle: 0,
-          overdrive: false,
-        });
       }
 
       if (clip?.events) {
@@ -353,7 +387,19 @@ export class StudioStage {
       const recipe = getVfxRecipe(state.recipeId);
       duration = Math.max(0.1, recipe?.duration ?? 0.5);
       const heroRig = this.rigBank.getRig(state.rigId);
-      if (heroRig) {
+      if (this.heroSheetBank.hasHero(state.rigId)) {
+        const idleDur = resolveClip(state.rigId, 'idle')?.duration ?? 0.6;
+        this.heroSheetPool.acquire({
+          heroId: state.rigId,
+          clipName: 'idle',
+          clipTime: ((state.timeSec / idleDur) % 1 + 1) % 1,
+          x: actorX,
+          z: 0,
+          facing: 1,
+          aimAngle: 0,
+          weaponSpec: heroRig?.parts.weapon,
+        });
+      } else if (heroRig) {
         this.rigPool.acquire({
           rig: heroRig,
           x: actorX,
@@ -427,6 +473,7 @@ export class StudioStage {
 
     this.billboardPool.endFrame();
     this.rigPool.endFrame();
+    this.heroSheetPool.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
 
@@ -516,6 +563,8 @@ export class StudioStage {
     this.billboardPool.dispose();
     this.rigPool.dispose();
     this.rigBank.dispose();
+    this.heroSheetPool.dispose();
+    this.heroSheetBank.dispose();
     this.fxPool.dispose();
     this.vfxPool.dispose();
     this.texCache.dispose();

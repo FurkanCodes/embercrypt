@@ -8,6 +8,7 @@
     "build:font": "node scripts/build-font.mjs",
     "bake:sprites": "node scripts/bake-sprites.mjs",
     "bake:vfx": "node scripts/bake-vfx.mjs",
+    "bake:heroes": "node scripts/bake-heroes.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
