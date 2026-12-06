@@ -11,6 +11,7 @@ export interface ScreenContext {
   readonly sprites: SpriteBank;
   readonly sound: SoundEngine;
   readonly rerender: (mode: ScreenMode) => void;
+  readonly openSettings: () => void;
   readonly onCleanup: (fn: () => void) => void;
 }
 

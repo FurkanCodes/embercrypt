@@ -11,6 +11,7 @@ import { NetClient } from './game/net';
 import { perf } from './game/perf';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './game/rooms';
+import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
 import { ScreenMode } from './game/types';
 import {
@@ -29,6 +30,7 @@ import {
   renderVictoryScreen,
 } from './ui/screens/runScreens';
 import { ScreenContext } from './ui/screens/screenHelpers';
+import { renderSettingsScreen } from './ui/screens/settingsScreen';
 
 const stage = document.getElementById('stage') as HTMLElement;
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -53,6 +55,11 @@ if ('FontFace' in window) {
 }
 
 let activeCleanups: Array<() => void> = [];
+/**
+ * Screen the settings page was opened over, or null when closed. Settings is a
+ * UI layer, not an engine mode, so opening it never disturbs a paused run.
+ */
+let settingsOver: ScreenMode | null = null;
 
 const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
@@ -64,6 +71,7 @@ const screenCtx: ScreenContext = {
   sprites,
   sound,
   rerender: (mode) => renderOverlay(mode),
+  openSettings: () => openSettings(),
   onCleanup: (fn) => activeCleanups.push(fn),
 };
 
@@ -112,13 +120,69 @@ function updateMouseCoords(e: MouseEvent): void {
   engine.input.mouseY = Math.max(0, Math.min(WORLD_H, world.y));
 }
 
-function renderOverlay(mode: ScreenMode): void {
+function clearOverlay(): void {
   for (const cleanup of activeCleanups) cleanup();
   activeCleanups = [];
   uiLayer.innerHTML = '';
+}
+
+function openSettings(): void {
+  settingsOver = engine.mode;
+  let boost = getSettings().performanceBoost;
+  clearOverlay();
+  uiLayer.appendChild(
+    renderSettingsScreen(screenCtx, {
+      onChange: () => {
+        renderer.applySettings();
+        // Only the boost changes resolution; don't reallocate buffers on every FOV step.
+        if (boost !== getSettings().performanceBoost) {
+          boost = !boost;
+          resizeCanvas();
+        }
+      },
+      onClose: closeSettings,
+    })
+  );
+}
+
+function closeSettings(): void {
+  settingsOver = null;
+  renderOverlay(engine.mode);
+  // Queued after the title screen's own autofocus.
+  queueMicrotask(() => document.getElementById('btn-settings')?.focus());
+}
+
+function renderOverlay(mode: ScreenMode): void {
+  // Same-screen refreshes (co-op sync) must not close settings; a real mode change does.
+  if (settingsOver === mode) return;
+  settingsOver = null;
+  clearOverlay();
 
   if (mode === 'playing') return;
   uiLayer.appendChild(SCREEN_RENDERERS[mode](screenCtx));
+}
+
+function moveMenuFocus(dir: 1 | -1, selector = 'button:not(:disabled)'): boolean {
+  const controls = Array.from(uiLayer.querySelectorAll<HTMLElement>(selector));
+  if (controls.length === 0) return false;
+  const activeIdx = controls.indexOf(document.activeElement as HTMLElement);
+  const nextIdx = activeIdx === -1 ? 0 : (activeIdx + dir + controls.length) % controls.length;
+  controls[nextIdx].focus();
+  sound.uiHover();
+  return true;
+}
+
+/** Left/Right, Space, Enter and Tab keep their native behaviour on the settings controls. */
+function handleSettingsKey(e: KeyboardEvent): void {
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    if (e.repeat) return;
+    sound.uiBack();
+    closeSettings();
+  } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault();
+    moveMenuFocus(e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : -1, 'button, input');
+  }
 }
 
 function handleMenuNavigation(code: string): boolean {
@@ -136,17 +200,7 @@ function handleMenuNavigation(code: string): boolean {
   }
 
   if (code === 'ArrowDown' || code === 'ArrowUp' || code === 'KeyS' || code === 'KeyW') {
-    const buttons = Array.from(
-      uiLayer.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
-    );
-    if (buttons.length === 0) return false;
-    const activeIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const dir = code === 'ArrowDown' || code === 'KeyS' ? 1 : -1;
-    const nextIdx =
-      activeIdx === -1 ? 0 : (activeIdx + dir + buttons.length) % buttons.length;
-    buttons[nextIdx].focus();
-    sound.uiHover();
-    return true;
+    return moveMenuFocus(code === 'ArrowDown' || code === 'KeyS' ? 1 : -1);
   }
 
   return false;
@@ -179,6 +233,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'F3' && !e.repeat) {
     e.preventDefault();
     perf.toggle();
+    return;
+  }
+  if (settingsOver !== null) {
+    handleSettingsKey(e);
     return;
   }
   const activeTag = (document.activeElement as HTMLElement | null)?.tagName;

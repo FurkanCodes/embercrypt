@@ -280,6 +280,16 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
       },
     })
   );
+  row.appendChild(
+    createScreenButton(sound, {
+      id: 'btn-settings',
+      label: 'Settings',
+      variant: 'ghost',
+      size: 'sm',
+      showRunes: false,
+      onClick: ctx.openSettings,
+    })
+  );
 
   if (engine.role !== 'guest') {
     row.appendChild(

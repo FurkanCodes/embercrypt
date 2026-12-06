@@ -70,6 +70,15 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
       onClick: () => engine.openScreen('records'),
     })
   );
+  menu.appendChild(
+    createScreenButton(sound, {
+      id: 'btn-settings',
+      label: 'Settings',
+      variant: 'secondary',
+      size: 'menu',
+      onClick: ctx.openSettings,
+    })
+  );
 
   const footer = document.createElement('div');
   footer.className = 'title-footer';

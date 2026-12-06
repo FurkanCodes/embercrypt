@@ -1067,3 +1067,103 @@ body {
   color: var(--cyan);
   letter-spacing: 0.06em;
 }
+
+/* --- Settings --- */
+.overlay--settings {
+  width: min(94vw, 540px);
+}
+
+.setting-list {
+  width: 100%;
+  margin: 8px 0 20px;
+  border-bottom: 1px solid var(--ec-border-subtle);
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0;
+  border-top: 1px solid var(--ec-border-subtle);
+  text-align: left;
+}
+
+.setting-label {
+  font-family: var(--ec-font-display);
+  font-size: 0.94rem;
+  letter-spacing: 0.06em;
+  color: var(--ec-gold-100);
+}
+
+.setting-desc {
+  margin-top: 4px;
+  font-size: 0.94rem;
+  line-height: 1.38;
+  color: var(--ec-bone-300);
+}
+
+.setting-switch {
+  appearance: none;
+  justify-self: end;
+  min-width: 84px;
+  min-height: 44px;
+  border: 1.5px solid var(--ec-iron-400);
+  background: var(--ec-obsidian-800);
+  color: var(--ec-bone-100);
+  font-family: var(--ec-font-display);
+  font-size: var(--ec-text-btn-sm);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.setting-switch:hover {
+  border-color: var(--ec-ember-400);
+}
+
+.setting-switch[aria-checked='true'] {
+  border-color: var(--ec-gold-300);
+  background: var(--ec-ember-800);
+  color: var(--ec-gold-100);
+}
+
+.setting-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.setting-slider input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--ec-ember-500);
+  cursor: pointer;
+}
+
+.setting-slider output {
+  min-width: 36px;
+  font-family: var(--ec-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ember-bright);
+}
+
+.setting-switch:focus-visible,
+.setting-slider input:focus-visible {
+  outline: 2px solid var(--ec-gold-300);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .setting-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .setting-switch {
+    justify-self: start;
+  }
+}

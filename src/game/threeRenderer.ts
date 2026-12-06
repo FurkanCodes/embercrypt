@@ -18,6 +18,7 @@ import { VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
+import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
 
 interface PrevActorClipState {
@@ -39,7 +40,6 @@ interface DeathGhost {
   duration: number;
 }
 
-const CAM_FOV = 36;
 const CAM_PITCH_RAD = (46 * Math.PI) / 180;
 const CAM_DIST = 266;
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -105,12 +105,13 @@ export class ThreeHD2DRenderer {
 
   public async init(canvas: HTMLCanvasElement, cssW: number, cssH: number): Promise<void> {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const sceneDpr = getSettings().performanceBoost ? Math.min(dpr, 1) : dpr;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(dpr);
+    this.renderer.setPixelRatio(sceneDpr);
     this.renderer.setSize(cssW, cssH, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -120,7 +121,7 @@ export class ThreeHD2DRenderer {
     this.scene = new THREE.Scene();
     this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup);
 
-    this.camera = new THREE.PerspectiveCamera(CAM_FOV, CANVAS_W / CANVAS_H, 20, 1200);
+    this.camera = new THREE.PerspectiveCamera(getSettings().fov, CANVAS_W / CANVAS_H, 20, 1200);
     this.updateCameraTransform(WORLD_W / 2, WORLD_H / 2);
 
     this.lighting = new LightingRig(this.scene);
@@ -140,7 +141,7 @@ export class ThreeHD2DRenderer {
 
     try {
       const composer = new EffectComposer(this.renderer);
-      composer.setPixelRatio(dpr);
+      composer.setPixelRatio(sceneDpr);
       composer.setSize(cssW, cssH);
       composer.addPass(new RenderPass(this.scene, this.camera));
       const bloomW = Math.max(1, Math.floor(cssW / 2));
@@ -154,15 +155,32 @@ export class ThreeHD2DRenderer {
       this.composer = null;
       this.bloomPass = null;
     }
+    this.applyQuality();
+  }
+
+  private applyQuality(): void {
+    const boost = getSettings().performanceBoost;
+    this.lighting.setPerformanceBoost(boost);
+    // Keep the composer itself on: OutputPass does the tone mapping the art is tuned for.
+    if (this.bloomPass) this.bloomPass.enabled = !boost;
+  }
+
+  /** Applies saved settings to the running game. Call resize() afterwards if the resolution may have changed. */
+  public applySettings(): void {
+    if (!this.camera) return;
+    this.camera.fov = getSettings().fov;
+    this.camera.updateProjectionMatrix();
+    this.applyQuality();
   }
 
   public resize(cssW: number, cssH: number): void {
     if (!this.renderer) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(dpr);
+    const sceneDpr = getSettings().performanceBoost ? Math.min(dpr, 1) : dpr;
+    this.renderer.setPixelRatio(sceneDpr);
     this.renderer.setSize(cssW, cssH, false);
     if (this.composer) {
-      this.composer.setPixelRatio(dpr);
+      this.composer.setPixelRatio(sceneDpr);
       this.composer.setSize(cssW, cssH);
       if (this.bloomPass) {
         this.bloomPass.setSize(Math.max(1, Math.floor(cssW / 2)), Math.max(1, Math.floor(cssH / 2)));

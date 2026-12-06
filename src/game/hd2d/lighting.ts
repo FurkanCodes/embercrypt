@@ -50,6 +50,9 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
   },
 };
 
+const MAX_POINT_LIGHTS = 12;
+const BOOST_POINT_LIGHTS = 8;
+
 export class LightingRig {
   private readonly ambient: THREE.AmbientLight;
   private readonly hemi: THREE.HemisphereLight;
@@ -57,6 +60,7 @@ export class LightingRig {
   private readonly pointPool: THREE.PointLight[] = [];
   private readonly scratchTorches: Prop[] = [];
   private activeBiome: BiomeId | null = null;
+  private pointLimit = MAX_POINT_LIGHTS;
 
   constructor(private readonly scene: THREE.Scene) {
     this.ambient = new THREE.AmbientLight(0x887eb8, 0.42);
@@ -74,12 +78,21 @@ export class LightingRig {
 
     this.scene.add(this.ambient, this.hemi, this.dir, this.dir.target);
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < MAX_POINT_LIGHTS; i++) {
       const pt = new THREE.PointLight(0xff8c2b, 0, 175, 1.0);
       pt.position.set(0, 18, 0);
       this.scene.add(pt);
       this.pointPool.push(pt);
     }
+  }
+
+  /** Drops shadows and the last point lights; three.js recompiles the lit shaders for the new counts. */
+  public setPerformanceBoost(on: boolean): void {
+    this.dir.castShadow = !on;
+    this.pointLimit = on ? BOOST_POINT_LIGHTS : MAX_POINT_LIGHTS;
+    this.pointPool.forEach((light, i) => {
+      light.visible = i < this.pointLimit;
+    });
   }
 
   public syncBiome(biome: BiomeId): void {
@@ -112,7 +125,7 @@ export class LightingRig {
 
     let idx = 0;
     const pushPoint = (x: number, y: number, z: number, color: string | number, intensity: number, dist: number) => {
-      if (idx >= this.pointPool.length) return;
+      if (idx >= this.pointLimit) return;
       const l = this.pointPool[idx++];
       l.position.set(x, y, z);
       l.color.set(color);
@@ -148,7 +161,7 @@ export class LightingRig {
     // Active VFX dynamic lights
     if (extraLights && extraLights.length > 0) {
       for (const xl of extraLights) {
-        if (idx >= this.pointPool.length) break;
+        if (idx >= this.pointLimit) break;
         pushPoint(xl.x, xl.y, xl.z, xl.color, xl.intensity, xl.distance);
       }
     }
@@ -182,20 +195,20 @@ export class LightingRig {
     this.scratchTorches.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
 
     for (const torch of this.scratchTorches) {
-      if (idx >= this.pointPool.length - 1) break;
+      if (idx >= this.pointLimit - 1) break;
       const flicker = 0.88 + 0.14 * Math.sin(engine.time * 11 + torch.id * 3);
       pushPoint(torch.x, 18, torch.y, PALETTE.EMBER, 82 * flicker, 145);
     }
 
     // Biome spots if light slots remain
     for (const spot of biomeSpots) {
-      if (idx >= this.pointPool.length) break;
+      if (idx >= this.pointLimit) break;
       pushPoint(spot.x, 10, spot.y, spot.color, 48, spot.r * 3.2);
     }
 
     // Boss aura light
     const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
-    if (boss && idx < this.pointPool.length) {
+    if (boss && idx < this.pointLimit) {
       pushPoint(
         boss.x,
         22,
@@ -206,7 +219,7 @@ export class LightingRig {
       );
     }
 
-    for (; idx < this.pointPool.length; idx++) {
+    for (; idx < this.pointLimit; idx++) {
       this.pointPool[idx].intensity = 0;
     }
   }
