@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createPixelBlobMaterial } from './vfxShaders';
 
-const MAX_BLOBS = 6144;
+const MAX_BLOBS = 16384;
 const SCRATCH_COLOR = new THREE.Color();
 
 /**

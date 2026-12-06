@@ -12,13 +12,15 @@ import {
   setAnimationsLibrary,
 } from '../game/hd2d/animClips';
 import { OrbFlight } from '../game/orbFlight';
-import { OrbColors } from '../game/hd2d/orbRibbons';
+import { EmberColors } from '../game/hd2d/emberStamps';
+import { TideFlight } from '../game/tideFlight';
 import {
   getVfxLibrary,
   getVfxRecipe,
   setVfxLibrary,
   VfxLayer,
   VfxOrbLayer,
+  VfxTideLayer,
   VfxRecipe,
   VfxShaderKind,
 } from '../game/hd2d/vfxRecipes';
@@ -108,7 +110,36 @@ const ORB_SLIDERS: [label: string, key: keyof OrbFlight, min: number, max: numbe
   ['Ribbon (s)', 'trail', 0.04, 0.6, 0.02],
 ];
 
-const ORB_COLORS: [label: string, key: keyof OrbColors][] = [
+const NEW_TIDE_LAYER: VfxTideLayer = {
+  kind: 'tide',
+  impact: 'cinder_finale',
+  waveSpeed: 215,
+  waveWidth: 104,
+  waveHeight: 30,
+  gather: 0.62,
+  tendrils: 7,
+  spin: 5,
+  lift: 58,
+  ballRadius: 11,
+  blast: 62,
+  colorEdge: '#b3202a',
+  colorOuter: '#ff6a1f',
+  colorCore: '#ffc04a',
+};
+
+const TIDE_SLIDERS: [label: string, key: keyof TideFlight, min: number, max: number, step: number][] = [
+  ['Wave speed', 'waveSpeed', 80, 500, 10],
+  ['Wave width', 'waveWidth', 30, 200, 2],
+  ['Wave height', 'waveHeight', 6, 70, 1],
+  ['Gather (s)', 'gather', 0.2, 1.5, 0.02],
+  ['Tendrils', 'tendrils', 0, 12, 1],
+  ['Spin', 'spin', -10, 10, 0.2],
+  ['Ball height', 'lift', 10, 110, 1],
+  ['Ball size', 'ballRadius', 3, 24, 0.5],
+  ['Blast size', 'blast', 20, 110, 1],
+];
+
+const EMBER_COLORS: [label: string, key: keyof EmberColors][] = [
   ['Edge', 'colorEdge'],
   ['Body', 'colorOuter'],
   ['Core', 'colorCore'],
@@ -661,7 +692,18 @@ function renderVfxInspector(
     });
     cb.onChange();
   });
-  addRow.append(addShader, addPts, addSheet, addOrbs);
+  const addTide = document.createElement('button');
+  addTide.className = 'small-btn';
+  addTide.textContent = '+ Tide';
+  addTide.addEventListener('click', () => {
+    mutateVfxRecipe(state, (r) => {
+      r.layers.push({ ...NEW_TIDE_LAYER });
+      r.duration = Math.max(r.duration, 1.9);
+      state.layerIndex = r.layers.length - 1;
+    });
+    cb.onChange();
+  });
+  addRow.append(addShader, addPts, addSheet, addOrbs, addTide);
   listCard.appendChild(addRow);
   root.appendChild(listCard);
 
@@ -695,7 +737,9 @@ function renderVfxInspector(
       );
       detCard.appendChild(shSel);
       addSliderRow(detCard, 'Delay (s)', curLayer.delay ?? 0, 0, 1, 0.02, (v) => updateLayer((l) => (l.delay = v)));
-      addSliderRow(detCard, 'Duration', curLayer.duration, 0.06, 2, 0.02, (v) => updateLayer((l) => (l.duration = v)));
+      addSliderRow(detCard, 'Duration', curLayer.duration, 0.06, 2, 0.02, (v) => updateLayer((l) => {
+          if (l.kind !== 'tide') l.duration = v;
+        }));
       addSliderRow(detCard, 'Rad Start', curLayer.radiusStart ?? 14, 2, 80, 1, (v) =>
         updateLayer((l) => {
           if (l.kind === 'shader') l.radiusStart = v;
@@ -738,7 +782,9 @@ function renderVfxInspector(
         })
       );
       addSliderRow(detCard, 'Delay (s)', curLayer.delay ?? 0, 0, 1, 0.02, (v) => updateLayer((l) => (l.delay = v)));
-      addSliderRow(detCard, 'Duration', curLayer.duration, 0.06, 2, 0.02, (v) => updateLayer((l) => (l.duration = v)));
+      addSliderRow(detCard, 'Duration', curLayer.duration, 0.06, 2, 0.02, (v) => updateLayer((l) => {
+          if (l.kind !== 'tide') l.duration = v;
+        }));
       addSliderRow(detCard, 'Max Speed', curLayer.speedMax, 10, 220, 2, (v) =>
         updateLayer((l) => {
           if (l.kind === 'particles') l.speedMax = v;
@@ -788,7 +834,9 @@ function renderVfxInspector(
       );
       detCard.append(shSel, oriSel);
       addSliderRow(detCard, 'Delay (s)', curLayer.delay ?? 0, 0, 1, 0.02, (v) => updateLayer((l) => (l.delay = v)));
-      addSliderRow(detCard, 'Duration', curLayer.duration, 0.1, 2, 0.02, (v) => updateLayer((l) => (l.duration = v)));
+      addSliderRow(detCard, 'Duration', curLayer.duration, 0.1, 2, 0.02, (v) => updateLayer((l) => {
+          if (l.kind !== 'tide') l.duration = v;
+        }));
       addSliderRow(detCard, 'Size', curLayer.size, 12, 128, 2, (v) =>
         updateLayer((l) => {
           if (l.kind === 'spriteSheet') l.size = v;
@@ -817,10 +865,11 @@ function renderVfxInspector(
           })
         );
       }
-      for (const [label, key] of ORB_COLORS) {
-        addColorRow(detCard, label, curLayer[key], (hex) =>
+    } else if (curLayer.kind === 'tide') {
+      for (const [label, key, min, max, step] of TIDE_SLIDERS) {
+        addSliderRow(detCard, label, curLayer[key], min, max, step, (v) =>
           updateLayer((l) => {
-            if (l.kind === 'orbs') l[key] = hex;
+            if (l.kind === 'tide') l[key] = v;
           })
         );
       }
@@ -840,6 +889,16 @@ function renderVfxInspector(
           if (l.kind === 'light') l.color = hex;
         })
       );
+    }
+
+    if (curLayer.kind === 'orbs' || curLayer.kind === 'tide') {
+      for (const [label, key] of EMBER_COLORS) {
+        addColorRow(detCard, label, curLayer[key], (hex) =>
+          updateLayer((l) => {
+            if (l.kind === 'orbs' || l.kind === 'tide') l[key] = hex;
+          })
+        );
+      }
     }
 
     const delBtn = document.createElement('button');

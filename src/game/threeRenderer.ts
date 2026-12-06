@@ -11,14 +11,17 @@ import { HudOverlay3D } from './hd2d/hudOverlay';
 import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
-import { drawOrbs, EMPOWERED_ORB_COLORS } from './hd2d/orbRibbons';
+import { EMPOWERED_COLORS } from './hd2d/emberStamps';
+import { drawOrbs } from './hd2d/orbRibbons';
+import { drawTide } from './hd2d/tideRender';
 import { RigPool } from './hd2d/rigAnimator';
 import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
-import { getOrbLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
+import { getOrbLayer, getTideLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { OrbPoint, orbPointAt } from './orbFlight';
+import { tideStages, waveFront } from './tideFlight';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
@@ -494,11 +497,11 @@ export class ThreeHD2DRenderer {
     if (!flight || engine.emberOrbs.length === 0) return;
     for (const empowered of [false, true]) {
       const orbs = engine.emberOrbs.filter((o) => o.empowered === empowered);
-      drawOrbs(this.vfxPool, flight, empowered ? EMPOWERED_ORB_COLORS : flight, orbs);
+      drawOrbs(this.vfxPool, flight, empowered ? EMPOWERED_COLORS : flight, orbs);
 
       const flying = orbs.filter((o) => o.age >= 0 && o.age < flight.duration);
       if (flying.length === 0) continue;
-      const color = empowered ? EMPOWERED_ORB_COLORS.colorOuter : flight.colorOuter;
+      const color = empowered ? EMPOWERED_COLORS.colorOuter : flight.colorOuter;
       const at: OrbPoint = { x: 0, y: 0, z: 0 };
       // One light for the lot: every extra one would put out a torch.
       const light: VfxDynamicLight = { x: 0, y: 20, z: 0, color, intensity: 70, distance: 130 };
@@ -520,6 +523,25 @@ export class ThreeHD2DRenderer {
         });
       }
       lights.push(light);
+    }
+  }
+
+  private drawCinderTides(engine: GameEngine, lights: VfxDynamicLight[]): void {
+    const flight = getTideLayer();
+    if (!flight) return;
+    for (const tide of engine.cinderTides) {
+      const colors = tide.empowered ? EMPOWERED_COLORS : flight;
+      drawTide(this.vfxPool, flight, colors, tide);
+      if (tide.age >= tideStages(flight, tide.dist).blast) continue;
+      const front = waveFront(flight, tide.dist, tide.age, 0);
+      lights.push({
+        x: tide.x + Math.cos(tide.angle) * front,
+        y: 24,
+        z: tide.y + Math.sin(tide.angle) * front,
+        color: colors.colorOuter,
+        intensity: 120,
+        distance: 170,
+      });
     }
   }
 
@@ -905,6 +927,7 @@ export class ThreeHD2DRenderer {
     }
 
     this.drawEmberOrbs(engine, vfxLights);
+    this.drawCinderTides(engine, vfxLights);
 
     // Solar Beams (Guildrun Image 5 Sweeping Cyan/White Plasma)
     for (const beam of engine.solarBeams) {

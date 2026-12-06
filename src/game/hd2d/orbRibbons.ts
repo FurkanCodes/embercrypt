@@ -1,11 +1,6 @@
 import { OrbFlight, OrbPoint, orbPointAt } from '../orbFlight';
+import { EmberColors, FLICKER_FPS, hash, paintStamps, Stamp } from './emberStamps';
 import { ShaderVfxPool } from './vfxPool';
-
-export interface OrbColors {
-  colorEdge: string;
-  colorOuter: string;
-  colorCore: string;
-}
 
 /** The part of an orb's state that decides how it looks. */
 export interface OrbView {
@@ -17,30 +12,12 @@ export interface OrbView {
   age: number;
 }
 
-export const EMPOWERED_ORB_COLORS: OrbColors = { colorEdge: '#1747c9', colorOuter: '#1fb4ff', colorCore: '#a8f6ff' };
-
-const INK = '#1a1226';
-const HOT = '#fffbe6';
-const OUTLINE = 0.9;
 const RIBBON_STAMPS = 56;
 const DROPS = 12;
 const DROP_LIFE = 0.3;
 const DROP_FALL = 75;
-/** Flicker runs on the same low frame rate as the rest of the pixel effects. */
-const FLICKER_FPS = 15;
-
-interface Stamp extends OrbPoint {
-  r: number;
-  /** 0 at the tail, 1 at the orb. */
-  heat: number;
-}
 
 const point: OrbPoint = { x: 0, y: 0, z: 0 };
-
-function hash(n: number): number {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
 
 function collectStamps(f: OrbFlight, orb: OrbView, stamps: Stamp[]): void {
   const { age, index } = orb;
@@ -89,16 +66,10 @@ function collectStamps(f: OrbFlight, orb: OrbView, stamps: Stamp[]): void {
 }
 
 /** Draws the orbs of one volley together, so ribbons that cross merge into one outlined shape. */
-export function drawOrbs(pool: ShaderVfxPool, f: OrbFlight, colors: OrbColors, orbs: readonly OrbView[]): void {
+export function drawOrbs(pool: ShaderVfxPool, f: OrbFlight, colors: EmberColors, orbs: readonly OrbView[]): void {
   const stamps: Stamp[] = [];
   for (const orb of orbs) collectStamps(f, orb, stamps);
-  const fade = (s: Stamp) => Math.min(1, 0.25 + s.heat * 2.2);
-
-  for (const s of stamps) pool.spawnBlob(s.x, s.y, s.z, s.r + OUTLINE, INK, fade(s));
-  for (const s of stamps) pool.spawnBlob(s.x, s.y, s.z, s.r, colors.colorEdge, fade(s));
-  for (const s of stamps) if (s.heat > 0.22) pool.spawnBlob(s.x, s.y, s.z, s.r * 0.78, colors.colorOuter);
-  for (const s of stamps) if (s.heat > 0.5) pool.spawnBlob(s.x, s.y + s.r * 0.12, s.z, s.r * 0.52, colors.colorCore);
-  for (const s of stamps) if (s.heat > 0.8) pool.spawnBlob(s.x, s.y + s.r * 0.2, s.z, s.r * 0.3, HOT);
+  paintStamps(pool, colors, stamps);
 }
 
 /** Dots along each orb's whole path, for editing it in the studio. */

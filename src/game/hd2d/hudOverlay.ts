@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TIDE_EVERY } from '../engine/cinderTide';
 import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
@@ -324,6 +325,7 @@ export class HudOverlay3D {
       // Skill & Flare chamfered badges
       const skX = barX + 104;
       const skReady = p.skillCooldown <= 0;
+      const tideReady = p.weaponId === 'wand' && p.tideCharge >= TIDE_EVERY - 1;
       drawChamferPlate(
         ctx,
         skX,
@@ -336,12 +338,20 @@ export class HudOverlay3D {
       );
       this.drawOutlinedText(
         ctx,
-        skReady ? `[Q] ${p.inOverdrive ? 'OD*' : 'SKILL'}` : `[Q] ${p.skillCooldown.toFixed(1)}s`,
+        skReady ? `[Q] ${tideReady ? 'TIDE' : 'SKILL'}${p.inOverdrive ? '*' : ''}` : `[Q] ${p.skillCooldown.toFixed(1)}s`,
         skX + 26,
         barY + 13.5,
         5.8,
         skReady ? PALETTE.EMBER_BRIGHT : '#8c83a8'
       );
+
+      if (p.weaponId === 'wand') {
+        // One pip per cast towards Cinder Tide; all lit means the next Q is the wave.
+        for (let i = 0; i < TIDE_EVERY - 1; i++) {
+          ctx.fillStyle = i < p.tideCharge ? PALETTE.GOLD : '#46405c';
+          ctx.fillRect(skX + 26 - (TIDE_EVERY - 1) * 4 + i * 8 + 1, barY + 18.5, 6, 1.5);
+        }
+      }
 
       const flX = skX + 56;
       const flareReady = p.burnoutTimer <= 0 && p.heat >= 25;

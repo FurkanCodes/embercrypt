@@ -2,6 +2,7 @@ import { PALETTE } from '../palette';
 import { allocId, WORLD_H, WORLD_W } from '../rooms';
 import { Player, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
+import { castCinderTide, TIDE_EVERY, updateCinderTides } from './cinderTide';
 import { findHitObstacle } from './collision';
 import { damageEnemy } from './combat';
 import { castEmberOrbs, updateEmberOrbs } from './emberOrbs';
@@ -29,7 +30,11 @@ export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
   p.castDuration = 0.38;
   p.castTimer = 0.38;
 
-  if (p.weaponId === 'wand') {
+  if (p.weaponId === 'wand' && p.tideCharge >= TIDE_EVERY - 1) {
+    p.tideCharge = 0;
+    castCinderTide(host, p, empowered);
+  } else if (p.weaponId === 'wand') {
+    p.tideCharge += 1;
     const dx = p.input.mouseX - p.x;
     const dy = p.input.mouseY - p.y;
     const dist = Math.hypot(dx, dy);
@@ -142,6 +147,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
 
 export function updateHeroSkills(host: EngineHost, dt: number): void {
   updateEmberOrbs(host, dt);
+  updateCinderTides(host, dt);
 
   // 1. Update Cinder Mage Pyre Pillars
   for (let i = host.pyrePillars.length - 1; i >= 0; i--) {

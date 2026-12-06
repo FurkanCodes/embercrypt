@@ -2,6 +2,7 @@ import type { DataConnection, Peer } from 'peerjs';
 import {
   BossIntroState,
   BossVariant,
+  CinderTide,
   Decal,
   EmberOrb,
   EnemyKind,
@@ -85,6 +86,7 @@ export interface PlayerSnapshot {
   lightRadiusMult: number;
   skillCooldown: number;
   skillMaxCooldown: number;
+  tideCharge: number;
   aegisTimer: number;
   aegisAngle: number;
   aegisEmpowered: boolean;
@@ -182,6 +184,7 @@ export interface WorldSnapshot {
   pickups: PickupSnapshot[];
   pyrePillars: PyrePillar[];
   emberOrbs: EmberOrb[];
+  cinderTides: CinderTide[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
   bossIntro: BossIntroState;

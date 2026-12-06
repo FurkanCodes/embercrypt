@@ -12,6 +12,7 @@ import { RigAssetBank } from '../game/hd2d/rigManifest';
 import { ThreeTextureCache } from '../game/hd2d/textures';
 import { ShaderVfxPool } from '../game/hd2d/vfxPool';
 import { getVfxRecipe, renderRecipeAtTime, VfxDynamicLight } from '../game/hd2d/vfxRecipes';
+import { tideStages } from '../game/tideFlight';
 import { BIOMES, PALETTE } from '../game/palette';
 import { getSprites, SpriteBank } from '../game/sprites';
 import { BiomeId } from '../game/types';
@@ -277,7 +278,7 @@ export class StudioStage {
     let duration = 0.6;
     const vfxLights: VfxDynamicLight[] = [];
     const isTravelling =
-      state.tab === 'vfx' && getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs');
+      state.tab === 'vfx' && getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs' || l.kind === 'tide');
     // Effects that travel need both ends of the trip in view.
     const actorX = isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0;
     const dummyX = actorX + state.dummyDist;
@@ -437,8 +438,16 @@ export class StudioStage {
           }
         }
         const orbs = recipe.layers.find((l) => l.kind === 'orbs');
-        const hitAt = orbs ? (orbs.delay ?? 0) + orbs.duration : 0.08;
-        const hitEnd = orbs ? hitAt + orbs.stagger * orbs.count : duration * 0.55;
+        const tide = recipe.layers.find((l) => l.kind === 'tide');
+        let hitAt = 0.08;
+        let hitEnd = duration * 0.55;
+        if (orbs) {
+          hitAt = (orbs.delay ?? 0) + orbs.duration;
+          hitEnd = hitAt + orbs.stagger * orbs.count;
+        } else if (tide) {
+          hitAt = (tide.delay ?? 0) + tideStages(tide, state.dummyDist).blast;
+          hitEnd = hitAt + 0.12;
+        }
         if (elapsed > hitAt && elapsed < hitEnd) {
           dummyHitFlash = true;
         }
