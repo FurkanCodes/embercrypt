@@ -1,107 +1,17 @@
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
-import { Player, RollingKeg } from '../types';
+import { RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
+import { updateAuras } from './casting';
 import { damageSceneryNear } from './breakables';
-import { castCinderTide, TIDE_EVERY, updateCinderTides } from './cinderTide';
+import { updateCinderTides } from './cinderTide';
 import { findHitObstacle } from './collision';
 import { damageEnemy } from './combat';
-import { castEmberOrbs, updateEmberOrbs } from './emberOrbs';
+import { landSkill } from './combos';
+import { updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
 import { destroyProps, kindleNearbyTorches } from './hazards';
-import { getHeroSkill, registerHeroSkill } from './skillRegistry';
 import { clamp } from './helpers';
-
-registerHeroSkill('wand', ({ host, player: p, empowered }) => {
-  if (p.tideCharge >= TIDE_EVERY - 1) {
-    p.tideCharge = 0;
-    castCinderTide(host, p, empowered);
-    return;
-  }
-  p.tideCharge += 1;
-  const dx = p.input.mouseX - p.x;
-  const dy = p.input.mouseY - p.y;
-  const dist = Math.hypot(dx, dy);
-  const maxDist = 195;
-  const factor = dist > maxDist && dist > 0.01 ? maxDist / dist : 1;
-  const tx = clamp(p.x + dx * factor, 28, host.room.worldW - 28);
-  const ty = clamp(p.y + dy * factor, 28, host.room.worldH - 28);
-
-  host.pyrePillars.push({
-    id: allocId(),
-    ownerId: p.id,
-    x: Math.round(tx),
-    y: Math.round(ty),
-    radius: empowered ? 44 : 32,
-    fuse: 0.34,
-    maxFuse: 0.34,
-    erupted: false,
-    life: 5.0,
-    maxLife: 5.0,
-    empowered,
-  });
-  castEmberOrbs(host, p, tx, ty, empowered);
-  host.emitSfx('skillPyre', p);
-  host.spawnBurst(tx, ty, 8, PALETTE.EMBER, 65);
-});
-
-registerHeroSkill('scattergun', ({ host, player: p, empowered }) => {
-  const speed = empowered ? 215 : 188;
-  const cos = Math.cos(p.aimAngle);
-  const sin = Math.sin(p.aimAngle);
-  host.rollingKegs.push({
-    id: allocId(),
-    ownerId: p.id,
-    x: p.x + cos * 11,
-    y: p.y + sin * 11,
-    vx: cos * speed,
-    vy: sin * speed,
-    radius: 7,
-    life: 1.15,
-    empowered,
-  });
-  host.emitSfx('skillKeg', p);
-  host.spawnBurst(p.x + cos * 11, p.y + sin * 11, 6, PALETTE.EMBER_BRIGHT, 55);
-});
-
-registerHeroSkill('lance', ({ host, player: p, empowered }) => {
-  p.aegisTimer = empowered ? 0.62 : 0.46;
-  p.aegisAngle = p.aimAngle;
-  p.aegisEmpowered = empowered;
-  p.aegisReflectCount = 0;
-  p.invulnTimer = Math.max(p.invulnTimer, 0.25);
-  host.emitSfx('skillParry', p);
-  host.spawnBurst(
-    p.x + Math.cos(p.aimAngle) * 10,
-    p.y + Math.sin(p.aimAngle) * 10,
-    10,
-    empowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN,
-    70
-  );
-});
-
-export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
-  if (p.downed || p.localModal !== 'none') return;
-  if (p.skillCooldown > 0) {
-    if (!host.room.cleared) {
-      host.spawnFloatingText(p.x, p.y - 12, `${p.skillCooldown.toFixed(1)}S`, PALETTE.BONE_SHADE);
-    }
-    return;
-  }
-
-  const empowered = p.inOverdrive && p.burnoutTimer <= 0;
-  if (empowered) {
-    p.heat = Math.max(0, p.heat - 20);
-    p.inOverdrive = p.heat >= p.stats.overdriveMin;
-    host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
-  }
-
-  p.skillCooldown = p.skillMaxCooldown;
-  p.castDuration = 0.38;
-  p.castTimer = 0.38;
-
-  getHeroSkill(p.weaponId)?.({ host, player: p, empowered });
-}
 
 export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   const owner = host.players.find((pl) => pl.id === keg.ownerId) ?? host.players[0];
@@ -139,6 +49,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   };
 
   triggerBlast(keg.x, keg.y, blastRadius, dmg);
+  landSkill(host, owner, keg, blastRadius);
 
   if (keg.empowered) {
     const perp = Math.atan2(keg.vy, keg.vx) + Math.PI / 2;
@@ -153,6 +64,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
 export function updateHeroSkills(host: EngineHost, dt: number): void {
   updateEmberOrbs(host, dt);
   updateCinderTides(host, dt);
+  updateAuras(host, dt);
 
   // 1. Update Cinder Mage Pyre Pillars
   for (let i = host.pyrePillars.length - 1; i >= 0; i--) {
@@ -189,6 +101,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
             damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner);
           }
         }
+
+        landSkill(host, owner, pillar, pillar.radius);
 
         if (pillar.empowered) {
           for (let b = 0; b < 6; b++) {
@@ -277,9 +191,6 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
   // 3. Update Solarian Knight Aegis Parry reflection window
   for (const p of host.players) {
-    if (p.skillCooldown > 0) {
-      p.skillCooldown = Math.max(0, p.skillCooldown - dt);
-    }
     if (p.aegisTimer <= 0) continue;
 
     p.aegisTimer = Math.max(0, p.aegisTimer - dt);

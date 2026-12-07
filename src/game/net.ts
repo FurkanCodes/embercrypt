@@ -200,7 +200,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v7-';
+const PEER_PREFIX = 'embercrypt-v9-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -582,8 +582,8 @@ export class NetClient {
       }
     } else if (msg.type === 'input') {
       if (!msg.input || typeof msg.input !== 'object' || typeof msg.seq !== 'number') return;
-      const { dashPressed, flarePressed, skillPressed, interactPressed } = msg.input;
-      const isPress = dashPressed || flarePressed || skillPressed || interactPressed;
+      const { dashPressed, casts, interactPressed } = msg.input;
+      const isPress = dashPressed || casts || interactPressed;
       if (msg.seq <= link.lastSeq && !isPress) return;
       link.lastSeq = Math.max(link.lastSeq, msg.seq);
       this.onGuestInput?.(playerId, msg.input);

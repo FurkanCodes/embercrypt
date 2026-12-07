@@ -1,4 +1,5 @@
-import { Gear, getItem, RANK_DAMAGE } from '../gear';
+import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
+import { SLOTS, startingAuras } from '../skills';
 import { hordeTotal } from '../hordes';
 import { MissionKind, xpCost } from '../missions';
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
@@ -24,8 +25,7 @@ export function defaultInput(): InputState {
     right: false,
     firing: false,
     dashPressed: false,
-    flarePressed: false,
-    skillPressed: false,
+    casts: 0,
     interactPressed: false,
     mouseX: PLAYER_SPAWN_X,
     mouseY: PLAYER_SPAWN_Y - 40,
@@ -40,7 +40,7 @@ export function createInitialPlayer(
   name: string,
   weaponId: WeaponId,
   ascensionLevel: number,
-  gear: Gear = { power: 0 }
+  gear: Gear = readGear(null, weaponId)
 ): Player {
   const w = { ...WEAPONS[weaponId], ...getItem(gear.weapon)?.stats };
   const p: Player = {
@@ -116,15 +116,16 @@ export function createInitialPlayer(
     hurtVignetteTimer: 0,
     burnoutFlashTimer: 0,
     dashBufferTimer: 0,
-    skillBufferTimer: 0,
-    flareBufferTimer: 0,
+    cooldowns: Array(SLOTS).fill(0),
+    castBuffer: Array(SLOTS).fill(0),
+    aurasOn: startingAuras(gear.skills),
+    warCries: 0,
+    comboWait: {},
     prevMoveDirX: 0,
     prevMoveDirY: 0,
     wasInOverdrive: false,
     overdriveWarnTimer: 0,
     dashEndSquash: 0,
-    skillCooldown: 0,
-    skillMaxCooldown: w.skillCooldown,
     tideCharge: 0,
     aegisTimer: 0,
     aegisAngle: -Math.PI / 2,
@@ -177,6 +178,8 @@ export function createInitialPlayer(
 /** Rebuilds a hero's weapon, gear, and passive stats in place when swapping loadouts in the hub. */
 export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, ascensionLevel: number): void {
   const fresh = createInitialPlayer(p.id, p.slot, p.name, weaponId, ascensionLevel, gear);
+  // Someone else changing gear must not switch this hero's auras back on.
+  if (gear.skills.join() !== p.gear.skills.join()) p.aurasOn = fresh.aurasOn;
   p.weaponId = weaponId;
   p.gear = gear;
   p.ascensionLevel = ascensionLevel;
@@ -184,8 +187,9 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   p.maxHp = fresh.maxHp;
   p.maxDashCharges = fresh.maxDashCharges;
   p.dashCharges = fresh.dashCharges;
-  p.skillMaxCooldown = fresh.skillMaxCooldown;
-  p.skillCooldown = 0;
+  p.cooldowns = fresh.cooldowns;
+  p.warCries = 0;
+  p.comboRune = undefined;
   p.stats = fresh.stats;
 }
 

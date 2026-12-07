@@ -1,6 +1,7 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
+import { heatLimit } from '../skills';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
 import { Mission, missionName } from '../missions';
@@ -49,7 +50,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { bankLoot, Find, findItem, gearFor, loseHalf, refreshMerchantStock, wear } from '../stash';
+import { equipSkill, bankLoot, Find, findItem, gearFor, loseHalf, refreshMerchantStock, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -415,6 +416,12 @@ export class GameEngine implements EngineHost {
   /** Changes what the chosen hero wears from the next mission on, or right away in the hub. */
   public wearItem(slot: GearSlot, id: string | undefined): void {
     wear(this.selectedWeapon, slot, id);
+    this.syncHubGear();
+  }
+
+  /** Puts a skill in a slot from the next mission on, or right away in the hub. */
+  public equipSkill(slot: number, id: string): void {
+    equipSkill(this.selectedWeapon, slot, id);
     this.syncHubGear();
   }
 
@@ -867,8 +874,10 @@ export class GameEngine implements EngineHost {
       p.burnoutTimer = 0;
       p.hazardCooldown = 0;
       p.aegisTimer = 0;
-      p.skillCooldown = 0;
-      p.heat = p.stats.cursedStartHeat;
+      p.cooldowns.fill(0);
+      p.comboRune = undefined;
+      p.comboWait = {};
+      p.heat = Math.min(p.stats.cursedStartHeat, heatLimit(p) - 10);
       p.afterimages = [];
       p.localModal = 'none';
       p.shrineUsed = false;
@@ -1051,14 +1060,8 @@ export class GameEngine implements EngineHost {
       p.input.dashPressed = true;
       this.input.dashPressed = false;
     }
-    if (this.input.flarePressed) {
-      p.input.flarePressed = true;
-      this.input.flarePressed = false;
-    }
-    if (this.input.skillPressed) {
-      p.input.skillPressed = true;
-      this.input.skillPressed = false;
-    }
+    p.input.casts |= this.input.casts;
+    this.input.casts = 0;
     if (this.input.interactPressed) {
       p.input.interactPressed = true;
       this.input.interactPressed = false;
@@ -1111,16 +1114,14 @@ export class GameEngine implements EngineHost {
 
     const hasDiscrete =
       this.input.dashPressed ||
-      this.input.flarePressed ||
-      this.input.skillPressed ||
+      this.input.casts !== 0 ||
       this.input.interactPressed;
     this.guestInputTimer -= dt;
     if (hasDiscrete || this.guestInputTimer <= 0) {
       this.guestInputTimer = 1 / 30;
       const sendPayload: InputState = { ...this.input };
       this.input.dashPressed = false;
-      this.input.flarePressed = false;
-      this.input.skillPressed = false;
+      this.input.casts = 0;
       this.input.interactPressed = false;
       this.net?.sendGuestInput(sendPayload, hasDiscrete);
     }

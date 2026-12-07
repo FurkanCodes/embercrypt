@@ -30,6 +30,7 @@ import { ShaderVfxPool } from './hd2d/vfxPool';
 import { getOrbLayer, getTideLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { OrbPoint, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
+import { coveredByAuras } from './engine/casting';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
@@ -115,6 +116,8 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
     mode === 'lobby'
   );
 }
+
+const AURA_SPARKS = 18;
 
 /** How special weapons' shots look: a streak shape, and its size next to the shot's radius. */
 const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
@@ -381,6 +384,19 @@ export class ThreeHD2DRenderer {
 
     // Replace the warm-up picture before the browser shows it.
     this.render(engine);
+  }
+
+  /** Sparks rising inside an aura's edge. It is on all the time, so it stays faint. */
+  private drawAura({ x, y }: { x: number; y: number }, { radius, color }: { radius: number; color: string }, time: number): void {
+    for (let i = 0; i < AURA_SPARKS; i++) {
+      const age = time * 0.8 + i * 0.618;
+      const t = age % 1;
+      // A new place each time round, scattered but the same on every screen.
+      const seed = i * 7.3 + Math.floor(age) * 2.4;
+      const angle = seed * 2.4;
+      const reach = radius * (0.72 + 0.28 * Math.abs(Math.sin(seed * 5.1)));
+      this.vfxPool.spawnBlob(x + Math.cos(angle) * reach, 1 + t * 10, y + Math.sin(angle) * reach, 1.5 * (1 - t * 0.6), color, 1 - t);
+    }
   }
 
   private updateCameraTransform(focusX: number, focusZ: number): void {
@@ -1075,6 +1091,10 @@ export class ThreeHD2DRenderer {
         const aegisCol = p.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
         this.vfxPool.spawnSigil(p.x, p.y, shieldR * 1.15, aegisCol, 0.58, engine.time * 1.8);
       }
+    }
+
+    for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
+      for (const { hero } of covered) this.drawAura(hero, skill, engine.time);
     }
 
     // Rolling Kegs (spinning barrel billboard)

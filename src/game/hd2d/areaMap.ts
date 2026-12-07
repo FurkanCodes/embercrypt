@@ -3,8 +3,8 @@ import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 
 /** The most room the map may take on the HUD. */
-const MAX_W = 88;
-const MAX_H = 68;
+const MAX_W = 62;
+const MAX_H = 50;
 /** How far a hero sees, in tiles. */
 const SIGHT_COLS = 14;
 const SIGHT_ROWS = 10;
@@ -59,7 +59,7 @@ export class AreaMap {
     full: HTMLCanvasElement,
     viewW: number,
     plate: (x: number, y: number, w: number, h: number) => void
-  ): void {
+  ): number {
     this.explore(engine, full);
     const { room } = engine;
     const scale = Math.min(MAX_W / room.cols, MAX_H / room.rows);
@@ -96,5 +96,6 @@ export class AreaMap {
       const blink = pl.downed && Math.floor(engine.time * 4) % 2 === 0;
       dot(pl.x, pl.y, blink ? PALETTE.CYAN : color, pl.downed ? 4 : 2.4);
     }
+    return y + h + 3;
   }
 }

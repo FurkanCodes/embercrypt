@@ -114,8 +114,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     target.input.mouseX = clamp(Number(guestInput.mouseX) || 0, 0, host.room.worldW);
     target.input.mouseY = clamp(Number(guestInput.mouseY) || 0, 0, host.room.worldH);
     if (guestInput.dashPressed) target.input.dashPressed = true;
-    if (guestInput.flarePressed) target.input.flarePressed = true;
-    if (guestInput.skillPressed) target.input.skillPressed = true;
+    target.input.casts |= Number(guestInput.casts) || 0;
     if (guestInput.interactPressed) target.input.interactPressed = true;
   };
 

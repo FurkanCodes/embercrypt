@@ -2,12 +2,14 @@ import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
+import { heatLimit } from '../skills';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
 import { findNearestEnemy } from './ai';
 import { damageSceneryNear, shootScenery } from './breakables';
 import { findHitObstacle, moveCircleWithCollisions } from './collision';
+import { landSkill } from './combos';
 import type { EngineHost } from './EngineContext';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
@@ -211,11 +213,13 @@ function endShot(host: EngineHost, index: number): void {
   const reach = blast * owner.stats.barrelBlastMult;
   const { x, y } = proj;
   host.emitSfx('barrelExplode', proj);
-  host.emitVfx('barrel_explosion', x, y, 0, reach / 80);
+  if (proj.traits?.blastVfx) host.emitVfx(proj.traits.blastVfx, x, y, 0, reach / 56);
+  else host.emitVfx('barrel_explosion', x, y, 0, reach / 80);
   host.addShake(0.12, 1.8, proj);
   damageSceneryNear(host, x, y, reach);
   destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - x, prop.y - y) <= reach, owner);
   burnAround(host, proj, reach, proj.damage * END_BLAST_DAMAGE, 130, owner);
+  if (proj.traits?.lands) landSkill(host, owner, { x, y }, reach);
 }
 
 function turnBack(proj: Projectile): void {
@@ -299,41 +303,46 @@ function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Pla
   }
 }
 
+/** Heats a hero up, into Burnout if it is too much. */
+export function addHeat(host: EngineHost, p: Player, amount: number): void {
+  if (p.burnoutTimer > 0) return;
+  p.heat += amount;
+  p.heatCoolDelay = 0.3;
+  if (p.heat >= heatLimit(p)) {
+    // Burning out always costs the full wait, however low the limit.
+    p.heat = 100;
+    p.burnoutTimer = 2.0;
+    p.burnoutFlashTimer = 0.35;
+    p.inOverdrive = false;
+    host.emitSfx('burnout', p);
+    host.emitVfx('burnout_steam', p.x, p.y, 0, 1);
+    host.addShake(0.18, 2.5, p);
+    host.spawnBurst(p.x, p.y, 14, PALETTE.CRIMSON, 85);
+    for (let s = 0; s < 6; s++) {
+      host.particles.push({
+        x: p.x + (Math.random() - 0.5) * 6,
+        y: p.y,
+        vx: (Math.random() - 0.5) * 24,
+        vy: -18 - Math.random() * 14,
+        size: 2.5,
+        color: '#6b5e7a',
+        life: 0.45,
+        maxLife: 0.45,
+        kind: 'smoke',
+      });
+    }
+    host.spawnFloatingText(p.x, p.y - 14, 'BURNOUT!', PALETTE.CRIMSON);
+    if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
+  }
+}
+
 export function firePlayerVolley(host: EngineHost, p: Player): void {
   const w = WEAPONS[p.weaponId];
   const special = getItem(p.gear.weapon);
   const traits = special?.shot;
   p.shotCount += 1;
 
-  if (p.burnoutTimer <= 0) {
-    p.heat += p.stats.heatPerShot * p.stats.heatGainMult;
-    p.heatCoolDelay = 0.3;
-    if (p.heat >= 100) {
-      p.heat = 100;
-      p.burnoutTimer = 2.0;
-      p.burnoutFlashTimer = 0.35;
-      p.inOverdrive = false;
-      host.emitSfx('burnout', p);
-      host.emitVfx('burnout_steam', p.x, p.y, 0, 1);
-      host.addShake(0.18, 2.5, p);
-      host.spawnBurst(p.x, p.y, 14, PALETTE.CRIMSON, 85);
-      for (let s = 0; s < 6; s++) {
-        host.particles.push({
-          x: p.x + (Math.random() - 0.5) * 6,
-          y: p.y,
-          vx: (Math.random() - 0.5) * 24,
-          vy: -18 - Math.random() * 14,
-          size: 2.5,
-          color: '#6b5e7a',
-          life: 0.45,
-          maxLife: 0.45,
-          kind: 'smoke',
-        });
-      }
-      host.spawnFloatingText(p.x, p.y - 14, 'BURNOUT!', PALETTE.CRIMSON);
-      if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
-    }
-  }
+  addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
   p.recoilTimer = 0.12;
   p.attackAnimDuration = p.weaponId === 'scattergun' ? 0.28 : p.weaponId === 'lance' ? 0.26 : 0.22;
   p.attackAnimTimer = p.attackAnimDuration;
@@ -609,20 +618,22 @@ export function damageEnemy(
   kbX: number,
   kbY: number,
   isCrit: boolean,
-  attacker: Player
+  attacker: Player,
+  /** For damage that comes often, like an aura's: no flash, sparks, numbers or sound. */
+  quiet = false
 ): void {
   // One blast can set off another, which may have killed it already.
   if (enemy.hp <= 0) return;
   const dmg = Math.max(1, Math.round(amount));
   enemy.hp -= dmg;
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
-  enemy.flashTimer = 0.08;
+  if (!quiet) enemy.flashTimer = 0.08;
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
 
   // A crowd dying at once has enough going on: no sparks or numbers for each.
-  if (!enemy.minor || enemy.hp > 0) {
+  if (!quiet && (!enemy.minor || enemy.hp > 0)) {
     const hitVfxId = isCrit
       ? 'crit_impact'
       : attacker.weaponId === 'lance'
@@ -652,7 +663,7 @@ export function damageEnemy(
     if (idx !== -1) host.enemies.splice(idx, 1);
     onEnemyKilled(host, enemy, isCrit, attacker);
   } else {
-    host.emitSfx('enemyHit', enemy);
+    if (!quiet) host.emitSfx('enemyHit', enemy);
     if (isCrit) host.hitStopTimer = 0.025;
   }
 }

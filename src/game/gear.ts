@@ -1,3 +1,4 @@
+import { readSkills } from './skills';
 import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
 import { WEAPONS } from './weapons';
 
@@ -16,6 +17,10 @@ export interface ShotTraits {
   ricochets?: number;
   /** Blows up this far wherever it ends. */
   endBlast?: number;
+  /** Effect for that blast, drawn for a reach of 56. */
+  blastVfx?: string;
+  /** That blast can join a friend's skill in a combo. */
+  lands?: boolean;
   /** Lands where the hero aims, if that is in range. */
   lobbed?: boolean;
   /** Burns everything this near, several times a second. */
@@ -50,6 +55,8 @@ export interface Gear {
   weapon?: string;
   armour?: string;
   charm?: string;
+  /** A skill id for each slot. */
+  skills: string[];
   /** Ranks above the first, over everything worn. */
   power: number;
 }
@@ -191,10 +198,7 @@ export const ITEMS: ItemDef[] = [
     id: 'cracked_hourglass',
     slot: 'charm',
     name: 'Cracked Hourglass',
-    desc: 'Your hero skill is ready 25% sooner.',
-    apply: (p) => {
-      p.skillMaxCooldown *= 0.75;
-    },
+    desc: 'All your skills are ready 20% sooner.',
   },
   {
     id: 'lodestone',
@@ -220,7 +224,7 @@ export function canWear(item: ItemDef | undefined, slot: GearSlot, hero: WeaponI
 /** Another player's browser sent this, so nothing in it is taken on trust. */
 export function readGear(value: unknown, hero: WeaponId): Gear {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-  const gear: Gear = { power: 0 };
+  const gear: Gear = { power: 0, skills: readSkills(raw.skills, hero) };
   let most = 0;
   for (const slot of GEAR_SLOTS) {
     const id = raw[slot];

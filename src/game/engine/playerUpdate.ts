@@ -1,3 +1,4 @@
+import { heatLimit } from '../skills';
 import { BIOMES, PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
 
@@ -23,13 +24,13 @@ import { isHubStation } from '../hub';
 import { Player, Prop } from '../types';
 import { damageSceneryNear } from './breakables';
 import { moveCircleWithCollisions } from './collision';
-import { damagePlayer, firePlayerVolley, triggerDashNova, tryTriggerFlareNova } from './combat';
+import { damagePlayer, firePlayerVolley, triggerDashNova } from './combat';
 import type { EngineHost } from './EngineContext';
 import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 import { syncLocalModalToScreenMode } from './progression';
-import { tryTriggerHeroSkill } from './skills';
+import { updateCasting } from './casting';
 
 function tickLife<T extends { life: number }>(list: T[], dt: number): void {
   for (let i = list.length - 1; i >= 0; i--) {
@@ -206,8 +207,6 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.hazardCooldown > 0) p.hazardCooldown = Math.max(0, p.hazardCooldown - dt);
   if (p.dashEndSquash > 0) p.dashEndSquash = Math.max(0, p.dashEndSquash - dt);
   if (p.dashBufferTimer > 0) p.dashBufferTimer = Math.max(0, p.dashBufferTimer - dt);
-  if (p.skillBufferTimer > 0) p.skillBufferTimer = Math.max(0, p.skillBufferTimer - dt);
-  if (p.flareBufferTimer > 0) p.flareBufferTimer = Math.max(0, p.flareBufferTimer - dt);
   if (p.overdriveWarnTimer > 0) p.overdriveWarnTimer = Math.max(0, p.overdriveWarnTimer - dt);
 
   if (p.capeHistory.length > 0) {
@@ -226,12 +225,9 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.vy = 0;
     p.moving = false;
     p.input.dashPressed = false;
-    p.input.flarePressed = false;
-    p.input.skillPressed = false;
+    p.input.casts = 0;
     p.input.interactPressed = false;
     p.dashBufferTimer = 0;
-    p.skillBufferTimer = 0;
-    p.flareBufferTimer = 0;
     p.wasInOverdrive = false;
     return;
   }
@@ -276,28 +272,11 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
         host.pushSnapshotNow();
         return;
       }
-    } else if (p.localModal === 'none') {
-      tryTriggerFlareNova(host, p);
     }
   }
 
-  if (p.input.flarePressed) {
-    p.input.flarePressed = false;
-    p.flareBufferTimer = 0.13;
-  }
-  if (p.flareBufferTimer > 0 && p.localModal === 'none' && p.burnoutTimer <= 0 && p.heat >= 25) {
-    p.flareBufferTimer = 0;
-    tryTriggerFlareNova(host, p);
-  }
-
-  if (p.input.skillPressed) {
-    p.input.skillPressed = false;
-    p.skillBufferTimer = 0.13;
-  }
-  if (p.skillBufferTimer > 0 && p.localModal === 'none' && p.skillCooldown <= 0) {
-    p.skillBufferTimer = 0;
-    tryTriggerHeroSkill(host, p);
-  }
+  p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
+  updateCasting(host, p, dt);
 
   if (p.localModal !== 'none') {
     p.vx = 0;
@@ -324,7 +303,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     host.spawnBurst(p.x, p.y, 8, PALETTE.EMBER_BRIGHT, 55);
   }
   p.wasInOverdrive = p.inOverdrive;
-  if (p.heat >= 90 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+  if (p.heat >= heatLimit(p) - 10 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
     host.emitSfx('overdriveWarn', p);
   }
@@ -337,7 +316,6 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
   }
 
-  p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (Math.cos(p.aimAngle) < -0.1) p.facing = -1;
   else if (Math.cos(p.aimAngle) > 0.1) p.facing = 1;
 
