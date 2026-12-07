@@ -19,6 +19,8 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Renderer | `threeRenderer.ts` |
 | 3D characters | `hd2d/actor3dRig.ts` (bodies), `rig3dClips.ts` (moves), `actor3dPool.ts`, `pixelActorPass.ts`, `pixelCelShader.ts` |
 | Floor shadows | `hd2d/groundShadows.ts` |
+| Breakable furniture, drops | `breaks` in `scenery.ts`, `engine/breakables.ts`, `engine/loot.ts` |
+| Damage looks (chips, cracks, broken pieces) | `hd2d/damageMarks.ts`, `hd2d/debris.ts` |
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |

@@ -2,8 +2,10 @@ import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Player, Prop } from '../types';
 import { findNearestEnemy } from './ai';
+import { damageSceneryNear } from './breakables';
 import { damageEnemy, damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
+import { dropLoot } from './loot';
 
 export function kindleNearbyTorches(host: EngineHost, x: number, y: number, radius: number): void {
   for (const prop of host.props) {
@@ -105,6 +107,14 @@ export function updateTorches(host: EngineHost, dt: number): void {
   }
 }
 
+/** Breaks every matching prop. One barrel can set off others on the list, so each is looked up again first. */
+export function destroyProps(host: EngineHost, test: (prop: Prop) => boolean, attacker?: Player): void {
+  for (const prop of host.props.filter(test)) {
+    const index = host.props.indexOf(prop);
+    if (index >= 0) destroyProp(host, index, attacker);
+  }
+}
+
 export function destroyProp(host: EngineHost, index: number, attacker?: Player): void {
   const prop = host.props[index];
   host.props.splice(index, 1);
@@ -116,30 +126,8 @@ export function destroyProp(host: EngineHost, index: number, attacker?: Player):
 
   host.emitSfx('urnBreak');
   const chunkColor = prop.kind === 'urn' ? PALETTE.BONE_SHADE : PALETTE.WOOD;
-  for (let k = 0; k < 7; k++) {
-    const ang = Math.random() * Math.PI * 2;
-    const spd = 32 + Math.random() * 52;
-    host.particles.push({
-      x: prop.x,
-      y: prop.y,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 14,
-      size: 2.5,
-      color: k % 2 === 0 ? chunkColor : PALETTE.WOOD_DARK,
-      life: 0.35 + Math.random() * 0.2,
-      maxLife: 0.55,
-      gravity: 110,
-      kind: 'debris',
-    });
-  }
-  const roll = Math.random();
-  if (roll < 0.5) {
-    host.spawnPickup('gold', prop.x, prop.y, 1 + Math.floor(Math.random() * 2));
-  } else if (roll < 0.8) {
-    host.spawnPickup('xp', prop.x, prop.y, 3);
-  } else if (roll < 0.92 && host.players.some((pl) => pl.hp < pl.maxHp)) {
-    host.spawnPickup('heart', prop.x, prop.y, 1);
-  }
+  host.spawnBurst(prop.x, prop.y, 4, chunkColor, 45);
+  dropLoot(host, 'pot', prop.x, prop.y);
 }
 
 export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player): void {
@@ -188,10 +176,6 @@ export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player)
     }
   }
 
-  for (let i = host.props.length - 1; i >= 0; i--) {
-    const other = host.props[i];
-    if (other.kind === 'barrel' && Math.hypot(other.x - barrel.x, other.y - barrel.y) <= blastRadius) {
-      destroyProp(host, i, attacker);
-    }
-  }
+  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - barrel.x, prop.y - barrel.y) <= blastRadius, attacker);
+  damageSceneryNear(host, barrel.x, barrel.y, blastRadius);
 }

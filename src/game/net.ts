@@ -181,6 +181,8 @@ export interface WorldSnapshot {
   enemies: EnemySnapshot[];
   projectiles: ProjectileSnapshot[];
   props: PropSnapshot[];
+  /** Places in room.scenery of everything smashed so far. */
+  broken: number[];
   pickups: PickupSnapshot[];
   pyrePillars: PyrePillar[];
   emberOrbs: EmberOrb[];
@@ -257,7 +259,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v1-';
+const PEER_PREFIX = 'embercrypt-v2-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;

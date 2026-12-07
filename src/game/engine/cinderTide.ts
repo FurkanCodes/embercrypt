@@ -2,9 +2,10 @@ import { getTideLayer } from '../hd2d/vfxRecipes';
 import { allocId, WORLD_H, WORLD_W } from '../rooms';
 import { TideFlight, tideStages, waveFront } from '../tideFlight';
 import { CinderTide, Enemy, Player } from '../types';
+import { damageSceneryNear } from './breakables';
 import { damageEnemy } from './combat';
 import type { EngineHost } from './EngineContext';
-import { destroyProp, kindleNearbyTorches } from './hazards';
+import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 
 /** The wave and finale replace every third pillar. */
@@ -76,12 +77,8 @@ function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: Cind
   host.emitShockwave(x, y, f.blast * 1.1, 0.05, 0.36, tide.empowered ? '#1fb4ff' : '#ff6a1f');
   host.decals.push({ x, y, radius: 26, color: '#2b0f14', alpha: 0.5 });
   kindleNearbyTorches(host, x, y, f.blast + 18);
-  for (let i = host.props.length - 1; i >= 0; i--) {
-    const prop = host.props[i];
-    if (prop?.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= f.blast + prop.radius) {
-      destroyProp(host, i, owner);
-    }
-  }
+  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= f.blast + prop.radius, owner);
+  damageSceneryNear(host, x, y, f.blast);
   for (const e of [...host.enemies]) {
     const d = Math.hypot(e.x - x, e.y - y);
     if (e.state === 'spawning' || d > f.blast + e.radius) continue;

@@ -14,8 +14,9 @@ const WALL_H = 28;
 const FAR_WALL_H = 42;
 const NEAR_WALL_H = 7;
 const CORNICE_H = 3;
+const SHAFT_W = 20;
 /** Matches the lean of characters and props, so all sprites sort the same way. */
-const LEAN = 0.42;
+export const LEAN = 0.42;
 
 type Vec3 = [number, number, number];
 
@@ -57,6 +58,11 @@ class QuadBatch {
       }
       this.index.push(base, base + 1, base + 2);
     }
+  }
+
+  /** Corners so far. */
+  public get size(): number {
+    return this.positions.length / 3;
   }
 
   public get empty(): boolean {
@@ -174,9 +180,20 @@ function buildWalls(room: RoomState, uv: MasonryAtlas['uv']): QuadBatch {
   return batch;
 }
 
+/** Shrinks some of a mesh's faces to nothing, sending only those to the graphics card. */
+function collapse(mesh: THREE.Mesh | undefined, [from, to]: [number, number]): void {
+  if (!mesh || from === to) return;
+  const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  position.array.fill(0, from * 3, to * 3);
+  position.addUpdateRange(from * 3, (to - from) * 3);
+  position.needsUpdate = true;
+}
+
 export interface ThemedRoomParts {
   pillars: Pillar3DRef[];
   lightSpots: BiomeLightSpot[];
+  /** Takes a piece of scenery out of the mesh and returns the light it gave, if any. */
+  breakScenery: (index: number) => BiomeLightSpot | undefined;
   /** Makes lights flicker and water move. */
   update: (time: number) => void;
 }
@@ -233,7 +250,7 @@ export function buildThemedRoom(
       if (whole) {
         addBox(batch, masonry.uv, x, z, 30, 0, 4, 'cornice');
         addBox(batch, masonry.uv, x, z, 25, 4, 7, 'cornice');
-        addBox(batch, masonry.uv, x, z, 20, 7, 31, 'shaft');
+        addBox(batch, masonry.uv, x, z, SHAFT_W, 7, 31, 'shaft');
         addBox(batch, masonry.uv, x, z, 25, 31, 34, 'cornice');
         addBox(batch, masonry.uv, x, z, 29, 34, 37, 'cornice');
       } else {
@@ -242,7 +259,7 @@ export function buildThemedRoom(
       }
       const material = stone(true);
       addMesh(batch, material, true);
-      pillars.push({ x, z, material });
+      pillars.push({ x, z, material, shaft: whole ? SHAFT_W : undefined });
     }
   }
 
@@ -269,7 +286,11 @@ export function buildThemedRoom(
   const floorGlow = (x: number, z: number, rx: number, rz: number, color: THREE.Color) =>
     glows.add([x - rx, 0.4, z + rz], [rx * 2, 0, 0], [0, 0, -rz * 2], light.pool, color);
 
-  for (const item of room.scenery) {
+  /** What each breakable piece added, so it can be taken away without rebuilding the room. */
+  const parts = new Map<number, { sprites: [number, number]; glows: [number, number]; spot?: BiomeLightSpot }>();
+  for (const [i, item] of room.scenery.entries()) {
+    if (item.broken) continue;
+    const start = [sprites.size, glows.size];
     if (item.kind === 'moonbeam') {
       floorGlow(item.x, item.y, 40, 26, skylight.clone().multiplyScalar(0.2));
       glows.add([item.x - 24, 0.5, item.y], [48, 0, 0], [40, 110, -34], light.shaft, skylight.clone().multiplyScalar(0.12));
@@ -308,9 +329,17 @@ export function buildThemedRoom(
       lightSpots.push({ x: item.x, y: item.y + 4, color, r });
       floorGlow(item.x, item.y, r, r * 0.8, new THREE.Color(color).multiplyScalar(0.3));
     }
+    if (def.breaks) {
+      parts.set(i, {
+        sprites: [start[0], sprites.size],
+        glows: [start[1], glows.size],
+        spot: def.light && lightSpots[lightSpots.length - 1],
+      });
+    }
   }
 
   let flames: THREE.MeshStandardMaterial | null = null;
+  let spriteMesh: THREE.Mesh | undefined;
   if (!sprites.empty) {
     flames = new THREE.MeshStandardMaterial({
       map: cache.get(scenery.color),
@@ -323,10 +352,10 @@ export function buildThemedRoom(
       side: THREE.DoubleSide,
     });
     materials.push(flames);
-    addMesh(sprites, flames, true);
+    spriteMesh = addMesh(sprites, flames, true);
   }
   const addLight = (batch: QuadBatch, map: THREE.Texture) => {
-    if (batch.empty) return;
+    if (batch.empty) return undefined;
     const mat = new THREE.MeshBasicMaterial({
       map,
       vertexColors: true,
@@ -338,15 +367,24 @@ export function buildThemedRoom(
       fog: false,
     });
     materials.push(mat);
-    addMesh(batch, mat, false).renderOrder = 6;
+    const mesh = addMesh(batch, mat, false);
+    mesh.renderOrder = 6;
+    return mesh;
   };
   const rippleMap = cache.get(ripples.canvas);
   addLight(water, rippleMap);
-  addLight(glows, cache.get(light.canvas));
+  const glowMesh = addLight(glows, cache.get(light.canvas));
 
   return {
     pillars,
     lightSpots,
+    breakScenery(index) {
+      const part = parts.get(index);
+      if (!part) return undefined;
+      collapse(spriteMesh, part.sprites);
+      collapse(glowMesh, part.glows);
+      return part.spot;
+    },
     update(time) {
       rippleMap.offset.x = (Math.floor(time * 5) % ripples.frames) / ripples.frames;
       if (!flames) return;

@@ -5,6 +5,9 @@ import { BONE, boxFace, boxTop, DARK, FLAME, GLOW, GOLD, IRON, makeCanvas, Px, R
 
 /** Breakable and usable props, built as real shapes and drawn in code. */
 export type SolidPropKind = 'crate' | 'barrel' | 'urn' | 'shrine';
+/** What they, and stone, break into. */
+export type PieceKind = 'plank' | 'shard' | 'chip' | 'slab' | 'bone' | 'wax' | 'iron';
+type ShapeKind = SolidPropKind | PieceKind;
 
 const ATLAS = 128;
 /** Most of one kind a room can show. */
@@ -67,6 +70,12 @@ const REGIONS = {
     p.rect(0, 0, 12, 12, PALETTE.GOLD_DARK);
     p.rect(0, 0, 12, 4, GLOW[0]).rect(4, 0, 4, 3, GLOW[1]);
   }],
+  plank: [0, 92, 14, 4, (p) => p.rect(0, 0, 14, 4, WOOD[2]).rect(0, 0, 14, 1, WOOD[3]).rect(0, 3, 14, 1, WOOD[0])],
+  shard: [16, 92, 8, 8, (p) => p.rect(0, 0, 8, 8, CLAY[2]).rect(0, 0, 8, 1, CLAY[3]).rect(5, 5, 3, 3, CLAY[1])],
+  chip: [26, 92, 6, 6, (p) => p.rect(0, 0, 6, 6, S[3]).rect(0, 0, 6, 1, S[4]).rect(0, 5, 6, 1, S[1])],
+  bone: [34, 92, 10, 4, (p) => p.rect(0, 0, 10, 4, BONE[2]).rect(0, 0, 10, 1, BONE[3]).rect(0, 3, 10, 1, BONE[1])],
+  iron: [46, 92, 8, 4, (p) => p.rect(0, 0, 8, 4, IRON[2]).rect(0, 0, 8, 1, IRON[3])],
+  slab: [56, 92, 12, 10, boxFace(44, S, 3)],
 } satisfies Record<string, Region>;
 
 type RegionName = keyof typeof REGIONS;
@@ -100,6 +109,14 @@ class Shape {
     wall(side, x, -z, -x, -z);
     wall(side, -x, -z, -x, z);
     this.face(top, [[[-x, t, z], 0, 0], [[x, t, z], 1, 0], [[x, t, -z], 1, 1], [[-x, t, -z], 0, 1]]);
+    return this;
+  }
+
+  /** A loose piece, closed all round and centred so it can tumble. */
+  public piece(w: number, h: number, d: number, region: RegionName): this {
+    const [x, y, z] = [w / 2, h / 2, d / 2];
+    this.box(w, h, d, -y, region, region);
+    this.face(region, [[[-x, -y, -z], 0, 0], [[x, -y, -z], 1, 0], [[x, -y, z], 1, 1], [[-x, -y, z], 0, 1]]);
     return this;
   }
 
@@ -143,7 +160,7 @@ class Shape {
   }
 }
 
-function buildShapes(): Record<SolidPropKind, THREE.BufferGeometry> {
+function buildShapes(): Record<ShapeKind, THREE.BufferGeometry> {
   return {
     crate: new Shape().box(12, 12, 12, 0, 'crateSide', 'crateTop').build(),
     barrel: new Shape()
@@ -159,6 +176,13 @@ function buildShapes(): Record<SolidPropKind, THREE.BufferGeometry> {
       .box(13, 2, 10, 23, 'stone', 'stoneTop')
       .box(5, 4, 5, 25, 'chalice', 'chalice')
       .build(),
+    plank: new Shape().piece(7, 1.2, 2, 'plank').build(),
+    shard: new Shape().piece(4, 1.1, 3.4, 'shard').build(),
+    slab: new Shape().piece(6, 2.2, 5, 'slab').build(),
+    bone: new Shape().piece(5, 1.1, 1.2, 'bone').build(),
+    wax: new Shape().piece(2.4, 1.4, 1.4, 'bone').build(),
+    iron: new Shape().piece(4, 0.9, 0.9, 'iron').build(),
+    chip: new Shape().piece(2.2, 1.5, 1.8, 'chip').build(),
   };
 }
 
@@ -203,7 +227,7 @@ function buildMaterial(): THREE.MeshStandardMaterial {
 /** One instanced mesh per kind, refilled every frame. */
 export class SolidPropPool {
   private readonly material = buildMaterial();
-  private readonly meshes: Record<SolidPropKind, THREE.InstancedMesh>;
+  private readonly meshes: Record<ShapeKind, THREE.InstancedMesh>;
   private readonly place = new THREE.Object3D();
 
   constructor(parent: THREE.Group) {
@@ -218,7 +242,7 @@ export class SolidPropPool {
         parent.add(mesh);
         return [kind, mesh];
       })
-    ) as unknown as Record<SolidPropKind, THREE.InstancedMesh>;
+    ) as unknown as Record<ShapeKind, THREE.InstancedMesh>;
   }
 
   public beginFrame(): void {
@@ -226,10 +250,19 @@ export class SolidPropPool {
   }
 
   public add(kind: SolidPropKind, x: number, z: number, yaw = 0): void {
+    this.put(kind, x, 0, z, [0, yaw, 0], 1);
+  }
+
+  public addPiece(kind: PieceKind, x: number, y: number, z: number, rot: Vec3, scale: number): void {
+    this.put(kind, x, y, z, rot, scale);
+  }
+
+  private put(kind: ShapeKind, x: number, y: number, z: number, rot: Vec3, scale: number): void {
     const mesh = this.meshes[kind];
     if (mesh.count >= CAPACITY) return;
-    this.place.position.set(x, 0, z);
-    this.place.rotation.y = yaw;
+    this.place.position.set(x, y, z);
+    this.place.rotation.set(...rot);
+    this.place.scale.setScalar(scale);
     this.place.updateMatrix();
     mesh.setMatrixAt(mesh.count++, this.place.matrix);
   }

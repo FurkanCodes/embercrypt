@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { GameEngine } from './engine';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { Actor3DPool, renderPlayer3D } from './hd2d/actor3dPool';
+import { DamageMarks } from './hd2d/damageMarks';
+import { Debris } from './hd2d/debris';
 import { GroundShadows } from './hd2d/groundShadows';
 import { SolidPropPool } from './hd2d/solidProps';
 import { FxOverlayPass, PixelActorPass } from './hd2d/pixelActorPass';
@@ -29,6 +31,7 @@ import { tideStages, waveFront } from './tideFlight';
 import { PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { SCENERY } from './scenery';
 import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
 
@@ -102,6 +105,8 @@ export class ThreeHD2DRenderer {
   private actor3dPool!: Actor3DPool;
   private groundShadows!: GroundShadows;
   private solidProps!: SolidPropPool;
+  private readonly debris = new Debris();
+  private damageMarks!: DamageMarks;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
   private lineBatch!: FloorLineBatch;
@@ -118,6 +123,8 @@ export class ThreeHD2DRenderer {
   private roomHandle: Room3DHandle | null = null;
   private shaderKeeperRooms: Room3DHandle[] = [];
   private cachedRoomVersion = -1;
+  private cachedRoomsEntered = -1;
+  private readonly brokenShown = new Set<number>();
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -169,6 +176,7 @@ export class ThreeHD2DRenderer {
     this.actor3dPool = new Actor3DPool(this.actor3dGroup);
     this.groundShadows = new GroundShadows(this.entityGroup);
     this.solidProps = new SolidPropPool(this.entityGroup);
+    this.damageMarks = new DamageMarks(this.entityGroup, this.debris);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
     this.lineBatch = new FloorLineBatch(this.fxGroup);
@@ -414,6 +422,14 @@ export class ThreeHD2DRenderer {
         this.minimapCanvas
       );
       this.worldGroup.add(this.roomHandle.group);
+      const fresh = this.cachedRoomsEntered !== engine.roomsEntered;
+      this.cachedRoomsEntered = engine.roomsEntered;
+      if (fresh) {
+        this.debris.clear();
+        this.brokenShown.clear();
+        engine.room.scenery.forEach((item, i) => item.broken && this.brokenShown.add(i));
+      }
+      this.damageMarks.setRoom(engine.room, this.roomHandle.pillars, fresh);
       this.cachedRoomVersion = engine.roomVersion;
       perf.end('bake');
     }
@@ -433,9 +449,11 @@ export class ThreeHD2DRenderer {
     for (let i = 0; i < engine.vfxEvents.length; i++) {
       const ev = engine.vfxEvents[i];
       this.vfxRecipes.spawn(ev.id, ev.x, ev.y, { angle: ev.angle, scale: ev.scale });
+      this.damageMarks.onEffect(ev);
     }
     engine.vfxEvents.length = 0;
     this.vfxRecipes.update(dt);
+    this.showBrokenScenery(engine);
     this.tickSkyBolts(engine, dt);
     const vfxLights = this.renderSceneEntities(engine, dt);
     perf.end('entities');
@@ -444,6 +462,7 @@ export class ThreeHD2DRenderer {
     if (this.roomHandle) {
       this.roomHandle.updateDynamicState(engine.room.gateLocked, engine.time, dt);
       this.roomHandle.updatePillarCutaway(engine.player.x, engine.player.y, dt);
+      this.damageMarks.update();
       this.lighting.update(engine, this.roomHandle.lightSpots, focusX, focusZ, vfxLights);
     }
     perf.end('lightmap');
@@ -455,6 +474,18 @@ export class ThreeHD2DRenderer {
     perf.begin('hud');
     this.hudOverlay.render(engine, this.sprites, this.minimapCanvas, this.camera);
     perf.end('hud');
+  }
+
+  /** Goes by the room itself, so it works the same for the host and guests. */
+  private showBrokenScenery(engine: GameEngine): void {
+    engine.room.scenery.forEach((item, i) => {
+      if (!item.broken || this.brokenShown.has(i)) return;
+      this.brokenShown.add(i);
+      this.roomHandle?.breakScenery(i);
+      this.damageMarks.remove(item.x, item.y);
+      const breaks = SCENERY[item.kind].breaks;
+      if (breaks) this.debris.smash(breaks.pieces, item.x, item.y - 5, 44);
+    });
   }
 
   private drawScene(): void {
@@ -677,6 +708,11 @@ export class ThreeHD2DRenderer {
         this.solidProps.add(prop.kind, prop.x, prop.y, ((prop.id * 37) % 9 - 4) * 0.1);
       }
     }
+
+    // A guest still holds the last room's props until the host's first update arrives.
+    if (!engine.snapActors) this.debris.watch(engine.props);
+    if (engine.mode === 'playing' || engine.role !== 'solo') this.debris.update(engine.room, dt);
+    this.debris.draw(this.solidProps, this.fxPool, this.texCache);
 
     if (isMenu) {
       const brazIdx = Math.floor(engine.time * 7) % 2;
@@ -1188,6 +1224,7 @@ export class ThreeHD2DRenderer {
     this.hudOverlay?.destroy();
     this.billboardPool?.dispose();
     this.solidProps?.dispose();
+    this.damageMarks?.dispose();
     this.rigPool?.dispose();
     this.rigBank.dispose();
     this.heroSheetPool?.dispose();

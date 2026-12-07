@@ -2,12 +2,13 @@ import { PALETTE } from '../palette';
 import { allocId, WORLD_H, WORLD_W } from '../rooms';
 import { Player, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
+import { damageSceneryNear } from './breakables';
 import { castCinderTide, TIDE_EVERY, updateCinderTides } from './cinderTide';
 import { findHitObstacle } from './collision';
 import { damageEnemy } from './combat';
 import { castEmberOrbs, updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
-import { destroyProp, kindleNearbyTorches } from './hazards';
+import { destroyProps, kindleNearbyTorches } from './hazards';
 import { getHeroSkill, registerHeroSkill } from './skillRegistry';
 import { clamp } from './helpers';
 
@@ -134,12 +135,8 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
       }
     }
 
-    for (let i = host.props.length - 1; i >= 0; i--) {
-      const other = host.props[i];
-      if (other.kind === 'barrel' && Math.hypot(other.x - bx, other.y - by) <= rad) {
-        destroyProp(host, i, owner);
-      }
-    }
+    destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - bx, prop.y - by) <= rad, owner);
+    damageSceneryNear(host, bx, by, rad);
   };
 
   triggerBlast(keg.x, keg.y, blastRadius, dmg);
@@ -183,12 +180,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         host.decals.push({ x: pillar.x, y: pillar.y, radius: 15, color: PALETTE.EMBER_DARK, alpha: 0.4 });
         kindleNearbyTorches(host, pillar.x, pillar.y, pillar.radius + 18);
 
-        for (let k = host.props.length - 1; k >= 0; k--) {
-          const prop = host.props[k];
-          if (prop.kind === 'barrel' && Math.hypot(prop.x - pillar.x, prop.y - pillar.y) <= pillar.radius + prop.radius) {
-            destroyProp(host, k, owner);
-          }
-        }
+        destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - pillar.x, prop.y - pillar.y) <= pillar.radius + prop.radius, owner);
+        damageSceneryNear(host, pillar.x, pillar.y, pillar.radius);
 
         for (let k = host.enemies.length - 1; k >= 0; k--) {
           const e = host.enemies[k];
