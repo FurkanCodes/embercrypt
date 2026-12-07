@@ -1,6 +1,8 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
+import { Mission, missionName } from '../missions';
+import { updateMission } from './missionRun';
 import { PALETTE } from '../palette';
 import type { Playtest } from '../playtest';
 import {
@@ -109,6 +111,7 @@ export class GameEngine implements EngineHost {
   public localPlayerId = 'p1';
   public selectedWeapon: WeaponId = 'wand';
   public selectedAscension = 0;
+  public selectedMission: Mission = { kind: 'hunt', place: 1 };
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
   /** Builds the same areas every solo run, for testing. Such runs aren't recorded. */
@@ -261,6 +264,7 @@ export class GameEngine implements EngineHost {
     if (
       this.mode === 'title' ||
       this.mode === 'heroes' ||
+      this.mode === 'missions' ||
       this.mode === 'coop' ||
       this.mode === 'records' ||
       this.mode === 'lobby'
@@ -290,8 +294,9 @@ export class GameEngine implements EngineHost {
     const p = this.player;
     const totalScore = this.players.reduce((sum, pl) => sum + pl.score, 0);
 
-    if (wonRun) {
-      winsByWeapon[p.weaponId] = (winsByWeapon[p.weaponId] ?? 0) + 1;
+    const isDescent = this.isDescent();
+    if (wonRun) winsByWeapon[p.weaponId] = (winsByWeapon[p.weaponId] ?? 0) + 1;
+    if (wonRun && isDescent) {
       const runSec = Math.round(p.runTime);
       if (fastest === null || runSec < fastest) {
         fastest = runSec;
@@ -301,7 +306,7 @@ export class GameEngine implements EngineHost {
 
     this.records = {
       bestScore: Math.max(prev.bestScore, totalScore),
-      bestFloor: Math.max(prev.bestFloor, this.room.floor),
+      bestFloor: isDescent ? Math.max(prev.bestFloor, this.room.floor) : prev.bestFloor,
       winsByWeapon,
       fastestClearSec: fastest,
       unlockedAscension: unlockedAsc,
@@ -328,6 +333,23 @@ export class GameEngine implements EngineHost {
     }
   }
 
+  public setMission(mission: Mission): void {
+    this.selectedMission = mission;
+    if (this.mode === 'lobby') this.net?.updateMission(mission);
+    else this.onModeChange?.(this.mode);
+  }
+
+  /** The long run of three floors, which rooms tested from the Level Designer also follow. */
+  private isDescent(): boolean {
+    return this.selectedMission.kind === 'descent' || this.playtest !== null;
+  }
+
+  /** Names where a run begins. */
+  private announceRun(): void {
+    const name = this.isDescent() ? `FLOOR ${this.room.floor} · ${this.room.biomeName}` : missionName(this.selectedMission);
+    this.showBanner(name.toUpperCase(), 2.4);
+  }
+
   public openScreen(mode: ScreenMode): void {
     this.sound.uiConfirm();
     this.setMode(mode);
@@ -336,7 +358,7 @@ export class GameEngine implements EngineHost {
   public async hostLobby(): Promise<void> {
     const { net } = this;
     if (!net) return;
-    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, this.selectedAscension));
+    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, this.selectedAscension, this.selectedMission));
   }
 
   private async connectLobby(busy: 'hosting' | 'joining', connect: () => Promise<void>): Promise<void> {
@@ -389,10 +411,32 @@ export class GameEngine implements EngineHost {
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
     ];
     this.resetRunState();
-    const { floor, roomIndex, roomType } = this.playtest ?? { floor: 1, roomIndex: 0, roomType: 'combat' };
+    const { floor, roomIndex, roomType } = this.playtest ?? { floor: this.firstFloor(), roomIndex: 0, roomType: 'combat' };
     this.loadRoom(floor, roomIndex, roomType, false);
-    this.showBanner(`FLOOR ${this.room.floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    this.announceRun();
     this.setMode('playing');
+  }
+
+  private firstFloor(): number {
+    return this.isDescent() ? 1 : this.selectedMission.place;
+  }
+
+  /** Ends the run to pick another mission. In co-op the party stays together. */
+  public chooseMission(): void {
+    if (this.role === 'guest') return;
+    if (this.role === 'host') {
+      this.net?.reopenLobbyScreen();
+    } else {
+      this.returnToTitle();
+      this.setMode('missions');
+    }
+  }
+
+  /** Back in the lobby with everyone still connected. */
+  public enterLobby(): void {
+    this.hostRoomVersion = 0;
+    this.loadRoom(1, 0, 'combat', true);
+    this.setMode('lobby');
   }
 
   public startCoopRun(members: LobbyMember[], ascension: number): void {
@@ -403,8 +447,8 @@ export class GameEngine implements EngineHost {
     );
     this.resetRunState();
     this.knownGuests.clear();
-    this.loadRoom(1, 0, 'combat', false);
-    this.showBanner(`FLOOR 1 · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    this.loadRoom(this.firstFloor(), 0, 'combat', false);
+    this.announceRun();
     this.setMode('playing');
     this.pushSnapshotNow();
   }
@@ -436,7 +480,7 @@ export class GameEngine implements EngineHost {
   private resetRunState(): void {
     this.partyLevel = 1;
     this.partyXp = 0;
-    this.partyXpToNext = xpForLevel(1, this.players.length);
+    this.partyXpToNext = xpForLevel(1, this.players.length, this.isDescent() ? undefined : this.selectedMission.kind);
     for (const p of this.players) p.xpToNext = this.partyXpToNext;
     this.transitioningDoor = null;
     this.roomTransitionAlpha = 0;
@@ -444,7 +488,7 @@ export class GameEngine implements EngineHost {
   }
 
   public continueEndless(): void {
-    if (this.mode !== 'victory' || this.role === 'guest') return;
+    if (this.mode !== 'victory' || this.role === 'guest' || !this.isDescent()) return;
     this.sound.unlock();
     this.endlessVictoryTriggered = true;
     this.loadRoom(4, 0, 'combat', false);
@@ -575,9 +619,10 @@ export class GameEngine implements EngineHost {
     isTitlePreview: boolean
   ): void {
     const lead = this.players[0];
+    const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
     // A floor is one big area and then the boss.
     if (this.role !== 'guest' && roomIndex === 0 && !isTitlePreview && !this.playtest) {
-      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.players.length, this.areaSeed), floor, false);
+      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.players.length, this.areaSeed, kind), floor, false);
       return;
     }
     const generated = generateRoom(
@@ -587,8 +632,10 @@ export class GameEngine implements EngineHost {
       lead,
       lead.ascensionLevel,
       this.players.length,
-      isTitlePreview
+      isTitlePreview,
+      kind === 'hunt'
     );
+    if (kind === 'hunt' && !isTitlePreview) generated.room.mission = { kind, marks: [] };
     this.enterRoom(generated, floor, isTitlePreview);
   }
 
@@ -702,6 +749,7 @@ export class GameEngine implements EngineHost {
     if (
       this.mode === 'title' ||
       this.mode === 'heroes' ||
+      this.mode === 'missions' ||
       this.mode === 'coop' ||
       this.mode === 'records' ||
       this.mode === 'lobby'
@@ -800,6 +848,7 @@ export class GameEngine implements EngineHost {
     updateProjectiles(this, dt);
     updatePickups(this, dt);
     updateVfx(this, dt, true);
+    if (updateMission(this, dt)) this.winRun();
     this.checkRoomClearAndDoors(dt);
 
     if (this.role === 'host') {
@@ -958,6 +1007,13 @@ export class GameEngine implements EngineHost {
     this.showBanner('THE DEAD RISE', 1.4);
   }
 
+  private winRun(): void {
+    this.saveRecords(true);
+    this.emitSfx('victoryFanfare');
+    this.setMode('victory');
+    this.pushSnapshotNow();
+  }
+
   private checkRoomClearAndDoors(dt: number): void {
     this.callNextWave();
     // An area has no waves to beat: the way ahead is open from the start.
@@ -980,11 +1036,8 @@ export class GameEngine implements EngineHost {
         for (const pl of this.players) {
           pl.hp = Math.min(pl.maxHp, pl.hp + 2);
         }
-        if (this.room.floor === 3 && !this.endlessVictoryTriggered) {
-          this.saveRecords(true);
-          this.emitSfx('victoryFanfare');
-          this.setMode('victory');
-          this.pushSnapshotNow();
+        if (!this.isDescent() || (this.room.floor === 3 && !this.endlessVictoryTriggered)) {
+          this.winRun();
           return;
         }
         this.showBanner('BOSS VANQUISHED · CHOOSE NEXT PATH', 2.4);

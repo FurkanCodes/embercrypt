@@ -153,6 +153,7 @@ export class LightingRig {
     const isMenu =
       engine.mode === 'title' ||
       engine.mode === 'heroes' ||
+      engine.mode === 'missions' ||
       engine.mode === 'coop' ||
       engine.mode === 'records' ||
       engine.mode === 'lobby';

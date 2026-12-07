@@ -65,6 +65,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.roomCode = data.code;
     host.lobbyMembers = data.members;
     host.selectedAscension = data.ascensionLevel;
+    host.selectedMission = data.mission;
     host.lobbyError = '';
     host.hostRoomVersion = 0;
     host.setMode('lobby');
@@ -74,6 +75,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.roomCode = data.code;
     host.lobbyMembers = data.members;
     host.selectedAscension = data.ascensionLevel;
+    host.selectedMission = data.mission;
     if (host.mode === 'lobby') {
       host.onModeChange?.('lobby');
     }
@@ -82,11 +84,17 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
   net.onRunStarted = (data) => {
     host.lobbyMembers = data.members;
     host.selectedAscension = data.ascensionLevel;
+    host.selectedMission = data.mission;
     if (host.role === 'host') {
       host.startCoopRun(data.members, data.ascensionLevel);
     } else {
       host.initGuestRun(data.members, data.ascensionLevel);
     }
+  };
+
+  net.onRunEnded = (data) => {
+    host.lobbyMembers = data.members;
+    host.enterLobby();
   };
 
   net.onGuestInput = (fromPlayerId, guestInput) => {
@@ -134,7 +142,8 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
   };
 
   net.onHostRoom = (data) => {
-    if (host.role !== 'guest') return;
+    // One from a run that has just ended may still turn up in the lobby.
+    if (host.role !== 'guest' || host.mode === 'lobby') return;
     const { tileRows, room, version, fresh, props } = data;
     host.hostRoomVersion = version;
     host.roomProps = props;
@@ -182,6 +191,7 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
     hazards: host.room.hazards.map((h) => HAZARD_STATES.indexOf(h.state)).join(''),
     gateLocked: host.room.gateLocked,
     cleared: host.room.cleared,
+    marks: host.room.mission?.marks.flatMap(({ x, y }) => [x, y]) ?? [],
     party: [host.partyLevel, host.partyXp, host.partyXpToNext],
     banner: host.bannerTimer > 0 ? [host.bannerText, host.bannerTimer] : null,
     roomTransitionAlpha: host.roomTransitionAlpha,
@@ -217,7 +227,7 @@ function applyParty(host: EngineHost, members: PartyMember[]): void {
 
 export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void {
   // The layout and the party travel on the other channel; until they land this snapshot makes no sense.
-  if (snap.roomVersion !== host.hostRoomVersion) return;
+  if (host.mode === 'lobby' || snap.roomVersion !== host.hostRoomVersion) return;
   const heroes = snap.heroes.map((nums) => ({ nums, p: host.players.find((pl) => pl.slot === nums[0]) }));
   if (heroes.some(({ p }) => !p)) return;
   host.lastHostStateAt = performance.now();
@@ -231,6 +241,7 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
 
   host.room.gateLocked = snap.gateLocked;
   host.room.cleared = snap.cleared;
+  if (host.room.mission) host.room.mission.marks = Array.from({ length: snap.marks.length / 2 }, (_, i) => ({ x: snap.marks[i * 2], y: snap.marks[i * 2 + 1] }));
   // The renderer holds on to these hazard objects, so update them in place.
   host.room.hazards.forEach((h, i) => (h.state = HAZARD_STATES[Number(snap.hazards[i])] ?? 'idle'));
 

@@ -677,6 +677,23 @@ body {
   color: var(--ec-gold-300);
 }
 
+.mission-picker {
+  width: 100%;
+}
+
+.mission-card {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.mission-desc {
+  font-family: var(--ec-font-body);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
 /* --- Codex & Records --- */
 .codex-grid {
   width: 100%;

@@ -1,6 +1,6 @@
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
-import type { BiomeId, Enemy, EnemyKind, Prop, TileKind } from './types';
+import type { BiomeId, Enemy, EnemyKind, Prop, TileKind, Vec2 } from './types';
 
 /** Monsters in one area, for 1 to 4 players. */
 const TOTALS = [220, 280, 340, 400];
@@ -61,25 +61,89 @@ function sharePacks(plan: AreaPlan, total: number, rnd: () => number): Spot[] {
   return spots.sort((a, b) => a.stage - b.stage);
 }
 
-/** Fills an area with sleeping packs: a crowd of weak monsters around one or two tough ones. */
+/** Tiles around a spot that can be walked to from it, nearest first. */
+export function openTilesAround(isFloor: (c: number, r: number) => boolean, cols: number, col: number, row: number): [number, number][] {
+  const queue: [number, number, number][] = [[col, row, 0]];
+  const seen = new Set([row * cols + col]);
+  for (const [c, r, n] of queue) {
+    if (n >= PACK_REACH) continue;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const key = (r + dr) * cols + c + dc;
+      if (seen.has(key) || !isFloor(c + dc, r + dr)) continue;
+      seen.add(key);
+      queue.push([c + dc, r + dr, n + 1]);
+    }
+  }
+  return queue.map(([c, r]) => [c, r]);
+}
+
+interface PackPlan {
+  theme: BiomeId;
+  /** How far into the area: leaders get nastier along the way. */
+  stage: number;
+  /** Packs with different numbers mix different monsters. */
+  variety: number;
+  /** How strong: 1 is right for a new hero, 3 for one at the end of a mission. */
+  power: number;
+  ascension: number;
+  players: number;
+  pack: number;
+  rnd: () => number;
+}
+
+/** A crowd of weak monsters around one or two tough ones, asleep. */
+export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
+  const { theme, stage, variety, power, ascension, players, pack, rnd } = plan;
+  const { weak, leaders } = HORDES[theme];
+  // Relics make heroes stronger all run long, so health climbs to keep up.
+  const ascHp = 1 + ascension * 0.15;
+  const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp);
+  const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15));
+  const leaderHp = 1 + (power - 1) * 0.3;
+  const leaderCount = places.length >= TWO_LEADERS ? 2 : 1;
+  const casters = power < 1.5 && stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
+  const main = weak[variety % weak.length];
+  const other = weak[(variety + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
+  const enemies: Enemy[] = [];
+  places.forEach((at, n) => {
+    const leads = n < leaderCount;
+    const casts = !leads && n < leaderCount + casters;
+    const soldier = !leads && !casts && rnd() < SOLDIER_SHARE;
+    const kind = leads ? leaders[(stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
+    const pos = { x: at.x + (rnd() - 0.5) * 4, y: at.y + (rnd() - 0.5) * 4 };
+    const enemy = createEnemy(kind, power, tiles, enemies, pos, ascension, 1 + (players - 1) * 0.45);
+    if (!enemy) return;
+    Object.assign(enemy, { state: 'chase', asleep: true, pack, facing: rnd() < 0.5 ? 1 : -1 });
+    if (leads) {
+      enemy.elite = true;
+      enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp);
+      enemy.xpValue = 14 + Math.round(power);
+      enemy.scoreValue *= 2;
+    } else {
+      if (soldier) enemy.soldier = true;
+      else enemy.minor = true;
+      enemy.rushes = !casts;
+      enemy.hp = enemy.maxHp = soldier ? soldierHp : weakHp;
+      enemy.xpValue = casts || soldier ? 4 : 2;
+      enemy.scoreValue = casts || soldier ? 25 : 12;
+      if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36);
+    }
+    enemies.push(enemy);
+  });
+  return enemies;
+}
+
+/** Fills an area with sleeping packs. `powerAt` says how strong each part's are. Also returns which part each pack is in. */
 export function layHordes(
   plan: AreaPlan,
   theme: BiomeId,
   tiles: TileKind[][],
   props: Prop[],
   rnd: () => number,
-  floor: number,
+  powerAt: (stage: number) => number,
   ascension: number,
   players: number
-): Enemy[] {
-  const { weak, leaders } = HORDES[theme];
-  const coopHpScale = 1 + (players - 1) * 0.45;
-  // Relics make heroes stronger all run long, so health climbs to keep up.
-  const ascHp = 1 + ascension * 0.15;
-  const weakHp = Math.round((6 + (floor - 1) * 4.5) * ascHp);
-  const soldierHp = Math.round((30 + (floor - 1) * 26) * ascHp * (1 + (players - 1) * 0.15));
-  const leaderHp = 1 + (floor - 1) * 0.3;
-
+): { enemies: Enemy[]; stages: Map<number, number> } {
   const keepClear: [col: number, row: number, tiles: number][] = [];
   for (const { piece, col, row } of plan.placed) {
     if (piece.start) keepClear.push([col + piece.start[0], row + piece.start[1], START_CLEAR]);
@@ -94,63 +158,21 @@ export function layHordes(
     !keepClear.some(([kc, kr, n]) => Math.abs(kc - c) + Math.abs(kr - r) < n) &&
     !props.some((p) => Math.hypot(p.x - c * TILE_SIZE - 8, p.y - r * TILE_SIZE - 8) < 14);
 
-  /** Free tiles around a spot that can be walked to from it, nearest first. */
-  const around = (col: number, row: number): [number, number][] => {
-    const queue: [number, number, number][] = [[col, row, 0]];
-    const seen = new Set([at(col, row)]);
-    for (const [c, r, n] of queue) {
-      if (n >= PACK_REACH) continue;
-      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const key = at(c + dc, r + dr);
-        if (seen.has(key) || !isFloor(c + dc, r + dr)) continue;
-        seen.add(key);
-        queue.push([c + dc, r + dr, n + 1]);
-      }
-    }
-    return queue.filter(([c, r]) => isFree(c, r)).map(([c, r]) => [c, r]);
-  };
-
   const enemies: Enemy[] = [];
+  const stages = new Map<number, number>();
   /** Those a cramped spot had no room for; later packs take them in. */
   let owed = 0;
   sharePacks(plan, hordeTotal(players), rnd).forEach((spot, i) => {
     const size = Math.min(MAX_PACK, spot.size + owed);
-    const free = around(spot.col, spot.row);
+    const free = openTilesAround(isFloor, plan.cols, spot.col, spot.row).filter(([c, r]) => isFree(c, r));
     // A loose crowd, not a block: skip some tiles, and come back for them only if needed.
     const loose = free.filter(() => rnd() < 0.5);
     const places = [...loose, ...free.filter((t) => !loose.includes(t))].slice(0, size);
     owed += spot.size - places.length;
-
-    const leaderCount = places.length >= TWO_LEADERS ? 2 : 1;
-    const casters = floor === 1 && spot.stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
-    const main = weak[i % weak.length];
-    const other = weak[(i + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
-    places.forEach(([c, r], n) => {
-      taken.add(at(c, r));
-      const leads = n < leaderCount;
-      const casts = !leads && n < leaderCount + casters;
-      const soldier = !leads && !casts && rnd() < SOLDIER_SHARE;
-      const kind = leads ? leaders[(spot.stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
-      const pos = { x: c * TILE_SIZE + 8 + (rnd() - 0.5) * 4, y: r * TILE_SIZE + 8 + (rnd() - 0.5) * 4 };
-      const enemy = createEnemy(kind, floor, tiles, enemies, pos, ascension, coopHpScale);
-      if (!enemy) return;
-      Object.assign(enemy, { state: 'chase', asleep: true, pack: i + 1, facing: rnd() < 0.5 ? 1 : -1 });
-      if (leads) {
-        enemy.elite = true;
-        enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp);
-        enemy.xpValue = 14 + floor;
-        enemy.scoreValue *= 2;
-      } else {
-        if (soldier) enemy.soldier = true;
-        else enemy.minor = true;
-        enemy.rushes = !casts;
-        enemy.hp = enemy.maxHp = soldier ? soldierHp : weakHp;
-        enemy.xpValue = casts || soldier ? 4 : 2;
-        enemy.scoreValue = casts || soldier ? 25 : 12;
-        if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36);
-      }
-      enemies.push(enemy);
-    });
+    for (const [c, r] of places) taken.add(at(c, r));
+    stages.set(i + 1, spot.stage);
+    const spots = places.map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }));
+    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, players, pack: i + 1, rnd }));
   });
-  return enemies;
+  return { enemies, stages };
 }

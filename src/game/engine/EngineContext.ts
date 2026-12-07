@@ -1,4 +1,5 @@
 import type { SfxName, SoundEngine } from '../audio';
+import type { Mission } from '../missions';
 import type { NetClient, NetRole } from '../net';
 import type {
   BossIntroState,
@@ -33,6 +34,7 @@ export interface EngineHost {
   role: NetRole;
   localPlayerId: string;
   selectedAscension: number;
+  selectedMission: Mission;
   players: Player[];
   room: RoomState;
   shadowOccluders: Rect[];
@@ -114,6 +116,7 @@ export interface EngineHost {
   startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;
   initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;
   enterSharedRoom(room: RoomState, fresh: boolean): void;
+  enterLobby(): void;
   returnToTitle(): void;
   handlePlayerAction(playerId: string, action: import('../net').ClientAction): void;
   onModeChange?: (mode: ScreenMode) => void;

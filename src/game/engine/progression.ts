@@ -108,7 +108,7 @@ export function checkLevelUp(host: EngineHost): void {
   while (host.partyXp >= host.partyXpToNext) {
     host.partyXp -= host.partyXpToNext;
     host.partyLevel += 1;
-    host.partyXpToNext = xpForLevel(host.partyLevel, host.players.length);
+    host.partyXpToNext = xpForLevel(host.partyLevel, host.players.length, host.room.mission?.kind);
     for (const pl of host.players) {
       pl.level = host.partyLevel;
       pl.xp = host.partyXp;

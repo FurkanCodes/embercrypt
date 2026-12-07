@@ -22,6 +22,7 @@ import {
   renderCoopScreen,
   renderHeroesScreen,
   renderLobbyScreen,
+  renderMissionsScreen,
   renderRecordsScreen,
   renderTitleScreen,
 } from './ui/screens/menuScreens';
@@ -82,6 +83,7 @@ const screenCtx: ScreenContext = {
 const SCREEN_RENDERERS: Record<Exclude<ScreenMode, 'playing'>, (ctx: ScreenContext) => HTMLElement> = {
   title: renderTitleScreen,
   heroes: renderHeroesScreen,
+  missions: renderMissionsScreen,
   coop: renderCoopScreen,
   records: renderRecordsScreen,
   lobby: renderLobbyScreen,
@@ -188,6 +190,7 @@ function handleMenuNavigation(code: string): boolean {
   const isMenuScreen =
     engine.mode === 'title' ||
     engine.mode === 'heroes' ||
+    engine.mode === 'missions' ||
     engine.mode === 'coop' ||
     engine.mode === 'records';
   if (!isMenuScreen) return false;

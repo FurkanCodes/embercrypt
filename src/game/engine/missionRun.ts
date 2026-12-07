@@ -1,0 +1,202 @@
+import { LAVA } from '../floorKinds';
+import { buildPack, hordeTotal, openTilesAround } from '../hordes';
+import { SEALS, SURVIVE_SEC } from '../missions';
+import { PALETTE } from '../palette';
+import { TILE_SIZE } from '../rooms';
+import type { Enemy, Vec2 } from '../types';
+import type { EngineHost } from './EngineContext';
+import { tilesBySteps } from './pathing';
+
+/** Each broken seal raises this share of the area's monsters again, and these are tougher. */
+const RISE_SHARE = [0.65, 0.65, 0.3];
+const RISE_POWER = [1.8, 2.4, 2.8];
+/** The seal bearers left grow this much with each one killed. */
+const BEARER_GROWTH = 1.6;
+const CHAMPION_HP = 3.2;
+
+/** How many are up around a lone hero in a last stand, at its start and end. */
+const CROWD_START = 24;
+const CROWD_END = 95;
+/** The last minute is the worst. */
+const FINALE_SEC = 60;
+const FINALE_CROWD = 1.25;
+const CROWD_PER_FRIEND = 0.3;
+/** Most monsters in a last stand at once, whatever the party. */
+const CROWD_MAX = 170;
+const CALM_SEC = 5;
+const SPAWN_EVERY = 0.5;
+/** They rise this many walking steps away. */
+const SPAWN_NEAR = 24;
+const SPAWN_FAR = 42;
+/** Left this far behind, they vanish, and others rise nearer. */
+const LOST_DIST = 900;
+/** When champions come, in seconds. */
+const CHAMPIONS_AT = [120, 240, 360, 480, 555];
+/** Between the last monster falling and the victory screen. */
+const DAWN_SEC = 2.2;
+
+let spawnTimer = 0;
+
+/** Off every hero's screen. Heroes see further up than down. */
+function isUnseen(host: EngineHost, x: number, y: number): boolean {
+  return host.players.every((pl) => Math.abs(x - pl.x) > 310 || y - pl.y < -350 || y - pl.y > 200);
+}
+
+export function makeChampion(e: Enemy): void {
+  e.champion = true;
+  e.hp = e.maxHp = Math.round(e.maxHp * CHAMPION_HP);
+  e.xpValue *= 3;
+  e.scoreValue *= 4;
+}
+
+/** Raises one pack around a tile, out of sight. Returns who came. */
+function raise(host: EngineHost, col: number, row: number, size: number, power: number, asleep: boolean): Enemy[] {
+  const { room } = host;
+  const isFloor = (c: number, r: number) => room.tiles[r]?.[c] === 'floor' && room.floorVariants[r][c] !== LAVA;
+  const places = openTilesAround(isFloor, room.cols, col, row)
+    .map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }))
+    .filter(
+      ({ x, y }) =>
+        isUnseen(host, x, y) &&
+        !host.props.some((p) => Math.hypot(p.x - x, p.y - y) < 14) &&
+        !host.enemies.some((e) => Math.hypot(e.x - x, e.y - y) < 9)
+    )
+    .slice(0, size * 2)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, size);
+  if (places.length < 4) return [];
+  const pack = host.enemies.reduce((max, e) => Math.max(max, e.pack ?? 0), 0) + 1;
+  const stage = Math.floor(Math.random() * 5);
+  const risen = buildPack(room.tiles, places, {
+    theme: room.biome,
+    stage: power < 1.3 ? 0 : stage,
+    variety: pack,
+    power,
+    ascension: host.players[0].ascensionLevel,
+    players: host.players.length,
+    pack,
+    rnd: Math.random,
+  });
+  for (const e of risen) {
+    e.asleep = asleep;
+    e.roaming = !asleep;
+  }
+  host.enemies.push(...risen);
+  return risen;
+}
+
+/** Fills the area's empty corners again. */
+function refill(host: EngineHost, share: number, power: number): void {
+  const size = 18;
+  let left = Math.round(hordeTotal(host.players.length) * share);
+  const nests = [...(host.room.area?.nests ?? [])].sort(() => Math.random() - 0.5);
+  for (const [col, row] of nests) {
+    if (left <= 0) break;
+    const x = col * TILE_SIZE + 8;
+    const y = row * TILE_SIZE + 8;
+    if (host.enemies.some((e) => Math.hypot(e.x - x, e.y - y) < 70)) continue;
+    left -= raise(host, col, row, Math.min(size, Math.max(8, left)), power, true).length;
+  }
+}
+
+function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
+  const { room } = host;
+  if (marks.length >= before) return;
+  for (let broken = SEALS - before; broken < SEALS - marks.length; broken++) refill(host, RISE_SHARE[broken], RISE_POWER[broken]);
+  for (const e of host.enemies) {
+    if (!e.champion) continue;
+    e.maxHp = Math.round(e.maxHp * BEARER_GROWTH);
+    e.hp = Math.round(e.hp * BEARER_GROWTH);
+  }
+  host.addShake(0.4, 3);
+  if (marks.length === 0) {
+    room.gateLocked = false;
+    host.emitSfx('doorOpen');
+    host.showBanner('THE BOSS GATE IS OPEN', 3);
+  } else {
+    host.emitSfx('pillarShatter');
+    host.showBanner(`SEAL BROKEN · ${marks.length} LEFT · THE DEAD RISE`, 2.6);
+  }
+}
+
+function updateLastStand(host: EngineHost, dt: number, last: number): void {
+  const time = host.players[0].runTime;
+  const lost = (e: Enemy) => host.players.every((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) > LOST_DIST);
+  const due = CHAMPIONS_AT.find((at) => time >= at && last < at);
+  if (due !== undefined) host.room.mission!.owed = (host.room.mission!.owed ?? 0) + 1;
+  if (time >= SURVIVE_SEC - FINALE_SEC && last < SURVIVE_SEC - FINALE_SEC) host.showBanner('ONE MINUTE TO DAWN', 2.6);
+
+  spawnTimer -= dt;
+  if (spawnTimer > 0 || time < CALM_SEC) return;
+  spawnTimer = SPAWN_EVERY;
+  if (host.enemies.some((e) => !e.champion && lost(e))) host.enemies = host.enemies.filter((e) => e.champion || !lost(e));
+
+  const progress = Math.min(1, time / SURVIVE_SEC);
+  const power = 1 + progress * 1.9;
+  const crowd = (CROWD_START + (CROWD_END - CROWD_START) * progress) * (time > SURVIVE_SEC - FINALE_SEC ? FINALE_CROWD : 1);
+  const heroes = host.players.filter((pl) => !pl.downed);
+  for (const pl of heroes) {
+    if (host.enemies.length >= CROWD_MAX) return;
+    const company = heroes.filter((o) => Math.hypot(o.x - pl.x, o.y - pl.y) < 320).length;
+    const up = host.enemies.filter((e) => Math.hypot(e.x - pl.x, e.y - pl.y) < LOST_DIST).length;
+    const missing = crowd * (1 + (company - 1) * CROWD_PER_FRIEND) - up;
+    const owed = host.room.mission!.owed ?? 0;
+    if (missing < 8 && !owed) continue;
+    const spots = tilesBySteps(host.room, pl.x, pl.y, SPAWN_NEAR, SPAWN_FAR).filter(
+      ([c, r]) => host.room.tiles[r][c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
+    );
+    if (!spots.length) continue;
+    const [col, row] = spots[Math.floor(Math.random() * spots.length)];
+    const risen = raise(host, col, row, Math.round(Math.max(8, Math.min(20, missing))), power, false);
+    const leader = owed ? risen.find((e) => e.elite) : undefined;
+    if (!leader) continue;
+    makeChampion(leader);
+    host.room.mission!.owed = owed - 1;
+    host.emitSfx('bossRoar');
+    host.showBanner('A CHAMPION IS COMING', 2.2);
+  }
+}
+
+/** Dawn breaks: everything left burns away. */
+function burnAll(host: EngineHost): void {
+  for (const e of host.enemies) host.spawnBurst(e.x, e.y, 6, PALETTE.EMBER_BRIGHT, 90);
+  host.enemies = [];
+  host.projectiles = [];
+  for (const pl of host.players) host.emitShockwave(pl.x, pl.y, 260, 0.06, 0.8, PALETTE.EMBER_BRIGHT);
+  host.addShake(0.6, 4);
+  host.emitSfx('barrelExplode');
+  host.showBanner('DAWN BREAKS · YOU SURVIVED', DAWN_SEC + 0.5);
+}
+
+/** Runs the mission's rules. Returns true once it is won; a hunt is won in the boss room instead. */
+export function updateMission(host: EngineHost, dt: number): boolean {
+  const { mission } = host.room;
+  if (!mission || !host.room.area || mission.kind === 'descent') return false;
+  if (mission.kind === 'survive') {
+    const time = host.players[0].runTime;
+    const last = mission.at ?? 0;
+    mission.at = time;
+    if (time >= SURVIVE_SEC) {
+      if (last < SURVIVE_SEC) burnAll(host);
+      mission.marks = [];
+      return time >= SURVIVE_SEC + DAWN_SEC;
+    }
+    updateLastStand(host, dt, last);
+  }
+  const before = mission.marks.length;
+  mission.marks = host.enemies.filter((e) => e.champion).map((e) => ({ x: Math.round(e.x), y: Math.round(e.y) }));
+  if (mission.kind === 'hunt') updateHunt(host, before, mission.marks);
+  return false;
+}
+
+/** Gives three packs, each in its own part of the area, a seal bearer. */
+export function pickSealBearers(enemies: Enemy[], stages: Map<number, number>): void {
+  const leaders = enemies.filter((e) => e.elite && (stages.get(e.pack!) ?? 0) > 0);
+  const places = [...new Set(leaders.map((e) => stages.get(e.pack!)!))].sort((a, b) => a - b);
+  // The furthest part, and two others spread out before it.
+  const chosen = new Set(Array.from({ length: SEALS }, (_, i) => places[Math.round(((i + 1) * (places.length - 1)) / SEALS)]));
+  for (const stage of chosen) {
+    const leader = leaders.find((e) => stages.get(e.pack!) === stage);
+    if (leader) makeChampion(leader);
+  }
+}

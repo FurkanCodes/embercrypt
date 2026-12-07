@@ -1,4 +1,5 @@
 import { assetUrl } from '../../game/assetUrl';
+import { missionName } from '../../game/missions';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
 import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
@@ -10,6 +11,7 @@ import {
 import {
   appendSectionHeader,
   buildCompactHeroSwitcher,
+  buildMissionPicker,
   createHeroPortrait,
   createPixelIcon,
   createScreenButton,
@@ -40,7 +42,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
     label: 'Play Solo',
     variant: 'primary',
     size: 'menu',
-    onClick: () => engine.startNewRun(),
+    onClick: () => engine.openScreen('missions'),
   });
   menu.appendChild(btnPlay);
   menu.appendChild(
@@ -122,6 +124,30 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   panel.appendChild(footer);
 
   queueMicrotask(() => btnPlay.focus());
+  return panel;
+}
+
+export function renderMissionsScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sound } = ctx;
+  const panel = createEmberPanel();
+  appendSectionHeader(panel, 'Choose a Mission', { kicker: `Playing as ${WEAPONS[engine.selectedWeapon].heroName}` });
+  panel.appendChild(buildMissionPicker(ctx));
+  const actions = document.createElement('div');
+  actions.className = 'action-row';
+  const start = createScreenButton(sound, {
+    id: 'btn-start-mission',
+    label: 'Start',
+    variant: 'primary',
+    onClick: () => engine.startNewRun(),
+  });
+  actions.appendChild(start);
+  actions.appendChild(createScreenButton(sound, { label: 'Change Hero', variant: 'secondary', onClick: () => engine.openScreen('heroes') }));
+  actions.appendChild(createScreenButton(sound, { label: 'Back (Esc)', variant: 'ghost', isBack: true, onClick: () => engine.returnToTitle() }));
+  panel.appendChild(actions);
+  queueMicrotask(() => {
+    // Unless a choice was just made, which keeps its own focus.
+    if (!panel.contains(document.activeElement)) start.focus();
+  });
   return panel;
 }
 
@@ -242,9 +268,9 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
   actions.appendChild(
     createScreenButton(sound, {
       id: 'btn-hero-play',
-      label: 'Enter Crypt',
+      label: 'Choose Mission',
       variant: 'primary',
-      onClick: () => engine.startNewRun(),
+      onClick: () => engine.openScreen('missions'),
     })
   );
   actions.appendChild(
@@ -457,6 +483,14 @@ export function renderLobbyScreen(ctx: ScreenContext): HTMLElement {
   panel.appendChild(codeBox);
   panel.appendChild(roster);
   panel.appendChild(buildCompactHeroSwitcher(ctx));
+  if (engine.role === 'host') {
+    panel.appendChild(buildMissionPicker(ctx));
+  } else {
+    const mission = document.createElement('p');
+    mission.className = 'section-sub';
+    mission.textContent = `Mission: ${missionName(engine.selectedMission)}`;
+    panel.appendChild(mission);
+  }
 
   const actions = document.createElement('div');
   actions.className = 'action-row';

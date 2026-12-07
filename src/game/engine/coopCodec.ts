@@ -56,7 +56,7 @@ export function packMobs(mobs: Enemy[]): Numbers {
   for (const e of mobs) {
     const waking = e.rushes && e.stateTimer > 0;
     const hurt = e.hp < e.maxHp;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt);
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion);
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 8 + flags * 64, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
     if (hurt || e.elite) out.push(Math.ceil(e.hp), e.maxHp);
@@ -127,6 +127,7 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     e.slowTimer = on(7) ? 1 : 0;
     e.soldier = on(8);
     e.roaming = on(9);
+    e.champion = on(11);
     const told = on(10) || e.elite;
     e.hp = told ? read.next() : 1;
     e.maxHp = told ? read.next() : 1;

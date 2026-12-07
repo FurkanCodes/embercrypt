@@ -54,7 +54,8 @@ function stepsToHeroes(host: EngineHost, e: Enemy): number {
 export function callPacks(host: EngineHost, dt: number): void {
   const start = host.room.area?.start;
   callTimer -= dt;
-  if (!start || callTimer > 0) return;
+  // A last stand brings in its own.
+  if (!start || callTimer > 0 || host.room.mission?.kind === 'survive') return;
   callTimer = CALL_EVERY;
   const heroes = host.players.filter((pl) => !pl.downed);
   for (const e of host.enemies) {
@@ -63,6 +64,8 @@ export function callPacks(host: EngineHost, dt: number): void {
     e.roaming = false;
     e.state = 'chase';
   }
+  // Seal bearers have to be found.
+  const guards = new Set(host.enemies.filter((e) => e.champion).map((e) => e.pack));
   for (const pl of heroes) {
     if (Math.hypot(pl.x - start.x, pl.y - start.y) < START_REST) continue;
     const company = heroes.filter((o) => Math.hypot(o.x - pl.x, o.y - pl.y) < 320).length;
@@ -71,7 +74,7 @@ export function callPacks(host: EngineHost, dt: number): void {
     let next: Enemy | null = null;
     let nearest = CALL_STEPS + 1;
     for (const e of host.enemies) {
-      const steps = e.asleep ? stepsTo(host.room, e, pl.x, pl.y) : -1;
+      const steps = e.asleep && !guards.has(e.pack) ? stepsTo(host.room, e, pl.x, pl.y) : -1;
       if (steps < 0 || steps >= nearest) continue;
       next = e;
       nearest = steps;

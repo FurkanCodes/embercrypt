@@ -28,6 +28,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
 | Big areas (every floor, solo and co-op; `?seed=7` fixes the layouts) | `areas.ts` (joins pieces), `hordes.ts` (how many monsters, and which), `scripts/area-pieces/` (draws `data/areaPieces.json`), `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
+| Missions (boss hunt, last stand, the Descent) | `missions.ts` (names, lengths, XP), `engine/missionRun.ts` (rules), `room.mission` (what guests see) |
 | Level Designer | `src/studio/level/` |
 | Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 
@@ -66,5 +67,9 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
 
 ## Hordes
-- An area holds 150, 200, 250 or 300 monsters for 1-4 players, in packs of 8-20 led by one or two `elite`s.
-- The rest are `minor`: they die in a hit or two. Keep their deaths cheap, with no lights, hit-stop, numbers or saving.
+- An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.
+- `minor` ones die in a hit, `soldier`s (about a third) in 2-4, and each pack has one or two `elite` leaders, who blow up when they die. One blast can kill many, so loop over a copy of `enemies` when dealing damage.
+- Packs near the heroes get up and walk in (`callPacks` in `engine/packs.ts`), to keep about 40 up near a lone hero.
+- Keep the deaths of `minor`s and `soldier`s cheap, with no hit-stop or saving.
+- In missions a pack's strength is its `power` (1 to about 3), not the floor, because every mission starts heroes from nothing.
+- A last stand has no sleepers: packs rise out of sight around the heroes, up to 170 at once.

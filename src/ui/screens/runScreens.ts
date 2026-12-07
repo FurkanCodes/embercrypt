@@ -1,3 +1,4 @@
+import { missionName } from '../../game/missions';
 import { getUpgradeById } from '../../game/upgrades';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -290,6 +291,15 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
         onClick: () => engine.startNewRun(),
       })
     );
+    row.appendChild(
+      createScreenButton(sound, {
+        label: engine.role === 'host' ? 'Back to Lobby' : 'Missions',
+        variant: 'secondary',
+        size: 'sm',
+        showRunes: false,
+        onClick: () => engine.chooseMission(),
+      })
+    );
   }
 
   row.appendChild(
@@ -356,6 +366,10 @@ function buildRunSummaryPanel(
   return panel;
 }
 
+function nextMissionButton({ engine, sound }: ScreenContext, variant: 'primary' | 'secondary'): HTMLButtonElement {
+  return createScreenButton(sound, { id: 'btn-next-mission', label: 'Choose Mission', variant, onClick: () => engine.chooseMission() });
+}
+
 export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
   const local = engine.player;
@@ -363,9 +377,11 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
   const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
   const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
 
+  const isDescent = engine.selectedMission.kind === 'descent';
+
   return buildRunSummaryPanel(ctx, {
-    kicker: 'Pyre Sanctum Conquered',
-    title: 'Crypt Cleared!',
+    kicker: isDescent ? 'Pyre Sanctum Conquered' : missionName(engine.selectedMission),
+    title: isDescent ? 'Crypt Cleared!' : 'Mission Complete!',
     sub: `${h.heroName} (${h.name}) · Heat Ascension ${local.ascensionLevel}`,
     stats: [
       ['Time', formatTime(local.runTime)],
@@ -375,14 +391,17 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
     ],
     buildActions: (actions) => {
       if (engine.role !== 'guest') {
-        actions.appendChild(
-          createScreenButton(sound, {
-            id: 'btn-endless',
-            label: 'Continue Endless (Floor 4+)',
-            variant: 'primary',
-            onClick: () => engine.continueEndless(),
-          })
-        );
+        if (isDescent) {
+          actions.appendChild(
+            createScreenButton(sound, {
+              id: 'btn-endless',
+              label: 'Continue Endless (Floor 4+)',
+              variant: 'primary',
+              onClick: () => engine.continueEndless(),
+            })
+          );
+        }
+        actions.appendChild(nextMissionButton(ctx, isDescent ? 'secondary' : 'primary'));
       } else {
         const wait = document.createElement('span');
         wait.className = 'waiting-text';
@@ -405,7 +424,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
     title: 'Run Ended',
     sub: `${h.heroName} (${h.name}) · ${formatTime(local.runTime)}`,
     stats: [
-      ['Floor', `${engine.room.floor}-${engine.room.roomIndex + 1}`],
+      engine.selectedMission.kind === 'descent' ? ['Floor', `${engine.room.floor}-${engine.room.roomIndex + 1}`] : ['Level', local.level],
       ['Score', totalScore],
       ['Slain', totalKills],
       ['Best', engine.records.bestScore],
@@ -414,11 +433,12 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
       actions.appendChild(
         createScreenButton(sound, {
           id: 'btn-retry',
-          label: 'Descend Again',
+          label: 'Try Again',
           variant: 'primary',
           onClick: () => engine.startNewRun(),
         })
       );
+      if (engine.role !== 'guest') actions.appendChild(nextMissionButton(ctx, 'secondary'));
     },
   });
 }
