@@ -1,3 +1,4 @@
+import { gemIcon } from '../skills/icons';
 import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
@@ -501,7 +502,11 @@ export class HudOverlay3D {
   /** The item just found, above the hero bar. */
   private drawFindCard(engine: GameEngine, sprites: SpriteBank): void {
     const ctx = this.uctx;
-    const { item, rank } = engine.findCards[0];
+    const find = engine.findCards[0];
+    const card =
+      'gem' in find
+        ? { icon: gemIcon(find.gem), label: find.shards > 0 ? `+${find.shards} SHARDS` : find.isNew ? 'NEW GEM' : 'GEM', name: find.gem.name, desc: find.gem.desc }
+        : { icon: sprites.itemIcons[find.item.id], label: find.rank === 1 ? `NEW ${find.item.slot.toUpperCase()}` : `RANK ${find.rank}`, name: find.item.name, desc: find.item.desc };
     const w = 164;
     const h = 34;
     const x = (this.viewW - w) / 2;
@@ -509,14 +514,15 @@ export class HudOverlay3D {
     ctx.save();
     ctx.globalAlpha = Math.min(1, engine.findCardTimer * 2.5);
     drawChamferPlate(ctx, x, y, w, h, 4, PALETTE.GOLD, 'rgba(13, 12, 22, 0.86)');
-    const icon = sprites.itemIcons[item.id];
-    if (icon) {
+    if (card.icon) {
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(icon, x + 7, y + 7, 20, 20);
+      // Gem icons are 9 by 8, items square.
+      const tall = (20 * card.icon.height) / card.icon.width;
+      ctx.drawImage(card.icon, x + 7, y + 17 - tall / 2, 20, tall);
     }
-    this.drawOutlinedText(ctx, rank === 1 ? `NEW ${item.slot.toUpperCase()}` : `RANK ${rank}`, x + 34, y + 6.5, 5, PALETTE.CYAN, 'left');
-    this.drawOutlinedText(ctx, item.name.toUpperCase(), x + 34, y + 14, 7, PALETTE.GOLD, 'left');
-    this.wrapText(item.desc, w - 40, 5.2).forEach((line, n) =>
+    this.drawOutlinedText(ctx, card.label, x + 34, y + 6.5, 5, PALETTE.CYAN, 'left');
+    this.drawOutlinedText(ctx, card.name.toUpperCase(), x + 34, y + 14, 7, PALETTE.GOLD, 'left');
+    this.wrapText(card.desc, w - 40, 5.2).forEach((line, n) =>
       this.drawOutlinedText(ctx, line, x + 34, y + 22 + n * 5.6, 5.2, '#cfc4ad', 'left', 'Crimson Pro')
     );
     ctx.restore();

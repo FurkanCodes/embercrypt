@@ -45,6 +45,7 @@ export interface PartyMember
     | 'weaponId'
     | 'gear'
     | 'finds'
+    | 'gemFinds'
     | 'maxDashCharges'
     | 'rerolls'
     | 'selfRevives'
@@ -200,7 +201,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v12-';
+const PEER_PREFIX = 'embercrypt-v13-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;

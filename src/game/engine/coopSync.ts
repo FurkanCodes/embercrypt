@@ -254,6 +254,8 @@ function applyParty(host: EngineHost, members: PartyMember[]): void {
     unpackMember(m, p);
     return p;
   });
+  // Read at once: the host may reset the counts before our next frame.
+  host.takeFinds();
 }
 
 export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void {

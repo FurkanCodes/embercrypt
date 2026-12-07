@@ -9,6 +9,17 @@ export function dropFinds(host: EngineHost, count: number): void {
   for (const pl of host.players) pl.finds += count;
 }
 
+/** Like items: each player's own game picks which gem. */
+export function dropGems(host: EngineHost, count: number): void {
+  for (const pl of host.players) pl.gemFinds += count;
+}
+
+/** Gives out gems still lying around, so changing rooms or winning never loses one. */
+export function sweepGems(host: EngineHost): void {
+  for (const item of host.pickups) if (item.kind === 'gem') dropGems(host, item.value);
+  host.pickups = host.pickups.filter((item) => item.kind !== 'gem');
+}
+
 /** Chances are tried in order, gold first; whatever is left over is nothing. Hearts only drop for a hurt party. */
 interface LootTable {
   gold: number;
@@ -48,5 +59,6 @@ export function plunderTomb(host: EngineHost, tomb: Scenery): void {
   host.spawnPickup('shard', tomb.x, tomb.y + 8, prize.shards);
   host.spawnPickup('heart', tomb.x, tomb.y + 8, prize.hearts);
   if (Math.random() < prize.itemChance) dropFinds(host, 1);
+  if (Math.random() < DROPS.gems.tombChance) host.spawnPickup('gem', tomb.x, tomb.y + 8, 1);
   openRelicDraft(host, 'TREASURE FOUND · CLAIM A RELIC', false);
 }

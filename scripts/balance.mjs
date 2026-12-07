@@ -6,7 +6,7 @@ import { transformWithEsbuild } from 'vite';
 
 const file = new URL('../src/game/balance.ts', import.meta.url);
 const { code } = await transformWithEsbuild(readFileSync(file, 'utf8'), 'balance.ts', { loader: 'ts' });
-const { PACE, MASTERY, PRICES, DIFFICULTY } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+const { PACE, MASTERY, PRICES, DIFFICULTY, DROPS } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
 
 /** Used until there is a log. A guess, not a measurement. */
 const GUESS = { minutes: 12, winRate: 0.75, gold: 100, shards: 15 };
@@ -51,3 +51,9 @@ line('  one item', item);
 line(`  one hero's ${SLOTS} items`, item * SLOTS);
 line(`  all ${HEROES} heroes' items`, item * SLOTS * HEROES);
 console.log('\nDuplicate drops also raise ranks, so upgrading takes less than this in play.');
+
+// Guessed for one hunt: seal bearers and elites killed, side-path tombs opened.
+const HUNT = { champions: 3, elites: 18, tombs: 1.5 };
+const { gems } = DROPS;
+const perHunt = gems.boss + HUNT.champions * gems.championChance + HUNT.elites * gems.eliteChance + HUNT.tombs * gems.tombChance;
+console.log(`\nGems in a won hunt: ${perHunt.toFixed(1)} (kill counts are a guess)`);

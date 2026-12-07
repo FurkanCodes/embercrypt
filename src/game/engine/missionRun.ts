@@ -1,3 +1,4 @@
+import { DROPS } from '../balance';
 import { LAVA } from '../floorKinds';
 import { buildPack, hordeTotal, openTilesAround } from '../hordes';
 import { SEALS, SURVIVE_SEC } from '../missions';
@@ -5,6 +6,7 @@ import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import type { Enemy, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
+import { dropGems } from './loot';
 import { tilesBySteps } from './pathing';
 
 /** Each broken seal raises this share of the area's monsters again, and these are tougher. */
@@ -177,7 +179,10 @@ export function updateMission(host: EngineHost, dt: number): boolean {
     const last = mission.at ?? 0;
     mission.at = time;
     if (time >= SURVIVE_SEC) {
-      if (last < SURVIVE_SEC) burnAll(host);
+      if (last < SURVIVE_SEC) {
+        burnAll(host);
+        dropGems(host, DROPS.gems.dawn);
+      }
       mission.marks = [];
       return time >= SURVIVE_SEC + DAWN_SEC;
     }

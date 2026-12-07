@@ -1,6 +1,7 @@
 import { resetPops } from './passiveEffects';
 import { masteryXpFor } from '../mastery';
 import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
+import { sweepGems } from './loot';
 import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
@@ -215,16 +216,17 @@ export class GameEngine implements EngineHost {
   /** What the last finished mission did for the hero's mastery. */
   public masteryGain: MasteryGain | null = null;
   /** Finds still to be shown during play, the current one first. */
-  public findCards: Find[] = [];
+  public findCards: (Find | GemFind)[] = [];
   public findCardTimer = 0;
   private findsTaken = 0;
+  private gemsTaken = 0;
   /** False once the mission is won or lost, when nothing more can be lost. */
   private findsAtRisk = false;
   public lastBanked = { gold: 0, shards: 0 };
   /** While the Ember Altar is open the hero aims here, not at the mouse. */
   public practiceAim: { x: number; y: number } | null = null;
   /** The gem this mission gave, once it is won. */
-  public gemFound: GemFind | null = null;
+  public gemsFound: GemFind[] = [];
   private bankedGold = 0;
   private bankedShards = 0;
 
@@ -297,7 +299,6 @@ export class GameEngine implements EngineHost {
       this.findsAtRisk = false;
       this.bankRunLoot();
       if (first) this.finishMission('won');
-      this.gemFound = this.playtest || this.areaSeed !== undefined ? null : findGem();
     } else if (next === 'gameover') {
       this.masteryGain = null;
       this.takeFinds();
@@ -374,7 +375,7 @@ export class GameEngine implements EngineHost {
   private startFinds(): void {
     this.finds = [];
     this.findCards = [];
-    this.gemFound = null;
+    this.gemsFound = [];
     this.findsAtRisk = true;
   }
 
@@ -429,31 +430,56 @@ export class GameEngine implements EngineHost {
     return this.findsAtRisk ? Math.floor(this.finds.length / 2) : 0;
   }
 
+  /** Gems still on the floor go to their owners before a run ends or is thrown away. */
+  private claimFloorGems(): void {
+    if (this.role === 'guest' || !this.pickups.some((item) => item.kind === 'gem')) return;
+    sweepGems(this);
+    // Guests must hear of them before anything resets.
+    this.pushSnapshotNow();
+    this.takeFinds();
+  }
+
   /** The host only says that something dropped. What it is depends on what each player owns. */
-  private takeFinds(): void {
+  public takeFinds(): void {
     const { player } = this;
     let changed = false;
     // The host began a new run, which guests only notice by the count starting over.
-    if (player.finds < this.findsTaken) {
+    if (player.finds < this.findsTaken || player.gemFinds < this.gemsTaken) {
       this.forfeitFinds();
       this.startFinds();
       this.findsTaken = 0;
+      this.gemsTaken = 0;
     }
+    // Testing runs and fixed layouts give nothing to keep.
+    const keeps = !this.playtest && this.areaSeed === undefined;
     while (this.findsTaken < player.finds) {
       this.findsTaken++;
-      const find = this.playtest || this.areaSeed !== undefined ? null : findItem(player.weaponId, this.finds);
+      const find = keeps ? findItem(player.weaponId, this.finds) : null;
       if (!find) continue;
       changed = true;
       this.finds.push(find);
-      this.findCards.push(find);
-      if (this.findCards.length === 1) this.findCardTimer = FIND_CARD_SEC;
-      this.sound.levelUp();
+      this.showFind(find);
+    }
+    // Gems are saved at once and never lost.
+    while (this.gemsTaken < player.gemFinds) {
+      this.gemsTaken++;
+      if (!keeps) continue;
+      const found = findGem();
+      changed = true;
+      this.gemsFound.push(found);
+      this.showFind(found);
     }
     // A guest may hear of the last drop just after the victory screen opens.
     if (changed && this.mode === 'victory') {
       this.shareHero();
       this.onModeChange?.(this.mode);
     }
+  }
+
+  private showFind(find: Find | GemFind): void {
+    this.findCards.push(find);
+    if (this.findCards.length === 1) this.findCardTimer = FIND_CARD_SEC;
+    this.sound.levelUp();
   }
 
   private updateFinds(dt: number): void {
@@ -624,6 +650,7 @@ export class GameEngine implements EngineHost {
   }
 
   public startNewRun(): void {
+    this.claimFloorGems();
     this.sound.unlock();
     if (this.role === 'host' && this.lobbyMembers.length > 0 && this.net) {
       this.forfeitFinds();
@@ -660,6 +687,7 @@ export class GameEngine implements EngineHost {
 
   /** Enters the walkable Sanctuary Hub (solo or shared in co-op). */
   public enterHub(): void {
+    this.claimFloorGems();
     if (this.role === 'guest') return;
     this.sound.unlock();
     this.forfeitFinds();
@@ -687,6 +715,7 @@ export class GameEngine implements EngineHost {
 
   /** Back in the lobby with everyone still connected. */
   public enterLobby(): void {
+    this.claimFloorGems();
     this.hostRoomVersion = 0;
     this.forfeitFinds();
     this.loadRoom(1, 0, 'combat', true);
@@ -739,6 +768,7 @@ export class GameEngine implements EngineHost {
     this.forfeitFinds();
     this.startFinds();
     this.findsTaken = 0;
+    this.gemsTaken = 0;
     this.bankedGold = 0;
     this.bankedShards = 0;
     this.lastBanked = { gold: 0, shards: 0 };
@@ -762,6 +792,7 @@ export class GameEngine implements EngineHost {
   }
 
   public returnToTitle(keepFinds = false): void {
+    this.claimFloorGems();
     if (keepFinds) {
       this.noteLeaving();
       this.findsAtRisk = false;
@@ -1231,6 +1262,7 @@ export class GameEngine implements EngineHost {
       nextType = 'combat';
     }
 
+    sweepGems(this);
     this.loadRoom(nextFloor, nextIndex, nextType, false);
     this.saveRecords(false);
     if (!this.room.isBossRoom && nextType === 'combat') {
@@ -1246,6 +1278,7 @@ export class GameEngine implements EngineHost {
     if (this.players.every((pl) => pl.hp <= 0 || pl.downed)) {
       this.saveRecords(false);
       this.emitSfx('gameOver');
+      this.claimFloorGems();
       this.setMode('gameover');
       this.pushSnapshotNow();
     }
@@ -1284,6 +1317,7 @@ export class GameEngine implements EngineHost {
   }
 
   private winRun(): void {
+    sweepGems(this);
     this.saveRecords(true);
     this.emitSfx('victoryFanfare');
     this.setMode('victory');

@@ -1,52 +1,108 @@
 import { auraHeat, gemFits, getSkill, heatFactor, heatNeeded, skillsFor, SLOT_KEYS } from '../../game/skills';
-import { getGem, GEMS, SOCKETS } from '../../game/skills/gems';
+import { GemDef, getGem, GEMS, SOCKETS } from '../../game/skills/gems';
 import { gemIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
 import { PASSIVES } from '../../game/passives';
 import { gearFor, gemCounts, masteryFor } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
+import { passiveIcon } from '../passiveIcons';
 import { appendSectionHeader, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
-
-const HINT = 'Drag skills and gems into place, or click a slot and then what goes in it. Your skill keys work here too.';
 
 /** What is being dragged. Browsers hide a drag's data until it is dropped. */
 let dragged: { kind: 'skill' | 'gem'; id: string } | null = null;
 
-/** Stands to one side, so the practice skeletons stay in view. */
+/** What the card beside the panel says about whatever is under the mouse. */
+interface Tip {
+  title: string;
+  /** Small words under the title: a cost, a key, a count. */
+  meta?: string;
+  text: string;
+  /** Skills of yours it works with, as icons. */
+  fits?: SkillDef[];
+  /** What clicking does, or why it won't. */
+  note?: string;
+}
+
+/** The panel is drawn for this window, and grows or shrinks with others. */
+const DRAWN_FOR = { width: 1380, height: 760 };
+/** The hero bar takes about this much of that height at the bottom. */
+const HUD_HEIGHT = 96;
+
+/** The whole left side, so the practice skeletons stay in view. */
 export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTMLElement {
   const { engine, sound } = ctx;
   const panel = createEmberPanel({ className: 'overlay--altar' });
+  const card = el('div', 'altar-card');
+  card.setAttribute('role', 'tooltip');
+  card.id = 'altar-card';
   let picked = { slot: 0, socket: 0 };
-  let about = HINT;
   let tab: 'skills' | 'passives' = 'skills';
+  /** Why the last click did nothing, shown on the card of what was clicked. */
+  let refused = '';
+
+  const fit = (): void => {
+    const zoom = Math.min(window.innerWidth / DRAWN_FOR.width, window.innerHeight / DRAWN_FOR.height);
+    // Narrower than this and the words are too small; wider and the hero bar is covered.
+    panel.style.zoom = String(Math.min(2.8, Math.max(0.72, zoom)));
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  ctx.onCleanup(() => window.removeEventListener('resize', fit));
+
+  const showCard = (anchor: HTMLElement, tip: Tip): void => {
+    card.replaceChildren(el('div', 'altar-card-title', tip.title));
+    if (tip.meta) card.appendChild(el('div', 'altar-card-meta', tip.meta));
+    card.appendChild(el('div', 'altar-card-text', tip.text));
+    if (tip.fits) {
+      const row = el('div', 'altar-card-fits');
+      row.appendChild(el('span', '', tip.fits.length ? 'Fits' : 'Fits none of your four skills'));
+      for (const skill of tip.fits) {
+        const icon = createPixelIcon(skillIcon(skill), 'altar-card-icon');
+        icon.title = skill.name;
+        row.appendChild(icon);
+      }
+      card.appendChild(row);
+    }
+    if (tip.note) card.appendChild(el('div', 'altar-card-note', tip.note));
+    card.classList.add('is-shown');
+    // Level with what it describes, but never off the screen or over the HUD. Screen pixels are `zoom` times ours.
+    const zoom = Number(panel.style.zoom) || 1;
+    const box = panel.getBoundingClientRect();
+    const top = (anchor.getBoundingClientRect().top - box.top) / zoom;
+    card.style.top = `${Math.max(8, Math.min(top, box.height / zoom - card.offsetHeight - HUD_HEIGHT))}px`;
+  };
+  const hideCard = (): void => card.classList.remove('is-shown');
 
   const draw = (focusId?: string): void => {
     const hero = engine.selectedWeapon;
     const gear = gearFor(hero);
     const counts = gemCounts(hero);
-    panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((el) => el.remove());
     const mastery = masteryFor(hero);
+    const scrolled = panel.querySelector('.altar-body')?.scrollTop ?? 0;
+    panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((child) => child.remove());
+    hideCard();
+
     const toNext = mastery.next ? ` · ${mastery.into}/${mastery.next} XP` : ' · Mastered';
     appendSectionHeader(panel, 'Ember Altar', { kicker: `${WEAPONS[hero].heroName} · Mastery ${mastery.level}${toNext}` });
 
-    const info = document.createElement('p');
-    info.className = 'altar-info';
-    info.setAttribute('aria-live', 'polite');
-    info.textContent = about;
-    const say = (text: string): void => {
-      info.textContent = text;
-    };
-
-    const button = (id: string, className: string, label: string, text: string, onClick: () => void): HTMLButtonElement => {
-      const btn = document.createElement('button');
+    const button = (id: string, className: string, label: string, tip: (() => Tip) | null, onClick: () => void): HTMLButtonElement => {
+      const btn = el('button', className);
       btn.type = 'button';
       btn.id = id;
-      btn.className = className;
       btn.setAttribute('aria-label', label);
       wireMenuSound(sound, btn);
-      for (const ev of ['mouseenter', 'focus']) btn.addEventListener(ev, () => say(text));
-      btn.addEventListener('mouseleave', () => say(about));
+      if (tip) {
+        btn.setAttribute('aria-describedby', card.id);
+        const show = () => {
+          const about = tip();
+          showCard(btn, refused && id === focusId ? { ...about, note: refused } : about);
+        };
+        btn.addEventListener('mouseenter', show);
+        btn.addEventListener('focus', show);
+        btn.addEventListener('mouseleave', hideCard);
+        btn.addEventListener('blur', hideCard);
+      }
       btn.addEventListener('click', onClick);
       return btn;
     };
@@ -54,19 +110,20 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       btn.draggable = true;
       btn.addEventListener('dragstart', (ev) => {
         dragged = { kind, id };
+        hideCard();
         // Firefox won't start a drag without data.
         ev.dataTransfer?.setData('text/plain', id);
       });
       btn.addEventListener('dragend', () => (dragged = null));
     };
-    const dropzone = (el: HTMLElement, kinds: string[], onDrop: (id: string, kind: string) => void): void => {
-      el.addEventListener('dragover', (ev) => {
+    const dropzone = (target: HTMLElement, kinds: string[], onDrop: (id: string, kind: string) => void): void => {
+      target.addEventListener('dragover', (ev) => {
         if (!dragged || !kinds.includes(dragged.kind)) return;
         ev.preventDefault();
-        el.classList.add('is-over');
+        target.classList.add('is-over');
       });
-      el.addEventListener('dragleave', () => el.classList.remove('is-over'));
-      el.addEventListener('drop', (ev) => {
+      target.addEventListener('dragleave', () => target.classList.remove('is-over'));
+      target.addEventListener('drop', (ev) => {
         if (!dragged || !kinds.includes(dragged.kind)) return;
         ev.preventDefault();
         ev.stopPropagation();
@@ -74,226 +131,237 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       });
     };
 
-    const putSkill = (slot: number, id: string): void => {
+    const freeSocket = (slot: number): number => Math.min(gearFor(hero).gems[slot].length, SOCKETS - 1);
+    // `focusId` is what to focus afterwards: for a drop, what is under the mouse.
+    const putSkill = (slot: number, id: string, focusId = `altar-skill-${id}`): void => {
       engine.equipSkill(slot, id);
-      picked = { slot, socket: 0 };
-      about = `${getSkill(id)!.name} is on ${SLOT_KEYS[slot]}.`;
-      draw(`altar-skill-${id}`);
+      picked = { slot, socket: freeSocket(slot) };
+      draw(focusId);
     };
-    const putGem = (slot: number, socket: number, id: string): void => {
+    const putGem = (slot: number, socket: number, id: string, focusId = `altar-gem-${id}`): void => {
       const skill = getSkill(gear.skills[slot])!;
       const gem = getGem(id)!;
       picked = { slot, socket };
       if (engine.socketGem(skill.id, socket, id)) {
-        about = `${gem.name} is in ${skill.name}.`;
         const free = gearFor(hero).gems[slot].length;
         if (free < SOCKETS) picked.socket = free;
       } else {
-        about = gear.gems[slot].includes(id) ? `${skill.name} already has ${gem.name}.` : `${gem.name} doesn't fit ${skill.name}.`;
+        refused = gear.gems[slot].includes(id) ? `${skill.name} already has ${gem.name}.` : `${gem.name} doesn't fit ${skill.name}.`;
         sound.uiBack();
       }
-      draw(`altar-gem-${id}`);
+      draw(focusId);
     };
 
-    const slots = document.createElement('div');
-    slots.className = 'altar-slots';
-    gear.skills.forEach((id, slot) => {
-      const skill = getSkill(id)!;
-      const row = document.createElement('div');
-      row.className = `altar-slot${slot === picked.slot ? ' is-picked' : ''}`;
-      const choose = button(`altar-slot-${slot}`, 'altar-slot-skill', `${SLOT_KEYS[slot]}: ${skill.name}`, skill.desc, () => {
-        picked = { slot, socket: Math.min(gear.gems[slot].length, SOCKETS - 1) };
-        about = skill.desc;
-        draw(`altar-slot-${slot}`);
-      });
-      choose.setAttribute('aria-pressed', String(slot === picked.slot));
-      draggable(choose, 'skill', id);
-      const words = document.createElement('span');
-      words.className = 'altar-slot-words';
-      for (const [cls, text] of [['altar-slot-name', skill.name], ['altar-slot-cost', costOf(skill, slot)]]) {
-        const line = document.createElement('span');
-        line.className = cls;
-        line.textContent = text;
-        words.appendChild(line);
-      }
-      const key = document.createElement('span');
-      key.className = 'altar-key';
-      key.textContent = SLOT_KEYS[slot];
-      choose.append(key, createPixelIcon(skillIcon(skill), 'altar-icon'), words);
-      row.appendChild(choose);
-
-      for (let socket = 0; socket < SOCKETS; socket++) {
-        const gem = getGem(gear.gems[slot][socket]);
-        const here = slot === picked.slot && socket === picked.socket;
-        const hole = button(
-          `altar-socket-${slot}-${socket}`,
-          `altar-socket${gem ? ' is-filled' : ''}${here ? ' is-picked' : ''}`,
-          gem ? `${gem.name}: take out of ${skill.name}` : `Empty socket in ${skill.name}`,
-          gem ? `${gem.name}: ${gem.desc} Click to take it out.` : 'An empty socket. Pick a gem below.',
-          () => {
-            picked = { slot, socket };
-            if (gem) engine.socketGem(id, socket, undefined);
-            about = gem ? `${gem.name} taken out.` : 'Now pick a gem.';
-            draw(`altar-socket-${slot}-${socket}`);
-          }
-        );
-        if (gem) {
-          hole.appendChild(createPixelIcon(gemIcon(gem), 'altar-gem'));
-          draggable(hole, 'gem', gem.id);
-        }
-        dropzone(hole, ['gem'], (gemId) => putGem(slot, socket, gemId));
-        row.appendChild(hole);
-      }
-      const aura = skill.kind === 'aura';
-      const test = button(`altar-try-${slot}`, 'altar-try', `Try ${skill.name}`, aura ? `Switches ${skill.name} on or off.` : `Casts ${skill.name} on the practice skeletons.`, () => {
-        engine.input.casts |= 1 << slot;
-      });
-      test.textContent = aura ? 'On/off' : 'Try';
-      row.appendChild(test);
-      dropzone(row, ['skill', 'gem'], (dropId, kind) => (kind === 'skill' ? putSkill(slot, dropId) : putGem(slot, Math.min(gear.gems[slot].length, SOCKETS - 1), dropId)));
-      slots.appendChild(row);
-    });
-
-    /** Heat & cooldown for a cast with its gems. */
-    function costOf(skill: SkillDef, slot: number): string {
-      if (skill.kind === 'aura') return `Burnout ${auraHeat({ gear }, slot)} Heat sooner`;
-      const need = heatNeeded({ gear }, slot);
-      const heatTxt = need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor({ gear }, slot))} Heat`;
-      return skill.cooldown > 0 ? `${heatTxt} · ${skill.cooldown}s CD` : heatTxt;
-    }
-
-    const current = getSkill(gear.skills[picked.slot])!;
-    const section = (title: string): HTMLElement => {
-      const heading = document.createElement('h3');
-      heading.className = 'gear-slot-title';
-      heading.textContent = title;
-      const tray = document.createElement('div');
-      tray.className = 'altar-tray';
-      panel.append(heading, tray);
-      return tray;
+    /** Heat and cooldown for a cast with the gems in a slot, or with none. */
+    const costOf = (skill: SkillDef, slot: number): string => {
+      const geared = { gear: slot < 0 ? { ...gear, skills: [skill.id], gems: [[]] } : gear };
+      const at = Math.max(0, slot);
+      if (skill.kind === 'aura') return `Burnout ${auraHeat(geared, at)} Heat sooner`;
+      const need = heatNeeded(geared, at);
+      const heat = need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor(geared, at))} Heat`;
+      return skill.cooldown > 0 ? `${heat} · ${skill.cooldown}s cooldown` : heat;
+    };
+    const skillTip = (skill: SkillDef, note: string): Tip => {
+      const at = gear.skills.indexOf(skill.id);
+      return { title: skill.name, meta: `${at >= 0 ? `On ${SLOT_KEYS[at]} · ` : ''}${costOf(skill, at)}`, text: skill.desc, note };
+    };
+    const gemTip = (gem: GemDef, note: string): Tip => {
+      const { owned, used } = counts[gem.id];
+      const heat = gem.heat >= 2 ? 'Costs twice the Heat' : `+${Math.round((gem.heat - 1) * 100)}% Heat`;
+      return {
+        title: `${gem.name} gem`,
+        meta: `${heat} · ${Math.max(0, owned - used)} of ${owned} free`,
+        text: gem.desc,
+        fits: gear.skills.map((id) => getSkill(id)!).filter((skill) => gemFits(gem, skill)),
+        note,
+      };
     };
 
-    const tabs = document.createElement('div');
-    tabs.className = 'altar-tabs';
+    const tabs = el('div', 'altar-tabs');
     const free = mastery.points - mastery.taken.length;
-    for (const [id, label] of [['skills', mastery.choices.length ? 'Skills · Unlock!' : 'Skills'], ['passives', free > 0 ? `Passives · ${free} to spend` : 'Passives']] as const) {
-      const btn = button(`altar-tab-${id}`, `altar-tab${tab === id ? ' is-picked' : ''}`, label, id === 'skills' ? HINT : 'Take a branch from the top down. Click a taken one to give it back, free.', () => {
+    const tabNames = [
+      ['skills', mastery.choices.length ? 'Skills · Unlock!' : 'Skills'],
+      ['passives', free > 0 ? `Passives · ${free} to spend` : 'Passives'],
+    ] as const;
+    for (const [id, label] of tabNames) {
+      const btn = button(`altar-tab-${id}`, `altar-tab${tab === id ? ' is-picked' : ''}`, label, null, () => {
         tab = id;
-        about = id === 'skills' ? HINT : 'Take a branch from the top down. Click a taken one to give it back, free.';
         draw(`altar-tab-${id}`);
       });
       btn.textContent = label;
       btn.setAttribute('aria-pressed', String(tab === id));
       tabs.appendChild(btn);
     }
-    panel.appendChild(tabs);
-    const done = () => panel.appendChild(createScreenButton(sound, { id: 'btn-hub-done', label: 'Done (Esc)', variant: 'primary', isBack: true, onClick: onClose }));
-    const focus = () =>
+
+    const body = el('div', 'altar-body');
+    const done = createScreenButton(sound, { id: 'btn-hub-done', label: 'Done (Esc)', variant: 'primary', isBack: true, onClick: onClose });
+    panel.append(tabs, body, done, card);
+    const settle = () => {
+      body.scrollTop = scrolled;
       queueMicrotask(() => {
         document.getElementById(focusId ?? 'btn-hub-done')?.focus({ preventScroll: true });
-        say(about);
+        refused = '';
       });
+    };
 
     if (tab === 'passives') {
-      const tree = document.createElement('div');
-      tree.className = 'altar-tree';
+      const tree = el('div', 'altar-tree');
       for (const branch of PASSIVES[hero]) {
-        const column = document.createElement('div');
-        column.className = 'altar-branch';
-        const heading = document.createElement('h3');
-        heading.className = 'gear-slot-title';
-        heading.textContent = branch.name;
-        column.appendChild(heading);
+        const column = el('div', 'altar-branch');
+        column.appendChild(el('h3', 'gear-slot-title', branch.name));
         branch.nodes.forEach((node, i) => {
           const has = mastery.taken.includes(node.id);
           const open = !has && free > 0 && (i === 0 || mastery.taken.includes(branch.nodes[i - 1].id));
           const last = i === branch.nodes.length - 1;
+          const note = has ? 'Taken. Click to give it back, free.' : open ? 'Click to take it.' : free > 0 ? 'Take the one above it first.' : 'No points to spend. Each mastery level gives one.';
           const btn = button(
             `altar-node-${node.id}`,
             `altar-node${has ? ' is-taken' : open ? ' is-open' : ''}${last ? ' is-last' : ''}`,
             `${node.name}${has ? ', taken' : ''}`,
-            `${node.name}: ${node.desc}`,
+            () => ({ title: node.name, meta: last ? `${branch.name} · Last node` : branch.name, text: node.desc, note }),
             () => {
-              if (engine.togglePassive(node.id)) about = has ? `${node.name} given back.` : `${node.name}: ${node.desc}`;
-              else {
-                about = free > 0 ? 'Take the one above it first.' : 'No points to spend. Each mastery level gives one.';
+              if (!engine.togglePassive(node.id)) {
+                refused = note;
                 sound.uiBack();
               }
               draw(`altar-node-${node.id}`);
             }
           );
-          btn.textContent = node.name;
+          btn.appendChild(createPixelIcon(passiveIcon(node.icon), 'altar-node-icon'));
           btn.setAttribute('aria-pressed', String(has));
           column.appendChild(btn);
         });
         tree.appendChild(column);
       }
-      panel.append(tree, info);
-      done();
-      focus();
+      body.appendChild(tree);
+      settle();
       return;
     }
 
-    panel.append(slots, info);
-    const skillTray = section('Skills');
+    // The four keys.
+    const slots = el('div', 'altar-slots');
+    gear.skills.forEach((id, slot) => {
+      const skill = getSkill(id)!;
+      const tile = button(
+        `altar-slot-${slot}`,
+        `altar-slot${slot === picked.slot ? ' is-picked' : ''}`,
+        `${SLOT_KEYS[slot]}: ${skill.name}`,
+        () => skillTip(skill, 'Click to change its gems.'),
+        () => {
+          picked = { slot, socket: freeSocket(slot) };
+          draw(`altar-slot-${slot}`);
+        }
+      );
+      tile.setAttribute('aria-pressed', String(slot === picked.slot));
+      const pips = el('span', 'altar-pips');
+      for (let socket = 0; socket < SOCKETS; socket++) {
+        const gem = getGem(gear.gems[slot][socket]);
+        pips.appendChild(gem ? createPixelIcon(gemIcon(gem), 'altar-pip') : el('span', 'altar-pip is-empty'));
+      }
+      tile.append(el('span', 'altar-key', SLOT_KEYS[slot]), createPixelIcon(skillIcon(skill), 'altar-icon'), pips);
+      draggable(tile, 'skill', id);
+      dropzone(tile, ['skill', 'gem'], (dropId, kind) => (kind === 'skill' ? putSkill(slot, dropId, tile.id) : putGem(slot, freeSocket(slot), dropId, tile.id)));
+      slots.appendChild(tile);
+    });
+    body.appendChild(slots);
+
+    // The chosen one, with its sockets.
+    const slot = picked.slot;
+    const current = getSkill(gear.skills[slot])!;
+    const chosen = el('div', 'altar-chosen');
+    const words = el('div', 'altar-chosen-words');
+    words.append(el('div', 'altar-chosen-name', current.name), el('div', 'altar-chosen-cost', costOf(current, slot)));
+    const head = el('div', 'altar-chosen-head');
+    head.append(createPixelIcon(skillIcon(current), 'altar-chosen-icon'), words);
+    const sockets = el('div', 'altar-sockets');
+    for (let socket = 0; socket < SOCKETS; socket++) {
+      const gem = getGem(gear.gems[slot][socket]);
+      const hole = button(
+        `altar-socket-${slot}-${socket}`,
+        `altar-socket${gem ? ' is-filled' : ''}${socket === picked.socket ? ' is-picked' : ''}`,
+        gem ? `${gem.name}: take out of ${current.name}` : `Empty socket in ${current.name}`,
+        () => (gem ? gemTip(gem, 'Click to take it out.') : { title: 'Empty socket', text: 'Click a gem below, or drag one here.' }),
+        () => {
+          picked = { slot, socket };
+          if (gem) engine.socketGem(current.id, socket, undefined);
+          draw(`altar-socket-${slot}-${socket}`);
+        }
+      );
+      if (gem) {
+        hole.appendChild(createPixelIcon(gemIcon(gem), 'altar-gem'));
+        draggable(hole, 'gem', gem.id);
+      }
+      dropzone(hole, ['gem'], (gemId) => putGem(slot, socket, gemId, hole.id));
+      sockets.appendChild(hole);
+    }
+    const aura = current.kind === 'aura';
+    const tryIt = button(`altar-try-${slot}`, 'altar-try', `Try ${current.name}`, null, () => {
+      engine.input.casts |= 1 << slot;
+    });
+    tryIt.textContent = aura ? 'On/off' : 'Try';
+    sockets.appendChild(tryIt);
+    chosen.append(head, el('p', 'altar-chosen-desc', current.desc), sockets);
+    dropzone(chosen, ['gem'], (gemId) => putGem(slot, freeSocket(slot), gemId, `altar-socket-${slot}-${freeSocket(slot)}`));
+    body.appendChild(chosen);
+
+    const tray = (title: string, empty: string): HTMLElement => {
+      body.appendChild(el('h3', 'gear-slot-title', title));
+      const grid = el('div', 'altar-tray');
+      if (empty) grid.appendChild(el('p', 'altar-empty', empty));
+      body.appendChild(grid);
+      return grid;
+    };
+
+    // Only what has been found.
+    const owned = GEMS.filter((gem) => counts[gem.id].owned > 0);
+    const gemTray = tray('Your gems', owned.length ? '' : 'None yet. Elites, seal bearers, tombs and bosses drop them.');
+    for (const gem of owned) {
+      const { owned: have, used } = counts[gem.id];
+      const fits = gemFits(gem, current);
+      const tile = button(
+        `altar-gem-${gem.id}`,
+        `altar-tile${fits ? '' : ' is-unfit'}`,
+        `${gem.name}, ${have - used} of ${have} free`,
+        () => gemTip(gem, gear.gems[slot].includes(gem.id) ? `Already in ${current.name}.` : fits ? `Click to put it in ${current.name}.` : `Doesn't fit ${current.name}.`),
+        () => putGem(slot, picked.socket, gem.id)
+      );
+      tile.append(createPixelIcon(gemIcon(gem), 'altar-gem'), el('span', 'altar-badge', String(Math.max(0, have - used))));
+      draggable(tile, 'gem', gem.id);
+      gemTray.appendChild(tile);
+    }
+
+    const skillTray = tray(mastery.choices.length ? 'Your skills · pick a new one' : 'Your skills', '');
     for (const skill of skillsFor(hero)) {
-      const at = gear.skills.indexOf(skill.id);
       const open = mastery.isUnlocked(skill.id);
       const choice = mastery.choices.includes(skill.id);
-      const note = open ? '' : choice ? ' Click to unlock it.' : ' Locked: mastery levels unlock skills.';
+      if (!open && !choice) continue;
+      const at = gear.skills.indexOf(skill.id);
       const tile = button(
         `altar-skill-${skill.id}`,
-        `altar-tile${at >= 0 ? ' is-used' : open ? '' : choice ? ' is-choice' : ' is-missing'}`,
+        `altar-tile${at >= 0 ? ' is-used' : open ? '' : ' is-choice'}`,
         `${skill.name}${open ? '' : ', locked'}`,
-        `${skill.name}: ${skill.desc}${note}`,
+        () => skillTip(skill, !open ? 'Click to unlock it.' : at === slot ? '' : `Click to put it on ${SLOT_KEYS[slot]}.`),
         () => {
-          if (open) return putSkill(picked.slot, skill.id);
+          if (open) return putSkill(slot, skill.id);
           if (!engine.unlockSkill(skill.id)) return sound.uiBack();
-          about = `${skill.name} unlocked.`;
           draw(`altar-skill-${skill.id}`);
         }
       );
       tile.appendChild(createPixelIcon(skillIcon(skill), 'altar-icon'));
-      tile.appendChild(tileName(skill.name));
-      if (at >= 0) tile.append(badge(SLOT_KEYS[at]));
-      else if (!open) tile.append(badge(choice ? 'NEW' : 'LOCK'));
+      if (at >= 0) tile.appendChild(el('span', 'altar-badge', SLOT_KEYS[at]));
+      else if (!open) tile.appendChild(el('span', 'altar-badge', 'NEW'));
       if (open) draggable(tile, 'skill', skill.id);
       skillTray.appendChild(tile);
     }
-    const gemTray = section('Gems');
-    for (const gem of GEMS) {
-      const { owned, used } = counts[gem.id];
-      const fits = gemFits(gem, current);
-      const note = owned === 0 ? ' Not found yet: every finished mission gives a gem.' : fits ? '' : ` Doesn't fit ${current.name}.`;
-      const tile = button(`altar-gem-${gem.id}`, `altar-tile${owned === 0 ? ' is-missing' : fits ? '' : ' is-unfit'}`, `${gem.name}, ${owned - used} of ${owned} free`, `${gem.name}: ${gem.desc}${note}`, () => {
-        if (owned > 0) putGem(picked.slot, picked.socket, gem.id);
-      });
-      tile.appendChild(createPixelIcon(gemIcon(gem), 'altar-gem'));
-      tile.appendChild(tileName(gem.name));
-      if (owned > 0) {
-        tile.append(badge(`${Math.max(0, owned - used)}/${owned}`));
-        draggable(tile, 'gem', gem.id);
-      }
-      gemTray.appendChild(tile);
-    }
-
-    done();
-    focus();
+    settle();
   };
   draw();
   return panel;
 }
 
-function tileName(text: string): HTMLElement {
-  const el = document.createElement('span');
-  el.className = 'altar-tile-name';
-  el.textContent = text;
-  return el;
-}
-
-function badge(text: string): HTMLElement {
-  const el = document.createElement('span');
-  el.className = 'altar-badge';
-  el.textContent = text;
-  return el;
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
 }

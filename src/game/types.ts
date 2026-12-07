@@ -162,6 +162,8 @@ export interface Player {
   gear: Gear;
   /** Items dropped for this hero so far. Each player's own game decides what they are. */
   finds: number;
+  /** Gems dropped for this hero this run, counted like `finds`. */
+  gemFinds: number;
   /** Run time at which Warden's Plate can block again. */
   wardAt: number;
   heat: number;
@@ -540,7 +542,7 @@ export interface BossIntroState {
   bossY: number;
 }
 
-export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard';
+export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard' | 'gem';
 
 export interface Pickup {
   id: number;

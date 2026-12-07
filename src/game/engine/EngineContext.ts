@@ -118,6 +118,8 @@ export interface EngineHost {
   saveRecords(wonRun?: boolean): void;
   checkPartyWipe(): void;
   pushSnapshotNow(): void;
+  /** Takes the items and gems dropped for this player since it last looked. */
+  takeFinds(): void;
   startNewRun(): void;
   startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;
   initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;

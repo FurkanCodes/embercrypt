@@ -260,13 +260,14 @@ export function updatePickups(host: EngineHost, dt: number): void {
     // Nobody can walk to what fell over a drop, so it comes from further away.
     // Gold and Ember Shards auto-collect from far away so players never backtrack for currency.
     const overDrop = host.room.tiles[Math.floor(item.y / TILE_SIZE)]?.[Math.floor(item.x / TILE_SIZE)] === 'chasm';
+    const farPull = item.kind === 'gold' || item.kind === 'shard' || item.kind === 'gem';
     const baseReach =
-      item.kind === 'gold' || item.kind === 'shard'
+      farPull
         ? Math.max(140, picker.stats.magnetRadius)
         : picker.stats.magnetRadius;
     const reach = overDrop ? Math.max(200, baseReach) : baseReach;
     if (dist < reach || host.room.cleared) {
-      const pullSpeed = host.room.cleared ? 295 : item.kind === 'gold' || item.kind === 'shard' ? 210 : 155;
+      const pullSpeed = host.room.cleared ? 295 : farPull ? 210 : 155;
       if (dist > 0.01) {
         item.vx = (dx / dist) * pullSpeed;
         item.vy = (dy / dist) * pullSpeed;
@@ -300,6 +301,10 @@ export function updatePickups(host: EngineHost, dt: number): void {
           pl.score += item.value * 25;
         }
         host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value} SHARD`, PALETTE.EMBER_BRIGHT);
+      } else if (item.kind === 'gem') {
+        host.emitSfx('levelUp', picker);
+        for (const pl of host.players) pl.gemFinds += item.value;
+        host.spawnFloatingText(picker.x, picker.y - 12, 'GEM', '#c9a7ff');
       } else if (item.kind === 'heart') {
         host.emitSfx('pickupHeart', picker);
         let receiver = picker;

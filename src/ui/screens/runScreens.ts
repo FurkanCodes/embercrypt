@@ -396,22 +396,24 @@ function buildMastery({ xp, from, to, rewards }: MasteryGain): HTMLElement {
   return box;
 }
 
-function buildGemFound({ gem, isNew, shards }: GemFind): HTMLElement {
+function buildGemsFound(found: GemFind[]): HTMLElement {
   const box = document.createElement('div');
   box.className = 'finds';
   const title = document.createElement('h3');
   title.className = 'gear-slot-title';
-  title.textContent = 'Gem for finishing';
+  title.textContent = 'Gems found';
   const strip = document.createElement('div');
   strip.className = 'pause-relics';
-  const chip = document.createElement('span');
-  chip.className = 'pause-relic-chip';
-  chip.appendChild(createPixelIcon(gemIcon(gem)));
-  const text = document.createElement('span');
-  const gain = shards > 0 ? `You have enough, so +${shards} Ember Shards` : isNew ? `New · ${gem.desc}` : 'One more copy';
-  text.textContent = `${gem.name} · ${gain}`;
-  chip.appendChild(text);
-  strip.appendChild(chip);
+  for (const { gem, isNew, shards } of found) {
+    const chip = document.createElement('span');
+    chip.className = 'pause-relic-chip';
+    chip.appendChild(createPixelIcon(gemIcon(gem)));
+    const text = document.createElement('span');
+    const gain = shards > 0 ? `Enough already: +${shards} Ember Shards` : isNew ? `New · ${gem.desc}` : 'One more copy';
+    text.textContent = `${gem.name} · ${gain}`;
+    chip.appendChild(text);
+    strip.appendChild(chip);
+  }
   box.append(title, strip);
   return box;
 }
@@ -458,7 +460,7 @@ function buildRunSummaryPanel(
     );
   }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
-  if (ctx.engine.gemFound) panel.appendChild(buildGemFound(ctx.engine.gemFound));
+  if (ctx.engine.gemsFound.length > 0) panel.appendChild(buildGemsFound(ctx.engine.gemsFound));
   if (ctx.engine.masteryGain) panel.appendChild(buildMastery(ctx.engine.masteryGain));
 
   const actions = document.createElement('div');

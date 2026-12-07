@@ -1,3 +1,5 @@
+import { getGem } from './skills/gems';
+import { gemIcon } from './skills/icons';
 import * as THREE from 'three';
 import type { Enemy, ProjectileStyle } from './types';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -995,7 +997,9 @@ export class ThreeHD2DRenderer {
             ? this.sprites.coin
             : item.kind === 'shard'
               ? this.sprites.emberShard
-              : this.sprites.heartFull;
+              : item.kind === 'gem'
+                ? gemIcon(getGem('echo')!)
+                : this.sprites.heartFull;
       const glowCol =
         item.kind === 'xp'
           ? PALETTE.CYAN
@@ -1003,26 +1007,30 @@ export class ThreeHD2DRenderer {
             ? PALETTE.GOLD
             : item.kind === 'shard'
               ? PALETTE.EMBER_BRIGHT
-              : PALETTE.CRIMSON;
+              : item.kind === 'gem'
+                ? '#c9a7ff'
+                : PALETTE.CRIMSON;
+      // A gem is rare enough to be worth spotting across the room.
+      const rare = item.kind === 'gem';
       this.fxPool.acquire({
         tex: glowTex,
         x: item.x,
         y: 0.14,
         z: item.y,
-        w: 14,
-        h: 14,
+        w: rare ? 20 + Math.sin(item.bobPhase) * 3 : 14,
+        h: rare ? 20 + Math.sin(item.bobPhase) * 3 : 14,
         color: glowCol,
-        alpha: 0.42,
+        alpha: rare ? 0.55 : 0.42,
         additive: true,
         rotX: -Math.PI / 2,
       });
       this.billboardPool.acquire({
         tex: this.texCache.get(img),
         x: item.x,
-        y: bobY,
+        y: bobY + (rare ? 6 : 0),
         z: item.y,
-        w: img.width,
-        h: img.height,
+        w: img.width * (rare ? 1.5 : 1),
+        h: img.height * (rare ? 1.5 : 1),
         castShadow: false,
       });
     }

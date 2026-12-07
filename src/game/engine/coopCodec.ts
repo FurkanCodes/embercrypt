@@ -22,7 +22,7 @@ export function isNearPlayer(room: RoomState, p: Vec2, at: Vec2): boolean {
 
 const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade'];
 const STATES: EnemyState[] = ['spawning', 'chase', 'windup', 'attack', 'recover'];
-const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'shard'];
+const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'shard', 'gem'];
 const STYLES: (ProjectileStyle | undefined)[] = [
   undefined,
   'wand',
@@ -329,6 +329,7 @@ export function packMember(p: Player): PartyMember {
     weaponId: p.weaponId,
     gear: p.gear,
     finds: p.finds,
+    gemFinds: p.gemFinds,
     maxDashCharges: p.maxDashCharges,
     dashCooldown: p.stats.dashCooldown,
     lightRadiusMult: p.stats.lightRadiusMult,

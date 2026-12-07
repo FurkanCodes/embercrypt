@@ -82,6 +82,7 @@ export function createInitialPlayer(
     weaponId,
     gear,
     finds: 0,
+    gemFinds: 0,
     wardAt: 0,
     heat: 0,
     burnoutTimer: 0,

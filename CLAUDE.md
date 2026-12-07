@@ -21,7 +21,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Pace, difficulty, prices, drops, mastery | `balance.ts` (change numbers here, not in the code), `missionLog.ts` |
 | Mastery and passive trees | `mastery.ts` (levels), `passives.ts` (nodes; never rename a branch or reorder it), `engine/passiveEffects.ts` (last nodes), rewards and unlocks in `stash.ts`. `?unlock` opens everything for testing |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
-| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills and gems) |
+| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills, gems and passives; icons in `src/ui/passiveIcons.ts`) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
 | Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
 | Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |
@@ -95,7 +95,8 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - A cast carries a `boost`. `slam` and `throwShot` apply it for you; anything else a skill leaves in the world must keep it and call `landGems`.
 - Never rename a gem's id. They travel as `gear.gems`, by slot. `p.cooldowns` is the time until all charges are back; ask `waitFor` if a skill is ready.
 - Skill relics (`skills/relics.ts`) have made-up ids like `gem:scorch:fireball`, and one of every three choices is one.
-- Sockets are filled at the Ember Altar in the hub (`altarScreen.ts`). The skeletons there are `dummy` enemies.
+- Sockets are filled at the Ember Altar in the hub (`altarScreen.ts`). The skeletons there are `dummy` enemies. The altar shows only gems and skills the player has; details are on hover cards.
+- Gems are found in the world (`dropGems` in `engine/loot.ts`, chances in `DROPS.gems`). Like items, the host counts (`Player.gemFinds`) and each player's own game picks. They are never lost; call `sweepGems` before anything clears the floor.
 
 ## Hordes
 - An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.

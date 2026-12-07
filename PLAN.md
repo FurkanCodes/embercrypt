@@ -86,7 +86,7 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 - Two sockets per skill. Each gem makes its skill cost more Heat. A gem fits only skills it makes sense on.
 - First ten: Split, Echo, Widen, Vacuum, Scorch, Frost, Storm, Reserve, Soulfeed, Overburn.
 - No ranks. A copy fills one socket per hero; after four copies, extras become Ember Shards.
-- Until the loot table is designed, finishing a mission gives one gem on top of the items.
+- Gems are found in the world: bosses and surviving a Last Stand always give one; seal bearers, elites and side-path tombs sometimes do (2026-12-08).
 
 **Mastery**
 - Each hero has a permanent level, earned in missions (failed ones count half). About 25 missions to reach 12.
@@ -112,6 +112,13 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 5. The owner's video skills, then the loot table.
 
 Done before part 3: the nine backup skills (Emberstep, Powder Trail, Chain Hook, Sunfall, Dawn Banner, Rime Aura, Zeal Aura, Ash Skin, Blood Pact), and painted fire for every skill and gem.
+
+### Next: elements and skill forms (agreed 2026-12-08)
+Each part is its own branch; the owner plays each before the next starts.
+1. New Ember Altar and gem drops (built).
+2. Elements, resistances by place, three reactions, six new gems.
+3. Skill forms (three per skill, opened by using it), starting with Pyre Pillar.
+4. The other Mage forms.
 
 ### 5. Staying power
 - Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.

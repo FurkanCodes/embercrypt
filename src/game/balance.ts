@@ -65,6 +65,8 @@ export const DROPS = {
   shards: { huntBoss: 4, boss: 5, champion: 2, elite: 1, eliteChance: 0.5 },
   /** Items each player gets. A mission should give 3-6. */
   items: { huntBoss: 1, boss: 2, champion: 1 },
+  /** Gems each player gets, about 1.5 in a won hunt. Bosses and dawn always give one. */
+  gems: { boss: 1, dawn: 1, championChance: 0.1 / PACE, eliteChance: 0.008 / PACE, tombChance: 0.1 / PACE },
   /** The prize at the end of an area's side path. */
   tomb: { coins: 3, gold: 4, shards: 2, hearts: 2, itemChance: 0.35 },
 };
