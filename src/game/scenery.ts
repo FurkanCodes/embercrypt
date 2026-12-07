@@ -2,6 +2,9 @@ import { PALETTE } from './palette';
 import type { Scenery, SceneryKind, TileKind } from './types';
 
 const TILE = 16;
+/** Deep enough that a room full of mushrooms doesn't wash out. */
+const SPORE = '#1fa596';
+const LAMP = '#e0863a';
 
 export interface SceneryLight {
   color: string;
@@ -16,6 +19,8 @@ export interface SceneryDef {
   solid: boolean;
   /** Hangs on the south face of a wall. */
   wall?: boolean;
+  /** Water pours down its front. */
+  pours?: boolean;
   light?: SceneryLight;
 }
 
@@ -40,6 +45,23 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   banner: { tiles: 1, solid: false, wall: true },
   chains: { tiles: 1, solid: false, wall: true },
   moonbeam: { tiles: 1, solid: false },
+  glowcaps: { tiles: 1, solid: false, light: { color: SPORE, r: 30 } },
+  giant_cap: { tiles: 1, solid: true, light: { color: SPORE, r: 48 } },
+  wall_caps: { tiles: 1, solid: false, wall: true, light: { color: SPORE, r: 28 } },
+  minecart: { tiles: 2, solid: true },
+  mine_post: { tiles: 1, solid: true },
+  crystals: { tiles: 1, solid: true, light: { color: PALETTE.VIOLET, r: 40 } },
+  lantern: { tiles: 1, solid: true, light: { color: LAMP, r: 40 } },
+  ribcage: { tiles: 2, solid: true },
+  coffin: { tiles: 1, solid: true },
+  tools: { tiles: 1, solid: false },
+  waterfall: { tiles: 1, solid: false, wall: true, pours: true },
+  roots: { tiles: 1, solid: false, wall: true },
+  root_knot: { tiles: 1, solid: true },
+  saint: { tiles: 1, solid: true },
+  boat: { tiles: 2, solid: true },
+  boulders: { tiles: 1, solid: false },
+  stalagmite: { tiles: 1, solid: true },
 };
 
 /** [kind, column, row]; for wall pieces, the wall's own row. */

@@ -1,8 +1,9 @@
-import { BROKEN, MOSAIC, SOIL } from '../floorKinds';
+import { BROKEN, CARPET, MOSAIC, SOIL } from '../floorKinds';
 import { generateNormalMap } from '../normalMap';
+import { BIOMES } from '../palette';
 import { hash } from './emberStamps';
 import { BONE, DARK, FACE_H, GOLD, IRON, MasonryDrawings, MOSS, Px, RED, S, SceneryDrawings, WOOD } from './pixelArt';
-import type { FloorTileArt, ThemeDrawings } from './themeArt';
+import type { FloorTileArt, JoinedTile, ThemeDrawings } from './themeArt';
 
 function tombstone(p: Px, seed: number): void {
   p.wear(seed, 10, S[2]);
@@ -312,9 +313,33 @@ function buildFloorTiles(slab: HTMLCanvasElement): Record<number, FloorTileArt> 
   };
 }
 
+/** Carpet tiles join up; a gold hem runs along every open edge. */
+const carpet: JoinedTile = (ctx, x, y, joins) => {
+  const { carpetA, carpetB } = BIOMES.crypt;
+  ctx.fillStyle = carpetB;
+  ctx.fillRect(x, y, 32, 32);
+  ctx.fillStyle = carpetA;
+  for (const [dx, dy] of [[8, 8], [24, 24]]) {
+    ctx.fillRect(x + dx - 1, y + dy - 3, 2, 6);
+    ctx.fillRect(x + dx - 3, y + dy - 1, 6, 2);
+  }
+  for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    if (joins(dr, dc)) continue;
+    const band = (from: number, size: number, color: string) => {
+      ctx.fillStyle = color;
+      const bx = dc === 1 ? 32 - from - size : dc ? from : 0;
+      const by = dr === 1 ? 32 - from - size : dr ? from : 0;
+      ctx.fillRect(x + bx, y + by, dc ? size : 32, dr ? size : 32);
+    };
+    band(0, 8, carpetA);
+    band(3, 2, GOLD[0]);
+  }
+};
+
 export const CRYPT_ART: ThemeDrawings = {
   scenery: SCENERY_ART,
   masonry: MASONRY,
   floorTiles: buildFloorTiles,
+  joinedTiles: { [CARPET]: carpet },
   skylight: '#7f9dff',
 };

@@ -1,4 +1,4 @@
-import type { Cell, LevelKit, LevelRoom, Piece, PieceDef, TileDef } from './levelKit';
+import { Cell, LevelKit, LevelRoom, Piece, PieceDef, themedTile, TileDef } from './levelKit';
 
 /** One colour per wave, told apart by number as well. */
 export const WAVE_COLORS = ['#4deeea', '#ff8c38', '#c77dff', '#7ee081', '#ff949e'];
@@ -16,7 +16,8 @@ export class RoomMap {
   public readonly canvas = document.createElement('canvas');
   private readonly ctx = this.canvas.getContext('2d')!;
   private readonly pieces: Map<string, PieceDef>;
-  private readonly tiles: Map<string, TileDef>;
+  /** Tiles by theme, then code. */
+  private readonly tiles: Map<string, Map<string, TileDef>>;
   /** Size of a tile in canvas pixels, and where the map starts. */
   private size = 16;
   private left = 0;
@@ -24,7 +25,9 @@ export class RoomMap {
 
   constructor(private readonly kit: LevelKit) {
     this.pieces = new Map(kit.pieces.map((p) => [p.id, p]));
-    this.tiles = new Map(kit.tiles.map((t) => [t.code, t]));
+    this.tiles = new Map(
+      kit.themes.map((theme) => [theme.id, new Map(kit.tiles.map((t) => [t.code, themedTile(t, theme)]))])
+    );
   }
 
   public resize(w: number, h: number): void {
@@ -53,7 +56,8 @@ export class RoomMap {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.translate(this.left, this.top);
     ctx.imageSmoothingEnabled = false;
-    room.rows.forEach((row, r) => [...row].forEach((ch, c) => this.drawTile(ch, c, r)));
+    const tiles = this.tiles.get(room.theme);
+    room.rows.forEach((row, r) => [...row].forEach((ch, c) => this.drawTile(tiles?.get(ch), c, r)));
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
     for (let c = 1; c < this.kit.cols; c++) ctx.fillRect(c * size, 0, 1, this.kit.rows * size);
@@ -76,8 +80,7 @@ export class RoomMap {
     for (const [c, r] of overlay.hover) ctx.fillRect(c * size, r * size, size, size);
   }
 
-  private drawTile(code: string, c: number, r: number): void {
-    const tile = this.tiles.get(code);
+  private drawTile(tile: TileDef | undefined, c: number, r: number): void {
     if (tile) drawTileSwatch(this.ctx, tile, c * this.size, r * this.size, this.size, (c + r) % 2 === 1);
   }
 

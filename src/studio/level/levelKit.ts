@@ -61,9 +61,16 @@ export interface ThemeDef {
   id: string;
   label: string;
   tiles: string[];
+  /** Tiles that look different in this theme, by code. */
+  tileLooks?: Record<string, Partial<TileDef>>;
   pieces: string[];
   /** Shown when the theme has something missing or unusual. */
   note?: string;
+}
+
+/** A tile as it looks in a theme. */
+export function themedTile(tile: TileDef, theme?: ThemeDef): TileDef {
+  return { ...tile, ...theme?.tileLooks?.[tile.code] };
 }
 
 export interface UseDef {

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { BIOMES, PALETTE } from '../palette';
-import { CARPET } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { BiomeId, RoomState } from '../types';
-import { getThemeFloor } from './themeArt';
+import { getJoinedTile, getThemeFloor } from './themeArt';
 
 export interface BiomeLightSpot {
   x: number;
@@ -12,6 +11,9 @@ export interface BiomeLightSpot {
   color: string;
   r: number;
 }
+
+/** Tiles with visible floor. Scenery stands on 'block'. */
+const WALKED = new Set<string>(['floor', 'block']);
 
 export class ThreeTextureCache {
   private readonly colorMap = new WeakMap<HTMLCanvasElement, THREE.CanvasTexture>();
@@ -220,32 +222,6 @@ export class ThreeTextureCache {
   }
 }
 
-/** Carpet tiles join up; a gold hem runs along every open edge. */
-function drawCarpet(ctx: CanvasRenderingContext2D, room: RoomState, r: number, c: number): void {
-  const { carpetA, carpetB } = BIOMES[room.biome];
-  const x = c * 32;
-  const y = r * 32;
-  const joins = (dr: number, dc: number) => room.floorVariants[r + dr]?.[c + dc] === CARPET;
-  ctx.fillStyle = carpetB;
-  ctx.fillRect(x, y, 32, 32);
-  ctx.fillStyle = carpetA;
-  for (const [dx, dy] of [[8, 8], [24, 24]]) {
-    ctx.fillRect(x + dx - 1, y + dy - 3, 2, 6);
-    ctx.fillRect(x + dx - 3, y + dy - 1, 6, 2);
-  }
-  for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-    if (joins(dr, dc)) continue;
-    const band = (from: number, size: number, color: string) => {
-      ctx.fillStyle = color;
-      const bx = dc === 1 ? 32 - from - size : dc ? from : 0;
-      const by = dr === 1 ? 32 - from - size : dr ? from : 0;
-      ctx.fillRect(x + bx, y + by, dc ? size : 32, dr ? size : 32);
-    };
-    band(0, 8, carpetA);
-    band(3, 2, PALETTE.GOLD_DARK);
-  }
-}
-
 export function bakeHD2DRoomSurfaces(
   room: RoomState,
   sprites: SpriteBank,
@@ -316,7 +292,12 @@ export function bakeHD2DRoomSurfaces(
         const v = variant % floorSet.length;
         actx.drawImage(special?.color ?? floorSet[v], px, py);
         nctx.drawImage(special?.normal ?? floorNormSet[v], px, py);
-        if (themeTiles && variant === CARPET) drawCarpet(actx, room, r, c);
+        getJoinedTile(room.biome, variant)?.(actx, px, py, (dr, dc) => {
+          const r2 = r + dr;
+          const c2 = c + dc;
+          const next = room.tiles[r2]?.[c2];
+          return next === 'bridge' || (WALKED.has(next) && room.floorVariants[r2][c2] === variant);
+        });
         mctx.fillStyle = '#241f36';
         mctx.fillRect(c, r, 1, 1);
       }
@@ -333,42 +314,7 @@ export function bakeHD2DRoomSurfaces(
     return false;
   };
 
-  if (room.biome === 'catacombs') {
-    for (const [px, py, pw, ph] of [
-      [240, 148, 28, 12],
-      [610, 380, 30, 14],
-      [340, 396, 24, 10],
-      [560, 160, 24, 11],
-    ]) {
-      const c = Math.floor(px / TILE_SIZE);
-      const r = Math.floor(py / TILE_SIZE);
-      if (room.tiles[r]?.[c] !== 'floor') continue;
-      actx.fillStyle = 'rgba(20, 56, 68, 0.72)';
-      actx.beginPath();
-      actx.ellipse(px * 2, py * 2, pw * 2, ph * 2, 0, 0, Math.PI * 2);
-      actx.fill();
-      actx.fillStyle = 'rgba(77, 238, 234, 0.24)';
-      actx.fillRect(px * 2 - Math.round(pw * 0.8), py * 2 - 4, pw, 2);
-    }
-    for (const [mx, my] of [
-      [180, 108],
-      [660, 120],
-      [192, 412],
-      [640, 408],
-    ]) {
-      drawIfFloor(sprites.mossPatch, mx, my);
-    }
-    for (const [sx, sy] of [
-      [210, 184],
-      [632, 340],
-      [356, 92],
-      [516, 428],
-    ]) {
-      if (drawIfFloor(sprites.mushroomCluster, sx, sy)) {
-        lightSpots.push({ x: sx + 6, y: sy + 3, color: PALETTE.CYAN, r: 24 });
-      }
-    }
-  } else if (room.biome === 'sanctum') {
+  if (room.biome === 'sanctum') {
     for (const [lx, ly] of [
       [216, 132],
       [612, 138],

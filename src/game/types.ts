@@ -479,7 +479,24 @@ export type SceneryKind =
   | 'rubble'
   | 'banner'
   | 'chains'
-  | 'moonbeam';
+  | 'moonbeam'
+  | 'glowcaps'
+  | 'giant_cap'
+  | 'wall_caps'
+  | 'minecart'
+  | 'mine_post'
+  | 'crystals'
+  | 'lantern'
+  | 'ribcage'
+  | 'coffin'
+  | 'tools'
+  | 'waterfall'
+  | 'roots'
+  | 'root_knot'
+  | 'saint'
+  | 'boat'
+  | 'boulders'
+  | 'stalagmite';
 
 /** Furniture that never changes during a fight, unlike a Prop. */
 export interface Scenery {

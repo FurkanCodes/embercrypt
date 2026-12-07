@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WATER } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
 import type { RoomState } from '../types';
@@ -126,7 +127,7 @@ function buildWalls(room: RoomState, uv: MasonryAtlas['uv']): QuadBatch {
 export interface ThemedRoomParts {
   pillars: Pillar3DRef[];
   lightSpots: BiomeLightSpot[];
-  /** Makes the candles flicker. */
+  /** Makes lights flicker and water move. */
   update: (time: number) => void;
 }
 
@@ -139,7 +140,7 @@ export function buildThemedRoom(
   geometries: THREE.BufferGeometry[],
   materials: THREE.Material[]
 ): ThemedRoomParts {
-  const { masonry, scenery, light } = art;
+  const { masonry, scenery, light, ripples } = art;
   const skylight = new THREE.Color(art.skylight);
   const addMesh = (batch: QuadBatch, material: THREE.Material, shadows: boolean) => {
     const geo = batch.build();
@@ -197,6 +198,15 @@ export function buildThemedRoom(
 
   const sprites = new QuadBatch();
   const glows = new QuadBatch();
+  const water = new QuadBatch();
+  const glint = skylight.clone().multiplyScalar(0.28);
+  for (let r = 0; r < room.rows; r++) {
+    for (let c = 0; c < room.cols; c++) {
+      if (room.floorVariants[r]?.[c] !== WATER || room.tiles[r][c] === 'wall') continue;
+      const at: Vec3 = [c * TILE_SIZE, 0.3, (r + 1) * TILE_SIZE];
+      water.add(at, [TILE_SIZE, 0, 0], [0, 0, -TILE_SIZE], ripples.pool(hash(r * 41 + c * 7)), glint);
+    }
+  }
   const lightSpots: BiomeLightSpot[] = [];
   const floorGlow = (x: number, z: number, rx: number, rz: number, color: THREE.Color) =>
     glows.add([x - rx, 0.4, z + rz], [rx * 2, 0, 0], [0, 0, -rz * 2], light.pool, color);
@@ -212,9 +222,12 @@ export function buildThemedRoom(
     const rect = scenery.rects[item.kind];
     if (!rect) continue;
     const { uv, w, h } = rect;
-    const y = def.wall ? (item.y === TILE_SIZE ? 10 : 2) : 0;
+    const y = def.wall && !def.pours ? (item.y === TILE_SIZE ? 10 : 2) : 0;
     const up: Vec3 = def.wall ? [0, h, 0] : [0, h * Math.cos(LEAN), -h * Math.sin(LEAN)];
     sprites.add([item.x - w / 2, y, item.y + (def.wall ? 0.4 : 0)], [w, 0, 0], up, uv);
+    if (def.pours) {
+      water.add([item.x - 4.5, 1, item.y + 0.6], [9, 0, 0], [0, 18, 0], ripples.fall, skylight.clone().multiplyScalar(0.6));
+    }
     if (def.light) {
       const { color, r } = def.light;
       lightSpots.push({ x: item.x, y: item.y + 4, color, r });
@@ -237,9 +250,10 @@ export function buildThemedRoom(
     materials.push(flames);
     addMesh(sprites, flames, true);
   }
-  if (!glows.empty) {
-    const glowMat = new THREE.MeshBasicMaterial({
-      map: cache.get(light.canvas),
+  const addLight = (batch: QuadBatch, map: THREE.Texture) => {
+    if (batch.empty) return;
+    const mat = new THREE.MeshBasicMaterial({
+      map,
       vertexColors: true,
       transparent: true,
       depthWrite: false,
@@ -248,15 +262,22 @@ export function buildThemedRoom(
       forceSinglePass: true,
       fog: false,
     });
-    materials.push(glowMat);
-    addMesh(glows, glowMat, false).renderOrder = 6;
-  }
+    materials.push(mat);
+    addMesh(batch, mat, false).renderOrder = 6;
+  };
+  const rippleMap = cache.get(ripples.canvas);
+  addLight(water, rippleMap);
+  addLight(glows, cache.get(light.canvas));
 
   return {
     pillars,
     lightSpots,
     update(time) {
-      if (flames) flames.emissiveIntensity = 1.5 + 0.3 * Math.sin(time * 13) + 0.2 * Math.sin(time * 31);
+      rippleMap.offset.x = (Math.floor(time * 5) % ripples.frames) / ripples.frames;
+      if (!flames) return;
+      flames.emissiveIntensity = art.slowGlow
+        ? 1.15 + 0.25 * Math.sin(time * 1.6)
+        : 1.5 + 0.3 * Math.sin(time * 13) + 0.2 * Math.sin(time * 31);
     },
   };
 }

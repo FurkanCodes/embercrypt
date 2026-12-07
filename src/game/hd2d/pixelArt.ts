@@ -13,6 +13,8 @@ export const MOSS = ['#1c3a30', '#2c5a42', '#478059'];
 export const GOLD = [PALETTE.GOLD_DARK, PALETTE.GOLD];
 /** Painted in these colours, a pixel glows by itself. */
 export const FLAME = ['#ff7b29', '#ffd166', '#fff3c4'];
+/** These glow too: two teals for mushrooms, two violets for crystals. */
+export const GLOW = ['#2fc9bb', '#9dfff0', '#a06bff', '#e2c8ff'];
 export const DARK = '#0c0914';
 
 /** A small pixel canvas. Everything here is drawn at two pixels per world unit. */
@@ -137,15 +139,15 @@ export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRend
   return [canvas, canvas.getContext('2d', { willReadFrequently: true })!];
 }
 
-/** A copy holding only the flame pixels. */
-function flamesOnly(src: HTMLCanvasElement): HTMLCanvasElement {
+/** A copy holding only the pixels that glow. */
+function glowOnly(src: HTMLCanvasElement): HTMLCanvasElement {
   const [out, ctx] = makeCanvas(src.width, src.height);
   ctx.drawImage(src, 0, 0);
   const img = ctx.getImageData(0, 0, out.width, out.height);
-  const flames = new Set(FLAME.map((hex) => parseInt(hex.slice(1), 16)));
+  const glowing = new Set([...FLAME, ...GLOW].map((hex) => parseInt(hex.slice(1), 16)));
   for (let i = 0; i < img.data.length; i += 4) {
     const [r, g, b] = img.data.subarray(i, i + 3);
-    if (!flames.has((r << 16) | (g << 8) | b)) img.data.fill(0, i, i + 3);
+    if (!glowing.has((r << 16) | (g << 8) | b)) img.data.fill(0, i, i + 3);
     img.data[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -177,7 +179,7 @@ export function buildSceneryAtlas(drawings: SceneryDrawings): SceneryAtlas {
     x += w + 2;
     rowH = Math.max(rowH, h);
   }
-  return { color, normal, glow: flamesOnly(color), rects };
+  return { color, normal, glow: glowOnly(color), rects };
 }
 export type MasonryPart =
   | 'brickA'
@@ -221,6 +223,42 @@ export function buildLightAtlas(): LightAtlas {
     }
   }
   return { canvas, pool: [0, 0, 0.5, 1], shaft: [0.5, 0, 1, 1] };
+}
+
+const RIPPLE_FRAMES = 4;
+const RIPPLE_ROWS = 4;
+
+export interface RippleAtlas {
+  canvas: HTMLCanvasElement;
+  frames: number;
+  /** Glints for still water. */
+  pool: (pick: number) => AtlasRect['uv'];
+  /** Streaks for falling water. */
+  fall: AtlasRect['uv'];
+}
+
+/** Moving light on water: animation frames side by side, different patterns down the rows. */
+export function buildRippleAtlas(): RippleAtlas {
+  const rows = RIPPLE_ROWS + 1;
+  const [canvas, ctx] = makeCanvas(RIPPLE_FRAMES * 32, rows * 32);
+  ctx.fillStyle = '#ffffff';
+  for (let f = 0; f < RIPPLE_FRAMES; f++) {
+    for (let row = 0; row < RIPPLE_ROWS; row++) {
+      for (let i = 0; i < 3; i++) {
+        // Each glint grows, then shrinks, out of step with the others.
+        const life = [4, 8, 12, 6][(f + i + row) % RIPPLE_FRAMES];
+        const x = 8 + Math.floor(hash(row * 13 + i * 5 + 400) * 16);
+        const y = 3 + i * 10 + Math.floor(hash(row * 7 + i * 3 + 420) * 6);
+        ctx.fillRect(f * 32 + x - life / 2, row * 32 + y, life, 1);
+      }
+    }
+    for (let x = 1; x < 31; x += 3) {
+      const start = Math.floor(hash(x + 440) * 32) + f * 8;
+      for (let i = 0; i < 9; i++) ctx.fillRect(f * 32 + x, RIPPLE_ROWS * 32 + ((start + i) % 32), 1, 1);
+    }
+  }
+  const uv = (row: number): AtlasRect['uv'] => [0, 1 - (row + 1) / rows, 1 / RIPPLE_FRAMES, 1 - row / rows];
+  return { canvas, frames: RIPPLE_FRAMES, pool: (pick) => uv(Math.floor(pick * RIPPLE_ROWS)), fall: uv(RIPPLE_ROWS) };
 }
 
 export interface LightAtlas {
