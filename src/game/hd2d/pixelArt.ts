@@ -284,9 +284,25 @@ function traceEdges(px: Px, x0: number, y0: number, size: number): PropEdge[] {
   return edges;
 }
 
-export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: SolidDrawings = {},
-  modelSet?: ModelSet): SceneryAtlas {
-  const size = 512;
+class AtlasFull extends Error {}
+
+/** Packs a theme's props into one sheet, doubling it when they no longer fit. */
+export function buildSceneryAtlas(
+  drawings: SceneryDrawings,
+  solidDrawings: SolidDrawings = {},
+  modelSet?: ModelSet
+): SceneryAtlas {
+  for (let size = 512; size < 4096; size *= 2) {
+    try {
+      return packScenery(size, drawings, solidDrawings, modelSet);
+    } catch (error) {
+      if (!(error instanceof AtlasFull)) throw error;
+    }
+  }
+  return packScenery(4096, drawings, solidDrawings, modelSet);
+}
+
+function packScenery(size: number, drawings: SceneryDrawings, solidDrawings: SolidDrawings, modelSet?: ModelSet): SceneryAtlas {
   const [color, cctx] = makeCanvas(size, size);
   const [normal, nctx] = makeCanvas(size, size);
   nctx.fillStyle = 'rgb(128, 128, 255)';
@@ -305,7 +321,7 @@ export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: Soli
       y += rowH + 2;
       rowH = 0;
     }
-    if (y + h > size) throw new Error('Scenery atlas is full');
+    if (y + h > size) throw new AtlasFull('Scenery atlas is full');
     cctx.drawImage(px.canvas, x, y);
     nctx.drawImage(generateNormalMap(px.canvas, 'prop', 2.2), x, y);
     const uv: AtlasRect['uv'] = [x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size];
