@@ -62,6 +62,23 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   boat: { tiles: 2, solid: true },
   boulders: { tiles: 1, solid: false },
   stalagmite: { tiles: 1, solid: true },
+  forge: { tiles: 2, solid: true, light: { color: '#d95a22', r: 34 } },
+  anvil: { tiles: 1, solid: true },
+  crucible: { tiles: 1, solid: true, light: { color: '#d95a22', r: 28 } },
+  bellows: { tiles: 1, solid: true },
+  weapon_rack: { tiles: 2, solid: true },
+  slag_heap: { tiles: 1, solid: true },
+  lava_cracks: { tiles: 1, solid: false, light: { color: '#b83c18', r: 20 } },
+  idol: { tiles: 2, solid: true, light: { color: '#c9431e', r: 28 } },
+  pyre_brazier: { tiles: 1, solid: true, light: { color: '#d95a22', r: 32 } },
+  obelisk: { tiles: 1, solid: true, light: { color: '#c9431e', r: 24 } },
+  fire_altar: { tiles: 2, solid: true, light: { color: '#c9431e', r: 30 } },
+  obsidian_spire: { tiles: 1, solid: true },
+  iron_cage: { tiles: 1, solid: true },
+  chain_post: { tiles: 1, solid: true },
+  lava_fall: { tiles: 1, solid: false, wall: true, pours: true, light: { color: '#d95a22', r: 32 } },
+  cult_banner: { tiles: 1, solid: false, wall: true },
+  furnace_grate: { tiles: 1, solid: false, wall: true, light: { color: '#c9431e', r: 26 } },
 };
 
 /** [kind, column, row]; for wall pieces, the wall's own row. */

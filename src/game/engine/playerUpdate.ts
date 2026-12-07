@@ -22,6 +22,7 @@ import { Player, Prop } from '../types';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer, firePlayerVolley, triggerDashNova, tryTriggerFlareNova } from './combat';
 import type { EngineHost } from './EngineContext';
+import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
 import { destroyProp, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 import { syncLocalModalToScreenMode } from './progression';
@@ -416,8 +417,9 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
     p.prevMoveDirX = ix;
     p.prevMoveDirY = iy;
-    p.vx = ix * p.stats.moveSpeed * duskSpeedBoost;
-    p.vy = iy * p.stats.moveSpeed * duskSpeedBoost;
+    const groundMult = getGroundSpeedMult(host.room, p.x, p.y);
+    p.vx = ix * p.stats.moveSpeed * duskSpeedBoost * groundMult;
+    p.vy = iy * p.stats.moveSpeed * duskSpeedBoost * groundMult;
     p.moving = len > 0;
   }
 
@@ -458,7 +460,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.y = p.lastSafeY;
       host.spawnBurst(p.x, p.y, 10, PALETTE.VIOLET, 70);
       damagePlayer(host, p, 1, p.x, p.y);
-    } else if (standingTile !== 'wall' && standingTile !== 'pillar' && standingTile !== 'block') {
+    } else if (standingTile !== 'wall' && standingTile !== 'pillar' && standingTile !== 'block' && isSafeGroundTile(host.room, curCol, curRow)) {
       p.lastSafeX = p.x;
       p.lastSafeY = p.y;
     }

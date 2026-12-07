@@ -1,6 +1,7 @@
 import type { BiomeId } from '../types';
 import { CATACOMBS_ART } from './catacombsArt';
 import { CRYPT_ART } from './cryptArt';
+import { SANCTUM_ART } from './sanctumArt';
 import {
   buildLightAtlas,
   buildMasonryAtlas,
@@ -50,7 +51,11 @@ export interface ThemeArt {
 }
 
 /** Floors without drawings here keep the older plain walls. */
-const DRAWINGS: Partial<Record<BiomeId, ThemeDrawings>> = { crypt: CRYPT_ART, catacombs: CATACOMBS_ART };
+const DRAWINGS: Partial<Record<BiomeId, ThemeDrawings>> = {
+  crypt: CRYPT_ART,
+  catacombs: CATACOMBS_ART,
+  sanctum: SANCTUM_ART,
+};
 
 const built = new Map<BiomeId, ThemeArt>();
 const builtFloors = new Map<BiomeId, Record<number, FloorTileArt>>();

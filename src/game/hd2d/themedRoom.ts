@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WATER } from '../floorKinds';
+import { LAVA, WATER } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
 import type { RoomState } from '../types';
@@ -200,11 +200,19 @@ export function buildThemedRoom(
   const glows = new QuadBatch();
   const water = new QuadBatch();
   const glint = skylight.clone().multiplyScalar(0.28);
+  const lavaGlint = new THREE.Color('#ff8c2b').multiplyScalar(0.5);
   for (let r = 0; r < room.rows; r++) {
     for (let c = 0; c < room.cols; c++) {
-      if (room.floorVariants[r]?.[c] !== WATER || room.tiles[r][c] === 'wall') continue;
+      const fv = room.floorVariants[r]?.[c];
+      if ((fv !== WATER && fv !== LAVA) || room.tiles[r][c] === 'wall') continue;
       const at: Vec3 = [c * TILE_SIZE, 0.3, (r + 1) * TILE_SIZE];
-      water.add(at, [TILE_SIZE, 0, 0], [0, 0, -TILE_SIZE], ripples.pool(hash(r * 41 + c * 7)), glint);
+      water.add(
+        at,
+        [TILE_SIZE, 0, 0],
+        [0, 0, -TILE_SIZE],
+        ripples.pool(hash(r * 41 + c * 7)),
+        fv === LAVA ? lavaGlint : glint
+      );
     }
   }
   const lightSpots: BiomeLightSpot[] = [];

@@ -504,7 +504,6 @@ export interface SpriteBank {
   merchantNpc: HTMLCanvasElement;
   shrineAltar: HTMLCanvasElement;
   bonePile: HTMLCanvasElement;
-  lavaCrack: HTMLCanvasElement;
   wallChain: HTMLCanvasElement;
   spikeIdle: HTMLCanvasElement;
   spikeWarn: HTMLCanvasElement;
@@ -1388,16 +1387,6 @@ export function getSprites(): SpriteBank {
     '.###....###...',
   ]);
 
-  const lavaCrack = bakeMatrix([
-    '##............',
-    '.#ee#.........',
-    '..#EEe#.......',
-    '...#EYEe##....',
-    '....#eEYEEe#..',
-    '......#eEEYe#.',
-    '........#ee#..',
-  ]);
-
   const wallChain = bakeMatrix([
     '.##.',
     '#II#',
@@ -1841,7 +1830,6 @@ export function getSprites(): SpriteBank {
     merchantNpc,
     shrineAltar,
     bonePile,
-    lavaCrack,
     wallChain,
     spikeIdle,
     spikeWarn,

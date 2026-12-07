@@ -496,7 +496,24 @@ export type SceneryKind =
   | 'saint'
   | 'boat'
   | 'boulders'
-  | 'stalagmite';
+  | 'stalagmite'
+  | 'forge'
+  | 'anvil'
+  | 'crucible'
+  | 'bellows'
+  | 'weapon_rack'
+  | 'slag_heap'
+  | 'lava_cracks'
+  | 'idol'
+  | 'pyre_brazier'
+  | 'obelisk'
+  | 'fire_altar'
+  | 'obsidian_spire'
+  | 'iron_cage'
+  | 'chain_post'
+  | 'lava_fall'
+  | 'cult_banner'
+  | 'furnace_grate';
 
 /** Furniture that never changes during a fight, unlike a Prop. */
 export interface Scenery {

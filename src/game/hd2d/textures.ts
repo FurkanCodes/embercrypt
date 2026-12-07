@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { BIOMES, PALETTE } from '../palette';
-import { TILE_SIZE } from '../rooms';
+import { BIOMES } from '../palette';
 import { SpriteBank } from '../sprites';
 import { BiomeId, RoomState } from '../types';
 import { getJoinedTile, getThemeFloor } from './themeArt';
@@ -300,30 +299,6 @@ export function bakeHD2DRoomSurfaces(
         });
         mctx.fillStyle = '#241f36';
         mctx.fillRect(c, r, 1, 1);
-      }
-    }
-  }
-
-  const drawIfFloor = (img: HTMLCanvasElement, wx: number, wy: number) => {
-    const c = Math.floor(wx / TILE_SIZE);
-    const r = Math.floor(wy / TILE_SIZE);
-    if (room.tiles[r]?.[c] === 'floor') {
-      actx.drawImage(img, Math.round(wx * 2), Math.round(wy * 2), img.width * 2, img.height * 2);
-      return true;
-    }
-    return false;
-  };
-
-  if (room.biome === 'sanctum') {
-    for (const [lx, ly] of [
-      [216, 132],
-      [612, 138],
-      [224, 396],
-      [608, 392],
-      [424, 266],
-    ]) {
-      if (drawIfFloor(sprites.lavaCrack, lx, ly)) {
-        lightSpots.push({ x: lx + 7, y: ly + 4, color: PALETTE.EMBER, r: 26 });
       }
     }
   }

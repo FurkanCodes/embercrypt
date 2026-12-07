@@ -51,6 +51,7 @@ import { FxOutbox } from './coopFx';
 import { attachNetHandlers, buildRoomSnapshot, buildSnapshotFromHost } from './coopSync';
 import type { EngineHost } from './EngineContext';
 import { updateGuestMotion } from './guestMotion';
+import { updateGroundDamage } from './groundDamage';
 import { updateHazards, updateTorches } from './hazards';
 import { updateHeroSkills } from './skills';
 import {
@@ -752,6 +753,7 @@ export class GameEngine implements EngineHost {
     }
     updateRevives(this, dt);
     updateHazards(this, dt);
+    updateGroundDamage(this);
     updateTorches(this, dt);
     updateHeroSkills(this, dt);
     updateEnemies(this, dt);

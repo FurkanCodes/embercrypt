@@ -1,5 +1,5 @@
 import rawRooms from './data/rooms.json';
-import { BROKEN, CARPET, MOSAIC, SOIL, WATER } from './floorKinds';
+import { BROKEN, CARPET, LAVA, MOSAIC, SOIL, WATER } from './floorKinds';
 import { SCENERY, SceneryPlacement } from './scenery';
 import type { BiomeId, EnemyKind, PropKind, TileKind } from './types';
 
@@ -34,7 +34,7 @@ export const CRAFTED_ROOMS = rawRooms.rooms as unknown as CraftedRoom[];
 /** Fights before each boss. */
 const FIGHTS_PER_FLOOR = 3;
 
-export const FLOOR_CHARS: Record<string, number> = { ':': SOIL, '*': MOSAIC, '%': BROKEN, ',': CARPET, w: WATER };
+export const FLOOR_CHARS: Record<string, number> = { ':': SOIL, '*': MOSAIC, '%': BROKEN, ',': CARPET, w: WATER, l: LAVA };
 
 function mirror(room: CraftedRoom): CraftedRoom {
   const cols = room.rows[0].length;

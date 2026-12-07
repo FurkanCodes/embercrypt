@@ -23,6 +23,7 @@ const TILES: TileDef[] = [
   { code: '%', label: 'Broken floor', color: '#3a3549', accent: '#1b1724', pattern: 'dots', holds: 'floor' },
   { code: ':', label: 'Soil', color: '#37342f', accent: '#2c5a42', pattern: 'dots', holds: 'floor' },
   { code: 'w', label: 'Shallow water', color: '#15545f', accent: '#7fd0c4', pattern: 'dots', holds: 'floor' },
+  { code: 'l', label: 'Lava', color: '#c93814', accent: '#ffd166', pattern: 'dots', holds: 'nothing' },
   { code: '#', label: 'Wall', color: '#8b84a4', accent: '#676081', pattern: 'bricks', holds: 'wall' },
   { code: 'P', label: 'Column', color: '#676081', accent: '#b4adc6', pattern: 'cross', stamp: 2, holds: 'nothing' },
   { code: '~', label: 'Pit', color: '#07060c', holds: 'nothing' },
@@ -68,6 +69,23 @@ const SCENERY_LABELS: Record<SceneryKind, string> = {
   boat: 'Old boat',
   boulders: 'Boulders',
   stalagmite: 'Stalagmites',
+  forge: 'Forge',
+  anvil: 'Anvil',
+  crucible: 'Crucible',
+  bellows: 'Bellows',
+  weapon_rack: 'Weapon rack',
+  slag_heap: 'Slag heap',
+  lava_cracks: 'Lava cracks',
+  idol: 'Fire idol',
+  pyre_brazier: 'Pyre brazier',
+  obelisk: 'Obsidian obelisk',
+  fire_altar: 'Fire altar',
+  obsidian_spire: 'Obsidian spire',
+  iron_cage: 'Iron cage',
+  chain_post: 'Chain post',
+  lava_fall: 'Lava fall',
+  cult_banner: 'Cult banner',
+  furnace_grate: 'Furnace grate',
 };
 
 const CATACOMB_TILES: ThemeDef['tileLooks'] = {
@@ -78,6 +96,16 @@ const CATACOMB_TILES: ThemeDef['tileLooks'] = {
   ':': { label: 'Mud', color: '#3b3a34', accent: '#65695c' },
   '#': { color: '#739b94', accent: '#4d7474' },
   P: { label: 'Rock column', color: '#4d7474', accent: '#57965a' },
+};
+
+const SANCTUM_TILES: ThemeDef['tileLooks'] = {
+  '.': { color: '#3d2d2a' },
+  ',': { label: 'Iron grating', color: '#3d3538', accent: '#d96226', pattern: 'bars' },
+  '*': { label: 'Brass inlay', color: '#4a3732', accent: '#c27a34' },
+  '%': { color: '#3d2d2a', accent: '#241816' },
+  ':': { label: 'Volcanic ash', color: '#2e2220', accent: '#b84a1b' },
+  '#': { color: '#876b62', accent: '#4c3835' },
+  P: { label: 'Obsidian column', color: '#4c3835', accent: '#ff7b29' },
 };
 
 const THEME_LABELS: Record<BiomeId, string> = { crypt: 'Crypt', catacombs: 'Catacombs', sanctum: 'Sanctum' };
@@ -147,7 +175,7 @@ function checkRoom(room: LevelRoom): Problem[] {
   const report = (level: Problem['level'], text: string, cells: Cell[] = []) => problems.push({ level, text, cells });
   const key = (c: number, r: number) => r * ROOM_COLS + c;
   const blocked = new Set<number>();
-  room.rows.forEach((row, r) => [...row].forEach((ch, c) => '#P~'.includes(ch) && blocked.add(key(c, r))));
+  room.rows.forEach((row, r) => [...row].forEach((ch, c) => '#P~l'.includes(ch) && blocked.add(key(c, r))));
   for (const [kind, c, r] of room.scenery) {
     const def = SCENERY[kind as SceneryKind];
     if (def?.solid) for (let i = 0; i < def.tiles; i++) blocked.add(key(c + i, r));
@@ -240,8 +268,12 @@ export function createEmbercryptKit(): LevelKit {
       return {
         id,
         label: `${THEME_LABELS[id]} (floor ${FLOOR_OF_THEME[id]})`,
-        tiles: art ? TILES.map((t) => t.code).filter((code) => code !== 'w' || id === 'catacombs') : common,
-        tileLooks: id === 'catacombs' ? CATACOMB_TILES : undefined,
+        tiles: art
+          ? TILES.map((t) => t.code).filter(
+              (code) => (code !== 'w' || id === 'catacombs') && (code !== 'l' || id === 'sanctum')
+            )
+          : common,
+        tileLooks: id === 'catacombs' ? CATACOMB_TILES : id === 'sanctum' ? SANCTUM_TILES : undefined,
         pieces: art ? [...Object.keys(art.scenery.rects), 'moonbeam', ...props] : props,
         note: art ? undefined : `${THEME_LABELS[id]} scenery isn’t drawn yet. You can still lay out rooms and waves.`,
       };

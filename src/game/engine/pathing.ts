@@ -1,5 +1,6 @@
 import { ROOM_COLS, ROOM_ROWS, TILE_SIZE } from '../rooms';
 import type { RoomState } from '../types';
+import { blocksGroundPath } from './groundDamage';
 
 interface Walker {
   x: number;
@@ -22,7 +23,7 @@ function isSolid(room: RoomState, c: number, r: number, flies: boolean): boolean
   // Row 0 holds the doors, which enemies can't use.
   if (r < 1 || c < 1 || r >= ROOM_ROWS - 1 || c >= ROOM_COLS - 1) return true;
   const t = room.tiles[r][c];
-  return t === 'wall' || t === 'pillar' || t === 'block' || (t === 'chasm' && !flies);
+  return t === 'wall' || t === 'pillar' || t === 'block' || (!flies && (t === 'chasm' || blocksGroundPath(room, c, r)));
 }
 
 function isClear(room: RoomState, from: Walker, x: number, y: number, flies: boolean): boolean {
