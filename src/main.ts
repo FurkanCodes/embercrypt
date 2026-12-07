@@ -13,6 +13,7 @@ import { perf } from './game/perf';
 import { readPlaytest } from './game/playtest';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './game/rooms';
+import { FrameLimiter } from './game/frameLimiter';
 import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
 import { ScreenMode } from './game/types';
@@ -369,8 +370,14 @@ async function boot(): Promise<void> {
 
   perf.info = () => renderer.describePerf(engine);
   const MAX_FRAME_DT = 0.05;
+  const MENU_FPS = 30;
   let lastTime = performance.now();
+  const limiter = new FrameLimiter();
   function loop(now: number): void {
+    requestAnimationFrame(loop);
+    // In co-op the fight goes on behind one player's menu, so only solo menus slow down.
+    const idle = engine.role === 'solo' && engine.mode !== 'playing';
+    if (!limiter.shouldDraw(now, idle ? MENU_FPS : getSettings().frameLimit)) return;
     // Cap the step so a backgrounded tab doesn't resume with a multi-second dt.
     const dt = Math.min(MAX_FRAME_DT, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -379,7 +386,6 @@ async function boot(): Promise<void> {
     engine.update(dt);
     perf.end('update');
     renderer.render(engine);
-    requestAnimationFrame(loop);
   }
 
   requestAnimationFrame(loop);

@@ -3,9 +3,33 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { PALETTE } from '../palette';
 import { SHARED_CEL_PIXEL_SCALE } from './pixelCelShader';
 
-const SAVED_MATS: THREE.Material[] = [];
-const SAVED_COLOR_WRITE: boolean[] = [];
+const DEPTH_OPAQUE_MAT = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  depthWrite: true,
+});
+const ALPHA_DEPTH_CACHE = new WeakMap<THREE.Texture, THREE.MeshBasicMaterial>();
+const SAVED_MESHES: THREE.Mesh[] = [];
+const SAVED_MATERIALS: Array<THREE.Material | THREE.Material[]> = [];
 const HIDDEN_OBJECTS: THREE.Object3D[] = [];
+
+function getAlphaDepthMat(
+  map: THREE.Texture,
+  alphaTest: number,
+  side: THREE.Side
+): THREE.MeshBasicMaterial {
+  let mat = ALPHA_DEPTH_CACHE.get(map);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      map,
+      alphaTest,
+      side,
+      colorWrite: false,
+      depthWrite: true,
+    });
+    ALPHA_DEPTH_CACHE.set(map, mat);
+  }
+  return mat;
+}
 
 function isOccludingMaterial(mat: THREE.Material): boolean {
   if (mat.depthWrite === false) return false;
@@ -14,9 +38,8 @@ function isOccludingMaterial(mat: THREE.Material): boolean {
 }
 
 /**
- * Renders only truly solid / alpha-tested occluders in `worldGroup` into the active depth buffer
- * using each mesh's own material (`colorWrite = false`), keeping `alphaTest` cutouts exact while
- * skipping additive light beams, floor glows, water glints, portals, and faded cutaway pillars.
+ * Renders only truly solid / alpha-tested occluders in `worldGroup` using unlit `MeshBasicMaterial`
+ * depth-only swaps instead of executing 12-light PBR shaders during depth prepasses.
  */
 function renderWorldDepthOnly(
   renderer: THREE.WebGLRenderer,
@@ -24,8 +47,8 @@ function renderWorldDepthOnly(
   camera: THREE.Camera,
   worldGroup: THREE.Group
 ): void {
-  SAVED_MATS.length = 0;
-  SAVED_COLOR_WRITE.length = 0;
+  SAVED_MESHES.length = 0;
+  SAVED_MATERIALS.length = 0;
   HIDDEN_OBJECTS.length = 0;
 
   worldGroup.traverse((obj) => {
@@ -35,41 +58,46 @@ function renderWorldDepthOnly(
     if (Array.isArray(mat)) {
       let anySolid = false;
       for (let i = 0; i < mat.length; i++) {
-        if (isOccludingMaterial(mat[i])) anySolid = true;
+        if (isOccludingMaterial(mat[i])) {
+          anySolid = true;
+          break;
+        }
       }
       if (!anySolid) {
         mesh.visible = false;
         HIDDEN_OBJECTS.push(mesh);
         return;
       }
-      for (let i = 0; i < mat.length; i++) {
-        SAVED_MATS.push(mat[i]);
-        SAVED_COLOR_WRITE.push(mat[i].colorWrite);
-        mat[i].colorWrite = false;
-      }
+      SAVED_MESHES.push(mesh);
+      SAVED_MATERIALS.push(mat);
+      mesh.material = DEPTH_OPAQUE_MAT;
     } else if (mat) {
       if (!isOccludingMaterial(mat)) {
         mesh.visible = false;
         HIDDEN_OBJECTS.push(mesh);
         return;
       }
-      SAVED_MATS.push(mat);
-      SAVED_COLOR_WRITE.push(mat.colorWrite);
-      mat.colorWrite = false;
+      SAVED_MESHES.push(mesh);
+      SAVED_MATERIALS.push(mat);
+      const texMat = mat as THREE.MeshStandardMaterial;
+      if (mat.alphaTest > 0 && texMat.map) {
+        mesh.material = getAlphaDepthMat(texMat.map, mat.alphaTest, mat.side);
+      } else {
+        mesh.material = DEPTH_OPAQUE_MAT;
+      }
     }
   });
 
   renderer.render(scene, camera);
 
-  // Iterate in reverse so shared materials restore their true original colorWrite flag.
-  for (let i = SAVED_MATS.length - 1; i >= 0; i--) {
-    SAVED_MATS[i].colorWrite = SAVED_COLOR_WRITE[i];
+  for (let i = SAVED_MESHES.length - 1; i >= 0; i--) {
+    SAVED_MESHES[i].material = SAVED_MATERIALS[i];
   }
   for (let i = HIDDEN_OBJECTS.length - 1; i >= 0; i--) {
     HIDDEN_OBJECTS[i].visible = true;
   }
-  SAVED_MATS.length = 0;
-  SAVED_COLOR_WRITE.length = 0;
+  SAVED_MESHES.length = 0;
+  SAVED_MATERIALS.length = 0;
   HIDDEN_OBJECTS.length = 0;
 }
 
@@ -236,12 +264,12 @@ export class PixelActorPass extends Pass {
     this.fxGroup.visible = false;
     renderer.shadowMap.autoUpdate = false;
     renderWorldDepthOnly(renderer, this.scene, this.camera, this.worldGroup);
-    renderer.shadowMap.autoUpdate = oldShadowAuto;
 
-    // 2. Render 3D actors at crisp low-res pixel resolution with full scene lighting
+    // 2. Render 3D actors at crisp low-res pixel resolution reusing RenderPass shadow map
     this.worldGroup.visible = false;
     this.actorGroup.visible = true;
     renderer.render(this.scene, this.camera);
+    renderer.shadowMap.autoUpdate = oldShadowAuto;
 
     // Restore scene group states (actorGroup stays hidden from base pass)
     this.worldGroup.visible = oldWorldVis;
