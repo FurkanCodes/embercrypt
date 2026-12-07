@@ -79,7 +79,7 @@ export function spawnEnemyProjectile(
 }
 
 export function updateEnemies(host: EngineHost, dt: number): void {
-  resetPaths();
+  resetPaths(host.room);
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
     e.animTime += dt;
@@ -114,15 +114,23 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     e.vx *= Math.pow(0.002, dt);
     e.vy *= Math.pow(0.002, dt);
 
-    if (e.kind === 'slime' || e.kind === 'mini_slime') {
-      const hopBoost = Math.sin(e.animTime * 7) > 0.2 ? 1.25 : 0.72;
-      const [hx, hy] = headToward(host.room, e, target.x, target.y);
+    if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
+      const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
+      const flies = e.kind === 'imp' || e.kind === 'shade';
+      let hopBoost = isSlime ? (Math.sin(e.animTime * 7) > 0.2 ? 1.25 : 0.72) : 1;
+      if (e.rushes && e.stateTimer > 0) {
+        // Still getting up.
+        e.stateTimer -= dt;
+        hopBoost = 0;
+      }
+      const [hx, hy] = headToward(host.room, e, target.x, target.y, flies);
       moveCircleWithCollisions(
         host.room,
         e,
         (hx * e.speed * hopBoost * slowMult + e.vx) * dt,
         (hy * e.speed * hopBoost * slowMult + e.vy) * dt,
-        false
+        false,
+        flies
       );
     } else if (e.kind === 'imp') {
       if (e.state === 'chase') {
@@ -183,7 +191,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       );
       if (huntingTorch && td < 14) {
         huntingTorch.lit = false;
-        host.emitSfx('torchSnuff');
+        host.emitSfx('torchSnuff', huntingTorch);
         host.emitVfx('shade_blink_rift', huntingTorch.x, huntingTorch.y, 0, 0.85);
         host.spawnBurst(huntingTorch.x, huntingTorch.y, 10, PALETTE.VIOLET, 60);
       }

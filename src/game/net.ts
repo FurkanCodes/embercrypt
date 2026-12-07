@@ -1,22 +1,17 @@
 import type { DataConnection, Peer } from 'peerjs';
-import {
+import type {
   BossIntroState,
-  BossVariant,
   CinderTide,
   Decal,
   EmberOrb,
-  EnemyKind,
-  EnemyState,
+  Enemy,
   FlareRing,
   FloatingText,
-  HazardState,
   InputState,
   LightningArc,
-  MerchantItem,
   Particle,
-  PickupKind,
-  ProjectileStyle,
-  PropKind,
+  Player,
+  Prop,
   PyrePillar,
   RollingKeg,
   RoomState,
@@ -36,119 +31,55 @@ export interface LobbyMember {
   isHost: boolean;
 }
 
-export interface PlayerSnapshot {
-  id: string;
-  slot: number;
-  name: string;
-  accentColor: string;
-  weaponId: WeaponId;
-  x: number;
-  y: number;
-  aimAngle: number;
-  facing: number;
-  hp: number;
-  maxHp: number;
-  dashCharges: number;
-  maxDashCharges: number;
-  dashTimer: number;
-  dashCooldownTimer: number;
+/** About one hero: what rarely changes. The rest is in every snapshot. */
+export interface PartyMember
+  extends Pick<
+    Player,
+    | 'id'
+    | 'slot'
+    | 'name'
+    | 'accentColor'
+    | 'weaponId'
+    | 'maxDashCharges'
+    | 'rerolls'
+    | 'selfRevives'
+    | 'pickQueue'
+    | 'merchantItems'
+    | 'shrineUsed'
+    | 'relics'
+    | 'relicOrder'
+  > {
   dashCooldown: number;
-  invulnTimer: number;
-  flashTimer: number;
-  moving: boolean;
-  animTime: number;
-  heat: number;
-  burnoutTimer: number;
-  inLightPool: boolean;
-  inOverdrive: boolean;
-  recoilTimer: number;
-  gold: number;
-  kills: number;
-  score: number;
-  rerolls: number;
-  downed: boolean;
-  reviveProgress: number;
-  draftReady: boolean;
-  draftChoiceIds: string[];
-  localModal: 'none' | 'merchant' | 'shrine';
-  merchantItems: MerchantItem[];
-  shrineUsed: boolean;
-  relics: Record<string, number>;
-  relicOrder: string[];
-  afterimages: { x: number; y: number; alpha: number; facing: number }[];
-  attackAnimTimer: number;
-  attackAnimDuration: number;
-  castTimer: number;
-  castDuration: number;
-  dashEndSquash: number;
-  hurtVignetteTimer: number;
-  burnoutFlashTimer: number;
   lightRadiusMult: number;
-  skillCooldown: number;
-  skillMaxCooldown: number;
-  tideCharge: number;
-  aegisTimer: number;
-  aegisAngle: number;
-  aegisEmpowered: boolean;
+  /** Ids of the relics on offer. */
+  offer: string[];
 }
 
-export interface EnemySnapshot {
-  id: number;
-  kind: EnemyKind;
-  bossVariant?: BossVariant;
-  name?: string;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  hp: number;
-  maxHp: number;
-  state: EnemyState;
-  stateTimer: number;
-  spawnDuration: number;
-  telegraphDuration: number;
-  telegraphX: number;
-  telegraphY: number;
-  flashTimer: number;
-  animTime: number;
-  facing: number;
-  bossPatternIndex: number;
-  slowTimer: number;
-  isDecoy?: boolean;
-}
-
-export interface ProjectileSnapshot {
-  id: number;
-  owner: 'player' | 'enemy';
-  style?: ProjectileStyle;
-  isCrit: boolean;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  color: string;
-  coreColor: string;
-}
-
-export interface PropSnapshot {
-  id: number;
-  kind: PropKind;
-  x: number;
-  y: number;
-  radius: number;
-  lit?: boolean;
-  used?: boolean;
-}
-
-export interface PickupSnapshot {
-  id: number;
-  kind: PickupKind;
-  x: number;
-  y: number;
-  bobPhase: number;
-}
+export type BossSnapshot = Pick<
+  Enemy,
+  | 'id'
+  | 'kind'
+  | 'bossVariant'
+  | 'name'
+  | 'x'
+  | 'y'
+  | 'vx'
+  | 'vy'
+  | 'radius'
+  | 'hp'
+  | 'maxHp'
+  | 'state'
+  | 'stateTimer'
+  | 'spawnDuration'
+  | 'telegraphDuration'
+  | 'telegraphX'
+  | 'telegraphY'
+  | 'flashTimer'
+  | 'facing'
+  | 'bossPatternIndex'
+  | 'slowTimer'
+  | 'isDecoy'
+>;
 
 /** The room's layout. Sent once per room (and when a boss reshapes it), not with every snapshot. */
 export interface RoomSnapshot {
@@ -156,44 +87,50 @@ export interface RoomSnapshot {
   /** False when the current room was only altered, so guests keep its decals and effects. */
   fresh: boolean;
   tileRows: string[];
+  /** Every prop the room began with; snapshots say which still stand. */
+  props: Prop[];
   room: Omit<RoomState, 'tiles'>;
 }
 
-/** Everything that changes from moment to moment. A lost snapshot is simply replaced by the next. */
+/**
+ * Everything near one guest that changes from moment to moment. A lost snapshot
+ * is simply replaced by the next. The number lists are made in coopCodec.ts.
+ */
 export interface WorldSnapshot {
   mode: ScreenMode;
   time: number;
   runTime: number;
   roomVersion: number;
-  /** [state, timer] for each hazard, in room order. */
-  hazards: [HazardState, number][];
+  /** One digit for each hazard, in room order. */
+  hazards: string;
   gateLocked: boolean;
   cleared: boolean;
-  ascensionLevel: number;
-  partyLevel: number;
-  partyXp: number;
-  partyXpToNext: number;
-  bannerText: string;
-  bannerTimer: number;
+  party: [level: number, xp: number, xpToNext: number];
+  banner: [text: string, timer: number] | null;
   roomTransitionAlpha: number;
   doorVoteCounts: number[];
-  players: PlayerSnapshot[];
-  enemies: EnemySnapshot[];
-  projectiles: ProjectileSnapshot[];
-  props: PropSnapshot[];
-  /** Places in room.scenery of everything smashed so far. */
-  broken: number[];
-  pickups: PickupSnapshot[];
+  heroes: number[][];
+  mobs: number[];
+  bosses: BossSnapshot[];
+  shots: number[];
+  tints: string[];
+  props: string;
+  newProps: Prop[];
+  /** Smashed scenery. */
+  broken: string;
+  pickups: number[];
   pyrePillars: PyrePillar[];
   emberOrbs: EmberOrb[];
   cinderTides: CinderTide[];
   rollingKegs: RollingKeg[];
   solarBeams: SolarBeam[];
-  bossIntro: BossIntroState;
+  bossIntro: BossIntroState | null;
+  fx: FxBatch | null;
 }
 
 /** Effects that started since the last batch. Guests play them out locally. */
 export interface FxBatch {
+  sfx: string[];
   vfx: VfxSpawnEvent[];
   /** Arguments of spawnBurst. */
   bursts: [x: number, y: number, count: number, color: string, speed: number][];
@@ -208,16 +145,12 @@ export interface FxBatch {
 }
 
 export type ClientAction =
-  | { type: 'pick_upgrade'; index: number }
+  | { type: 'pick_upgrade'; id: string }
   | { type: 'reroll_draft' }
   | { type: 'buy_merchant'; index: number }
   | { type: 'choose_shrine'; index: number }
   | { type: 'close_local_modal' }
   | { type: 'request_restart' };
-
-export type HostEventPayload =
-  | { type: 'sfx'; name: string }
-  | { type: 'banner'; text: string; duration: number };
 
 interface LobbyState {
   code: string;
@@ -225,16 +158,13 @@ interface LobbyState {
   members: LobbyMember[];
 }
 
-type JoinRefusal = 'full' | 'started';
-
 type HostMessage =
   | ({ type: 'room_joined'; playerId: string; slot: number } & LobbyState)
   | ({ type: 'lobby_update' } & LobbyState)
   | ({ type: 'run_started' } & LobbyState)
-  | { type: 'refused'; reason: JoinRefusal }
+  | { type: 'refused' }
   | { type: 'room'; room: RoomSnapshot }
-  | { type: 'fx'; fx: FxBatch }
-  | { type: 'event'; event: HostEventPayload }
+  | { type: 'party'; members: PartyMember[] }
   | { type: 'state'; seq: number; snapshot: WorldSnapshot }
   | { type: 'ping' }
   | { type: 'bye' };
@@ -256,10 +186,12 @@ interface Link {
   /** Set on the host's side once the guest has been let into the room. */
   member: LobbyMember | null;
   canUnzip: boolean;
+  /** Zipping takes a moment, so layouts queue here to arrive in order. */
+  layouts: Promise<void>;
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v2-';
+const PEER_PREFIX = 'embercrypt-v3-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -273,15 +205,11 @@ const RECONNECT_MS = 3_000;
 const MAX_GUEST_MESSAGE = 4_096;
 /** Above this a guest can't keep up, so frames are skipped rather than queued into lag. */
 const MAX_FAST_BACKLOG = 32_768;
-const MAX_FX_BACKLOG = 131_072;
 
 const SERVICE_DOWN = "Couldn't reach the co-op service. Check your internet connection and try again.";
 const DIRECT_BLOCKED =
   "Found the room, but your networks won't allow a direct connection. Try another network or a phone hotspot.";
-const REFUSALS: Record<JoinRefusal, string> = {
-  full: 'That room is full (4/4).',
-  started: 'That run has already started.',
-};
+const ROOM_FULL = 'That room is full (4/4).';
 
 function asWeapon(value: unknown): WeaponId {
   return value === 'scattergun' || value === 'lance' ? value : 'wand';
@@ -300,6 +228,12 @@ function zip(text: string): Promise<ArrayBuffer> {
 
 function unzip(data: ArrayBuffer): Promise<string> {
   return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+
+/** Zips only if someone asks, and then only once. */
+function zipOnce(text: string): () => Promise<ArrayBuffer> {
+  let packed: Promise<ArrayBuffer> | null = null;
+  return () => (packed ??= zip(text));
 }
 
 /** Three decimals is finer than a pixel or a frame, and far shorter than a raw float. */
@@ -327,11 +261,12 @@ export class NetClient {
   public onRunStarted?: (data: LobbyState) => void;
   public onGuestInput?: (fromPlayerId: string, input: InputState) => void;
   public onGuestAction?: (fromPlayerId: string, action: ClientAction) => void;
+  /** Someone joined a run that is already going. */
+  public onGuestJoined?: (member: LobbyMember) => void;
   public onGuestLeft?: (playerId: string) => void;
   public onHostRoom?: (room: RoomSnapshot) => void;
   public onHostState?: (snapshot: WorldSnapshot) => void;
-  public onHostFx?: (fx: FxBatch) => void;
-  public onHostEvent?: (event: HostEventPayload) => void;
+  public onHostParty?: (members: PartyMember[]) => void;
   public onHostLeft?: () => void;
 
   constructor() {
@@ -454,30 +389,33 @@ export class NetClient {
     if (this.role === 'guest') this.sendTo(this.links[0], { type: 'action', action });
   }
 
-  public sendHostRoom(room: RoomSnapshot): void {
-    this.broadcast({ type: 'room', room });
+  /** Who to send snapshots to. */
+  public guestIds(): string[] {
+    return this.guests().map((l) => l.member!.playerId);
   }
 
-  public sendHostSnapshot(snapshot: WorldSnapshot): void {
-    const raw = JSON.stringify({ type: 'state', seq: ++this.seq, snapshot } satisfies HostMessage, shortNumbers);
-    const guests = this.guests();
-    for (const link of guests) if (!link.canUnzip) this.sendFast(link, raw);
-    const zippers = guests.filter((l) => l.canUnzip);
-    if (zippers.length === 0) return;
-    void zip(raw).then((packed) => {
-      for (const link of zippers) this.sendFast(link, packed);
-    });
-  }
-
-  public sendHostFx(fx: FxBatch): void {
-    const raw = JSON.stringify({ type: 'fx', fx } satisfies HostMessage, shortNumbers);
+  public sendHostRoom(room: RoomSnapshot, playerIds: string[]): void {
+    const raw = JSON.stringify({ type: 'room', room } satisfies HostMessage, shortNumbers);
+    const packed = zipOnce(raw);
     for (const link of this.guests()) {
-      if ((link.conn.dataChannel?.bufferedAmount ?? 0) < MAX_FX_BACKLOG) void link.conn.send(raw);
+      if (!playerIds.includes(link.member!.playerId)) continue;
+      link.layouts = link.layouts.then(async () => {
+        const data = link.canUnzip ? await packed() : raw;
+        if (link.conn.open) void link.conn.send(data);
+      });
     }
   }
 
-  public sendHostEvent(event: HostEventPayload): void {
-    this.broadcast({ type: 'event', event });
+  public sendHostParty(members: PartyMember[]): void {
+    this.broadcast({ type: 'party', members });
+  }
+
+  public sendHostSnapshot(playerId: string, snapshot: WorldSnapshot): void {
+    const link = this.guests().find((l) => l.member!.playerId === playerId);
+    if (!link) return;
+    const raw = JSON.stringify({ type: 'state', seq: ++this.seq, snapshot } satisfies HostMessage, shortNumbers);
+    if (link.canUnzip) void zip(raw).then((packed) => this.sendFast(link, packed));
+    else this.sendFast(link, raw);
   }
 
   /** Leaves the room. Also cancels a connection attempt that is still running. */
@@ -525,7 +463,7 @@ export class NetClient {
   /** The service can drop an idle host. Guests already in are unaffected, but new ones need it back. */
   private reopenLobby(peer: Peer): void {
     window.setTimeout(() => {
-      if (this.peer !== peer || this.role !== 'host' || this.started) return;
+      if (this.peer !== peer || this.role !== 'host') return;
       if (!peer.disconnected || peer.destroyed) return;
       peer.reconnect();
       this.reopenLobby(peer);
@@ -533,7 +471,7 @@ export class NetClient {
   }
 
   private createLink(conn: DataConnection): Link {
-    const link: Link = { conn, fast: null, lastHeard: performance.now(), lastSeq: 0, member: null, canUnzip: false };
+    const link: Link = { conn, fast: null, lastHeard: performance.now(), lastSeq: 0, member: null, canUnzip: false, layouts: Promise.resolve() };
     // PeerJS also reports these as a close, which is where they are handled.
     conn.on('error', () => {});
     return link;
@@ -612,8 +550,8 @@ export class NetClient {
 
   private admitGuest(link: Link, weaponId: WeaponId): void {
     const { members } = this.lobby;
-    if (this.started || members.length >= MAX_PLAYERS) {
-      this.sendTo(link, { type: 'refused', reason: this.started ? 'started' : 'full' });
+    if (members.length >= MAX_PLAYERS) {
+      this.sendTo(link, { type: 'refused' });
       return;
     }
     let slot = 1;
@@ -623,6 +561,10 @@ export class NetClient {
     this.lobby.members = [...members, link.member].sort((a, b) => a.slot - b.slot);
     this.sendTo(link, { type: 'room_joined', ...this.lobby, playerId, slot });
     this.publishLobby();
+    if (this.started) {
+      this.sendTo(link, { type: 'run_started', ...this.lobby });
+      this.onGuestJoined?.(link.member);
+    }
   }
 
   private dropGuest(link: Link): void {
@@ -656,7 +598,7 @@ export class NetClient {
         this.onRoomJoined?.({ ...msg, isHost: false });
         break;
       case 'refused':
-        settle(new Error(REFUSALS[msg.reason] ?? REFUSALS.started));
+        settle(new Error(ROOM_FULL));
         break;
       case 'lobby_update':
         this.onLobbyUpdate?.(msg);
@@ -672,11 +614,8 @@ export class NetClient {
         link.lastSeq = msg.seq;
         this.onHostState?.(msg.snapshot);
         break;
-      case 'fx':
-        this.onHostFx?.(msg.fx);
-        break;
-      case 'event':
-        this.onHostEvent?.(msg.event);
+      case 'party':
+        this.onHostParty?.(msg.members);
         break;
       case 'bye':
         this.loseHost();

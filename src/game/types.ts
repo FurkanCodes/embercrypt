@@ -167,8 +167,12 @@ export interface Player {
   // Co-op fields
   downed: boolean;
   reviveProgress: number;
-  draftReady: boolean;
+  /** Relics still to pick, oldest first; true means cursed ones may be offered. */
+  pickQueue: boolean[];
+  /** What the first of those offers. */
   draftChoices: UpgradeDef[];
+  /** Times a lone hero gets back up, refilled on each floor. */
+  selfRevives: number;
   merchantItems: MerchantItem[];
   shrineUsed: boolean;
   localModal: 'none' | 'merchant' | 'shrine';
@@ -250,6 +254,12 @@ export interface Enemy {
   /** Waits where it stands until a hero comes near or hits its pack. */
   asleep?: boolean;
   pack?: number;
+  /** One of a horde's many: dies in a hit or two, with little fuss. */
+  minor?: boolean;
+  /** Leads a pack. */
+  elite?: boolean;
+  /** Runs at heroes instead of doing what its kind does. */
+  rushes?: boolean;
 }
 
 export type ProjectileStyle =
@@ -278,6 +288,12 @@ export interface VfxSpawnEvent {
 export interface Projectile {
   id: number;
   owner: 'player' | 'enemy';
+  /** The hero who fired it. */
+  ownerId?: string;
+  /** Bursts on the first enemy it hits, this far. */
+  blast?: number;
+  /** Extra width, against enemies only. */
+  reach?: number;
   style?: ProjectileStyle;
   x: number;
   y: number;

@@ -315,6 +315,20 @@
         { "kind": "light", "delay": 0, "duration": 0.2, "color": "#70e075", "intensity": 32, "distance": 70, "offsetY": 12 }
       ]
     },
+    "horde_death": {
+      "duration": 0.36,
+      "layers": [
+        { "kind": "spriteSheet", "sheet": "death_poof", "orientation": "upright", "delay": 0, "duration": 0.32, "offsetForward": 0, "offsetY": 11, "size": 30, "alpha": 0.9, "tint": "#ffffff" },
+        { "kind": "particles", "count": 6, "delay": 0, "duration": 0.32, "liftY": 8, "speedMin": 30, "speedMax": 90, "spreadAngle": 6.28, "sizeStart": 2.6, "sizeEnd": 0.7, "gravity": 30, "colorStart": "#ffd166", "colorEnd": "#7a3b2e", "additive": false }
+      ]
+    },
+    "horde_splat": {
+      "duration": 0.36,
+      "layers": [
+        { "kind": "spriteSheet", "sheet": "slime_splat", "orientation": "upright", "delay": 0, "duration": 0.34, "offsetForward": 0, "offsetY": 10, "size": 30, "alpha": 1, "tint": "#ffffff" },
+        { "kind": "particles", "count": 6, "delay": 0, "duration": 0.3, "liftY": 7, "speedMin": 24, "speedMax": 76, "spreadAngle": 6.28, "sizeStart": 2.6, "sizeEnd": 0.8, "gravity": 32, "colorStart": "#a6ff7a", "colorEnd": "#226943", "additive": false }
+      ]
+    },
     "enemy_death_dissolve": {
       "duration": 0.44,
       "layers": [

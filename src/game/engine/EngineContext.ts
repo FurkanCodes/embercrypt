@@ -24,6 +24,7 @@ import type {
   ScreenMode,
   ShockwaveEvent,
   SolarBeam,
+  Vec2,
   VfxSpawnEvent,
 } from '../types';
 
@@ -55,12 +56,13 @@ export interface EngineHost {
   bossIntro: BossIntroState;
   pickups: Pickup[];
   props: Prop[];
+  /** The props this room began with, which snapshots count from. */
+  roomProps: Prop[];
   decals: Decal[];
 
   partyLevel: number;
   partyXp: number;
   partyXpToNext: number;
-  draftIncludesCursed: boolean;
   readonly player: Player;
   nearbyInteractable: Prop | null;
   doorVoteCounts: number[];
@@ -93,20 +95,20 @@ export interface EngineHost {
   net?: NetClient;
   screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
 
-  emitSfx(name: SfxName): void;
+  /** With a place, only players near it hear it. */
+  emitSfx(name: SfxName, at?: Vec2): void;
   emitVfx(id: string, x: number, y: number, angle?: number, scale?: number): void;
   playSfxByName(name: string): void;
   setMode(next: ScreenMode): void;
   showBanner(text: string, duration?: number): void;
   spawnBurst(x: number, y: number, count: number, color: string, speed: number): void;
   spawnFloatingText(x: number, y: number, text: string, color: string): void;
-  addShake(duration: number, intensity: number): void;
+  addShake(duration: number, intensity: number, at?: Vec2): void;
   addCameraKick(dx: number, dy: number): void;
   emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;
   spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void;
   saveRecords(wonRun?: boolean): void;
   checkPartyWipe(): void;
-  checkDraftCompletion(): void;
   pushSnapshotNow(): void;
   startNewRun(): void;
   startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;

@@ -1,10 +1,11 @@
 import type { CraftedProp } from './craftedRooms';
 import { FLOOR_CHARS } from './craftedRooms';
 import rawPieces from './data/areaPieces.json';
+import { layHordes } from './hordes';
 import { BIOMES, PALETTE } from './palette';
-import { allocId, CHAR_TILE_MAP, createEnemy, GeneratedRoom, getBiomeForFloor, TILE_SIZE } from './rooms';
+import { allocId, CHAR_TILE_MAP, GeneratedRoom, getBiomeForFloor, TILE_SIZE } from './rooms';
 import { placeScenery, SCENERY, SceneryPlacement } from './scenery';
-import type { AreaInfo, BiomeId, Enemy, EnemyKind, FloorHazard, Prop, RoomState, TileKind } from './types';
+import type { AreaInfo, BiomeId, FloorHazard, Prop, RoomState, TileKind } from './types';
 
 type Side = 'n' | 's' | 'e' | 'w';
 
@@ -17,7 +18,7 @@ interface AreaPiece {
   rows: string[];
   /** Ledges where a bridge to another piece can start. */
   sockets: [side: Side, col: number, row: number][];
-  /** Where enemies sleep, and how many. */
+  /** Where packs may sleep. The count only says how big a pack is next to the others. */
   packs: [col: number, row: number, count: number][];
   scenery: SceneryPlacement[];
   props: CraftedProp[];
@@ -316,53 +317,7 @@ export function planArea(seed: number, theme: BiomeId = 'crypt'): AreaPlan {
   throw new Error(`No ${theme} area fits seed ${seed}`);
 }
 
-/** Enemies get nastier along the way. */
-const KINDS_BY_STAGE: EnemyKind[][] = [
-  ['slime', 'skeleton'],
-  ['slime', 'skeleton', 'skeleton'],
-  ['skeleton', 'imp', 'slime'],
-  ['skeleton', 'imp', 'brute'],
-  ['skeleton', 'imp', 'brute', 'slime'],
-  ['brute', 'skeleton', 'imp'],
-];
-/** From the second floor on. */
-const DEEP_KINDS_BY_STAGE: EnemyKind[][] = [
-  ['slime', 'skeleton', 'imp'],
-  ['skeleton', 'slime', 'shade'],
-  ['imp', 'skeleton', 'brute', 'slime'],
-  ['shade', 'skeleton', 'brute', 'imp'],
-  ['brute', 'imp', 'shade', 'skeleton'],
-];
-const GUARDS: EnemyKind[] = ['skeleton', 'brute', 'skeleton', 'imp'];
-
 const AREA_NAMES: Record<BiomeId, string> = { crypt: 'Crypt Depths', catacombs: 'Drowned Depths', sanctum: 'Burning Depths' };
-
-const PACK_SPOTS: Tile[] = [[0, 0], [2, 1], [-2, 1], [1, -2], [-1, 2], [3, -1], [-3, -1], [0, 3], [2, 3], [-2, -2]];
-
-function layPacks(plan: AreaPlan, tiles: TileKind[][], props: Prop[], floor: number, ascension: number): Enemy[] {
-  const byStage = floor > 1 ? DEEP_KINDS_BY_STAGE : KINDS_BY_STAGE;
-  const enemies: Enemy[] = [];
-  let pack = 0;
-  plan.placed.forEach(({ piece, col, row }, stage) => {
-    const kinds = piece.role === 'side' ? GUARDS : byStage[Math.min(stage, byStage.length - 1)];
-    for (const [c, r, count] of piece.packs) {
-      pack++;
-      let left = count;
-      for (const [dc, dr] of PACK_SPOTS) {
-        if (left === 0) break;
-        const x = (col + c + dc) * TILE_SIZE + 8;
-        const y = (row + r + dr) * TILE_SIZE + 8;
-        if (tiles[row + r + dr]?.[col + c + dc] !== 'floor' || plan.map[row + r + dr][col + c + dc] === 'l') continue;
-        if (props.some((p) => Math.hypot(p.x - x, p.y - y) < 14)) continue;
-        const enemy = createEnemy(kinds[(pack + left) % kinds.length], floor, tiles, enemies, { x, y }, ascension);
-        if (!enemy) continue;
-        left--;
-        enemies.push({ ...enemy, state: 'chase', asleep: true, pack, facing: (pack + left) % 2 ? 1 : -1 });
-      }
-    }
-  });
-  return enemies;
-}
 
 function makeProp(kind: Prop['kind'], col: number, row: number): Prop {
   const fixed = kind === 'torch' || kind === 'shrine' || kind === 'merchant';
@@ -378,7 +333,12 @@ function makeProp(kind: Prop['kind'], col: number, row: number): Prop {
 }
 
 /** A whole floor to explore in one go, ending at the boss door. */
-export function generateArea(floor: number, ascension: number, seed = Math.floor(Math.random() * 1e6)): GeneratedRoom {
+export function generateArea(
+  floor: number,
+  ascension: number,
+  players = 1,
+  seed = Math.floor(Math.random() * 1e6)
+): GeneratedRoom {
   const biome = getBiomeForFloor(floor);
   const plan = planArea(seed, biome);
   const rnd = seededRandom(seed + 1);
@@ -461,10 +421,10 @@ export function generateArea(floor: number, ascension: number, seed = Math.floor
     cursedRewardPending: false,
     area,
   };
-  return { room, props, enemies: layPacks(plan, tiles, props, floor, ascension) };
+  return { room, props, enemies: layHordes(plan, biome, tiles, props, rnd, floor, ascension, players) };
 }
 
-/** `?seed=7` in the address makes every solo run build the same areas. */
+/** `?seed=7` in the address makes every run build the same areas. */
 export function readAreaSeed(): number | undefined {
   const seed = new URLSearchParams(location.search).get('seed');
   return seed && Number.isFinite(Number(seed)) ? Number(seed) : undefined;

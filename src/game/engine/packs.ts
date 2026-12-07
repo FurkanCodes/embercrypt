@@ -16,10 +16,10 @@ export function wakePack(host: EngineHost, sleeper: Enemy): void {
     e.state = 'chase';
     // Nobody attacks the moment they open their eyes.
     e.stateTimer = 0.8 + Math.random() * 0.9;
-    host.spawnBurst(e.x, e.y, 5, PALETTE.STONE_LIGHT, 45);
+    if (!e.minor) host.spawnBurst(e.x, e.y, 5, PALETTE.STONE_LIGHT, 45);
   }
   host.spawnFloatingText(sleeper.x, sleeper.y - 16, 'AWAKE!', PALETTE.CRIMSON);
-  host.emitSfx('urnBreak');
+  host.emitSfx('urnBreak', sleeper);
 }
 
 export function shouldWake(host: EngineHost, e: Enemy): boolean {

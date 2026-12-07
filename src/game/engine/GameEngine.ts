@@ -41,6 +41,7 @@ import {
   ShrineOption,
   SolarBeam,
   UpgradeDef,
+  Vec2,
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
@@ -49,8 +50,9 @@ import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
 import { extractShadowOccluders } from './collision';
 import { updateProjectiles } from './combat';
-import { FxOutbox } from './coopFx';
-import { attachNetHandlers, buildRoomSnapshot, buildSnapshotFromHost } from './coopSync';
+import { packMember } from './coopCodec';
+import { FxOutbox, fxNear } from './coopFx';
+import { attachNetHandlers, buildRoomSnapshot, buildSnapshotFor } from './coopSync';
 import type { EngineHost } from './EngineContext';
 import { updateGuestMotion } from './guestMotion';
 import { updateGroundDamage } from './groundDamage';
@@ -70,7 +72,6 @@ import {
 } from './playerUpdate';
 import {
   buildShrineOptionsFor,
-  checkDraftCompletion,
   handlePlayerAction as processPlayerAction,
   openRelicDraft,
   syncLocalModalToScreenMode,
@@ -82,17 +83,25 @@ import {
   createInitialPlayer,
   defaultInput,
   loadRecordsFromStorage,
+  isNearView,
   saveRecordsToStorage,
+  xpForLevel,
 } from './helpers';
 
 let nextShockwaveId = 1;
 
 const MAX_FLOATING_TEXTS = 24;
 const SNAPSHOT_SEC = 1 / 30;
-/** Silence from the host before a guest is told why the screen has stopped. */
 /** Enemies left standing when the next wave rises. */
 const NEXT_WAVE_AT = 2;
+/** Silence from the host before a guest is told why the screen has stopped. */
 const HOST_STALL_MS = 1500;
+/** Least time between two freezes in an area, where a crowd could chain them. */
+/** How close everyone must be for the boss gate to open. */
+const GATHER_REACH = 72;
+const HIT_STOP_REST = 0.14;
+/** Drops of the same kind land in one pile if they are this close. */
+const PILE_REACH = 22;
 
 export class GameEngine implements EngineHost {
   public mode: ScreenMode = 'title';
@@ -134,12 +143,12 @@ export class GameEngine implements EngineHost {
   };
   public pickups: Pickup[] = [];
   public props: Prop[] = [];
+  public roomProps: Prop[] = [];
   public decals: Decal[] = [];
 
   public partyLevel = 1;
   public partyXp = 0;
-  public partyXpToNext = 20;
-  public draftIncludesCursed = false;
+  public partyXpToNext = xpForLevel(1, 1);
   public nearbyInteractable: Prop | null = null;
   public hoveredDoor: DoorOption | null = null;
   public doorVoteCounts: number[] = [0, 0];
@@ -181,10 +190,14 @@ export class GameEngine implements EngineHost {
   public roomsEntered = 0;
   public endlessVictoryTriggered = false;
 
+  private hitStopRest = 0;
+  private inHitStop = false;
   private snapshotTimer = 0;
   private readonly fxOutbox = new FxOutbox();
   private sentRoom: RoomState | null = null;
   private sentRoomVersion = 0;
+  private knownGuests = new Set<string>();
+  private sentParty = '';
   private guestInputTimer = 0;
 
   public records: SaveRecords = loadRecordsFromStorage();
@@ -215,18 +228,20 @@ export class GameEngine implements EngineHost {
     attachNetHandlers(this, net);
   }
 
-  private readonly lastSfxSentAt = new Map<SfxName, number>();
+  private readonly lastSfxAt = new Map<string, number>();
 
-  public emitSfx(name: SfxName): void {
-    this.sound[name]();
-    if (this.role === 'host' && this.net?.isConnected()) {
-      // Same sound twice inside 40ms is inaudible as a repeat; don't flood guests.
-      const now = performance.now();
-      if (now - (this.lastSfxSentAt.get(name) ?? -Infinity) >= 40) {
-        this.lastSfxSentAt.set(name, now);
-        this.net.sendHostEvent({ type: 'sfx', name });
-      }
-    }
+  public emitSfx(name: SfxName, at?: Vec2): void {
+    // The same sound twice inside 40ms can't be told apart, and a crowd would make dozens.
+    const now = performance.now();
+    const recent = (key: string): boolean => {
+      if (now - (this.lastSfxAt.get(key) ?? -Infinity) < 40) return true;
+      this.lastSfxAt.set(key, now);
+      return false;
+    };
+    if ((!at || isNearView(this, at.x, at.y)) && !recent(name)) this.sound[name]();
+    // Kept apart by place, so a fight elsewhere doesn't silence a guest's own.
+    const place = at && this.room.area ? `${Math.round(at.x / 300)},${Math.round(at.y / 300)}` : '';
+    if (this.role === 'host' && !recent(`${name}@${place}`)) this.fxOutbox.sound(name, at);
   }
 
   /** Plays a sound named by the network; ignores anything outside the SFX allowlist. */
@@ -387,6 +402,7 @@ export class GameEngine implements EngineHost {
       createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension)
     );
     this.resetRunState();
+    this.knownGuests.clear();
     this.loadRoom(1, 0, 'combat', false);
     this.showBanner(`FLOOR 1 · ${this.room.biomeName.toUpperCase()}`, 2.0);
     this.setMode('playing');
@@ -420,8 +436,8 @@ export class GameEngine implements EngineHost {
   private resetRunState(): void {
     this.partyLevel = 1;
     this.partyXp = 0;
-    this.partyXpToNext = 20 + (this.players.length - 1) * 10;
-    this.draftIncludesCursed = false;
+    this.partyXpToNext = xpForLevel(1, this.players.length);
+    for (const p of this.players) p.xpToNext = this.partyXpToNext;
     this.transitioningDoor = null;
     this.roomTransitionAlpha = 0;
     this.endlessVictoryTriggered = false;
@@ -485,12 +501,16 @@ export class GameEngine implements EngineHost {
   }
 
   public pickUpgrade(index: number): void {
+    const choice = this.player.draftChoices[index];
+    if (!choice) return;
     if (this.role === 'guest') {
       this.sound.unlock();
-      this.net?.sendGuestAction({ type: 'pick_upgrade', index });
+      this.net?.sendGuestAction({ type: 'pick_upgrade', id: choice.id });
+      // The next offer is on its way; until then another press does nothing.
+      this.player.draftChoices = [];
       return;
     }
-    this.handlePlayerAction(this.localPlayerId, { type: 'pick_upgrade', index });
+    this.handlePlayerAction(this.localPlayerId, { type: 'pick_upgrade', id: choice.id });
   }
 
   public rerollDraft(): void {
@@ -524,10 +544,6 @@ export class GameEngine implements EngineHost {
     processPlayerAction(this, playerId, action);
   }
 
-  public checkDraftCompletion(): void {
-    checkDraftCompletion(this);
-  }
-
   public showBanner(text: string, duration = 1.8): void {
     this.bannerText = text;
     this.bannerTimer = duration;
@@ -559,9 +575,9 @@ export class GameEngine implements EngineHost {
     isTitlePreview: boolean
   ): void {
     const lead = this.players[0];
-    // Solo floors are one big area and then the boss; co-op still plays them room by room.
-    if (this.role === 'solo' && roomIndex === 0 && !isTitlePreview && !this.playtest) {
-      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.areaSeed), floor, false);
+    // A floor is one big area and then the boss.
+    if (this.role !== 'guest' && roomIndex === 0 && !isTitlePreview && !this.playtest) {
+      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.players.length, this.areaSeed), floor, false);
       return;
     }
     const generated = generateRoom(
@@ -580,6 +596,7 @@ export class GameEngine implements EngineHost {
     this.room = generated.room;
     this.shadowOccluders = extractShadowOccluders(this.room);
     this.props = generated.props;
+    this.roomProps = [...generated.props];
     this.enemies = isTitlePreview ? [] : generated.enemies;
     this.projectiles = [];
     this.clearTransients();
@@ -631,6 +648,7 @@ export class GameEngine implements EngineHost {
       p.afterimages = [];
       p.localModal = 'none';
       p.shrineUsed = false;
+      if (this.room.area) p.selfRevives = 1;
       p.merchantItems =
         this.props.some((prop) => prop.kind === 'merchant') ? rollMerchantInventory(p, floor) : [];
       if (p.downed) {
@@ -746,7 +764,12 @@ export class GameEngine implements EngineHost {
       return;
     }
 
-    if (this.hitStopTimer > 0) {
+    // A crowd would freeze the game over and over, and in co-op for people far from it.
+    this.hitStopRest = Math.max(0, this.hitStopRest - baseDt);
+    if (this.room.area && this.hitStopTimer > 0 && !this.inHitStop && (this.role !== 'solo' || this.hitStopRest > 0)) this.hitStopTimer = 0;
+    this.inHitStop = this.hitStopTimer > 0;
+    if (this.inHitStop) {
+      this.hitStopRest = HIT_STOP_REST;
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       updateHitStopVfx(this, dt);
       if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
@@ -904,6 +927,11 @@ export class GameEngine implements EngineHost {
   }
 
   public spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void {
+    const pile = this.room.area && kind !== 'heart' && this.pickups.find((o) => o.kind === kind && Math.hypot(o.x - x, o.y - y) < PILE_REACH);
+    if (pile) {
+      pile.value += value;
+      return;
+    }
     const ang = Math.random() * Math.PI * 2;
     const spd = 28 + Math.random() * 24;
     this.pickups.push({
@@ -983,6 +1011,15 @@ export class GameEngine implements EngineHost {
         const inDoor = living.filter(
           (pl) => pl.x >= g.x + 2 && pl.x <= g.x + g.w - 2 && pl.y >= g.y && pl.y <= g.y + g.h + 7
         );
+        if (this.room.area) {
+          // Beyond is the boss, and no way back: it waits for everyone.
+          const near = living.filter((pl) => Math.hypot(pl.x - g.x - g.w / 2, pl.y - g.y - g.h) < GATHER_REACH).length;
+          this.doorVoteCounts[idx] = near;
+          if (inDoor.length === 0) return;
+          if (near >= livingCount) this.transitioningDoor = door;
+          else this.showBanner('THE GATE WAITS FOR EVERYONE', 0.8);
+          return;
+        }
         this.doorVoteCounts[idx] = inDoor.length;
         if (inDoor.length > 0) {
           this.doorVoteTimers[idx] += dt;
@@ -998,12 +1035,13 @@ export class GameEngine implements EngineHost {
 
   public emitVfx(id: string, x: number, y: number, angle = 0, scale = 1): void {
     const ev: VfxSpawnEvent = { id, x, y, angle, scale };
-    if (this.vfxEvents.length < 96) this.vfxEvents.push(ev);
+    if (this.vfxEvents.length < 96 && isNearView(this, x, y)) this.vfxEvents.push(ev);
     if (this.role === 'host') this.fxOutbox.vfx(ev);
   }
 
   public spawnBurst(x: number, y: number, count: number, color: string, speed: number): void {
-    for (let i = 0; i < count; i++) {
+    const here = isNearView(this, x, y) ? count : 0;
+    for (let i = 0; i < here; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.75);
       const life = 0.18 + Math.random() * 0.28;
@@ -1019,27 +1057,23 @@ export class GameEngine implements EngineHost {
       });
     }
     if (this.role === 'host' && count > 0) {
-      this.fxOutbox.burst([x, y, count, color, speed], this.particles.slice(-count));
+      this.fxOutbox.burst([x, y, count, color, speed], here > 0 ? this.particles.slice(-here) : []);
     }
   }
 
   public spawnFloatingText(x: number, y: number, text: string, color: string): void {
+    const ft: FloatingText = { x, y, vy: -22, text, color, life: 0.65, maxLife: 0.65 };
+    if (this.role === 'host') this.fxOutbox.text({ ...ft });
+    if (!isNearView(this, x, y)) return;
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) this.floatingTexts.shift();
-    this.floatingTexts.push({
-      x,
-      y,
-      vy: -22,
-      text,
-      color,
-      life: 0.65,
-      maxLife: 0.65,
-    });
+    this.floatingTexts.push(ft);
   }
 
-  public addShake(duration: number, intensity: number): void {
+  public addShake(duration: number, intensity: number, at?: Vec2): void {
+    if (this.role === 'host') this.fxOutbox.shake(duration, intensity, at);
+    if (at && !isNearView(this, at.x, at.y)) return;
     this.shakeTimer = Math.max(this.shakeTimer, duration);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    if (this.role === 'host') this.fxOutbox.shake(duration, intensity);
   }
 
   public addCameraKick(dx: number, dy: number): void {
@@ -1055,6 +1089,8 @@ export class GameEngine implements EngineHost {
     maxAge: number,
     color: string
   ): void {
+    if (this.role === 'host') this.fxOutbox.wave([x, y, maxRadius, strength, maxAge, color]);
+    if (!isNearView(this, x, y)) return;
     this.shockwaves.push({
       id: nextShockwaveId++,
       x,
@@ -1068,7 +1104,6 @@ export class GameEngine implements EngineHost {
     if (this.shockwaves.length > 4) {
       this.shockwaves.shift();
     }
-    if (this.role === 'host') this.fxOutbox.wave([x, y, maxRadius, strength, maxAge, color]);
   }
 
   private tickSnapshotBroadcast(dt: number): void {
@@ -1081,14 +1116,27 @@ export class GameEngine implements EngineHost {
   }
 
   public pushSnapshotNow(): void {
-    if (this.role !== 'host' || !this.net?.isConnected()) return;
-    if (this.sentRoomVersion !== this.roomVersion) {
-      this.net.sendHostRoom(buildRoomSnapshot(this, this.sentRoom !== this.room));
-      this.sentRoom = this.room;
-      this.sentRoomVersion = this.roomVersion;
-    }
+    if (this.role !== 'host' || !this.net) return;
     const fx = this.fxOutbox.take(this);
-    if (fx) this.net.sendHostFx(fx);
-    this.net.sendHostSnapshot(buildSnapshotFromHost(this));
+    const guests = this.net.guestIds();
+    const changed = this.sentRoomVersion !== this.roomVersion;
+    // Those who were here already; everyone else needs it all from the start.
+    const old = guests.filter((id) => this.knownGuests.has(id));
+    const fresh = guests.filter((id) => !this.knownGuests.has(id));
+    this.knownGuests = new Set(guests);
+    if (changed && old.length > 0) this.net.sendHostRoom(buildRoomSnapshot(this, this.sentRoom !== this.room), old);
+    if (fresh.length > 0) this.net.sendHostRoom(buildRoomSnapshot(this, true), fresh);
+    this.sentRoom = this.room;
+    this.sentRoomVersion = this.roomVersion;
+    if (guests.length === 0) return;
+
+    const party = this.players.map(packMember);
+    const text = JSON.stringify(party);
+    if (text !== this.sentParty || fresh.length > 0) this.net.sendHostParty(party);
+    this.sentParty = text;
+    for (const id of guests) {
+      const viewer = this.players.find((p) => p.id === id);
+      if (viewer) this.net.sendHostSnapshot(id, buildSnapshotFor(this, viewer, fxNear(fx, this.room, viewer)));
+    }
   }
 }
