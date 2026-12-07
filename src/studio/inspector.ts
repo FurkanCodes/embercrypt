@@ -28,6 +28,7 @@ import {
 } from '../game/hd2d/vfxRecipes';
 
 import { addColorChips, addVfxGallery, isPainted } from './vfxGallery';
+import { addReviewCard, isDraft, ReviewActions } from './vfxReviews';
 
 export interface InspectorHostState {
   tab: 'anim' | 'vfx';
@@ -43,6 +44,7 @@ export interface InspectorHostState {
 }
 
 export interface InspectorCallbacks {
+  review: Omit<ReviewActions, 'open' | 'refresh'>;
   /** Another effect was opened, so it plays from its start. */
   onOpenEffect: () => void;
   onChange: () => void;
@@ -473,7 +475,7 @@ function renderAnimInspector(
   const evCard = document.createElement('div');
   evCard.className = 'insp-card';
   evCard.innerHTML = `<div class="insp-head"><span>Events (${clip.events?.length ?? 0})</span></div>`;
-  const recipes = Object.keys(getVfxLibrary().recipes);
+  const recipes = Object.keys(getVfxLibrary().recipes).filter((id) => !isDraft(id));
   (clip.events ?? []).forEach((ev, idx) => {
     const row = document.createElement('div');
     row.className = 'row-2';
@@ -578,7 +580,7 @@ function renderVfxInspector(
 
   const selCard = document.createElement('div');
   selCard.className = 'insp-card';
-  selCard.innerHTML = `<div class="insp-head"><span>VFX Recipe</span><span>${recipeIds.length} spells</span></div>`;
+  selCard.innerHTML = `<div class="insp-head"><span>VFX Recipe</span><span>${recipeIds.filter((id) => !isDraft(id)).length} spells</span></div>`;
   const open = (id: string) => {
     state.recipeId = id;
     state.layerIndex = 0;
@@ -594,7 +596,7 @@ function renderVfxInspector(
   copyBtn.className = 'small-btn';
   copyBtn.textContent = 'Copy effect';
   copyBtn.addEventListener('click', () => {
-    const base = copyName.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `${state.recipeId}_copy`;
+    const base = copyName.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `${state.recipeId.replace('~', '_')}_copy`;
     const next = clone(getVfxLibrary());
     let id = base;
     for (let n = 2; next.recipes[id]; n++) id = `${base}_${n}`;
@@ -607,6 +609,7 @@ function renderVfxInspector(
   root.appendChild(selCard);
 
   if (!recipe) return;
+  addReviewCard(root, state.recipeId, { ...cb.review, open, refresh: cb.onChange });
 
   const timCard = document.createElement('div');
   timCard.className = 'insp-card';

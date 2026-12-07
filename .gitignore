@@ -3,3 +3,6 @@ dist/
 .vite/
 .DS_Store
 *.log
+
+# Clips and pictures used as references; other people's work, so they stay on this computer
+/references/

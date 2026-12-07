@@ -134,6 +134,8 @@ export type VfxLayer =
 export interface VfxRecipe {
   duration: number;
   loop?: boolean;
+  /** The looping effect that flies in before this one lands. The VFX Forge plays the two together. */
+  arrives?: string;
   layers: VfxLayer[];
 }
 
@@ -462,7 +464,7 @@ export function renderRecipeAtTime(
     } else if (layer.kind === 'light' && onLight) {
       if (localT > layer.duration) continue;
       const p = localT / Math.max(0.01, layer.duration);
-      const env = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
+      const env = recipe.loop ? 1 : p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
       if (env > 0.02) {
         onLight({
           x,

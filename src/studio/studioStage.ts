@@ -11,9 +11,10 @@ import { RigPool } from '../game/hd2d/rigAnimator';
 import { RigAssetBank } from '../game/hd2d/rigManifest';
 import { ThreeTextureCache } from '../game/hd2d/textures';
 import { ShaderVfxPool } from '../game/hd2d/vfxPool';
+import { drawFlight } from '../game/hd2d/emberLooks';
 import { getVfxRecipe, renderRecipeAtTime, VfxDynamicLight } from '../game/hd2d/vfxRecipes';
 import { tideStages } from '../game/tideFlight';
-import { BIOMES, PALETTE } from '../game/palette';
+import { BIOMES, BLUE_FIRE, PALETTE } from '../game/palette';
 import { getSprites, SpriteBank } from '../game/sprites';
 import { BiomeId } from '../game/types';
 
@@ -35,6 +36,12 @@ export interface StudioPreviewState {
 
 /** What every effect should look as rich as. */
 export const BENCHMARK = 'cinder_tide';
+
+/** How fast a shot flies in before its blast, like the Fireball. */
+const SHOT_SPEED = 165;
+
+/** How long the shot before an effect is in the air. */
+export const flightTime = (recipeId: string, dist: number): number => (getVfxRecipe(recipeId)?.arrives ? dist / SHOT_SPEED : 0);
 
 const CAM_FOV = 36;
 const CAM_PITCH_RAD = (46 * Math.PI) / 180;
@@ -287,10 +294,10 @@ export class StudioStage {
     let duration = 0.6;
     const vfxLights: VfxDynamicLight[] = [];
     const isTravelling =
-      state.tab === 'vfx' && getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs' || l.kind === 'tide');
+      state.tab === 'vfx' && (getVfxRecipe(state.recipeId)?.arrives || getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs' || l.kind === 'tide'));
     // Effects that travel need both ends of the trip in view.
     const side = state.compare ? -95 : 0;
-    const actorX = side + (isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0);
+    const actorX = side + (getVfxRecipe(state.recipeId)?.arrives && state.tab === 'vfx' && state.dummyDist ? 40 - state.dummyDist : isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0);
     const dummyX = actorX + state.dummyDist;
     let dummyHitFlash = false;
 
@@ -400,7 +407,8 @@ export class StudioStage {
       }
     } else {
       const recipe = getVfxRecipe(state.recipeId);
-      duration = Math.max(0.1, recipe?.duration ?? 0.5);
+      const flight = flightTime(state.recipeId, state.dummyDist);
+      duration = flight + Math.max(0.1, recipe?.duration ?? 0.5);
       const heroRig = this.rigBank.getRig(state.rigId);
       if (this.heroSheetBank.hasHero(state.rigId)) {
         const idleDur = resolveClip(state.rigId, 'idle')?.duration ?? 0.6;
@@ -434,10 +442,14 @@ export class StudioStage {
         const elapsed = recipe.loop
           ? state.timeSec
           : Math.max(0, state.timeSec);
+        if (recipe.arrives && elapsed < flight) {
+          const id = state.recipeId.endsWith(BLUE_FIRE) ? recipe.arrives + BLUE_FIRE : recipe.arrives;
+          drawFlight(this.vfxPool, id, actorX + elapsed * SHOT_SPEED, 0, 0, 1, elapsed * SHOT_SPEED, elapsed, vfxLights);
+        }
         renderRecipeAtTime(
           recipe,
-          elapsed,
-          actorX,
+          elapsed - flight,
+          recipe.arrives ? dummyX : actorX,
           0,
           0,
           1,
@@ -454,8 +466,8 @@ export class StudioStage {
         }
         const orbs = recipe.layers.find((l) => l.kind === 'orbs');
         const tide = recipe.layers.find((l) => l.kind === 'tide');
-        let hitAt = 0.08;
-        let hitEnd = duration * 0.55;
+        let hitAt = recipe.arrives ? flight : 0.08;
+        let hitEnd = recipe.arrives ? flight + 0.15 : duration * 0.55;
         if (orbs) {
           hitAt = (orbs.delay ?? 0) + orbs.duration;
           hitEnd = hitAt + orbs.stagger * orbs.count;
@@ -536,13 +548,48 @@ export class StudioStage {
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(1);
     this.composer?.setSize(w, h);
-    this.renderFrame({ ...state, tab: 'vfx', recipeId, timeSec, showGrid: false, showDummy: false, compare: false, dummyDist: 60, zoom: 0.8 });
+    this.renderFrame({ ...state, tab: 'vfx', recipeId, timeSec, showGrid: false, showDummy: false, compare: false, dummyDist: recipe.arrives ? 0 : 60, zoom: 0.8 });
     const out = document.createElement('canvas');
     out.width = w;
     out.height = h;
     out.getContext('2d')!.drawImage(this.canvas, 0, 0, w, h);
     this.resize(prevW, prevH);
     return out.toDataURL('image/jpeg', 0.85);
+  }
+
+  /** Several effects at once, each on a stage of its own. Returns how many stand in a row. */
+  public renderSideBySide(outCanvas: HTMLCanvasElement, state: StudioPreviewState, effects: { id: string; name: string }[]): number {
+    const cols = Math.ceil(Math.sqrt(effects.length));
+    const rows = Math.ceil(effects.length / cols);
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const cellW = Math.max(120, Math.floor((outCanvas.clientWidth * ratio) / cols));
+    const cellH = Math.max(90, Math.floor((outCanvas.clientHeight * ratio) / rows));
+    // Changing a canvas's size clears it, and is slow.
+    if (outCanvas.width !== cellW * cols || outCanvas.height !== cellH * rows) {
+      outCanvas.width = cellW * cols;
+      outCanvas.height = cellH * rows;
+    }
+    if (this.canvas.width !== cellW || this.canvas.height !== cellH) {
+      this.camera.aspect = cellW / cellH;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(cellW, cellH, false);
+      this.composer?.setPixelRatio(1);
+      this.composer?.setSize(cellW, cellH);
+    }
+    const ctx = outCanvas.getContext('2d')!;
+    ctx.font = `700 ${13 * ratio}px ui-monospace, Menlo, monospace`;
+    effects.forEach(({ id, name }, i) => {
+      this.renderFrame({ ...state, recipeId: id, compare: false });
+      const x = (i % cols) * cellW;
+      const y = Math.floor(i / cols) * cellH;
+      ctx.drawImage(this.canvas, x, y);
+      ctx.strokeStyle = '#2d2740';
+      ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1);
+      ctx.fillStyle = '#f0e6d2';
+      ctx.fillText(name, x + 10 * ratio, y + cellH - 10 * ratio);
+    });
+    return cols;
   }
 
   public renderFilmstripToCanvas(

@@ -59,7 +59,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Draw order: the 3D characters into their own small picture (`PixelActorPass`), then `worldGroup` + `entityGroup`, that picture on top, `fxGroup`, then bloom. The middle three share one buffer; switching buffers is slow. Anything under characters goes in `entityGroup` or `worldGroup`.
 - No shader may compile during play. Reuse materials, and add anything new to `warmUp` in `threeRenderer.ts`.
 - Use instanced pools, and keep each room's walls and scenery in one mesh each. Big areas (`room.area`) are the exception: their floor, walls and scenery are split into 16x16-tile sections so the camera can skip the ones out of view.
-- At most 12 point lights (8 with Performance Boost); torches get them first.
+- At most 12 point lights (8 with Performance Boost). The four nearest torches keep theirs, then the brightest fire gets them.
 - F3 shows the speed overlay.
 
 ## Co-op
@@ -82,6 +82,8 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Damage that comes often, like an aura's, must be `quiet` in `damageEnemy`.
 
 - Skill effects must look as rich as Cinder Tide and the ember orbs. Build them from `ember` layers in `data/vfx.json` (fire, blood, ice, any colours), not sprite sheets or plain rings, and watch them frame by frame (the VFX Forge's Compare plays Cinder Tide beside them). An aura's effect has its skill's id. Layers of one colour merge into one outline. `BLUE_FIRE` after an effect's name plays it in Overdrive's blue; `slam` does that for you.
+- The owner reviews effects in the VFX Forge. Read `src/studio/data/vfxReviews.json` before working on one: notes, references (links, or files in `references/`, which git ignores), `picked` and `done`. Leave `done` effects alone unless asked.
+- For a showpiece skill, paint about five drafts that differ in shape and timing, not just colour. They go in `drafts` there, as `effect~name`; `arrives` names the shot that flies in first. The owner picks one in the Forge.
 - `later` does something after a delay. It is dropped when the room changes.
 
 ## Gems

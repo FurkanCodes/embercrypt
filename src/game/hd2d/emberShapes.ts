@@ -421,7 +421,134 @@ const aura: Collect = (s, _u, age, dab) => {
   }
 };
 
-const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura };
+/** A tumbling lump of rock with glowing cracks. `height` is how high it flies. */
+const rock: Collect = (s, _u, age, dab) => {
+  const roll = -age * (s.spin ?? 9);
+  dab(0, 0, s.height, s.size, 0.3, true);
+  for (let i = 0; i < 16; i++) {
+    const side = ((i + 0.5) / 16) * 2 - 1;
+    const turn = i * 2.4 + roll;
+    const out = Math.sqrt(1 - side * side) * s.size * 0.8;
+    const y = Math.sin(turn) * out;
+    // The underside is hidden, and would shine through.
+    if (y < -s.size * 0.3) continue;
+    dab(Math.cos(turn) * out, side * s.size * 0.8, s.height + y, s.size * (0.3 + 0.25 * hash(i)), i % 3 === 0 ? 1 : 0.35, true);
+  }
+};
+
+/** A snake of fire swimming through the air. `radius` is its length and `height` how high it flies. */
+const serpent: Collect = (s, _u, age, dab) => {
+  const frame = flicker(age);
+  const sway = (back: number) => Math.sin(age * 15 - back * 0.16) * s.size * 1.5 * Math.min(1, 0.25 + back / 26);
+  const joints = Math.max(2, Math.ceil(s.radius / (s.size * 0.38)));
+  for (let k = joints; k >= 0; k--) {
+    const t = k / joints;
+    const back = t * s.radius;
+    const r = s.size * (0.85 - 0.7 * t) * (1 + 0.15 * Math.sin(k * 1.3));
+    const lift = Math.cos(age * 11 - back * 0.1) * s.size * 0.4;
+    dab(-back, sway(back), s.height + lift, r, 0.9 - t * 0.6, t < 0.8);
+    // A mane of flames along its back.
+    if (k % 3 === 0) for (let n = 1; n < 4; n++) dab(-back - n * r * 0.6, sway(back), s.height + lift + n * r * 0.6, r * (0.75 - n * 0.17) * (0.8 + 0.4 * hash(k + frame * 5)), 0.6 - t * 0.3 - n * 0.06);
+  }
+  // Open jaws and swept-back horns.
+  const x = s.size * 0.5;
+  dab(x * 0.4, sway(0), s.height + 1, s.size * 1.05, 0.95, true);
+  for (const side of [-1, 1]) {
+    for (let n = 0; n < 5; n++) {
+      dab(x + n * s.size * 0.32, sway(0) + side * s.size * (0.6 - n * 0.02), s.height + 0.5, s.size * (0.5 - n * 0.08), 0.75, true);
+      dab(-x * 0.4 - n * s.size * 0.4, sway(0) + side * s.size * (0.7 + n * 0.22), s.height + s.size * (0.7 + n * 0.2), s.size * (0.36 - n * 0.06), 1, true);
+    }
+  }
+};
+
+const SKULL = ['..xxxxs..', '.xxxxxxs.', 'xxxxxxxss', 'xooxxxoos', 'xooxxxoos', 'xxxxoxxss', '.sxoxoss.', '..xxxxs..'];
+const JAW = ['.xoxoxos.', '.xxxxxss.', '..ssssss.'];
+
+/**
+ * A skull that faces the camera, its jaw chattering. `height` is how high it is and `size` how big.
+ * Without `hold` it swells up out of a blast, climbs by `radius`, and crumbles.
+ */
+const skull: Collect = (s, u, age, dab) => {
+  const still = s.hold !== undefined;
+  const grow = still ? 1 : 0.35 + 0.65 * easeOut(u * 4);
+  const gone = still ? 0 : clamp01((u - 0.55) / 0.42);
+  const open = still ? 0.7 + 0.5 * Math.sin(age * 22) : 3 * easeOut((u - 0.12) * 4);
+  const cell = s.size * grow;
+  const base = s.height + (still ? 0 : s.radius * easeOut(u));
+  const draw = (rows: string[], top: number) =>
+    rows.forEach((row, i) => {
+      for (let c = 0; c < row.length; c++) {
+        // It breaks up from the top down.
+        const left = 1 - clamp01(gone * 2 - (top + i) * 0.06 - hash(c * 7 + i * 13) * 0.3);
+        if (row[c] === '.' || left < 0.1) continue;
+        const y = base + (3.5 - top - i) * cell;
+        dab((c - 4) * cell, 0, y + (1 - left) * cell * 5, cell * 0.88 * left, row[c] === 'o' ? 0.05 : row[c] === 's' ? 0.4 : 0.62, true);
+      }
+    });
+  draw(SKULL, 0);
+  draw(JAW, SKULL.length - 0.4 + open * 0.5);
+};
+
+/**
+ * A firebird beating its wings. `radius` is the length of its tail, `height` how high it flies and `count` its feathers.
+ * Without `hold` it takes off straight up out of a blast, climbing to `height`.
+ */
+const phoenix: Collect = (s, u, age, dab) => {
+  const still = s.hold !== undefined;
+  const frame = flicker(age);
+  const gone = still ? 0 : clamp01((u - 0.6) / 0.4);
+  const grow = still ? 1 : 0.3 + 0.7 * easeOut(u * 3.5);
+  const size = s.size * grow;
+  const climb = s.height * easeOut(u * 1.1);
+  // Ahead, sideways and away from its belly. Taking off, ahead is up.
+  const at = (ahead: number, across: number, up: number, r: number, heat: number, solid = false) => {
+    const left = 1 - clamp01(gone * 1.5 - hash(Math.round(across) + Math.round(ahead) * 3) * 0.5);
+    if (still) dab(ahead, across, s.height + up, r, heat, solid);
+    else dab(across, up * 0.4, climb + ahead, r * left, heat * (1 - gone * 0.6), solid && gone === 0);
+  };
+  for (let tail = -1; tail <= 1; tail++) {
+    for (let k = 0; k < 24; k++) {
+      const t = k / 23;
+      at(-t * s.radius * grow, tail * t * size * 2 + Math.sin(t * 6 - age * 13 + tail) * t * size * 0.7, 0, size * (0.6 - 0.35 * t) * (k > 21 ? 1.6 : 1), 0.85 - t * 0.5);
+    }
+  }
+  const beat = Math.sin(age * (s.spin ?? 16));
+  for (const side of [-1, 1]) {
+    for (let i = 1; i <= s.count; i++) {
+      const t = i / s.count;
+      const across = side * t * size * 5.5;
+      const ahead = Math.sin(t * 2.6) * size * 1.5 + (still ? 0 : beat * t * size * 1.8);
+      const up = beat * t * t * size * 1.1;
+      at(ahead, across, up, size * (0.65 - 0.3 * t), 0.95 - t * 0.2, true);
+      // Feathers hang back off the wing, longest in the middle.
+      const long = size * (1 + 2.2 * Math.sin(t * 2.4)) * (0.85 + 0.3 * hash(i + frame * 3));
+      for (let n = 1; n < 6; n++) at(ahead - (n / 5) * long, across + side * n * size * 0.12, up, size * (0.48 - n * 0.06), 0.72 - n * 0.11);
+    }
+  }
+  for (let k = 0; k < 5; k++) at(k * size * 0.55, 0, size * 0.2, size * (0.95 - k * 0.1), 0.9, true);
+  for (let k = 0; k < 4; k++) at(size * (2.5 + k * 0.28), 0, size * 0.3, size * (0.6 - k * 0.14), 1, true);
+};
+
+/** A star that snaps open in one frame, then tears away from the middle. `count` is its points and `height` how high its middle is. */
+const star: Collect = (s, u, _age, dab) => {
+  const reach = u < 0.08 ? 0.75 : 1 + 0.12 * easeOut(u);
+  const hollow = clamp01((u - 0.2) / 0.75);
+  for (let i = 0; i < s.count; i++) {
+    const turn = (i / s.count) * TAU + 0.26;
+    const long = s.radius * (i % 2 ? 0.45 + hash(i) * 0.15 : 0.85 + hash(i + 3) * 0.15) * reach;
+    const steps = Math.ceil(long / (s.size * 0.4));
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      if (t < hollow) continue;
+      const out = t * long;
+      // It leans back to face the camera.
+      dab(Math.cos(turn) * out, -Math.sin(turn) * out * 0.7, Math.max(0.5, s.height + Math.sin(turn) * out * 0.7), s.size * (1 - t) ** 0.8 * (1 - hollow * 0.7) + 0.4, 1.05 - t * 0.5 - hollow * 0.45, true);
+    }
+  }
+  if (u < 0.25) dab(0, 0, s.height, s.size * 2.6 * (1 - u * 3), 1, true);
+};
+
+const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 

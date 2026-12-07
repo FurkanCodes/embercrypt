@@ -75,12 +75,16 @@ const OFF = 0.001;
 const MAX_POINT_LIGHTS = 12;
 const BOOST_POINT_LIGHTS = 8;
 
+/** How many of the nearest torches stay lit however much is burning. */
+const TORCHES_KEPT = 4;
+
 export class LightingRig {
   private readonly ambient: THREE.AmbientLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly dir: THREE.DirectionalLight;
   private readonly pointPool: THREE.PointLight[] = [];
   private readonly scratchTorches: Prop[] = [];
+  private readonly skillLights: VfxDynamicLight[] = [];
   private activeBiome: BiomeId | null = null;
   private pointLimit = MAX_POINT_LIGHTS;
   private dirOffX = -85;
@@ -227,31 +231,26 @@ export class LightingRig {
       );
     }
 
-    // Active VFX dynamic lights
-    if (extraLights && extraLights.length > 0) {
-      for (const xl of extraLights) {
-        if (idx >= this.pointLimit) break;
-        pushPoint(xl.x, xl.y, xl.z, xl.color, xl.intensity, xl.distance);
-      }
-    }
-
-    // Dynamic skills (Pyre Pillars, Rolling Kegs, Flare Rings)
+    // Everything that burns in a fight. The brightest get lights, and the nearest torches always keep theirs.
+    const burning = this.skillLights;
+    burning.length = 0;
+    if (extraLights) for (const light of extraLights) if (isNearView(engine, light.x, light.z)) burning.push(light);
     for (const pil of engine.pyrePillars) {
-      pushPoint(
-        pil.x,
-        pil.erupted ? 22 : 12,
-        pil.y,
-        pil.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT,
-        pil.erupted ? 125 : 55,
-        165
-      );
+      if (!isNearView(engine, pil.x, pil.y)) continue;
+      burning.push({ x: pil.x, y: pil.erupted ? 22 : 12, z: pil.y, color: pil.empowered ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT, intensity: pil.erupted ? 125 : 55, distance: 165 });
     }
     for (const keg of engine.rollingKegs) {
-      pushPoint(keg.x, 12, keg.y, keg.empowered ? PALETTE.CYAN : PALETTE.EMBER, 72, 120);
+      if (!isNearView(engine, keg.x, keg.y)) continue;
+      burning.push({ x: keg.x, y: 12, z: keg.y, color: keg.empowered ? PALETTE.CYAN : PALETTE.EMBER, intensity: 72, distance: 120 });
     }
     for (const ring of engine.flareRings) {
-      const a = Math.max(0, ring.life / ring.maxLife);
-      pushPoint(ring.x, 18, ring.y, ring.color, 135 * a, ring.maxRadius * 1.7);
+      if (!isNearView(engine, ring.x, ring.y)) continue;
+      burning.push({ x: ring.x, y: 18, z: ring.y, color: ring.color, intensity: 135 * Math.max(0, ring.life / ring.maxLife), distance: ring.maxRadius * 1.7 });
+    }
+    burning.sort((a, b) => b.intensity - a.intensity);
+    const room = this.pointLimit - idx - Math.min(TORCHES_KEPT, this.scratchTorches.length) - 1;
+    for (const [i, l] of burning.slice(0, room).entries()) {
+      pushPoint(l.x, l.y, l.z, l.color, l.intensity * (0.92 + 0.08 * Math.sin(t * 23 + i * 2.4) + 0.05 * Math.sin(t * 41 + i)), l.distance);
     }
 
     for (const torch of this.scratchTorches) {

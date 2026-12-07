@@ -20,7 +20,7 @@ import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { EMPOWERED_COLORS } from './hd2d/emberStamps';
-import { drawStanding } from './hd2d/emberLooks';
+import { drawFlight, drawStanding } from './hd2d/emberLooks';
 import { drawOrbs } from './hd2d/orbRibbons';
 import { drawTide } from './hd2d/tideRender';
 import { RigPool } from './hd2d/rigAnimator';
@@ -28,7 +28,7 @@ import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
-import { getOrbLayer, getTideLayer, getVfxRecipe, VfxDynamicLight, VfxEmberLayer, VfxRecipePlayer } from './hd2d/vfxRecipes';
+import { getOrbLayer, getTideLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { OrbPoint, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
 import { coveredByAuras } from './engine/casting';
@@ -686,15 +686,6 @@ export class ThreeHD2DRenderer {
     }
   }
 
-  /** Its tail is never longer than `flown`, so it doesn't start behind the hero. */
-  private drawFireball(blue: boolean, x: number, z: number, angle: number, scale: number, flown: number, time: number): void {
-    const id = blue ? `fireball_flight${BLUE_FIRE}` : 'fireball_flight';
-    const tail = getVfxRecipe(id)?.layers.find((l): l is VfxEmberLayer => l.kind === 'ember' && l.shape === 'fireball');
-    if (!tail) return;
-    const change = { radius: Math.min(tail.radius, flown / scale), height: tail.height / scale };
-    drawStanding(this.vfxPool, id, x, z, time, { angle, scale, change });
-  }
-
   private drawEmberOrbs(engine: GameEngine, lights: VfxDynamicLight[]): void {
     const flight = getOrbLayer();
     if (!flight || engine.emberOrbs.length === 0) return;
@@ -1099,7 +1090,7 @@ export class ThreeHD2DRenderer {
       if (p.inOverdrive) {
         this.vfxPool.spawnSigil(p.x, p.y, 22, PALETTE.GOLD, 0.42, engine.time);
       }
-      if (p.ashSkin > 0) drawStanding(this.vfxPool, 'ash_shell', p.x, p.y, engine.time + 1, { change: { count: p.ashSkin * ASH_PLATES } });
+      if (p.ashSkin > 0) drawStanding(this.vfxPool, 'ash_shell', p.x, p.y, engine.time + 1, { change: { count: p.ashSkin * ASH_PLATES }, lights: vfxLights });
       if (p.aegisTimer > 0) {
         const shieldR = p.radius + 16;
         const aegisCol = p.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
@@ -1108,13 +1099,13 @@ export class ThreeHD2DRenderer {
     }
 
     for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
-      for (const { hero, boost } of covered) drawStanding(this.vfxPool, skill.id, hero.x, hero.y, engine.time, { scale: boost.size });
+      for (const { hero, boost } of covered) drawStanding(this.vfxPool, skill.id, hero.x, hero.y, engine.time, { scale: boost.size, lights: vfxLights });
     }
 
     // Rolling Kegs (spinning barrel billboard)
     for (const keg of engine.rollingKegs) {
       this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
-      this.drawFireball(keg.empowered, keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 0.4, 40, engine.time);
+      drawFlight(this.vfxPool, keg.empowered ? `keg_flame${BLUE_FIRE}` : 'keg_flame', keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 0.4, 40, engine.time);
     }
 
     // Enemies & Bosses (6-part articulated pixel rigs + death collapses)
@@ -1379,7 +1370,8 @@ export class ThreeHD2DRenderer {
       if (proj.style === 'orb' || proj.style === 'orb_blue') {
         // Guests aren't told who threw it, so the nearest hero stands in.
         const flown = Math.min(...engine.players.map((p) => Math.hypot(p.x - proj.x, p.y - proj.y)));
-        this.drawFireball(proj.style === 'orb_blue', proj.x, proj.y, ang, proj.radius / 7, flown, engine.time);
+        const look = proj.style === 'orb_blue' ? `fireball_flight${BLUE_FIRE}` : 'fireball_flight';
+        drawFlight(this.vfxPool, look, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights);
         continue;
       }
       let streakLen = proj.radius * 4.5;

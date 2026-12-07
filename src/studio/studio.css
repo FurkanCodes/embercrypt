@@ -774,3 +774,56 @@ button:disabled {
   padding: 4px 7px;
   font-size: 12px;
 }
+
+.review-notes {
+  min-height: 52px;
+  resize: vertical;
+  background: var(--obsidian);
+  color: var(--parchment);
+  border: 1px solid var(--iron-line);
+  padding: 5px 7px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.review-ref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.review-ref a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #4deeea;
+}
+
+.review-card .small-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.done-btn.active {
+  border-color: #6fce7a;
+  color: #a6f0ae;
+}
+
+.vfx-card {
+  position: relative;
+}
+
+.vfx-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px 4px;
+  background: rgba(10, 9, 16, 0.85);
+  color: #a6f0ae;
+}
+
+.filmstrip-canvas.drafts {
+  cursor: pointer;
+}

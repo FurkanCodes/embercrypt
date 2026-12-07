@@ -13,7 +13,11 @@ import { InspectorHostState, renderInspectorPanel } from './inspector';
 import type { LevelEditor } from './level/levelEditor';
 import type { PropViewer } from './props/propViewer';
 import type { LevelRoom } from './level/levelKit';
-import { BENCHMARK, StudioPreviewState, StudioStage } from './studioStage';
+import { BENCHMARK, flightTime, StudioPreviewState, StudioStage } from './studioStage';
+import { effectOf, gameLibrary, reviewFile, versionName, versionsOf, withDrafts } from './vfxReviews';
+
+/** How far off the dummy and camera are when versions play side by side. */
+const SIDE_BY_SIDE = { dummyDist: 84, zoom: 1.45 };
 
 interface StudioAppState extends InspectorHostState {
   biome: BiomeId;
@@ -27,6 +31,8 @@ interface StudioAppState extends InspectorHostState {
   mode: 'live' | 'filmstrip';
   blue: boolean;
   compare: boolean;
+  /** Every version of the effect plays, side by side. */
+  sideBySide: boolean;
   zoom: number;
   filmstripFrames: number;
 }
@@ -98,6 +104,7 @@ async function boot(): Promise<void> {
     pictureOf: (id) => pictureOf(id),
     blue: false,
     compare: false,
+    sideBySide: new URLSearchParams(window.location.search).has('drafts'),
     zoom: 1.5,
     layerIndex: 0,
     jsonOpen: false,
@@ -113,14 +120,19 @@ async function boot(): Promise<void> {
     filmstripFrames: urlInit.filmstripFrames ?? 6,
   };
 
+  setVfxLibrary(withDrafts(getVfxLibrary()));
   const stage = new StudioStage(webglCanvas);
   await stage.init();
+
+  const showsAll = () => state.tab === 'vfx' && state.sideBySide && state.mode === 'live' && versionsOf(state.recipeId).length > 1;
 
   const currentDuration = () => {
     if (state.tab === 'anim') {
       return Math.max(0.1, resolveClip(state.rigId, state.clipName)?.duration ?? 0.5);
     }
-    const own = Math.max(0.1, getVfxRecipe(state.recipeId)?.duration ?? 0.5);
+    const lasts = (id: string) => flightTime(id, showsAll() ? SIDE_BY_SIDE.dummyDist : state.dummyDist) + (getVfxRecipe(id)?.duration ?? 0.5);
+    if (showsAll()) return Math.max(...versionsOf(state.recipeId).map(lasts));
+    const own = Math.max(0.1, lasts(state.recipeId));
     return state.compare ? Math.max(own, getVfxRecipe(BENCHMARK)?.duration ?? 0) : own;
   };
 
@@ -186,11 +198,12 @@ async function boot(): Promise<void> {
     } else {
       const rec = getVfxRecipe(state.recipeId);
       if (!rec) return;
-      const dur = Math.max(0.05, rec.duration);
+      const dur = currentDuration();
+      const landsAt = flightTime(state.recipeId, state.dummyDist);
       for (const layer of rec.layers) {
         const dot = document.createElement('div');
         dot.className = 'tl-dot event';
-        dot.style.left = `${Math.min(100, ((layer.delay ?? 0) / dur) * 100)}%`;
+        dot.style.left = `${Math.min(100, ((landsAt + (layer.delay ?? 0)) / dur) * 100)}%`;
         markersEl.appendChild(dot);
       }
     }
@@ -222,8 +235,22 @@ async function boot(): Promise<void> {
         : `VFX: ${state.recipeId} · ${state.biome}${state.showDummy ? ` · dummy@${state.dummyDist}px` : ''}`;
   };
 
+  let sideBySideCols = 0;
   const renderVisuals = () => {
-    if (state.mode === 'filmstrip') {
+    const all = showsAll();
+    filmstripCanvas.classList.toggle('drafts', all);
+    if (sideBySideCols && !all) {
+      sideBySideCols = 0;
+      webglCanvas.classList.remove('hidden');
+      syncStageSize();
+    }
+    if (all) {
+      filmstripCanvas.classList.remove('hidden');
+      webglCanvas.classList.add('hidden');
+      const blue = state.blue ? BLUE_FIRE : '';
+      const effects = versionsOf(state.recipeId).map((id) => ({ id: id + blue, name: versionName(id) + (id === effectOf(id) ? ' (in game)' : '') }));
+      sideBySideCols = stage.renderSideBySide(filmstripCanvas, { ...toPreviewState(), ...SIDE_BY_SIDE }, effects);
+    } else if (state.mode === 'filmstrip') {
       filmstripCanvas.classList.remove('hidden');
       webglCanvas.classList.add('hidden');
       stage.renderFilmstripToCanvas(filmstripCanvas, toPreviewState(), state.filmstripFrames);
@@ -259,6 +286,20 @@ async function boot(): Promise<void> {
 
   const renderInspector = () => {
     renderInspectorPanel(inspectorEl, state, {
+      review: {
+        // A failed save has already shown its message.
+        saveReviews: () => void postSave('reviews', reviewFile()).catch(() => {}),
+        saveAll: () => void saveToRepo('vfx').catch(() => {}),
+        addFile: addReference,
+        playAll: () => {
+          state.sideBySide = !state.sideBySide;
+          state.mode = 'live';
+          state.playing = true;
+          state.timeSec = 0;
+          refreshAll();
+        },
+        playingAll: showsAll(),
+      },
       onChange: () => {
         refreshAll();
         renderVisuals();
@@ -278,26 +319,36 @@ async function boot(): Promise<void> {
     });
   };
 
-  const postSave = async (target: 'animations' | 'vfx' | 'rooms', data: unknown) => {
+  const post = async (path: string, body: BodyInit, done: string) => {
     const fail = (reason: string): never => {
       showToast(`Not saved: ${reason}`, true);
       throw new Error(reason);
     };
-    const res = await fetch('/__studio/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, data }),
-    }).catch(() => fail('the studio server isn’t running'));
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => fail('the studio server isn’t running'));
     // Only the dev server can write files; anywhere else this address has no such page.
     if (!res.headers.get('Content-Type')?.includes('json')) fail('saving only works when you run the studio with npm run dev');
-    const body = (await res.json()) as { ok: boolean; error?: string };
-    if (!res.ok || !body.ok) fail(body.error ?? res.statusText);
-    showToast(`Saved src/game/data/${target}.json`);
-    return body;
+    const reply = (await res.json()) as { ok: boolean; error?: string };
+    if (!res.ok || !reply.ok) fail(reply.error ?? res.statusText);
+    showToast(done);
+    return reply;
+  };
+  const postSave = (target: 'animations' | 'vfx' | 'rooms' | 'reviews', data: unknown) =>
+    post('/__studio/save', JSON.stringify({ target, data }), target === 'reviews' ? 'Review saved' : `Saved src/game/data/${target}.json`);
+
+  /** Keeps a clip or picture in the project's `references` folder, and returns where. */
+  const addReference = async (effect: string, file: File): Promise<string> => {
+    const dot = file.name.lastIndexOf('.');
+    const base = file.name.slice(0, dot).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const name = `${effect}-${base}${file.name.slice(dot).toLowerCase()}`;
+    await post(`/__studio/reference?name=${encodeURIComponent(name)}`, file, 'Reference added');
+    return `references/${name}`;
   };
 
-  const saveToRepo = (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') =>
-    postSave(target, target === 'animations' ? getAnimationsLibrary() : getVfxLibrary());
+  const saveToRepo = async (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') => {
+    if (target === 'animations') return postSave(target, getAnimationsLibrary());
+    await postSave('reviews', reviewFile());
+    return postSave('vfx', gameLibrary());
+  };
 
   const levelStage = document.getElementById('level-stage') as HTMLDivElement;
   const levelPanel = document.getElementById('level-panel') as HTMLElement;
@@ -403,6 +454,20 @@ async function boot(): Promise<void> {
     state.timeSec = 0;
     refreshAll();
   });
+  // A click on one of the versions playing side by side opens it.
+  filmstripCanvas.addEventListener('click', (e) => {
+    if (!showsAll()) return;
+    const versions = versionsOf(state.recipeId);
+    const rows = Math.ceil(versions.length / sideBySideCols);
+    const col = Math.floor((e.offsetX / filmstripCanvas.clientWidth) * sideBySideCols);
+    const id = versions[Math.floor((e.offsetY / filmstripCanvas.clientHeight) * rows) * sideBySideCols + col];
+    if (!id) return;
+    state.recipeId = id;
+    state.layerIndex = 0;
+    state.sideBySide = false;
+    state.timeSec = 0;
+    refreshAll();
+  });
   webglCanvas.addEventListener(
     'wheel',
     (e) => {
@@ -501,7 +566,7 @@ async function boot(): Promise<void> {
       refreshAll();
     },
     applyVfxJson: (lib: VfxLibrary) => {
-      setVfxLibrary(lib);
+      setVfxLibrary(withDrafts(lib));
       refreshAll();
     },
     save: saveToRepo,

@@ -1,5 +1,6 @@
 import { EmberColors } from '../game/hd2d/emberStamps';
 import { getVfxLibrary, getVfxRecipe, VfxRecipe } from '../game/hd2d/vfxRecipes';
+import { effectOf, isDraft, reviewOf, versionsOf } from './vfxReviews';
 
 /** Ready-made colours for painted fire, dark to light. */
 export const FIRE_COLORS: Record<string, EmberColors> = {
@@ -36,7 +37,7 @@ let scrolledTo = 0;
 export function addVfxGallery(parent: HTMLElement, current: string, pictureOf: (id: string) => string, onPick: (id: string) => void): void {
   const box = document.createElement('div');
   box.className = 'vfx-gallery';
-  const ids = Object.keys(getVfxLibrary().recipes);
+  const ids = Object.keys(getVfxLibrary().recipes).filter((id) => !isDraft(id));
   const stands = (id: string) => Number(getVfxRecipe(id)!.loop ?? false);
   const painted = ids.filter((id) => isPainted(getVfxRecipe(id)!)).sort((a, b) => stands(a) - stands(b));
   for (const [title, group] of [['Painted fire', painted], ['Older effects', ids.filter((id) => !painted.includes(id))]] as const) {
@@ -46,7 +47,7 @@ export function addVfxGallery(parent: HTMLElement, current: string, pictureOf: (
     box.appendChild(head);
     for (const id of group) {
       const card = document.createElement('button');
-      card.className = `vfx-card ${id === current ? 'active' : ''}`;
+      card.className = `vfx-card ${id === effectOf(current) ? 'active' : ''}`;
       card.dataset.recipe = id;
       const img = document.createElement('img');
       img.src = pictureOf(id);
@@ -54,6 +55,13 @@ export function addVfxGallery(parent: HTMLElement, current: string, pictureOf: (
       const name = document.createElement('span');
       name.textContent = id.replaceAll('_', ' ');
       card.append(img, name);
+      const drafts = versionsOf(id).length - 1;
+      if (reviewOf(id).done || drafts) {
+        const badge = document.createElement('span');
+        badge.className = 'vfx-badge';
+        badge.textContent = reviewOf(id).done ? '✓ done' : `${drafts} drafts`;
+        card.appendChild(badge);
+      }
       card.addEventListener('click', () => onPick(id));
       box.appendChild(card);
     }
