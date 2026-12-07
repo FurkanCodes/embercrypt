@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const PIXEL_VFX_GLSL = /* glsl */ `
+export const PIXEL_VFX_GLSL = /* glsl */ `
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -775,6 +775,10 @@ export function createPixelBlobMaterial(): THREE.ShaderMaterial {
         vRadius = aDisc.w / PX;
         vTint = aTint;
         gl_Position = projectionMatrix * viewMatrix * vec4(corner, 1.0);
+        // A dab is round, so its front is nearer than its middle. This decides whether a character hides it.
+        vec3 back = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+        vec4 front = projectionMatrix * viewMatrix * vec4(corner + back * min(aDisc.w, 4.0), 1.0);
+        gl_Position.z = front.z / front.w * gl_Position.w;
       }
     `,
     fragmentShader: /* glsl */ `

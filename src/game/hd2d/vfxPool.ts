@@ -100,7 +100,8 @@ export class ShaderVfxPool {
   // 1-draw-call instanced projectile streak batch
   private readonly streakGeo = new THREE.InstancedBufferGeometry();
   private readonly streakMat: THREE.ShaderMaterial;
-  private readonly streakMesh: THREE.InstancedMesh;
+  /** Shots in flight, all but the painted ones. */
+  public readonly streakMesh: THREE.InstancedMesh;
   private readonly streakColData = new Float32Array(MAX_INSTANCED_STREAKS * 4);
   private readonly streakStyleData = new Float32Array(MAX_INSTANCED_STREAKS);
   private readonly streakColAttr: THREE.InstancedBufferAttribute;

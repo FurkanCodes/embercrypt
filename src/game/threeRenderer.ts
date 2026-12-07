@@ -246,7 +246,7 @@ export class ThreeHD2DRenderer {
       const actors = new PixelActorPass(scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup);
       composer.addPass(actors);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new FxOverlayPass(actors, scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup));
+      composer.addPass(new FxOverlayPass(actors, scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup, this.vfxPool.streakMesh));
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92);
       composer.addPass(bloomPass);
       composer.addPass(new HeroesOnTopPass(actors));

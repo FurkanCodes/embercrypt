@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { PALETTE } from '../palette';
 import { SHARED_CEL_PIXEL_SCALE } from './pixelCelShader';
+import { PIXEL_VFX_GLSL } from './vfxShaders';
+
+/** How high up a hero fire in front of them starts to thin out, and from where none of it covers them. */
+const CLEAR_FROM = 4;
+const CLEAR_ABOVE = 13;
+/** How much of a hero's feet shows through fire. */
+const FEET_SHOWN = 0.3;
 
 const DEPTH_OPAQUE_MAT = new THREE.MeshBasicMaterial({
   colorWrite: false,
@@ -112,6 +119,8 @@ export class PixelActorPass extends Pass {
   private pixelScale = 3;
   private readonly fsQuad: FullScreenQuad;
   private readonly compositeMat: THREE.ShaderMaterial;
+  private readonly depthMat: THREE.ShaderMaterial;
+  private readonly depthQuad: FullScreenQuad;
   private readonly savedColor = new THREE.Color();
 
   constructor(
@@ -140,6 +149,7 @@ export class PixelActorPass extends Pass {
         tActors: { value: null },
         tActorDepth: { value: null },
         uHeroesOnly: { value: false },
+        uClipToWorld: { value: new THREE.Matrix4() },
         uPixelRes: { value: new THREE.Vector2(320, 180) },
         uInkColor: { value: new THREE.Color(PALETTE.OUTLINE) },
         uCameraNear: { value: camera.near },
@@ -157,10 +167,19 @@ export class PixelActorPass extends Pass {
         uniform sampler2D tActorDepth;
         uniform vec2 uPixelRes;
         uniform bool uHeroesOnly;
+        uniform mat4 uClipToWorld;
         uniform vec3 uInkColor;
         uniform float uCameraNear;
         uniform float uCameraFar;
         varying vec2 vUv;
+        ${PIXEL_VFX_GLSL}
+
+        // Fire licks over a hero's legs and thins out further up, in the same dither as the fire itself.
+        bool underFire(vec2 at) {
+          vec4 world = uClipToWorld * vec4(vec3(at, texture2D(tActorDepth, at).r) * 2.0 - 1.0, 1.0);
+          float shown = mix(${FEET_SHOWN.toFixed(2)}, 1.01, smoothstep(${CLEAR_FROM.toFixed(1)}, ${CLEAR_ABOVE.toFixed(1)}, world.y / world.w));
+          return shown < bayer4(floor(vUv * uPixelRes));
+        }
 
         float linearViewZ(float d) {
           float zNdc = d * 2.0 - 1.0;
@@ -184,6 +203,8 @@ export class PixelActorPass extends Pass {
             float aD = texture2D(tActors, pUv + vec2(0.0, -texel.y)).a;
             float neighborMax = max(max(aL, aR), max(aU, aD));
             if (neighborMax >= solid) {
+              vec2 beside = aL == neighborMax ? vec2(-texel.x, 0.0) : aR == neighborMax ? vec2(texel.x, 0.0) : aU == neighborMax ? vec2(0.0, texel.y) : vec2(0.0, -texel.y);
+              if (uHeroesOnly && underFire(pUv + beside)) discard;
               gl_FragColor = vec4(uInkColor, 1.0);
               return;
             }
@@ -194,6 +215,8 @@ export class PixelActorPass extends Pass {
             }
             discard;
           }
+
+          if (uHeroesOnly && underFire(pUv)) discard;
 
           // Inside actor silhouette -> detect overlapping limbs/weapon/head via linear depth jumps
           float zC = linearViewZ(texture2D(tActorDepth, pUv).r);
@@ -224,6 +247,29 @@ export class PixelActorPass extends Pass {
     });
 
     this.fsQuad = new FullScreenQuad(this.compositeMat);
+
+    this.depthMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tActors: this.compositeMat.uniforms.tActors,
+        tActorDepth: this.compositeMat.uniforms.tActorDepth,
+        uPixelRes: this.compositeMat.uniforms.uPixelRes,
+      },
+      vertexShader: this.compositeMat.vertexShader,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tActors;
+        uniform sampler2D tActorDepth;
+        uniform vec2 uPixelRes;
+        varying vec2 vUv;
+        void main() {
+          vec2 pUv = (floor(vUv * uPixelRes) + 0.5) / uPixelRes;
+          if (texture2D(tActors, pUv).a < 0.42) discard;
+          gl_FragDepth = texture2D(tActorDepth, pUv).r;
+          gl_FragColor = vec4(0.0);
+        }
+      `,
+      colorWrite: false,
+    });
+    this.depthQuad = new FullScreenQuad(this.depthMat);
   }
 
   private ensureTargetSize(fullW: number, fullH: number): void {
@@ -300,7 +346,13 @@ export class PixelActorPass extends Pass {
     uniforms.uPixelRes.value.set(this.pixelRT.width, this.pixelRT.height);
     uniforms.uCameraNear.value = this.camera.near;
     uniforms.uCameraFar.value = this.camera.far;
+    uniforms.uClipToWorld.value.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse);
     this.fsQuad.render(renderer);
+  }
+
+  /** Adds how far away the actors are, after `composite`, so effects can go behind them. */
+  public writeDepth(renderer: THREE.WebGLRenderer): void {
+    this.depthQuad.render(renderer);
   }
 
   public override dispose(): void {
@@ -308,12 +360,14 @@ export class PixelActorPass extends Pass {
     this.pixelRT.dispose();
     this.compositeMat.dispose();
     this.fsQuad.dispose();
+    this.depthMat.dispose();
+    this.depthQuad.dispose();
   }
 }
 
 /**
  * Puts the pixelated actors over the world, then renders glowing VFX/projectiles/particles (`fxGroup`)
- * cleanly over them while still occluding behind solid `worldGroup` walls & pillars.
+ * in front of or behind them, and behind solid `worldGroup` walls & pillars, by where each one is.
  */
 export class FxOverlayPass extends Pass {
   constructor(
@@ -323,7 +377,8 @@ export class FxOverlayPass extends Pass {
     private readonly worldGroup: THREE.Group,
     private readonly entityGroup: THREE.Group,
     private readonly actorGroup: THREE.Group,
-    private readonly fxGroup: THREE.Group
+    private readonly fxGroup: THREE.Group,
+    private readonly shots?: THREE.Mesh
   ) {
     super();
     this.needsSwap = false;
@@ -358,6 +413,10 @@ export class FxOverlayPass extends Pass {
     this.fxGroup.visible = false;
     renderWorldDepthOnly(renderer, this.scene, this.camera, this.worldGroup);
 
+    // Shots are drawn before the actors can hide them too, so nobody is hit by one they couldn't see.
+    if (this.shots) renderer.render(this.shots, this.camera);
+    this.actors.writeDepth(renderer);
+
     this.worldGroup.visible = false;
     this.fxGroup.visible = true;
     renderer.render(this.scene, this.camera);
@@ -374,7 +433,7 @@ export class FxOverlayPass extends Pass {
 }
 
 /**
- * Draws the heroes again over the effects and their bloom, so players never lose sight of them.
+ * Draws the heroes again over the effects and their bloom, all but their legs, so players never lose sight of them.
  * It goes straight after the bloom, which leaves this same buffer bound, so it costs no switch.
  */
 export class HeroesOnTopPass extends Pass {
