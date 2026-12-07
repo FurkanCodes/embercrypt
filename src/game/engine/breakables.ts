@@ -44,7 +44,7 @@ export function damageSceneryNear(host: EngineHost, x: number, y: number, reach:
     brokeTomb ||= breaks.loot === 'tomb';
   });
   // One sound for the lot, or a blast among bones would be deafening.
-  if (broke) host.emitSfx(brokeTomb ? 'pillarShatter' : 'urnBreak');
+  if (broke) host.emitSfx(brokeTomb ? 'pillarShatter' : 'urnBreak', { x, y });
 }
 
 /** Shots hit what they pass over, once each, and fly on. */
@@ -56,6 +56,6 @@ export function shootScenery(host: EngineHost, proj: Projectile): void {
     if (!breaks || item.broken || distanceTo(item, proj.x, proj.y) > proj.radius || proj.hitIds.has(id)) return;
     proj.hitIds.add(id);
     host.spawnBurst(proj.x, proj.y, 2, PALETTE.STONE_LIGHT, 40);
-    if (hitScenery(host, i, 1)) host.emitSfx(breaks.loot === 'tomb' ? 'pillarShatter' : 'urnBreak');
+    if (hitScenery(host, i, 1)) host.emitSfx(breaks.loot === 'tomb' ? 'pillarShatter' : 'urnBreak', proj);
   });
 }

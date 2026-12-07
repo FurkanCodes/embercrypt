@@ -41,7 +41,7 @@ registerHeroSkill('wand', ({ host, player: p, empowered }) => {
     empowered,
   });
   castEmberOrbs(host, p, tx, ty, empowered);
-  host.emitSfx('skillPyre');
+  host.emitSfx('skillPyre', p);
   host.spawnBurst(tx, ty, 8, PALETTE.EMBER, 65);
 });
 
@@ -60,7 +60,7 @@ registerHeroSkill('scattergun', ({ host, player: p, empowered }) => {
     life: 1.15,
     empowered,
   });
-  host.emitSfx('skillKeg');
+  host.emitSfx('skillKeg', p);
   host.spawnBurst(p.x + cos * 11, p.y + sin * 11, 6, PALETTE.EMBER_BRIGHT, 55);
 });
 
@@ -70,7 +70,7 @@ registerHeroSkill('lance', ({ host, player: p, empowered }) => {
   p.aegisEmpowered = empowered;
   p.aegisReflectCount = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 0.25);
-  host.emitSfx('skillParry');
+  host.emitSfx('skillParry', p);
   host.spawnBurst(
     p.x + Math.cos(p.aimAngle) * 10,
     p.y + Math.sin(p.aimAngle) * 10,
@@ -109,9 +109,9 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   const dmg = Math.round((keg.empowered ? 44 : 34) * owner.stats.cursedDamageMult);
 
   const triggerBlast = (bx: number, by: number, rad: number, hitDmg: number) => {
-    host.emitSfx('barrelExplode');
+    host.emitSfx('barrelExplode', keg);
     host.hitStopTimer = 0.04;
-    host.addShake(0.24, 3.8);
+    host.addShake(0.24, 3.8, keg);
     host.emitShockwave(bx, by, rad * 1.15, 0.042, 0.34, PALETTE.EMBER_BRIGHT);
     host.emitVfx('keg_detonation', bx, by, 0, Math.min(1.4, rad / 62));
     host.flareRings.push({
@@ -165,8 +165,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         const owner = host.players.find((pl) => pl.id === pillar.ownerId) ?? host.players[0];
         const dmg = Math.round((pillar.empowered ? 34 : 26) * owner.stats.cursedDamageMult);
 
-        host.emitSfx('flareNova');
-        host.addShake(0.18, 2.8);
+        host.emitSfx('flareNova', pillar);
+        host.addShake(0.18, 2.8, pillar);
         host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, pillar.empowered ? 1.25 : 0.95);
         host.flareRings.push({
           x: pillar.x,
@@ -198,6 +198,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
             host.projectiles.push({
               id: allocId(),
               owner: 'player',
+              ownerId: owner.id,
               style: 'wand',
               x: pillar.x,
               y: pillar.y,
@@ -317,6 +318,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         host.projectiles.push({
           id: allocId(),
           owner: 'player',
+          ownerId: p.id,
           style: 'lance',
           x: proj.x,
           y: proj.y,
@@ -337,10 +339,10 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         });
       }
 
-      host.emitSfx('parryReflect');
+      host.emitSfx('parryReflect', p);
       host.emitVfx('aegis_parry_counter', proj.x, proj.y, baseReflectAng, p.aegisEmpowered ? 1.25 : 1);
       host.hitStopTimer = 0.035;
-      host.addShake(0.12, 2.5);
+      host.addShake(0.12, 2.5, p);
       host.emitShockwave(proj.x, proj.y, 44, 0.025, 0.24, PALETTE.CYAN);
       host.spawnBurst(proj.x, proj.y, 12, PALETTE.EMBER_BRIGHT, 110);
       host.spawnFloatingText(p.x, p.y - 16, 'PARRIED!', PALETTE.CYAN);

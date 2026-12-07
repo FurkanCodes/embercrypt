@@ -228,6 +228,11 @@ function setMoveKey(code: string, pressed: boolean): boolean {
   }
 }
 
+/** Solo stops to pick a relic; in co-op the choice waits in the corner while you play. */
+function canPickRelic(): boolean {
+  return engine.mode === 'draft' || (engine.mode === 'playing' && engine.role !== 'solo' && engine.draftChoices.length > 0);
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'F3' && !e.repeat) {
     e.preventDefault();
@@ -289,7 +294,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat) {
     if (engine.mode === 'gameover') {
       engine.startNewRun();
-    } else if (engine.mode === 'draft') {
+    } else if (canPickRelic()) {
       engine.rerollDraft();
     }
     return;
@@ -312,7 +317,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (engine.mode === 'draft' && !e.repeat) {
+  if (canPickRelic() && !e.repeat) {
     if (e.code === 'Digit1') engine.pickUpgrade(0);
     else if (e.code === 'Digit2') engine.pickUpgrade(1);
     else if (e.code === 'Digit3') engine.pickUpgrade(2);

@@ -1,6 +1,7 @@
+import { hordeTotal } from '../hordes';
 import { PALETTE } from '../palette';
 import { allocId, createEnemy } from '../rooms';
-import { Enemy, Player, WALL_HIT } from '../types';
+import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
 import { findNearestEnemy } from './ai';
 import { damageSceneryNear, shootScenery } from './breakables';
@@ -18,7 +19,7 @@ export function revivePlayer(host: EngineHost, p: Player): void {
   p.invulnTimer = 1.6;
   p.heat = 0;
   p.burnoutTimer = 0;
-  host.emitSfx('pickupHeart');
+  host.emitSfx('pickupHeart', p);
   host.spawnBurst(p.x, p.y, 18, PALETTE.CYAN, 95);
   host.spawnFloatingText(p.x, p.y - 14, 'REVIVED!', PALETTE.CYAN);
 }
@@ -39,9 +40,9 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
   p.inOverdrive = false;
   p.castDuration = 0.38;
   p.castTimer = 0.38;
-  host.emitSfx('flareNova');
+  host.emitSfx('flareNova', p);
   host.hitStopTimer = 0.04;
-  host.addShake(0.22, 3.2);
+  host.addShake(0.22, 3.2, p);
   const flareColor = p.stats.flareFreeze ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
   host.emitShockwave(p.x, p.y, radius * 1.25, 0.055, 0.42, flareColor);
   const novaId =
@@ -141,6 +142,42 @@ export function triggerDashNova(host: EngineHost, p: Player): void {
   }
 }
 
+/** Mage bolts burst this far, for this share of their damage. */
+const BOLT_BLAST = 26;
+const BOLT_BLAST_DAMAGE = 0.75;
+/** The Knight's thrust also cuts a short arc in front. */
+const SWEEP_REACH = 36;
+const SWEEP_HALF_ANGLE = Math.PI / 3;
+const SWEEP_DAMAGE = 0.6;
+
+function sweepLance(host: EngineHost, p: Player, hitIds: Set<number>, damage: number): void {
+  for (const enemy of [...host.enemies]) {
+    if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
+    const dx = enemy.x - p.x;
+    const dy = enemy.y - p.y;
+    if (Math.hypot(dx, dy) > SWEEP_REACH + enemy.radius) continue;
+    const ang = Math.atan2(dy, dx);
+    if (Math.cos(ang - p.aimAngle) < Math.cos(SWEEP_HALF_ANGLE)) continue;
+    // Whoever the thrust itself will strike takes that instead.
+    if (Math.abs(Math.sin(ang - p.aimAngle)) * Math.hypot(dx, dy) < enemy.radius + 3) continue;
+    hitIds.add(enemy.id);
+    damageEnemy(host, enemy, damage, Math.cos(ang) * p.stats.knockback, Math.sin(ang) * p.stats.knockback, false, p);
+  }
+}
+
+function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Player): void {
+  host.emitVfx('ember_orb_impact', struck.x, struck.y, 0, 0.8);
+  for (const enemy of [...host.enemies]) {
+    if (enemy === struck || enemy.state === 'spawning' || enemy.hp <= 0 || proj.hitIds.has(enemy.id)) continue;
+    const dx = enemy.x - struck.x;
+    const dy = enemy.y - struck.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > proj.blast! + enemy.radius) continue;
+    const push = 70 / Math.max(1, dist);
+    damageEnemy(host, enemy, proj.damage * BOLT_BLAST_DAMAGE, dx * push, dy * push, false, owner);
+  }
+}
+
 export function firePlayerVolley(host: EngineHost, p: Player): void {
   const w = WEAPONS[p.weaponId];
   p.shotCount += 1;
@@ -153,9 +190,9 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
       p.burnoutTimer = 2.0;
       p.burnoutFlashTimer = 0.35;
       p.inOverdrive = false;
-      host.emitSfx('burnout');
+      host.emitSfx('burnout', p);
       host.emitVfx('burnout_steam', p.x, p.y, 0, 1);
-      host.addShake(0.18, 2.5);
+      host.addShake(0.18, 2.5, p);
       host.spawnBurst(p.x, p.y, 14, PALETTE.CRIMSON, 85);
       for (let s = 0; s < 6; s++) {
         host.particles.push({
@@ -186,6 +223,10 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   const effectiveCrit = Math.min(0.95, p.stats.critChance + (p.inLightPool ? 0.25 : 0));
 
   let anyCrit = false;
+  const swept = new Set<number>();
+  if (p.weaponId === 'lance') {
+    sweepLance(host, p, swept, p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult * SWEEP_DAMAGE);
+  }
   for (let i = 0; i < total; i++) {
     const offsetIndex = i - (total - 1) / 2;
     const angle = p.aimAngle + offsetIndex * spreadStep;
@@ -199,6 +240,9 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
     host.projectiles.push({
       id: allocId(),
       owner: 'player',
+      ownerId: p.id,
+      blast: p.weaponId === 'wand' ? BOLT_BLAST : undefined,
+      reach: p.weaponId === 'lance' ? 4 : undefined,
       style: p.weaponId,
       x: p.x + Math.cos(angle) * muzzleDist,
       y: p.y + Math.sin(angle) * muzzleDist,
@@ -220,17 +264,17 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
       homing: isHomingShot && i === Math.floor(total / 2),
       life: p.stats.weaponRange,
       isCrit,
-      hitIds: new Set<number>(),
+      hitIds: new Set(swept),
       trail: [],
     });
   }
 
-  if (anyCrit) host.emitSfx('critShoot');
-  else host.emitSfx('shoot');
+  if (anyCrit) host.emitSfx('critShoot', p);
+  else host.emitSfx('shoot', p);
 
   const baseKick = p.weaponId === 'scattergun' ? 3.2 : p.weaponId === 'lance' ? 2.4 : 1.3;
   const kickMult = anyCrit || p.inOverdrive ? 1.35 : 1;
-  host.addCameraKick(-Math.cos(p.aimAngle) * baseKick * kickMult, -Math.sin(p.aimAngle) * baseKick * kickMult);
+  if (p.id === host.localPlayerId) host.addCameraKick(-Math.cos(p.aimAngle) * baseKick * kickMult, -Math.sin(p.aimAngle) * baseKick * kickMult);
 
   const mx = p.x + Math.cos(p.aimAngle) * 11;
   const my = p.y + Math.sin(p.aimAngle) * 11;
@@ -320,6 +364,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
     }
 
     if (proj.owner === 'player') {
+      const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
       shootScenery(host, proj);
       let consumed = false;
       for (let k = host.rollingKegs.length - 1; k >= 0; k--) {
@@ -340,7 +385,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         const prop = host.props[k];
         if (!prop.destructible) continue;
         if (Math.hypot(prop.x - proj.x, prop.y - proj.y) < prop.radius + proj.radius) {
-          destroyProp(host, k, host.players[0]);
+          destroyProp(host, k, owner);
           if (proj.pierceLeft > 0) proj.pierceLeft -= 1;
           else consumed = true;
           break;
@@ -351,19 +396,21 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         continue;
       }
 
-      const chainCount = Math.max(...host.players.map((pl) => pl.stats.chainTargets));
+      const chainCount = owner.stats.chainTargets;
+      const reach = proj.radius + (proj.reach ?? 0);
       for (let k = host.enemies.length - 1; k >= 0; k--) {
         const enemy = host.enemies[k];
         if (!enemy || enemy.state === 'spawning' || proj.hitIds.has(enemy.id)) continue;
-        if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < enemy.radius + proj.radius) {
+        if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < enemy.radius + reach) {
           proj.hitIds.add(enemy.id);
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
-          damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, host.players[0]);
+          damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner);
+          if (proj.blast) burstBolt(host, proj, enemy, owner);
 
           if (chainCount > 0) {
-            triggerChainLightning(host, enemy, proj.damage * 0.5, chainCount);
+            triggerChainLightning(host, enemy, proj.damage * 0.5, chainCount, owner);
           }
 
           if (proj.pierceLeft > 0) {
@@ -395,7 +442,8 @@ export function triggerChainLightning(
   host: EngineHost,
   sourceEnemy: Enemy,
   dmg: number,
-  maxTargets: number
+  maxTargets: number,
+  attacker: Player
 ): void {
   const visited = new Set<number>([sourceEnemy.id]);
   let prev = sourceEnemy;
@@ -410,7 +458,7 @@ export function triggerChainLightning(
       life: 0.14,
       maxLife: 0.14,
     });
-    damageEnemy(host, next, roundedDmg, 0, 0, false, host.players[0]);
+    damageEnemy(host, next, roundedDmg, 0, 0, false, attacker);
     prev = next;
   }
 }
@@ -432,35 +480,38 @@ export function damageEnemy(
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
 
-  const hitVfxId = isCrit
-    ? 'crit_impact'
-    : attacker.weaponId === 'lance'
-      ? 'hit_spark_lance'
-      : attacker.weaponId === 'scattergun'
-        ? 'hit_spark_scatter'
-        : 'hit_spark_wand';
-  host.emitVfx(hitVfxId, enemy.x, enemy.y, Math.atan2(kbY, kbX), isCrit ? 1.15 : 0.85);
+  // A crowd dying at once has enough going on: no sparks or numbers for each.
+  if (!enemy.minor || enemy.hp > 0) {
+    const hitVfxId = isCrit
+      ? 'crit_impact'
+      : attacker.weaponId === 'lance'
+        ? 'hit_spark_lance'
+        : attacker.weaponId === 'scattergun'
+          ? 'hit_spark_scatter'
+          : 'hit_spark_wand';
+    host.emitVfx(hitVfxId, enemy.x, enemy.y, Math.atan2(kbY, kbX), isCrit ? 1.15 : 0.85);
 
-  host.spawnBurst(
-    enemy.x,
-    enemy.y,
-    isCrit ? 8 : 4,
-    isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.EMBER,
-    75
-  );
-  host.spawnFloatingText(
-    enemy.x + (Math.random() - 0.5) * 8,
-    enemy.y - enemy.radius - 4,
-    isCrit ? `${dmg}!` : `${dmg}`,
-    isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.BONE
-  );
+    host.spawnBurst(
+      enemy.x,
+      enemy.y,
+      isCrit ? 8 : 4,
+      isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.EMBER,
+      75
+    );
+    host.spawnFloatingText(
+      enemy.x + (Math.random() - 0.5) * 8,
+      enemy.y - enemy.radius - 4,
+      isCrit ? `${dmg}!` : `${dmg}`,
+      isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.BONE
+    );
+  }
 
   if (enemy.hp <= 0) {
     const idx = host.enemies.indexOf(enemy);
     if (idx !== -1) host.enemies.splice(idx, 1);
     onEnemyKilled(host, enemy, isCrit, attacker);
   } else {
-    host.emitSfx('enemyHit');
+    host.emitSfx('enemyHit', enemy);
     if (isCrit) host.hitStopTimer = 0.025;
   }
 }
@@ -472,15 +523,17 @@ export function onEnemyKilled(
   killer: Player
 ): void {
   if (enemy.isDecoy) {
-    host.emitSfx('shadeBlink');
+    host.emitSfx('shadeBlink', enemy);
     host.spawnBurst(enemy.x, enemy.y, 16, PALETTE.VIOLET, 95);
     host.spawnFloatingText(enemy.x, enemy.y - 10, 'ILLUSION!', PALETTE.CYAN);
     return;
   }
 
-  host.emitSfx('enemyKill');
-  host.hitStopTimer = enemy.kind === 'boss' ? 0.09 : wasCrit ? 0.035 : 0.02;
-  host.addShake(enemy.kind === 'boss' ? 0.35 : 0.08, enemy.kind === 'boss' ? 4 : 1.5);
+  host.emitSfx('enemyKill', enemy);
+  if (!enemy.minor) {
+    host.hitStopTimer = enemy.kind === 'boss' ? 0.09 : wasCrit ? 0.035 : 0.02;
+    host.addShake(enemy.kind === 'boss' ? 0.35 : 0.08, enemy.kind === 'boss' ? 4 : 1.5, enemy);
+  }
   if (enemy.kind === 'boss') {
     host.emitShockwave(enemy.x, enemy.y, 130, 0.06, 0.5, PALETTE.EMBER_BRIGHT);
     host.solarBeams = [];
@@ -501,20 +554,18 @@ export function onEnemyKilled(
   killer.kills += 1;
   killer.score += enemy.scoreValue;
 
-  for (const pl of host.players) {
-    if (pl.stats.emberSiphon && pl.inLightPool) {
-      pl.burnoutTimer = 0;
-      pl.gold += 1;
-    }
-    if (pl.stats.vampiricThreshold > 0) {
-      pl.vampiricCounter += 1;
-      if (pl.vampiricCounter >= pl.stats.vampiricThreshold) {
-        pl.vampiricCounter = 0;
-        if (!pl.downed && pl.hp < pl.maxHp) {
-          pl.hp = Math.min(pl.maxHp, pl.hp + 1);
-          host.emitSfx('pickupHeart');
-          host.spawnFloatingText(pl.x, pl.y - 12, '+1 HP', PALETTE.SLIME);
-        }
+  if (killer.stats.emberSiphon && killer.inLightPool) {
+    killer.burnoutTimer = 0;
+    if (!enemy.minor || Math.random() < 0.2) killer.gold += 1;
+  }
+  if (killer.stats.vampiricThreshold > 0) {
+    killer.vampiricCounter += 1;
+    if (killer.vampiricCounter >= killer.stats.vampiricThreshold) {
+      killer.vampiricCounter = 0;
+      if (!killer.downed && killer.hp < killer.maxHp) {
+        killer.hp = Math.min(killer.maxHp, killer.hp + 1);
+        host.emitSfx('pickupHeart', killer);
+        host.spawnFloatingText(killer.x, killer.y - 12, '+1 HP', PALETTE.SLIME);
       }
     }
   }
@@ -537,7 +588,7 @@ export function onEnemyKilled(
   host.spawnBurst(
     enemy.x,
     enemy.y,
-    enemy.kind === 'boss' ? 32 : 12,
+    enemy.kind === 'boss' ? 32 : enemy.minor ? 3 : 12,
     enemy.kind === 'slime' || enemy.kind === 'mini_slime'
       ? PALETTE.SLIME
       : enemy.kind === 'shade'
@@ -546,7 +597,7 @@ export function onEnemyKilled(
     enemy.kind === 'boss' ? 140 : 95
   );
 
-  if (enemy.kind === 'slime' && host.room.floor >= 2) {
+  if (enemy.kind === 'slime' && !enemy.minor && (enemy.elite || host.room.floor >= 2)) {
     for (const offsetX of [-8, 8]) {
       const mini = createEnemy(
         'mini_slime',
@@ -564,18 +615,34 @@ export function onEnemyKilled(
   }
 
   host.spawnPickup('xp', enemy.x, enemy.y, enemy.xpValue);
-  if (Math.random() < 0.58 || enemy.kind === 'boss') {
-    const goldAmt = enemy.kind === 'boss' ? 15 : 1 + Math.floor(Math.random() * 2);
+  // Coins go to everyone and bigger parties kill more, so each kill drops less.
+  const share = hordeTotal(1) / hordeTotal(host.players.length);
+  const goldChance = enemy.minor ? 0.08 * share : enemy.elite ? 0.8 * share : 0.58;
+  if (enemy.kind === 'boss' || Math.random() < goldChance) {
+    const goldAmt = enemy.kind === 'boss' ? 15 : enemy.minor ? 1 : 1 + Math.floor(Math.random() * 2);
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
-  if (
-    enemy.kind === 'boss' ||
-    (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < 0.12)
-  ) {
-    host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, 2);
+  const heartChance = enemy.minor ? 0.025 : enemy.elite ? 0.3 : 0.12;
+  if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
+    host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor ? 1 : 2);
   }
 
-  host.saveRecords(false);
+  // Saving is slow, so not for every one of a horde.
+  if (!enemy.minor) host.saveRecords(false);
+}
+
+/** A hit in a crowd buys a moment's peace and some room. */
+const CROWD_GRACE = 1.0;
+const CROWD_SHOVE = 46;
+
+export function shoveEnemies(host: EngineHost, x: number, y: number, reach: number, push: number): void {
+  for (const e of host.enemies) {
+    const dist = Math.hypot(e.x - x, e.y - y);
+    if (dist > reach || e.kind === 'boss' || e.asleep) continue;
+    const force = (e.kind === 'brute' ? 0.4 : 1) * push / Math.max(1, dist);
+    e.vx += (e.x - x) * force;
+    e.vy += (e.y - y) * force;
+  }
 }
 
 export function damagePlayer(
@@ -588,20 +655,30 @@ export function damagePlayer(
   if (p.downed || p.invulnTimer > 0) return;
 
   p.hp = Math.max(0, p.hp - amount);
-  p.invulnTimer = 0.72;
+  p.invulnTimer = host.room.area ? CROWD_GRACE : 0.72;
+  if (host.room.area) shoveEnemies(host, p.x, p.y, CROWD_SHOVE, 190);
   p.flashTimer = 0.14;
   p.hurtVignetteTimer = 0.42;
-  host.emitSfx('playerHurt');
+  host.emitSfx('playerHurt', p);
   host.hitStopTimer = 0.045;
-  host.addShake(0.22, 3.5);
+  host.addShake(0.22, 3.5, p);
   host.spawnBurst(p.x, p.y, 12, PALETTE.CRIMSON, 90);
   host.spawnFloatingText(p.x, p.y - 12, `-${amount}`, PALETTE.CRIMSON);
 
   const ang = Math.atan2(p.y - srcY, p.x - srcX);
-  host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);
+  if (p.id === host.localPlayerId) host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);
   moveCircleWithCollisions(host.room, p, Math.cos(ang) * 10, Math.sin(ang) * 10, false);
 
   if (p.hp <= 0) {
+    if (host.players.length === 1 && p.selfRevives > 0) {
+      p.selfRevives--;
+      revivePlayer(host, p);
+      p.invulnTimer = 2.2;
+      shoveEnemies(host, p.x, p.y, 110, 320);
+      host.emitShockwave(p.x, p.y, 120, 0.06, 0.5, PALETTE.CYAN);
+      host.showBanner('SECOND WIND', 1.8);
+      return;
+    }
     const hasLivingAlly = host.players.some((ally) => ally.id !== p.id && !ally.downed);
     if (hasLivingAlly) {
       p.downed = true;

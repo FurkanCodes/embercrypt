@@ -21,7 +21,7 @@ interface Glide {
 
 const glides = new WeakMap<object, Glide>();
 
-/** Heads a player or enemy towards where the host says it is. */
+/** Heads a player, enemy or drop towards where the host says it is. */
 export function glideTo(actor: Vec2, x: number, y: number, instant: boolean): void {
   if (instant || Math.hypot(x - actor.x, y - actor.y) > TELEPORT_DIST) {
     actor.x = x;
@@ -57,14 +57,24 @@ export function correctOrb(orb: EmberOrb, next: EmberOrb): EmberOrb {
 
 /** Keeps a guest's screen moving at full frame rate between the host's 30 updates a second. */
 export function updateGuestMotion(host: EngineHost, dt: number): void {
-  for (const actor of [...host.players, ...host.enemies]) {
+  for (const actor of [...host.players, ...host.enemies, ...host.pickups]) {
     const g = glides.get(actor);
     if (!g) continue;
     g.t = Math.min(1, g.t + dt / GLIDE_SEC);
     actor.x = g.fromX + (g.toX - g.fromX) * g.t;
     actor.y = g.fromY + (g.toY - g.fromY) * g.t;
   }
-  if (host.mode === 'draft') return;
+  for (const p of host.players) {
+    p.animTime += dt;
+    if (p.dashTimer > 0) p.afterimages.push({ x: p.x, y: p.y, alpha: 0.75, facing: p.facing });
+    for (const ghost of p.afterimages) ghost.alpha -= dt * 5.2;
+    p.afterimages = p.afterimages.filter((ghost) => ghost.alpha > 0);
+  }
+  for (const e of host.enemies) {
+    e.animTime += dt;
+    if (e.state !== 'chase') e.stateTimer = Math.max(0, e.stateTimer - dt);
+  }
+  for (const item of host.pickups) item.bobPhase += dt * 5;
   for (const shot of host.projectiles) {
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;

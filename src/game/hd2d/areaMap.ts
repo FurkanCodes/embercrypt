@@ -14,7 +14,8 @@ export class AreaMap {
   private readonly canvas = document.createElement('canvas');
   private seen = new Uint8Array(0);
   private room = -1;
-  private lastTile = -1;
+  /** The tile each hero last looked around from. */
+  private readonly lastTiles = new Map<string, number>();
 
   private sees(col: number, row: number, cols: number): boolean {
     return this.seen[Math.floor(row) * cols + Math.floor(col)] === 1;
@@ -24,15 +25,22 @@ export class AreaMap {
     const { cols, rows } = engine.room;
     if (this.room !== engine.roomsEntered) {
       this.room = engine.roomsEntered;
-      this.lastTile = -1;
+      this.lastTiles.clear();
       this.canvas.width = cols;
       this.canvas.height = rows;
       this.seen = new Uint8Array(cols * rows);
     }
-    const c = Math.floor(engine.player.x / TILE_SIZE);
-    const r = Math.floor(engine.player.y / TILE_SIZE);
-    if (this.lastTile === r * cols + c) return;
-    this.lastTile = r * cols + c;
+    // What one hero finds, the whole party sees.
+    for (const pl of engine.players) {
+      const c = Math.floor(pl.x / TILE_SIZE);
+      const r = Math.floor(pl.y / TILE_SIZE);
+      if (this.lastTiles.get(pl.id) === r * cols + c) continue;
+      this.lastTiles.set(pl.id, r * cols + c);
+      this.reveal(full, c, r, cols, rows);
+    }
+  }
+
+  private reveal(full: HTMLCanvasElement, c: number, r: number, cols: number, rows: number): void {
     const ctx = this.canvas.getContext('2d')!;
     for (let y = Math.max(0, r - SIGHT_ROWS); y <= Math.min(rows - 1, r + SIGHT_ROWS); y++) {
       const half = Math.round(SIGHT_COLS * Math.sqrt(1 - ((y - r) / (SIGHT_ROWS + 0.5)) ** 2));
@@ -79,6 +87,11 @@ export class AreaMap {
       if (known(rect.x, rect.y + rect.h)) dot(rect.x + rect.w / 2, rect.y + rect.h / 2, PALETTE.EMBER_BRIGHT, 3);
     }
     for (const e of engine.enemies) if (!e.asleep && known(e.x, e.y)) dot(e.x, e.y, '#ff6b82', 1.2);
-    for (const pl of engine.players) dot(pl.x, pl.y, pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor, 2.4);
+    for (const pl of engine.players) {
+      const color = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
+      // A fallen friend blinks, so they can be found.
+      const blink = pl.downed && Math.floor(engine.time * 4) % 2 === 0;
+      dot(pl.x, pl.y, blink ? PALETTE.CYAN : color, pl.downed ? 4 : 2.4);
+    }
   }
 }

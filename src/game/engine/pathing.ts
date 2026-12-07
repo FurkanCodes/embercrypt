@@ -12,16 +12,27 @@ interface Walker {
 const LOOK_AHEAD = 8;
 const HALF = TILE_SIZE / 2;
 
-/** Steps to a target from every tile, kept for one frame and shared by everyone chasing it. */
-const fields = new Map<string, Int16Array>();
-/** Last frame's fields, to use again: an area's are too big to throw away sixty times a second. */
+/** Steps to a target from every tile, shared by everyone chasing it. */
+const fields = new Map<string, { steps: Int16Array; age: number }>();
+/** A field is good for this many frames; after that, something may have been broken open. */
+const FIELD_FRAMES = 12;
+/** Old fields, to use again: an area's are too big to throw away all the time. */
 const spare: Int16Array[] = [];
+let fieldsRoom: RoomState | null = null;
+let fieldsTiles: RoomState['tiles'] | null = null;
 /** How far a field reaches in a big area. Ordinary rooms are searched whole. */
 const AREA_STEPS = 56;
 
-export function resetPaths(): void {
-  for (const field of fields.values()) if (spare.length < 8) spare.push(field);
-  fields.clear();
+/** Call once a frame. */
+export function resetPaths(room: RoomState): void {
+  const moved = room !== fieldsRoom || room.tiles !== fieldsTiles || !room.area;
+  fieldsRoom = room;
+  fieldsTiles = room.tiles;
+  for (const [key, field] of fields) {
+    if (!moved && ++field.age < FIELD_FRAMES) continue;
+    if (spare.length < 12) spare.push(field.steps);
+    fields.delete(key);
+  }
 }
 
 /** A walker's distance in tiles to a point, or -1 if there is no way there or it is too far. */
@@ -57,7 +68,7 @@ function isClear(room: RoomState, from: Walker, x: number, y: number, flies: boo
 function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide: boolean): Int16Array {
   const key = `${tc},${tr},${flies},${wide}`;
   const known = fields.get(key);
-  if (known) return known;
+  if (known) return known.steps;
 
   const size = room.cols * room.rows;
   let steps = spare.pop();
@@ -96,7 +107,7 @@ function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide:
     if (fits(c, r + 1)) visit(c, r + 1, n);
     if (fits(c, r - 1)) visit(c, r - 1, n);
   }
-  fields.set(key, steps);
+  fields.set(key, { steps, age: 0 });
   return steps;
 }
 

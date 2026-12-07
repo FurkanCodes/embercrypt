@@ -84,12 +84,11 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'vampiric_sigil',
     name: 'Blood Chalice',
     tag: 'Sustain',
-    desc: 'Every 12 kills restores 1 HP (tightens on stack).',
+    desc: 'Every 20 of your kills restores 1 HP (14 with a second).',
     icon: 'vampiric_sigil',
     maxStacks: 2,
     apply: (p) => {
-      p.stats.vampiricThreshold =
-        p.stats.vampiricThreshold === 0 ? 12 : Math.max(6, p.stats.vampiricThreshold - 4);
+      p.stats.vampiricThreshold = p.stats.vampiricThreshold === 0 ? 20 : 14;
     },
   },
   {
@@ -179,7 +178,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'ember_siphon',
     name: 'Ember Siphon',
     tag: 'Torchlight',
-    desc: 'Kills inside torchlight clear Burnout and drop +1 bonus Gold.',
+    desc: 'Kills inside torchlight clear Burnout and often give +1 Gold.',
     icon: 'ember_siphon',
     maxStacks: 1,
     apply: (p) => {

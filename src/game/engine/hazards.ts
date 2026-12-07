@@ -15,7 +15,7 @@ export function kindleNearbyTorches(host: EngineHost, x: number, y: number, radi
     if (prop.kind !== 'torch' || prop.lit) continue;
     if (Math.hypot(prop.x - x, prop.y - y) <= radius) {
       prop.lit = true;
-      host.emitSfx('torchKindle');
+      host.emitSfx('torchKindle', prop);
       host.spawnBurst(prop.x, prop.y - 2, 8, PALETTE.EMBER_BRIGHT, 55);
     }
   }
@@ -31,7 +31,7 @@ export function updateHazards(host: EngineHost, dt: number): void {
       h.state = 'active';
       h.timer = 0.65;
       // In a big area, traps too far away to see stay quiet.
-      if (!host.room.area || host.players.some((pl) => Math.hypot(pl.x - h.x, pl.y - h.y) < TRAP_HEARD)) host.emitSfx('trapTrigger');
+      if (!host.room.area || host.players.some((pl) => Math.hypot(pl.x - h.x, pl.y - h.y) < TRAP_HEARD)) host.emitSfx('trapTrigger', h);
     } else if (h.state === 'active' && h.timer <= 0) {
       h.state = 'idle';
       h.timer = 2.4;
@@ -88,6 +88,7 @@ export function updateTorches(host: EngineHost, dt: number): void {
           host.projectiles.push({
             id: allocId(),
             owner: 'player',
+            ownerId: turretOwner.id,
             x: prop.x,
             y: prop.y - 2,
             vx: Math.cos(ang) * 210,
@@ -128,7 +129,7 @@ export function destroyProp(host: EngineHost, index: number, attacker?: Player):
     return;
   }
 
-  host.emitSfx('urnBreak');
+  host.emitSfx('urnBreak', prop);
   const chunkColor = prop.kind === 'urn' ? PALETTE.BONE_SHADE : PALETTE.WOOD;
   host.spawnBurst(prop.x, prop.y, 4, chunkColor, 45);
   dropLoot(host, 'pot', prop.x, prop.y);
@@ -138,9 +139,9 @@ export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player)
   const blastRadius = 68 * attacker.stats.barrelBlastMult;
   const dmg = Math.round(38 * attacker.stats.cursedDamageMult);
 
-  host.emitSfx('barrelExplode');
+  host.emitSfx('barrelExplode', barrel);
   host.hitStopTimer = 0.045;
-  host.addShake(0.26, 4);
+  host.addShake(0.26, 4, barrel);
   host.emitShockwave(barrel.x, barrel.y, blastRadius * 1.15, 0.042, 0.36, PALETTE.EMBER_BRIGHT);
   host.emitVfx('barrel_explosion', barrel.x, barrel.y, 0, Math.min(1.5, blastRadius / 68));
 

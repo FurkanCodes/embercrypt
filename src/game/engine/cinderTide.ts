@@ -39,7 +39,7 @@ export function castCinderTide(host: EngineHost, p: Player, empowered: boolean):
     hitIds: [],
     empowered,
   });
-  host.emitSfx('tideRoll');
+  host.emitSfx('tideRoll', p);
 }
 
 /** Bosses hold their ground and brutes give some. */
@@ -71,9 +71,9 @@ function sweep(host: EngineHost, f: TideFlight, tide: CinderTide, owner: Player,
 }
 
 function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: CinderTide, owner: Player, power: number): void {
-  host.emitSfx('tideSlam');
+  host.emitSfx('tideSlam', { x, y });
   host.emitVfx('cinder_finale', x, y, 0, f.blast / 62);
-  host.addShake(0.34, 5);
+  host.addShake(0.34, 5, { x, y });
   host.emitShockwave(x, y, f.blast * 1.1, 0.05, 0.36, tide.empowered ? '#1fb4ff' : '#ff6a1f');
   host.decals.push({ x, y, radius: 26, color: '#2b0f14', alpha: 0.5 });
   kindleNearbyTorches(host, x, y, f.blast + 18);
@@ -101,10 +101,10 @@ export function updateCinderTides(host: EngineHost, dt: number): void {
 
     if (tide.stage === 'wave') {
       sweep(host, f, tide, owner, power);
-      host.addShake(0.05, 0.9);
+      host.addShake(0.05, 0.9, tide);
       if (tide.age >= ends.wave) {
         tide.stage = 'gather';
-        host.emitSfx('tideGather');
+        host.emitSfx('tideGather', { x, y });
       }
     } else if (tide.stage === 'gather') {
       for (const e of host.enemies) {

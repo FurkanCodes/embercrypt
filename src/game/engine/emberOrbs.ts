@@ -77,13 +77,13 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
     }
     const waiting = orb.age <= 0;
     flyOrb(orb, dt);
-    if (waiting && orb.age > 0) host.emitSfx('orbLaunch');
+    if (waiting && orb.age > 0) host.emitSfx('orbLaunch', owner);
     if (orb.hit || orb.age < flight.duration) continue;
 
     orb.hit = true;
-    host.emitSfx('orbImpact');
+    host.emitSfx('orbImpact', { x: orb.toX, y: orb.toY });
     host.emitVfx('ember_orb_impact', orb.toX, orb.toY, 0, orb.empowered ? 1.2 : 1);
-    host.addShake(0.07, 1.2);
+    host.addShake(0.07, 1.2, { x: orb.toX, y: orb.toY });
     damageSceneryNear(host, orb.toX, orb.toY, HIT_RADIUS, 1);
     const victim = findNearestEnemy(host, orb.toX, orb.toY, HIT_RADIUS, NOBODY);
     if (victim) {

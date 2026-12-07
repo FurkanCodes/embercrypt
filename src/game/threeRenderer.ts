@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Enemy } from './types';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -37,6 +38,7 @@ import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
 
 interface PrevActorClipState {
+  minor?: boolean;
   clipName: AnimClipName;
   normT: number;
   rigId: string;
@@ -73,6 +75,28 @@ const HERO_SHADOW_W = 23;
 /** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
 const ENEMY_SHADOW_SCALE = 3.2;
 const SLIME_SHADOW_SCALE = 4.5;
+/** Pack leaders stand taller than the crowd. */
+const ELITE_SCALE = 1.35;
+
+function isRunning(e: Enemy): boolean {
+  if (e.asleep) return false;
+  if (e.rushes) return e.stateTimer <= 0;
+  if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade')) return true;
+  return Math.hypot(e.vx, e.vy) > 6;
+}
+
+/** Who a monster faces: in co-op that isn't always our own hero. */
+function nearestHero(engine: GameEngine, e: Enemy): { x: number; y: number } {
+  let best = engine.player;
+  let bestDist = Infinity;
+  for (const pl of engine.players) {
+    const dist = Math.hypot(pl.x - e.x, pl.y - e.y);
+    if (pl.downed || dist >= bestDist) continue;
+    best = pl;
+    bestDist = dist;
+  }
+  return best;
+}
 const ASLEEP_TINT = '#6f7492';
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -579,7 +603,8 @@ export class ThreeHD2DRenderer {
     z: number,
     facing: number,
     aimAngle: number | undefined,
-    scale = 1
+    scale = 1,
+    minor = false
   ): void {
     const typedMap = map as Map<string | number, PrevActorClipState>;
     const prev = typedMap.get(actorId);
@@ -594,7 +619,7 @@ export class ThreeHD2DRenderer {
         }
       }
     }
-    typedMap.set(actorId, { clipName, normT, rigId, x, z, facing, aimAngle });
+    typedMap.set(actorId, { clipName, normT, rigId, x, z, facing, aimAngle, minor });
   }
 
   /** Marks the tomb at the end of a side path until it is plundered. */
@@ -886,7 +911,11 @@ export class ThreeHD2DRenderer {
     const aliveEnemyIds = new Set<number>();
     for (const e of engine.enemies) {
       aliveEnemyIds.add(e.id);
-      if (!isNearView(engine, e.x, e.y)) continue;
+      if (!isNearView(engine, e.x, e.y)) {
+        // Out of sight it can't be seen to die, so forget it.
+        this.prevEnemyClips.delete(e.id);
+        continue;
+      }
       if (e.state === 'spawning') {
         const progress = 1 - Math.max(0, e.stateTimer / e.spawnDuration);
         const r = Math.max(6, e.radius * (1.4 - progress * 0.35));
@@ -904,20 +933,21 @@ export class ThreeHD2DRenderer {
           : e.kind;
       const rig = this.rigBank.getRig(rigId);
 
-      let pop = 1;
+      let pop = e.elite ? ELITE_SCALE : 1;
       if (e.animTime < 0.18) {
         const t = e.animTime / 0.18;
-        pop = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
+        pop *= t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
       }
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * pop * (e.isDecoy ? 0.7 : 1));
-      const moving = !e.asleep && Math.hypot(e.vx, e.vy) > 6;
+      const moving = isRunning(e);
+      const prey = e.kind === 'boss' ? engine.player : nearestHero(engine, e);
       // Sleepers look off to their own side, not at the hero.
       const aimAngle = e.asleep
         ? e.facing < 0 ? Math.PI * 0.8 : Math.PI * 0.2
         : e.kind === 'skeleton' || e.kind === 'brute' || e.kind === 'boss'
-          ? Math.atan2(engine.player.y - e.y, engine.player.x - e.x)
+          ? Math.atan2(prey.y - e.y, prey.x - e.x)
           : undefined;
 
       let eClipName: AnimClipName = moving ? 'run' : 'idle';
@@ -948,11 +978,13 @@ export class ThreeHD2DRenderer {
         e.y,
         e.facing,
         aimAngle,
-        e.kind === 'boss' ? 1.25 : 0.9
+        e.kind === 'boss' ? 1.25 : 0.9,
+        e.minor
       );
 
       const enemyAim =
-        aimAngle ?? (moving ? Math.atan2(e.vy, e.vx) : Math.atan2(engine.player.y - e.y, engine.player.x - e.x));
+        aimAngle ?? Math.atan2(prey.y - e.y, prey.x - e.x);
+      if (e.elite && !e.asleep) this.lineBatch.addRing(e.x, e.y, e.radius + 5, PALETTE.GOLD, 0.75, 0.8, 20);
       if (this.actor3dPool.hasActor(rigId)) {
         this.actor3dPool.acquire({
           actorId: rigId,
@@ -1019,7 +1051,9 @@ export class ThreeHD2DRenderer {
             duration: dur,
           });
           const deathVfxId =
-            prev.rigId === 'slime' || prev.rigId === 'mini_slime'
+            prev.minor
+              ? prev.rigId === 'slime' || prev.rigId === 'mini_slime' ? 'horde_splat' : 'horde_death'
+              : prev.rigId === 'slime' || prev.rigId === 'mini_slime'
               ? 'slime_death'
               : prev.rigId === 'shade' || prev.rigId === 'bossShade'
                 ? 'shade_blink_rift'

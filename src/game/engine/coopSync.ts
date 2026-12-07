@@ -1,13 +1,60 @@
-import { NetClient, PlayerSnapshot, RoomSnapshot, WorldSnapshot } from '../net';
+import type { FxBatch, LobbyMember, NetClient, PartyMember, RoomSnapshot, WorldSnapshot } from '../net';
 import { PALETTE } from '../palette';
-import { markBroken } from '../scenery';
-import { decodeTileRows, encodeTileRows } from '../rooms';
-import { ScreenMode, UpgradeDef } from '../types';
-import { getUpgradeById } from '../upgrades';
+import { decodeTileRows, encodeTileRows, isPointWalkable } from '../rooms';
+import { Player, ScreenMode } from '../types';
+import { rollMerchantInventory } from '../upgrades';
+import {
+  isNearPlayer,
+  packBoss,
+  packBroken,
+  packHero,
+  packMobs,
+  packPickups,
+  packProps,
+  packShots,
+  unpackBoss,
+  unpackBroken,
+  unpackHero,
+  unpackMember,
+  unpackMobs,
+  unpackPickups,
+  unpackProps,
+  unpackShots,
+} from './coopCodec';
 import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
-import { correctOrb, correctProjectile, correctTide, glideTo } from './guestMotion';
+import { correctOrb, correctTide } from './guestMotion';
 import { clamp, createInitialPlayer } from './helpers';
+import { owePick } from './progression';
+
+const HAZARD_STATES = ['idle', 'telegraph', 'active'] as const;
+
+/** Brings someone into a run that is already going, as strong as the others. */
+function addLatePlayer(host: EngineHost, member: LobbyMember): void {
+  const team = [...host.players];
+  const friend = team.find((pl) => !pl.downed) ?? team[0];
+  const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
+  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension);
+  const spot = [0, 1, 2, 3, 4, 5, 6, 7]
+    .map((i) => ({ x: friend.x + Math.cos((i * Math.PI) / 4) * 20, y: friend.y + Math.sin((i * Math.PI) / 4) * 20 }))
+    .find(({ x, y }) => isPointWalkable(x, y, p.radius + 1, host.room.tiles, false));
+  const { x, y } = spot ?? friend;
+  Object.assign(p, { x, y, lastSafeX: x, lastSafeY: y, capeHistory: p.capeHistory.map(() => ({ x, y })) });
+  p.invulnTimer = 2.5;
+  p.level = host.partyLevel;
+  p.xp = host.partyXp;
+  p.xpToNext = host.partyXpToNext;
+  p.gold = average((pl) => pl.gold);
+  p.runTime = host.players[0].runTime;
+  for (let i = average((pl) => Object.values(pl.relics).reduce((a, b) => a + b, 0)); i > 0; i--) owePick(p, false);
+  if (host.props.some((prop) => prop.kind === 'merchant')) p.merchantItems = rollMerchantInventory(p, host.room.floor);
+  host.players.push(p);
+  host.players.sort((a, b) => a.slot - b.slot);
+  host.spawnBurst(x, y, 18, PALETTE.CYAN, 95);
+  host.showBanner(`${p.name} JOINED`, 1.8);
+  host.emitSfx('levelUp');
+  host.pushSnapshotNow();
+}
 
 export function attachNetHandlers(host: EngineHost, net: NetClient): void {
   host.net = net;
@@ -64,6 +111,10 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.handlePlayerAction(fromPlayerId, action);
   };
 
+  net.onGuestJoined = (member) => {
+    if (host.role === 'host' && !host.players.some((p) => p.id === member.playerId)) addLatePlayer(host, member);
+  };
+
   net.onGuestLeft = (playerId) => {
     if (host.role !== 'host') return;
     const idx = host.players.findIndex((p) => p.id === playerId);
@@ -71,8 +122,9 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
       const left = host.players[idx];
       host.spawnFloatingText(left.x, left.y - 12, `${left.name} LEFT`, PALETTE.CRIMSON);
       host.players.splice(idx, 1);
-      host.checkDraftCompletion();
       host.checkPartyWipe();
+      // Drops them from the list at once, in case they come straight back.
+      host.pushSnapshotNow();
     }
   };
 
@@ -83,22 +135,14 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
 
   net.onHostRoom = (data) => {
     if (host.role !== 'guest') return;
-    const { tileRows, room, version, fresh } = data;
+    const { tileRows, room, version, fresh, props } = data;
     host.hostRoomVersion = version;
+    host.roomProps = props;
     host.enterSharedRoom({ ...room, tiles: decodeTileRows(tileRows) }, fresh);
   };
 
-  net.onHostFx = (fx) => {
-    if (host.role === 'guest') applyFxBatch(host, fx);
-  };
-
-  net.onHostEvent = (event) => {
-    if (host.role !== 'guest') return;
-    if (event.type === 'sfx') {
-      host.playSfxByName(event.name);
-    } else if (event.type === 'banner') {
-      host.showBanner(event.text, event.duration);
-    }
+  net.onHostParty = (members) => {
+    if (host.role === 'guest') applyParty(host, members);
   };
 
   net.onHostLeft = () => {
@@ -112,7 +156,13 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
 
 export function buildRoomSnapshot(host: EngineHost, fresh: boolean): RoomSnapshot {
   const { tiles, ...room } = host.room;
-  return { version: host.roomVersion, fresh, tileRows: encodeTileRows(tiles), room: { ...room, waves: [] } };
+  return {
+    version: host.roomVersion,
+    fresh,
+    tileRows: encodeTileRows(tiles),
+    props: host.roomProps,
+    room: { ...room, waves: [] },
+  };
 }
 
 /** Screens only the host has open; for everyone else the run goes on. */
@@ -120,316 +170,105 @@ function sharedMode(mode: ScreenMode): ScreenMode {
   return mode === 'paused' || mode === 'merchant' || mode === 'shrine' ? 'playing' : mode;
 }
 
-export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
+/** What one guest needs to know right now. */
+export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch | null): WorldSnapshot {
+  const near = <T extends { x: number; y: number }>(list: T[]): T[] => list.filter((at) => isNearPlayer(host.room, viewer, at));
+  const shots = packShots(near(host.projectiles));
   return {
     mode: sharedMode(host.mode),
     time: host.time,
     runTime: host.players[0]?.runTime ?? 0,
     roomVersion: host.roomVersion,
-    hazards: host.room.hazards.map((h) => [h.state, h.timer]),
+    hazards: host.room.hazards.map((h) => HAZARD_STATES.indexOf(h.state)).join(''),
     gateLocked: host.room.gateLocked,
     cleared: host.room.cleared,
-    ascensionLevel: host.selectedAscension,
-    partyLevel: host.partyLevel,
-    partyXp: host.partyXp,
-    partyXpToNext: host.partyXpToNext,
-    bannerText: host.bannerText,
-    bannerTimer: host.bannerTimer,
+    party: [host.partyLevel, host.partyXp, host.partyXpToNext],
+    banner: host.bannerTimer > 0 ? [host.bannerText, host.bannerTimer] : null,
     roomTransitionAlpha: host.roomTransitionAlpha,
-    doorVoteCounts: [...host.doorVoteCounts],
-    players: host.players.map((p): PlayerSnapshot => ({
-      id: p.id,
-      slot: p.slot,
-      name: p.name,
-      accentColor: p.accentColor,
-      weaponId: p.weaponId,
-      x: Math.round(p.x * 10) / 10,
-      y: Math.round(p.y * 10) / 10,
-      aimAngle: Math.round(p.aimAngle * 100) / 100,
-      facing: p.facing,
-      hp: p.hp,
-      maxHp: p.maxHp,
-      dashCharges: p.dashCharges,
-      maxDashCharges: p.maxDashCharges,
-      dashTimer: p.dashTimer,
-      dashCooldownTimer: p.dashCooldownTimer,
-      dashCooldown: p.stats.dashCooldown,
-      invulnTimer: p.invulnTimer,
-      flashTimer: p.flashTimer,
-      moving: p.moving,
-      animTime: p.animTime,
-      heat: Math.round(p.heat),
-      burnoutTimer: p.burnoutTimer,
-      inLightPool: p.inLightPool,
-      inOverdrive: p.inOverdrive,
-      recoilTimer: p.recoilTimer,
-      gold: p.gold,
-      kills: p.kills,
-      score: p.score,
-      rerolls: p.rerolls,
-      downed: p.downed,
-      reviveProgress: p.reviveProgress,
-      draftReady: p.draftReady,
-      draftChoiceIds: p.draftChoices.map((d) => d.id),
-      localModal: p.localModal,
-      merchantItems: p.merchantItems,
-      shrineUsed: p.shrineUsed,
-      relics: p.relics,
-      relicOrder: p.relicOrder,
-      afterimages: p.afterimages,
-      attackAnimTimer: p.attackAnimTimer,
-      attackAnimDuration: p.attackAnimDuration,
-      castTimer: p.castTimer,
-      castDuration: p.castDuration,
-      dashEndSquash: p.dashEndSquash,
-      hurtVignetteTimer: p.hurtVignetteTimer,
-      burnoutFlashTimer: p.burnoutFlashTimer,
-      lightRadiusMult: p.stats.lightRadiusMult,
-      skillCooldown: p.skillCooldown,
-      skillMaxCooldown: p.skillMaxCooldown,
-      tideCharge: p.tideCharge,
-      aegisTimer: p.aegisTimer,
-      aegisAngle: p.aegisAngle,
-      aegisEmpowered: p.aegisEmpowered,
-    })),
-    enemies: host.enemies.map((e) => ({
-      id: e.id,
-      kind: e.kind,
-      bossVariant: e.bossVariant,
-      name: e.name,
-      x: Math.round(e.x * 10) / 10,
-      y: Math.round(e.y * 10) / 10,
-      vx: Math.round(e.vx),
-      vy: Math.round(e.vy),
-      radius: e.radius,
-      hp: e.hp,
-      maxHp: e.maxHp,
-      state: e.state,
-      stateTimer: e.stateTimer,
-      spawnDuration: e.spawnDuration,
-      telegraphDuration: e.telegraphDuration,
-      telegraphX: e.telegraphX,
-      telegraphY: e.telegraphY,
-      flashTimer: e.flashTimer,
-      animTime: e.animTime,
-      facing: e.facing,
-      bossPatternIndex: e.bossPatternIndex,
-      slowTimer: e.slowTimer,
-      isDecoy: e.isDecoy,
-    })),
-    projectiles: host.projectiles.map((pr) => ({
-      id: pr.id,
-      owner: pr.owner,
-      style: pr.style,
-      isCrit: pr.isCrit,
-      x: Math.round(pr.x * 10) / 10,
-      y: Math.round(pr.y * 10) / 10,
-      vx: pr.vx,
-      vy: pr.vy,
-      radius: pr.radius,
-      color: pr.color,
-      coreColor: pr.coreColor,
-    })),
-    props: host.props.map((pr) => ({
-      id: pr.id,
-      kind: pr.kind,
-      x: pr.x,
-      y: pr.y,
-      radius: pr.radius,
-      lit: pr.lit,
-      used: pr.used,
-    })),
-    broken: host.room.scenery.flatMap((item, i) => (item.broken ? [i] : [])),
-    pickups: host.pickups.map((pk) => ({
-      id: pk.id,
-      kind: pk.kind,
-      x: Math.round(pk.x),
-      y: Math.round(pk.y),
-      bobPhase: pk.bobPhase,
-    })),
-    pyrePillars: host.pyrePillars,
-    emberOrbs: host.emberOrbs,
-    cinderTides: host.cinderTides,
-    rollingKegs: host.rollingKegs,
+    doorVoteCounts: host.doorVoteCounts,
+    heroes: host.players.map(packHero),
+    mobs: packMobs(near(host.enemies.filter((e) => e.kind !== 'boss' && !e.isDecoy))),
+    bosses: host.enemies.filter((e) => e.kind === 'boss' || e.isDecoy).map(packBoss),
+    shots: shots.nums,
+    tints: shots.tints,
+    ...packProps(host.roomProps, host.props),
+    broken: packBroken(host.room),
+    pickups: packPickups(near(host.pickups)),
+    pyrePillars: near(host.pyrePillars),
+    emberOrbs: host.emberOrbs.filter((o) => isNearPlayer(host.room, viewer, { x: o.toX, y: o.toY })),
+    cinderTides: near(host.cinderTides),
+    rollingKegs: near(host.rollingKegs),
     solarBeams: host.solarBeams,
-    bossIntro: host.bossIntro,
+    bossIntro: host.bossIntro.active ? host.bossIntro : null,
+    fx,
   };
 }
 
+/** Guest: who is in the run. Comes before any snapshot that shows them. */
+function applyParty(host: EngineHost, members: PartyMember[]): void {
+  const known = new Map(host.players.map((pl) => [pl.id, pl]));
+  host.players = members.map((m) => {
+    const p = known.get(m.id) ?? createInitialPlayer(m.id, m.slot, m.name, m.weaponId, host.selectedAscension);
+    if (!known.has(m.id)) host.snapActors = true;
+    unpackMember(m, p);
+    return p;
+  });
+}
+
 export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void {
-  // The layout travels on the other channel; until it lands this snapshot has no room to go in.
+  // The layout and the party travel on the other channel; until they land this snapshot makes no sense.
   if (snap.roomVersion !== host.hostRoomVersion) return;
+  const heroes = snap.heroes.map((nums) => ({ nums, p: host.players.find((pl) => pl.slot === nums[0]) }));
+  if (heroes.some(({ p }) => !p)) return;
   host.lastHostStateAt = performance.now();
   // Our own clock keeps ticking between snapshots; only step it when it has really drifted.
   if (Math.abs(host.time - snap.time) > 0.25) host.time = snap.time;
-  host.partyLevel = snap.partyLevel;
-  host.partyXp = snap.partyXp;
-  host.partyXpToNext = snap.partyXpToNext;
-  host.bannerText = snap.bannerText;
-  host.bannerTimer = snap.bannerTimer;
+  [host.partyLevel, host.partyXp, host.partyXpToNext] = snap.party;
+  if (snap.banner) [host.bannerText, host.bannerTimer] = snap.banner;
+  else host.bannerTimer = 0;
   host.roomTransitionAlpha = snap.roomTransitionAlpha;
   host.doorVoteCounts = snap.doorVoteCounts;
 
   host.room.gateLocked = snap.gateLocked;
   host.room.cleared = snap.cleared;
   // The renderer holds on to these hazard objects, so update them in place.
-  snap.hazards.forEach(([state, timer], i) => {
-    const hazard = host.room.hazards[i];
-    if (hazard) Object.assign(hazard, { state, timer });
-  });
+  host.room.hazards.forEach((h, i) => (h.state = HAZARD_STATES[Number(snap.hazards[i])] ?? 'idle'));
 
-  const existingMap = new Map(host.players.map((pl) => [pl.id, pl]));
-  host.players = snap.players.map((ps) => {
-    const known = existingMap.get(ps.id);
-    const p =
-      known ??
-      createInitialPlayer(ps.id, ps.slot, ps.name, ps.weaponId, snap.ascensionLevel);
-    p.slot = ps.slot;
-    p.name = ps.name;
-    p.accentColor = ps.accentColor;
-    p.weaponId = ps.weaponId;
-    glideTo(p, ps.x, ps.y, !known || host.snapActors);
-    p.aimAngle = ps.aimAngle;
-    p.facing = ps.facing;
-    p.hp = ps.hp;
-    p.maxHp = ps.maxHp;
-    p.dashCharges = ps.dashCharges;
-    p.maxDashCharges = ps.maxDashCharges;
-    p.dashTimer = ps.dashTimer;
-    p.dashCooldownTimer = ps.dashCooldownTimer;
-    p.stats.dashCooldown = ps.dashCooldown;
-    p.invulnTimer = ps.invulnTimer;
-    p.flashTimer = ps.flashTimer;
-    p.moving = ps.moving;
-    p.animTime = ps.animTime;
-    p.heat = ps.heat;
-    p.burnoutTimer = ps.burnoutTimer;
-    p.inLightPool = ps.inLightPool;
-    p.inOverdrive = ps.inOverdrive;
-    p.recoilTimer = ps.recoilTimer;
-    p.gold = ps.gold;
-    p.kills = ps.kills;
-    p.score = ps.score;
-    p.rerolls = ps.rerolls;
+  for (const { nums, p } of heroes) {
+    if (!p) continue;
+    unpackHero(nums, p, host.snapActors);
     p.runTime = snap.runTime;
-    p.level = snap.partyLevel;
-    p.xp = snap.partyXp;
-    p.xpToNext = snap.partyXpToNext;
-    p.downed = ps.downed;
-    p.reviveProgress = ps.reviveProgress;
-    p.draftReady = ps.draftReady;
-    p.draftChoices = ps.draftChoiceIds
-      .map((id) => getUpgradeById(id))
-      .filter((u): u is UpgradeDef => Boolean(u));
-    p.localModal = ps.localModal;
-    p.merchantItems = ps.merchantItems;
-    p.shrineUsed = ps.shrineUsed;
-    p.relics = ps.relics;
-    p.relicOrder = ps.relicOrder;
-    p.afterimages = ps.afterimages;
-    p.attackAnimTimer = ps.attackAnimTimer;
-    p.attackAnimDuration = ps.attackAnimDuration;
-    p.castTimer = ps.castTimer;
-    p.castDuration = ps.castDuration;
-    p.dashEndSquash = ps.dashEndSquash;
-    p.hurtVignetteTimer = ps.hurtVignetteTimer;
-    p.burnoutFlashTimer = ps.burnoutFlashTimer;
-    p.stats.lightRadiusMult = ps.lightRadiusMult;
-    p.skillCooldown = ps.skillCooldown;
-    p.skillMaxCooldown = ps.skillMaxCooldown;
-    p.tideCharge = ps.tideCharge ?? 0;
-    p.aegisTimer = ps.aegisTimer;
-    p.aegisAngle = ps.aegisAngle;
-    p.aegisEmpowered = ps.aegisEmpowered;
-    return p;
-  });
+    p.level = host.partyLevel;
+    p.xp = host.partyXp;
+    p.xpToNext = host.partyXpToNext;
+  }
 
   const knownEnemies = new Map(host.enemies.map((e) => [e.id, e]));
-  host.enemies = snap.enemies.map(({ x, y, ...es }) => {
-    const known = knownEnemies.get(es.id);
-    const e = Object.assign(
-      known ?? {
-        x,
-        y,
-        speed: 0,
-        damage: 1,
-        xpValue: 0,
-        scoreValue: 0,
-        chargeDirX: 0,
-        chargeDirY: 0,
-        bossPhase: 1,
-        blinkCooldown: 0,
-        hazardCooldown: 0,
-      },
-      es
-    );
-    glideTo(e, x, y, !known);
-    return e;
-  });
-
-  const knownShots = new Map(host.projectiles.map((pr) => [pr.id, pr]));
-  host.projectiles = snap.projectiles.map(({ x, y, ...ps }) => {
-    const known = knownShots.get(ps.id);
-    if (known) {
-      correctProjectile(known, x, y);
-      return Object.assign(known, ps);
-    }
-    return {
-      ...ps,
-      x,
-      y,
-      damage: 0,
-      knockback: 0,
-      pierceLeft: 0,
-      bouncesLeft: 0,
-      homing: false,
-      life: 1,
-      hitIds: new Set<number>(),
-      trail: [],
-    };
-  });
+  host.enemies = [...unpackMobs(snap.mobs, knownEnemies), ...snap.bosses.map((b) => unpackBoss(b, knownEnemies))];
+  host.projectiles = unpackShots(snap.shots, snap.tints, new Map(host.projectiles.map((pr) => [pr.id, pr])));
+  host.pickups = unpackPickups(snap.pickups, new Map(host.pickups.map((pk) => [pk.id, pk])));
   host.snapActors = false;
 
-  host.props = snap.props.map((pr) => ({
-    id: pr.id,
-    kind: pr.kind,
-    x: pr.x,
-    y: pr.y,
-    radius: pr.radius,
-    hp: 999,
-    destructible: pr.kind === 'urn' || pr.kind === 'crate' || pr.kind === 'barrel',
-    lit: pr.lit,
-    used: pr.used,
-  }));
+  host.props = unpackProps(host.roomProps, snap);
+  host.room.shrineUsed = host.props.some((pr) => pr.kind === 'shrine' && pr.used);
+  unpackBroken(host.room, snap.broken);
 
-  for (const i of snap.broken) markBroken(host.room, i);
-
-  host.pickups = snap.pickups.map((pk) => ({
-    id: pk.id,
-    kind: pk.kind,
-    x: pk.x,
-    y: pk.y,
-    vx: 0,
-    vy: 0,
-    value: 0,
-    bobPhase: pk.bobPhase,
-    life: 10,
-  }));
-
-  host.pyrePillars = snap.pyrePillars ?? [];
+  host.pyrePillars = snap.pyrePillars;
   const knownOrbs = new Map(host.emberOrbs.map((o) => [o.id, o]));
-  host.emberOrbs = (snap.emberOrbs ?? []).map((os) => {
+  host.emberOrbs = snap.emberOrbs.map((os) => {
     const known = knownOrbs.get(os.id);
     return known ? correctOrb(known, os) : os;
   });
   const knownTides = new Map(host.cinderTides.map((t) => [t.id, t]));
-  host.cinderTides = (snap.cinderTides ?? []).map((ts) => {
+  host.cinderTides = snap.cinderTides.map((ts) => {
     const known = knownTides.get(ts.id);
     return known ? correctTide(known, ts) : ts;
   });
-  host.rollingKegs = snap.rollingKegs ?? [];
-  host.solarBeams = snap.solarBeams ?? [];
-  host.bossIntro = snap.bossIntro ?? host.bossIntro;
+  host.rollingKegs = snap.rollingKegs;
+  host.solarBeams = snap.solarBeams;
+  if (snap.bossIntro) host.bossIntro = snap.bossIntro;
+  else host.bossIntro.active = false;
+  if (snap.fx) applyFxBatch(host, snap.fx);
 
   const local = host.players.find((p) => p.id === host.localPlayerId) ?? host.players[0];
   host.nearbyInteractable = null;
@@ -450,9 +289,7 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   }
 
   const uiSig =
-    desiredMode === 'draft'
-      ? `draft:${local.draftReady}:${local.draftChoices.map((c) => c.id).join(',')}:${local.rerolls}:${local.gold}:${host.players.filter((pl) => pl.draftReady).length}`
-      : desiredMode === 'merchant'
+    desiredMode === 'merchant'
         ? `merch:${local.gold}:${local.hp}:${local.merchantItems.map((m) => m.sold).join(',')}`
         : desiredMode === 'shrine'
           ? `shrine:${local.gold}:${local.hp}:${local.shrineUsed}`

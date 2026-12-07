@@ -14,20 +14,9 @@ export function renderDraftScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sprites, sound } = ctx;
   const panel = createEmberPanel();
   const local = engine.player;
-  const readyCount = engine.players.filter((pl) => pl.draftReady).length;
-
-  if (local.draftReady && engine.players.length > 1) {
-    appendSectionHeader(panel, 'Relic Forged', {
-      sub: `Waiting for allies (${readyCount}/${engine.players.length} ready)...`,
-    });
-    return panel;
-  }
 
   appendSectionHeader(panel, engine.bannerText || 'Choose a Relic', {
-    sub:
-      engine.players.length > 1
-        ? `Pick your personal relic (1, 2, 3) · ${readyCount}/${engine.players.length} ready`
-        : 'Click a relic or press 1, 2, or 3',
+    sub: 'Click a relic or press 1, 2, or 3',
   });
 
   const list = document.createElement('div');

@@ -316,13 +316,13 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   }
 
   if (!p.wasInOverdrive && p.inOverdrive) {
-    host.emitSfx('overdriveEnter');
+    host.emitSfx('overdriveEnter', p);
     host.spawnBurst(p.x, p.y, 8, PALETTE.EMBER_BRIGHT, 55);
   }
   p.wasInOverdrive = p.inOverdrive;
   if (p.heat >= 90 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
-    host.emitSfx('overdriveWarn');
+    host.emitSfx('overdriveWarn', p);
   }
 
   if (p.dashCharges < p.maxDashCharges) {
@@ -363,7 +363,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.dashDirX = Math.cos(p.aimAngle);
       p.dashDirY = Math.sin(p.aimAngle);
     }
-    host.emitSfx('dash');
+    host.emitSfx('dash', p);
     const dashAng = Math.atan2(p.dashDirY, p.dashDirX);
     if (p.weaponId === 'wand') {
       host.emitVfx('wand_flame_dash', p.x, p.y, dashAng, 1);

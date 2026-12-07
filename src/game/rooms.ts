@@ -747,6 +747,10 @@ function buildWaves(
   });
 }
 
+export function enemyRadius(kind: EnemyKind): number {
+  return kind === 'mini_slime' ? 5 : kind === 'brute' ? 10 : kind === 'boss' ? 14 : 7;
+}
+
 export function createEnemy(
   kind: EnemyKind,
   floor: number,
@@ -758,7 +762,7 @@ export function createEnemy(
 ): Enemy | null {
   let x = forcedPos?.x ?? 0;
   let y = forcedPos?.y ?? 0;
-  const radius = kind === 'mini_slime' ? 5 : kind === 'brute' ? 10 : kind === 'boss' ? 14 : 7;
+  const radius = enemyRadius(kind);
   const canFly = kind === 'imp' || kind === 'shade';
 
   if (!forcedPos) {

@@ -1,3 +1,4 @@
+import { hordeTotal } from '../hordes';
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
 import { InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
@@ -6,6 +7,11 @@ export const SAVE_STORAGE_KEY = 'embercrypt_records_v2';
 
 export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
+}
+
+/** Experience from one level to the next. Bigger parties meet more monsters, so they need more. */
+export function xpForLevel(level: number, players: number): number {
+  return Math.round(((50 + (level - 1) * 18) * hordeTotal(players)) / hordeTotal(1));
 }
 
 export function defaultInput(): InputState {
@@ -57,7 +63,7 @@ export function createInitialPlayer(
     invulnTimer: 0,
     fireTimer: 0,
     xp: 0,
-    xpToNext: 20,
+    xpToNext: xpForLevel(1, 1),
     level: 1,
     gold: 0,
     kills: 0,
@@ -78,8 +84,9 @@ export function createInitialPlayer(
     rerolls: 1,
     downed: false,
     reviveProgress: 0,
-    draftReady: true,
+    pickQueue: [],
     draftChoices: [],
+    selfRevives: 0,
     merchantItems: [],
     shrineUsed: false,
     localModal: 'none',

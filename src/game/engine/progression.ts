@@ -5,7 +5,7 @@ import { getUpgradeById, rollUpgradeChoices } from '../upgrades';
 import { findNearestLivingPlayer } from './ai';
 import { revivePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
-import { clamp } from './helpers';
+import { clamp, xpForLevel } from './helpers';
 
 export function syncLocalModalToScreenMode(host: EngineHost): void {
   const local = host.player;
@@ -71,47 +71,43 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
   ];
 }
 
-export function checkDraftCompletion(host: EngineHost): void {
-  if (host.mode !== 'draft') return;
-  if (host.players.every((pl) => pl.draftReady)) {
-    host.setMode('playing');
-  } else if (host.player.draftReady) {
-    host.onModeChange?.('draft');
+/** Puts the next relic a hero is owed in front of them. */
+function offerNext(p: Player): void {
+  p.draftChoices = [];
+  while (p.pickQueue.length > 0) {
+    p.draftChoices = rollUpgradeChoices(p, 3, p.pickQueue[0]);
+    if (p.draftChoices.length > 0) return;
+    // Nothing left to learn.
+    p.pickQueue.shift();
+    p.hp = Math.min(p.maxHp, p.hp + 2);
+    p.score += 250;
   }
 }
 
-export function openRelicDraft(host: EngineHost, banner: string, includeCursed: boolean): void {
-  host.draftIncludesCursed = includeCursed;
-  let anyChoices = false;
-  for (const pl of host.players) {
-    const choices = rollUpgradeChoices(pl, 3, includeCursed);
-    if (choices.length > 0) {
-      pl.draftChoices = choices;
-      pl.draftReady = false;
-      anyChoices = true;
-    } else {
-      pl.hp = Math.min(pl.maxHp, pl.hp + 2);
-      pl.score += 250;
-      pl.draftReady = true;
-    }
-  }
-  if (!anyChoices) return;
+export function owePick(p: Player, includeCursed: boolean): void {
+  p.pickQueue.push(includeCursed);
+  if (p.pickQueue.length === 1) offerNext(p);
+}
 
-  host.bannerText = banner;
+/** Everyone gets to choose a relic. Solo stops for it; in co-op it waits in the corner of the screen. */
+export function openRelicDraft(host: EngineHost, banner: string, includeCursed: boolean): void {
+  for (const pl of host.players) owePick(pl, includeCursed);
   host.emitSfx('levelUp');
-  host.setMode('draft');
-  host.pushSnapshotNow();
+  if (host.role === 'solo') {
+    if (host.player.pickQueue.length === 0) return;
+    host.bannerText = banner;
+    host.setMode('draft');
+  } else {
+    host.showBanner(banner, 2.2);
+    host.pushSnapshotNow();
+  }
 }
 
 export function checkLevelUp(host: EngineHost): void {
-  // A tomb can open a draft in the same frame. Don't replace it; the next gem brings the level.
-  if (host.room.area && host.mode === 'draft') return;
-  if (host.partyXp >= host.partyXpToNext) {
+  while (host.partyXp >= host.partyXpToNext) {
     host.partyXp -= host.partyXpToNext;
     host.partyLevel += 1;
-    host.partyXpToNext = Math.round(
-      host.partyXpToNext * 1.32 + 8 + (host.players.length - 1) * 6
-    );
+    host.partyXpToNext = xpForLevel(host.partyLevel, host.players.length);
     for (const pl of host.players) {
       pl.level = host.partyLevel;
       pl.xp = host.partyXp;
@@ -119,6 +115,13 @@ export function checkLevelUp(host: EngineHost): void {
     }
     openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC`, false);
   }
+}
+
+/** Solo: redraws the relic screen, or closes it once nothing is owed. */
+function showNextDraft(host: EngineHost): void {
+  if (host.mode !== 'draft') return;
+  if (host.player.pickQueue.length > 0) host.onModeChange?.('draft');
+  else host.setMode('playing');
 }
 
 export function handlePlayerAction(
@@ -146,29 +149,27 @@ export function handlePlayerAction(
   }
 
   if (action.type === 'pick_upgrade') {
-    if (host.mode !== 'draft' || p.draftReady) return;
-    const choice = p.draftChoices[action.index];
+    // Named, not numbered, so a late key press can't take from an offer the hero hasn't seen.
+    const choice = p.draftChoices.find((c) => c.id === action.id);
     if (!choice) return;
     grantRelic(p, choice);
-    p.draftChoices = [];
-    p.draftReady = true;
-    host.emitSfx('pickupHeart');
+    p.pickQueue.shift();
+    offerNext(p);
+    host.emitSfx('pickupHeart', p);
     host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
-    checkDraftCompletion(host);
+    showNextDraft(host);
     host.pushSnapshotNow();
     return;
   }
 
   if (action.type === 'reroll_draft') {
-    if (host.mode !== 'draft' || p.draftReady) return;
+    if (p.pickQueue.length === 0) return;
     if (p.rerolls > 0) p.rerolls -= 1;
     else if (p.gold >= 15) p.gold -= 15;
     else return;
-    host.emitSfx('buyItem');
-    p.draftChoices = rollUpgradeChoices(p, 3, host.draftIncludesCursed);
-    if (p.id === host.localPlayerId) {
-      host.onModeChange?.('draft');
-    }
+    host.emitSfx('buyItem', p);
+    offerNext(p);
+    showNextDraft(host);
     host.pushSnapshotNow();
     return;
   }
@@ -178,7 +179,7 @@ export function handlePlayerAction(
     if (!item || item.sold || p.gold < item.cost) return;
     p.gold -= item.cost;
     item.sold = true;
-    host.emitSfx('buyItem');
+    host.emitSfx('buyItem', p);
 
     if (item.kind === 'heal') {
       p.hp = Math.min(p.maxHp, p.hp + 4);
@@ -215,7 +216,7 @@ export function handlePlayerAction(
       const shrineProp = host.props.find((pr) => pr.kind === 'shrine');
       if (shrineProp) shrineProp.used = true;
     }
-    host.emitSfx('levelUp');
+    host.emitSfx('levelUp', p);
     host.spawnBurst(p.x, p.y, 16, PALETTE.CYAN, 85);
     if (p.id === host.localPlayerId) {
       host.setMode('playing');
@@ -268,7 +269,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
     if (dist < picker.radius + 7 && !picker.downed) {
       host.pickups.splice(i, 1);
       if (item.kind === 'xp') {
-        host.emitSfx('pickupXp');
+        host.emitSfx('pickupXp', picker);
         host.partyXp += item.value;
         for (const pl of host.players) {
           pl.xp = host.partyXp;
@@ -276,14 +277,14 @@ export function updatePickups(host: EngineHost, dt: number): void {
         }
         checkLevelUp(host);
       } else if (item.kind === 'gold') {
-        host.emitSfx('pickupGold');
+        host.emitSfx('pickupGold', picker);
         for (const pl of host.players) {
           pl.gold += item.value;
           pl.score += item.value * 15;
         }
         host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value}G`, PALETTE.GOLD);
       } else if (item.kind === 'heart') {
-        host.emitSfx('pickupHeart');
+        host.emitSfx('pickupHeart', picker);
         let receiver = picker;
         if (picker.hp >= picker.maxHp) {
           const wounded = host.players.find((pl) => !pl.downed && pl.hp < pl.maxHp);

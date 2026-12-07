@@ -17,16 +17,17 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Hero skills | `engine/skills.ts`, `skillRegistry.ts`, `emberOrbs.ts`, `cinderTide.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
-| Co-op | `net.ts`, `engine/coopSync.ts`, `engine/guestMotion.ts` |
+| Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
+| Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |
 | Renderer | `threeRenderer.ts` |
-| 3D characters | `hd2d/actor3dRig.ts` (bodies), `rig3dClips.ts` (moves), `actor3dPool.ts`, `pixelActorPass.ts`, `pixelCelShader.ts` |
+| 3D characters | `hd2d/actor3dRig.ts` (bodies), `rig3dClips.ts` (moves), `actor3dPool.ts`, `actorCrowd.ts` (ordinary monsters, drawn as crowds), `pixelActorPass.ts`, `pixelCelShader.ts` |
 | Floor shadows | `hd2d/groundShadows.ts` |
 | Breakable furniture, drops | `breaks` in `scenery.ts`, `engine/breakables.ts`, `engine/loot.ts` |
 | Damage looks (chips, cracks, broken pieces) | `hd2d/damageMarks.ts`, `hd2d/debris.ts` |
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
-| Big areas (every solo floor; `?seed=7` fixes the layouts) | `areas.ts` (joins pieces), `scripts/area-pieces/` (draws `data/areaPieces.json`), `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
+| Big areas (every floor, solo and co-op; `?seed=7` fixes the layouts) | `areas.ts` (joins pieces), `hordes.ts` (how many monsters, and which), `scripts/area-pieces/` (draws `data/areaPieces.json`), `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
 | Level Designer | `src/studio/level/` |
 | Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 
@@ -57,4 +58,13 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - F3 shows the speed overlay.
 
 ## Co-op
-The host sends rooms to guests as JSON, so room data must be plain JSON. Solo menus may slow or pause the game; co-op never does.
+- The host runs the game. It sends rooms to guests as JSON, so room data must be plain JSON.
+- Each guest gets their own snapshot 30 times a second, with only what is near their hero. A new field a guest must see goes in `coopCodec.ts`: in both the pack and the unpack function, in the same order. Things that rarely change go in `packMember`.
+- Bump `PEER_PREFIX` in `net.ts` when messages change.
+- Players may be far apart. Give `emitSfx` and `addShake` a place, so only those near it notice.
+- Co-op never pauses: relics wait in the corner (keys 1-3, R rerolls). Solo menus may slow or pause the game.
+- Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
+
+## Hordes
+- An area holds 150, 200, 250 or 300 monsters for 1-4 players, in packs of 8-20 led by one or two `elite`s.
+- The rest are `minor`: they die in a hit or two. Keep their deaths cheap, with no lights, hit-stop, numbers or saving.
