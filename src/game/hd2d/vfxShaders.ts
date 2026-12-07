@@ -79,6 +79,38 @@ const COMMON_VERT = /* glsl */ `
 
 const INK_RGB = 'vec3(0.043, 0.027, 0.078)';
 
+/** For circles lying on the ground: where each point is in the world, not just on the mesh. */
+const GROUND_VERT = /* glsl */ `
+  varying vec2 vGround;
+  varying vec2 vCentre;
+  varying float vRadius;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vGround = world.xz;
+    vCentre = modelMatrix[3].xz;
+    vRadius = length(modelMatrix[0].xyz) * 0.5;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const GROUND_GLSL = /* glsl */ `
+  varying vec2 vGround;
+  varying vec2 vCentre;
+  varying float vRadius;
+  // As big as the fire's pixels at any size, and longer away from the camera so they look square.
+  const vec2 PX = vec2(0.8, 1.1);
+
+  // A pixel counted from the circle's own middle, so a circle keeps its shape as it moves.
+  vec2 ownPixel() {
+    return (floor((vGround - vCentre) / PX) + 0.5) * PX;
+  }
+
+  // How far outside a line one pixel thick a point is, given its distance and the way the line faces.
+  float outside(float dist, vec2 facing) {
+    return abs(dist) - 0.5 * max(abs(facing.x) * PX.x, abs(facing.y) * PX.y);
+  }
+`;
+
 /**
  * Pixel-snapped 14fps cel-shaded slash vortex with 1-frame white impact pop,
  * 5-band hue-shifted ramp, circular cutout erosion, Bayer dither dissolve, and 1px ink border.
@@ -165,7 +197,8 @@ export function createSlashVortexMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp 12fps pixel-snapped arcane runic floor sigil with Bayer dissolve.
+ * A magic circle in lines one fire pixel thick: two rings with runes between
+ * them, and a seven-pointed star turning inside. Small ones have only the rings.
  */
 export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -174,52 +207,91 @@ export function createArcaneSigilMaterial(): THREE.ShaderMaterial {
       uAlpha: { value: 1 },
       uColor: { value: new THREE.Color('#ff7b29') },
     },
-    vertexShader: COMMON_VERT,
+    vertexShader: GROUND_VERT,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv;
       uniform float uTime;
       uniform float uAlpha;
       uniform vec3 uColor;
       ${PIXEL_VFX_GLSL}
+      ${GROUND_GLSL}
+      const float POINT = 6.2832 / 7.0;
 
-      float sampleSigil(vec2 uv, float tStep) {
-        vec2 p = uv * 2.0 - 1.0;
-        float r = length(p);
-        if (r > 0.96) return 0.0;
-        float a = atan(p.y, p.x);
-        float outer = step(abs(r - 0.88), 0.036);
-        float mid = step(abs(r - 0.62), 0.028);
-        float inner = step(abs(r - 0.30), 0.028);
-        float spokes = step(abs(sin((a + tStep * 1.1) * 3.0)), 0.075) * step(0.30, r) * step(r, 0.88);
-        float ticks = step(abs(sin((a - tStep * 0.8) * 6.0)), 0.24) * step(0.74, r) * step(r, 0.88);
-        float coreDia = step(abs(p.x) + abs(p.y), 0.16);
-        return clamp(outer + mid + inner + spokes + ticks + coreDia, 0.0, 1.0);
+      float stroke(vec2 p, vec2 a, vec2 b) {
+        vec2 ab = b - a;
+        return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+      }
+
+      // A stem with two twigs, like a letter cut in stone.
+      float rune(vec2 p, float id) {
+        float side = hash21(vec2(id, 1.0)) > 0.5 ? 1.0 : -1.0;
+        float other = hash21(vec2(id, 2.0)) > 0.4 ? side : -side;
+        float from = hash21(vec2(id, 3.0)) > 0.5 ? 0.9 : 0.2;
+        float tip = hash21(vec2(id, 4.0)) > 0.5 ? 0.35 : -0.35;
+        float d = stroke(p, vec2(0.0, -1.0), vec2(0.0, 1.0));
+        d = min(d, stroke(p, vec2(0.0, from), vec2(side * 0.7, from - 0.6)));
+        return min(d, stroke(p, vec2(0.0, -0.3), vec2(other * 0.7, -0.3 + tip)));
       }
 
       void main() {
-        float px = 52.0;
-        vec2 pxCoord = floor(vUv * px);
-        vec2 suv = snapUv(vUv, px);
+        vec2 at = ownPixel();
+        float dist = length(at);
+        float rim = vRadius - 1.6;
+        if (dist > rim + 1.6) discard;
         float tStep = stepTime(uTime, 12.0);
-        if (uAlpha < bayer4(pxCoord)) discard;
-        float body = sampleSigil(suv, tStep);
-        // Neighbours only decide the outline, so filled texels skip them.
-        if (body < 0.5) {
-          float d = 1.0 / px;
-          float nMax = max(
-            max(sampleSigil(suv + vec2(d, 0.0), tStep), sampleSigil(suv - vec2(d, 0.0), tStep)),
-            max(sampleSigil(suv + vec2(0.0, d), tStep), sampleSigil(suv - vec2(0.0, d), tStep))
-          );
-          if (nMax < 0.5) discard;
+        vec2 dir = at / max(dist, 0.001);
+        float turn = atan(at.y, at.x);
+
+        float band = clamp(vRadius * 0.2, 3.0, 10.0);
+        float inner = rim - band;
+        float line = outside(dist - rim, dir);
+        float bright = 1.0;
+        float second = outside(dist - inner, dir);
+        if (second < line) { line = second; bright = 0.45; }
+
+        // The runes stand still, and light runs round them.
+        if (band > 7.0 && dist > inner && dist < rim) {
+          float count = floor(6.2832 * (inner + band * 0.5) / (band * 1.15));
+          float cell = (turn / 6.2832 + 0.5) * count;
+          float id = mod(floor(cell), count);
+          vec2 p = vec2((fract(cell) - 0.5) * 1.15 * band, dist - inner - band * 0.5);
+          float tall = band * 0.5 - 1.6;
+          float mark = rune(p / tall, id) * tall - 0.5;
+          // No ink round them: it would fill in letters this small.
+          if (mark <= 0.0) {
+            line = mark;
+            float behind = fract(tStep * 0.16 - id / count);
+            bright = behind < 0.22 ? 1.0 : behind < 0.4 ? 0.6 : 0.3;
+          }
         }
-        if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, 1.0);
-          return;
+
+        if (vRadius > 30.0 && dist < inner + 1.0) {
+          float spin = tStep * 0.22;
+          float nearest = floor((turn - spin) / POINT + 0.5);
+          float toward = (turn - spin) / POINT > nearest ? 1.0 : -1.0;
+          for (int k = 0; k < 2; k++) {
+            float facing = (nearest + toward * float(k)) * POINT + spin;
+            vec2 n = vec2(cos(facing), sin(facing));
+            float edge = outside(dot(at, n) - inner * 0.6235, n);
+            if (edge < line) { line = edge; bright = 0.5; }
+            // A stud where each point of the star meets the ring.
+            vec2 off = abs(at - n * inner);
+            float stud = off.x + off.y - 1.7;
+            if (stud < line) { line = stud; bright = 1.0; }
+          }
+          float eye = outside(dist - inner * 0.3, dir);
+          if (eye < line) { line = eye; bright = 0.7; }
         }
-        vec2 p = suv * 2.0 - 1.0;
-        float r = length(p);
-        vec3 col = r < 0.32 || abs(r - 0.88) < 0.03 ? mix(uColor, vec3(1.0, 0.97, 0.9), 0.45) : uColor * 1.15;
-        gl_FragColor = vec4(col, 1.0);
+
+        // Faint circles fade as a whole, so their lines never break into dots.
+        float shown = min(1.0, uAlpha * 1.7);
+        if (line <= 0.0) {
+          vec3 col = bright > 0.8 ? mix(uColor, vec3(1.0, 0.97, 0.9), 0.5) : uColor * (0.55 + bright * 0.75);
+          gl_FragColor = vec4(col, shown);
+        } else if (line < 0.75) {
+          gl_FragColor = vec4(${INK_RGB}, shown * 0.6);
+        } else {
+          gl_FragColor = vec4(uColor, shown * (dist > inner ? 0.12 : 0.02));
+        }
       }
     `,
     transparent: true,
@@ -477,7 +549,8 @@ export function createSlashArcMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Crisp pixel-stepped shockwave ring with circular erosion holes & Bayer dissolve.
+ * A ring of force racing outwards in the fire's pixels: a white-hot front,
+ * colour streaming off behind it, then gaps that eat it away.
  */
 export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -488,61 +561,44 @@ export function createShockwaveRingMaterial(): THREE.ShaderMaterial {
       uColorOuter: { value: new THREE.Color('#ff7b29') },
       uColorCore: { value: new THREE.Color('#fff5d6') },
     },
-    vertexShader: COMMON_VERT,
+    vertexShader: GROUND_VERT,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      uniform float uTime;
       uniform float uProgress;
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
       ${PIXEL_VFX_GLSL}
-
-      float sampleShock(vec2 uv, float prog) {
-        vec2 p = uv * 2.0 - 1.0;
-        float r = length(p);
-        if (r > 0.95) return 0.0;
-        float targetR = mix(0.20, 0.86, pow(prog, 0.72));
-        float w = mix(0.11, 0.055, prog);
-        float notch = (valueNoise(vec2(atan(p.y, p.x) * 4.0, prog * 5.0)) - 0.5) * 0.04;
-        float mainRing = step(abs(r - (targetR + notch)), w);
-        float echoRing = step(abs(r - targetR * 0.68), w * 0.55) * step(prog, 0.65);
-        float erode = clamp((prog - 0.65) / 0.35, 0.0, 1.0);
-        float hole = step(erode * 0.62, valueNoise(p * 8.5 + prog));
-        return clamp(mainRing + echoRing, 0.0, 1.0) * hole;
-      }
+      ${GROUND_GLSL}
 
       void main() {
-        float px = 48.0;
-        vec2 pxCoord = floor(vUv * px);
-        vec2 suv = snapUv(vUv, px);
-        float prog = floor(clamp(uProgress, 0.0, 1.0) * 12.0) / 12.0;
+        vec2 at = ownPixel();
+        float dist = length(at);
+        float prog = floor(clamp(uProgress, 0.0, 1.0) * 20.0) / 20.0;
+        vec2 dir = at / max(dist, 0.001);
+        // Noise picked by direction, so streaks run straight out with no seam.
+        float wide = valueNoise(dir * 4.0 + 11.0);
+        float fine = valueNoise(dir * vRadius * 0.45 + 40.0);
+        float front = vRadius * mix(0.2, 0.9, pow(prog, 0.72)) + (wide - 0.5) * vRadius * 0.05;
+        float behind = front - dist;
+        if (behind < -0.9) discard;
 
-        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, prog)), 0.0, 1.0);
-        if (fade < bayer4(pxCoord)) discard;
-        float body = sampleShock(suv, prog);
-        // Neighbours only decide the outline, so filled texels skip them.
-        if (body < 0.5) {
-          float d = 1.0 / px;
-          float nMax = max(
-            max(sampleShock(suv + vec2(d, 0.0), prog), sampleShock(suv - vec2(d, 0.0), prog)),
-            max(sampleShock(suv + vec2(0.0, d), prog), sampleShock(suv - vec2(0.0, d), prog))
-          );
-          if (nMax < 0.5) discard;
-        }
-        if (body < 0.5) {
-          gl_FragColor = vec4(${INK_RGB}, 1.0);
+        float left = 1.0 - smoothstep(0.45, 1.0, prog);
+        float tail = clamp(vRadius * 0.2, 2.5, 13.0) * (0.25 + 0.75 * left) * (0.35 + fine * 0.9);
+        if (behind > tail + 0.9) discard;
+        // Whole stretches of the ring give out, one after another.
+        if (wide * 0.6 + fine * 0.4 < (1.0 - left) * 0.85) discard;
+
+        float shown = min(1.0, uAlpha * 1.5);
+        if (behind < 0.0 || behind > tail) {
+          gl_FragColor = vec4(${INK_RGB}, shown * 0.7);
           return;
         }
-        if (prog < 0.09) {
-          gl_FragColor = vec4(1.0, 0.985, 0.91, 1.0);
-          return;
-        }
-        vec2 p = suv * 2.0 - 1.0;
-        float targetR = mix(0.20, 0.86, pow(prog, 0.72));
-        float coreScore = clamp(1.0 - abs(length(p) - targetR) * 8.0, 0.0, 1.0);
-        vec3 col = hueShiftRamp5(coreScore, uColorOuter, uColorCore);
-        gl_FragColor = vec4(col, 1.0);
+        float heat = (1.0 - behind / tail) * (0.45 + 0.55 * left);
+        vec3 col = heat > 0.8 ? mix(uColorCore, vec3(1.0), 0.5)
+          : heat > 0.55 ? uColorCore
+          : heat > 0.25 ? uColorOuter
+          : uColorOuter * vec3(0.5, 0.35, 0.5);
+        gl_FragColor = vec4(col, shown);
       }
     `,
     transparent: true,
@@ -563,29 +619,14 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
       uColorOuter: { value: new THREE.Color('#ff551a') },
       uColorCore: { value: new THREE.Color('#ffd166') },
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vGround;
-      varying vec2 vCentre;
-      varying float vRadius;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vGround = world.xz;
-        vCentre = modelMatrix[3].xz;
-        vRadius = length(modelMatrix[0].xyz) * 0.5;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }
-    `,
+    vertexShader: GROUND_VERT,
     fragmentShader: /* glsl */ `
-      varying vec2 vGround;
-      varying vec2 vCentre;
-      varying float vRadius;
       uniform float uProgress;
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
       ${PIXEL_VFX_GLSL}
-      // As big as the fire's pixels at any blast size, and longer away from the camera so they look square.
-      const vec2 PX = vec2(0.8, 1.1);
+      ${GROUND_GLSL}
 
       // How far a point is from the nearest edge between stones.
       float splitAt(vec2 p) {

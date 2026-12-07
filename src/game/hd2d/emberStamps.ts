@@ -48,8 +48,52 @@ export class FirePainter {
   }
 }
 
+/** Stamps at least this big are whole fireballs, and the last to go. */
+const BIG = 5;
+
+/** How many dabs a stamp is painted with. */
+function dabs({ heat }: Stamp): number {
+  return 2 + +(heat > 0.22) + +(heat > 0.5) + +(heat > 0.8);
+}
+
+function count(stamps: readonly Stamp[]): number {
+  let n = 0;
+  for (const s of stamps) n += dabs(s);
+  return n;
+}
+
+/** Keeps an even part of the stamps, a little bigger to close the gaps. */
+function thin(stamps: readonly Stamp[], keep: number, spareBig: boolean): Stamp[] {
+  const grow = 1 + (1 - keep) * 0.4;
+  const kept: Stamp[] = [];
+  let due = 0.5;
+  for (const s of stamps) {
+    if (spareBig && s.r >= BIG) {
+      kept.push(s);
+      continue;
+    }
+    due += keep;
+    if (due < 1) continue;
+    due -= 1;
+    kept.push({ ...s, r: s.r * grow });
+  }
+  return kept;
+}
+
+/** Fires get simpler when the screen is too full for all of them, so none is left as a bare outline. */
+function fitted(pool: ShaderVfxPool, stamps: readonly Stamp[]): readonly Stamp[] {
+  const need = count(stamps);
+  const { share, room } = pool.askForBlobs(need);
+  if (share >= 1 && need <= room) return stamps;
+  const kept = share < 1 ? thin(stamps, share, true) : stamps;
+  const still = count(kept);
+  // A little under what fits, as the stamps kept may be the hotter ones.
+  return still <= room ? kept : thin(kept, (room / still) * 0.8, false);
+}
+
 /** Paints stamps as one shape: a shared outline first, then each hotter colour on top. */
-export function paintStamps(pool: ShaderVfxPool, colors: EmberColors, stamps: readonly Stamp[]): void {
+export function paintStamps(pool: ShaderVfxPool, colors: EmberColors, all: readonly Stamp[]): void {
+  const stamps = fitted(pool, all);
   const fade = (s: Stamp) => s.solid ? 1 : Math.min(1, 0.25 + s.heat * 2.2);
   for (const s of stamps) pool.spawnBlob(s.x, s.y, s.z, s.r + OUTLINE, INK, fade(s));
   for (const s of stamps) pool.spawnBlob(s.x, s.y, s.z, s.r, colors.colorEdge, fade(s));

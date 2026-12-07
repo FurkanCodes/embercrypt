@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createPixelBlobMaterial } from './vfxShaders';
 
 const MAX_BLOBS = 49152;
+/** Fires are thinned to fill this much, which leaves room for a sudden blast. */
+const COMFORTABLE = MAX_BLOBS * 0.85;
 /** Thousands of stamps a frame share a few colours, so each is only worked out once. */
 const COLORS = new Map<string, THREE.Color>();
 
@@ -23,6 +25,9 @@ export class PixelBlobBatch {
   private readonly discs = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOBS * 4), 4);
   private readonly tints = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOBS * 4), 4);
   private count = 0;
+  private wanted = 0;
+  /** The part of its stamps each fire may use, going by how many were wanted last frame. */
+  public share = 1;
 
   constructor(private readonly parent: THREE.Group, quad: THREE.PlaneGeometry) {
     this.geometry.index = quad.index;
@@ -37,7 +42,15 @@ export class PixelBlobBatch {
   }
 
   public beginFrame(): void {
+    this.share = Math.min(1, COMFORTABLE / Math.max(1, this.wanted));
     this.count = 0;
+    this.wanted = 0;
+  }
+
+  /** Asks to add this many stamps, and says how many still fit. */
+  public ask(stamps: number): number {
+    this.wanted += stamps;
+    return MAX_BLOBS - this.count;
   }
 
   public add(x: number, y: number, z: number, radius: number, color: string, alpha = 1): void {

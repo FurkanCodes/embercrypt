@@ -404,6 +404,11 @@ export class ShaderVfxPool {
     this.blobs.add(x, y, z, radius, color, alpha);
   }
 
+  /** Call before painting a fire: the part of its stamps it may use, and how many more fit. */
+  public askForBlobs(stamps: number): { share: number; room: number } {
+    return { share: this.blobs.share, room: this.blobs.ask(stamps) };
+  }
+
   public spawnSlashArc(
     x: number,
     y: number,
