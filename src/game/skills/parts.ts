@@ -1,12 +1,15 @@
 import { damageSceneryNear } from '../engine/breakables';
 import { damageEnemy } from '../engine/combat';
+import { landSkill } from '../engine/combos';
 import type { EngineHost } from '../engine/EngineContext';
 import { destroyProps, kindleNearbyTorches } from '../engine/hazards';
+import { landGems } from '../engine/gemEffects';
 import { clamp } from '../engine/helpers';
 import { allocId } from '../rooms';
-import type { Player, Vec2 } from '../types';
+import type { Enemy, Player, Vec2 } from '../types';
 import type { ShotTraits } from '../gear';
 import { PALETTE } from '../palette';
+import type { SkillCast } from './types';
 
 /**
  * What skills are built from. Guests see all of these already, so a skill made
@@ -37,13 +40,15 @@ export interface Strike {
   slow?: number;
 }
 
-/** Hits everything in a circle: monsters, torches, barrels and furniture. */
-export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius, damage, push, slow = 0 }: Strike): void {
+/** Hits everything in a circle: monsters, torches, barrels and furniture. Returns the monsters. */
+export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius, damage, push, slow = 0 }: Strike): Enemy[] {
+  const hit: Enemy[] = [];
   for (const enemy of [...host.enemies]) {
     const dx = enemy.x - x;
     const dy = enemy.y - y;
     const dist = Math.hypot(dx, dy);
     if (enemy.hp <= 0 || enemy.state === 'spawning' || dist > radius + enemy.radius) continue;
+    hit.push(enemy);
     enemy.slowTimer = Math.max(enemy.slowTimer, slow);
     const force = push / Math.max(1, dist);
     damageEnemy(host, enemy, damage * p.stats.cursedDamageMult, dx * force, dy * force, false, p);
@@ -51,10 +56,32 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
   kindleNearbyTorches(host, x, y, radius);
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= radius + prop.radius, p);
   damageSceneryNear(host, x, y, radius);
+  return hit;
+}
+
+/** How much bigger an empowered slam is. */
+const EMPOWERED = 1.4;
+
+/**
+ * A skill lands: its effect, what it hits, its gems, and a combo if a friend's
+ * skill just landed here. The effect is drawn for `radius`.
+ */
+export function slam({ host, p, empowered, boost }: SkillCast, at: Vec2, { vfx, joins = true, ...strike }: Strike & { vfx: string; joins?: boolean }): void {
+  const grow = empowered ? EMPOWERED : 1;
+  const radius = strike.radius * grow * boost.size;
+  host.emitVfx(vfx, at.x, at.y, p.aimAngle, grow * boost.size);
+  const hit = strikeArea(host, p, at, {
+    radius,
+    damage: strike.damage * grow * boost.power,
+    push: strike.push * grow,
+    slow: (strike.slow ?? 0) * grow,
+  });
+  landGems(host, p, boost, at, radius, hit);
+  if (joins) landSkill(host, p, at, radius);
 }
 
 /** Throws a shot that flies to where the hero aims, or to the first thing it meets. */
-export function throwShot(host: EngineHost, p: Player, o: { speed: number; reach: number; damage: number; traits: ShotTraits; turn?: number }): void {
+export function throwShot({ host, p, boost }: SkillCast, o: { speed: number; reach: number; damage: number; traits: ShotTraits; turn?: number }): void {
   const angle = p.aimAngle + (o.turn ?? 0);
   const muzzle = 9;
   const dist = clamp(Math.hypot(p.input.mouseX - p.x, p.input.mouseY - p.y) - muzzle, 12, o.reach);
@@ -62,7 +89,8 @@ export function throwShot(host: EngineHost, p: Player, o: { speed: number; reach
     id: allocId(),
     owner: 'player',
     ownerId: p.id,
-    traits: o.traits,
+    traits: o.traits.endBlast ? { ...o.traits, endBlast: o.traits.endBlast * boost.size } : o.traits,
+    boost,
     reach: o.traits.reach,
     ricochetsLeft: o.traits.ricochets,
     style: o.traits.style,
@@ -71,7 +99,7 @@ export function throwShot(host: EngineHost, p: Player, o: { speed: number; reach
     vx: Math.cos(angle) * o.speed,
     vy: Math.sin(angle) * o.speed,
     radius: o.traits.radius,
-    damage: o.damage * p.stats.cursedDamageMult,
+    damage: o.damage * boost.power * p.stats.cursedDamageMult,
     knockback: 120,
     color: PALETTE.EMBER,
     coreColor: PALETTE.WHITE,

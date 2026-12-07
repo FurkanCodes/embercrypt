@@ -15,7 +15,7 @@ import { readPlaytest } from './game/playtest';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W } from './game/rooms';
 import { FrameLimiter } from './game/frameLimiter';
-import { HubStationKind, isHubStation } from './game/hub';
+import { HubStationKind, isHubStation, PRACTICE_SPOT } from './game/hub';
 import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
 import { ScreenMode } from './game/types';
@@ -36,6 +36,7 @@ import {
   renderVictoryScreen,
 } from './ui/screens/runScreens';
 import { renderGearScreen } from './ui/screens/gearScreen';
+import { renderAltarScreen } from './ui/screens/altarScreen';
 import { renderBlacksmithScreen, renderHubMerchantScreen, renderMissionGateScreen } from './ui/screens/hubScreens';
 import { ScreenContext } from './ui/screens/screenHelpers';
 import { renderSettingsScreen } from './ui/screens/settingsScreen';
@@ -71,6 +72,11 @@ let settingsOver: ScreenMode | null = null;
 /** The button that opened it, which gets the focus back. */
 let layerButton = 'btn-settings';
 let activeHubStation: HubStationKind | null = null;
+
+function setHubStation(kind: HubStationKind | null): void {
+  activeHubStation = kind;
+  engine.practiceAim = kind === 'ember_altar' ? PRACTICE_SPOT : null;
+}
 
 const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
@@ -136,7 +142,7 @@ function clearOverlay(): void {
 }
 
 function openSettings(): void {
-  activeHubStation = null;
+  setHubStation(null);
   settingsOver = engine.mode;
   layerButton = 'btn-settings';
   let boost = getSettings().performanceBoost;
@@ -159,7 +165,7 @@ function openSettings(): void {
 }
 
 function openGear(): void {
-  activeHubStation = null;
+  setHubStation(null);
   settingsOver = engine.mode;
   layerButton = 'btn-gear';
   clearOverlay();
@@ -171,6 +177,7 @@ function renderHubStation(kind: HubStationKind): void {
   if (kind === 'hub_merchant') uiLayer.appendChild(renderHubMerchantScreen(screenCtx, closeSettings));
   else if (kind === 'blacksmith') uiLayer.appendChild(renderBlacksmithScreen(screenCtx, closeSettings));
   else if (kind === 'chest') uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
+  else if (kind === 'ember_altar') uiLayer.appendChild(renderAltarScreen(screenCtx, closeSettings));
   else if (kind === 'mission_gate') uiLayer.appendChild(renderMissionGateScreen(screenCtx, closeSettings));
 }
 
@@ -180,7 +187,7 @@ function openHubStation(kind: HubStationKind): void {
   engine.input.left = false;
   engine.input.right = false;
   engine.input.firing = false;
-  activeHubStation = kind;
+  setHubStation(kind);
   settingsOver = engine.mode;
   layerButton = '';
   sound.uiConfirm();
@@ -188,7 +195,7 @@ function openHubStation(kind: HubStationKind): void {
 }
 
 function closeSettings(): void {
-  activeHubStation = null;
+  setHubStation(null);
   settingsOver = null;
   renderOverlay(engine.mode);
   // Queued after the title screen's own autofocus.
@@ -198,7 +205,7 @@ function closeSettings(): void {
 function renderOverlay(mode: ScreenMode): void {
   // Same-screen refreshes (co-op sync) must not close settings; a real mode change does.
   if (settingsOver === mode) return;
-  activeHubStation = null;
+  setHubStation(null);
   settingsOver = null;
   clearOverlay();
 
@@ -289,7 +296,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (settingsOver !== null) {
-    handleSettingsKey(e);
+    const key = SKILL_KEYS.indexOf(e.code);
+    if (activeHubStation === 'ember_altar' && key >= 0 && !e.repeat) engine.input.casts |= 1 << key;
+    else handleSettingsKey(e);
     return;
   }
   const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
@@ -443,6 +452,8 @@ async function boot(): Promise<void> {
     perf.frame(now);
     perf.begin('update');
     engine.update(dt);
+    // The host may start the mission while a guest is still at a station.
+    if (activeHubStation && engine.room?.roomType !== 'hub') closeSettings();
     perf.end('update');
     renderer.render(engine);
   }

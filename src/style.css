@@ -694,6 +694,193 @@ body {
   color: var(--muted);
 }
 
+/* --- Ember Altar --- */
+.overlay--altar {
+  justify-self: start;
+  width: min(48vw, 520px);
+  min-width: min(94vw, 400px);
+  padding: 16px 18px;
+}
+
+.altar-slots {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+
+.altar-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--ec-iron-600);
+  background: rgba(16, 13, 26, 0.9);
+}
+
+.altar-slot.is-picked {
+  border-color: var(--ec-gold-300);
+}
+
+.altar-slot.is-over,
+.altar-socket.is-over {
+  border-color: var(--ember-bright);
+  background: rgba(90, 40, 20, 0.6);
+}
+
+.altar-slot button,
+.altar-tile {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.altar-slot button:focus-visible,
+.altar-tile:focus-visible {
+  outline: 2px solid var(--ec-gold-300);
+  outline-offset: 1px;
+}
+
+.altar-slot-skill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.altar-key {
+  width: 34px;
+  font-family: var(--ec-font-display);
+  font-size: 0.78rem;
+  color: var(--ec-gold-300);
+}
+
+.altar-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.altar-gem {
+  width: 27px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.altar-slot-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.altar-slot-name {
+  font-family: var(--ec-font-display);
+  font-size: 0.86rem;
+  color: var(--ec-bone-100);
+}
+
+.altar-slot-cost {
+  font-family: var(--ec-font-body);
+  font-size: 0.85rem;
+  color: var(--ember-bright);
+}
+
+.altar-socket {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--ec-iron-400);
+  border-radius: 50%;
+  background: #0b0913;
+}
+
+.altar-socket.is-picked {
+  border-color: var(--ec-gold-300);
+}
+
+.altar-try {
+  width: 58px;
+  padding: 8px 0;
+  border: 1px solid var(--ec-iron-400);
+  background: rgba(60, 28, 18, 0.8);
+  font-size: 0.85rem;
+}
+
+.altar-try:hover,
+.altar-tile:hover {
+  border-color: var(--ec-gold-300);
+}
+
+.altar-info {
+  width: 100%;
+  min-height: 2.7em;
+  margin: 8px 0;
+  font-family: var(--ec-font-body);
+  font-size: 0.95rem;
+  line-height: 1.3;
+  color: var(--ec-bone-300);
+}
+
+.altar-tray {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.altar-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 4px;
+  border: 1px solid var(--ec-iron-600);
+  background: rgba(16, 13, 26, 0.9);
+}
+
+.altar-tile.is-used {
+  border-color: var(--ec-iron-400);
+  background: rgba(40, 30, 52, 0.9);
+}
+
+.altar-tile.is-unfit {
+  opacity: 0.45;
+}
+
+.altar-tile.is-missing {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.altar-tile.is-missing .altar-gem {
+  filter: brightness(0.35) saturate(0.3);
+}
+
+.altar-tile-name {
+  font-family: var(--ec-font-body);
+  font-size: 0.82rem;
+}
+
+.altar-badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-family: var(--ec-font-display);
+  font-size: 0.66rem;
+  color: var(--ec-gold-300);
+}
+
 /* --- Gear --- */
 .overlay--gear {
   width: min(94vw, 980px);

@@ -1,6 +1,6 @@
-import { landSkill } from '../engine/combos';
 import { PALETTE } from '../palette';
-import { ahead, strikeArea } from './parts';
+import { ahead, slam } from './parts';
+import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
 
 export const breachCharge: CastSkill = {
@@ -8,6 +8,7 @@ export const breachCharge: CastSkill = {
   name: 'Breach Charge',
   desc: 'Blasts a pack ahead of you and scatters it. Overdrive: bigger blast.',
   kind: 'attack',
+  gems: AIMED_GEMS,
   hero: 'scattergun',
   cooldown: 6,
   heat: 14,
@@ -19,12 +20,9 @@ export const breachCharge: CastSkill = {
     pen(6, 6, 6, 6, PALETTE.EMBER_BRIGHT);
     pen(7, 7, 3, 3, PALETTE.WHITE);
   },
-  cast: ({ host, p, empowered }) => {
-    const at = ahead(host, p, 62);
-    const size = empowered ? 1.4 : 1;
-    host.emitVfx('breach_charge', at.x, at.y, p.aimAngle, size);
-    host.emitSfx('skillKeg', at);
-    strikeArea(host, p, at, { radius: 39 * size, damage: 26 * size, push: 210 });
-    landSkill(host, p, at, 39 * size);
+  cast: (c) => {
+    const at = ahead(c.host, c.p, 62);
+    c.host.emitSfx('skillKeg', at);
+    slam(c, at, { vfx: 'breach_charge', radius: 39, damage: 26, push: 210 });
   },
 };

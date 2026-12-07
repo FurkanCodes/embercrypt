@@ -4,7 +4,7 @@ import { PALETTE } from '../palette';
 import { BONE, boxFace, boxTop, DARK, FLAME, GLOW, GOLD, IRON, makeCanvas, Px, RED, S, WOOD } from './pixelArt';
 
 /** Breakable and usable props, built as real shapes and drawn in code. */
-export type SolidPropKind = 'crate' | 'barrel' | 'urn' | 'shrine' | 'chest' | 'mission_gate' | 'blacksmith' | 'hub_merchant';
+export type SolidPropKind = 'crate' | 'barrel' | 'urn' | 'shrine' | 'chest' | 'mission_gate' | 'blacksmith' | 'hub_merchant' | 'ember_altar';
 /** What they, and stone, break into. */
 export type PieceKind = 'plank' | 'shard' | 'chip' | 'slab' | 'bone' | 'wax' | 'iron';
 type ShapeKind = SolidPropKind | PieceKind;
@@ -310,6 +310,15 @@ function buildShapes(): Record<ShapeKind, THREE.BufferGeometry> {
       .boxAt(10.5, -7.5, 2.5, 18, 2.5, 10, 'woodPost', 'crateTop')
       .boxAt(0, -2, 27, 4.5, 16, 26, 'canopySide', 'canopyTop', 'canopyFront')
       .boxAt(10, 2, 3.5, 5, 3.5, 21, 'lanternGlow', 'ironTop')
+      .build(),
+    ember_altar: new Shape()
+      .box(24, 3, 16, 0, 'stone', 'stoneTop')
+      .box(17, 8, 10, 3, 'pillar', 'stoneTop', 'rune')
+      .box(22, 2.5, 13, 11, 'stone', 'stoneTop')
+      .box(9, 2.5, 7, 13.5, 'ironBand', 'ironTop')
+      .box(4.5, 6, 4, 16, 'lanternGlow', 'lanternGlow')
+      .boxAt(-8.5, 1, 2.6, 5, 2.6, 13.5, 'portalGlow', 'portalGlow')
+      .boxAt(8.5, 1, 2.6, 5, 2.6, 13.5, 'portalGlow', 'portalGlow')
       .build(),
     plank: new Shape().piece(7, 1.2, 2, 'plank').build(),
     shard: new Shape().piece(4, 1.1, 3.4, 'shard').build(),

@@ -1,7 +1,8 @@
 import { PALETTE } from '../palette';
-import { AURA_HEAT, cooldownOf, getSkill, heatLimit, isAuraOn, MAX_AURAS, SLOTS } from '../skills';
+import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, SLOTS, waitFor } from '../skills';
+import type { Boost } from '../skills/gems';
 import type { AuraSkill, CastSkill, Covered } from '../skills/types';
-import type { Player } from '../types';
+import type { Player, Vec2 } from '../types';
 import { addHeat } from './combat';
 import type { EngineHost } from './EngineContext';
 
@@ -11,6 +12,50 @@ const OVERDRIVE_COST = 20;
 const PULSE_SEC = 0.5;
 /** Friends this near share an aura. */
 const AURA_REACH = 90;
+const SPLIT_TURN = 0.5;
+const ECHO_SEC = 0.5;
+const ECHO_POWER = 0.5;
+/** Skills come back this much faster in the hub, for trying them out. */
+const HUB_SPEED = 4;
+
+/** Does something as if the hero aimed at `to`. */
+function aimedAt(p: Player, to: Vec2, act: () => void): void {
+  const { mouseX, mouseY } = p.input;
+  const { aimAngle } = p;
+  p.input.mouseX = to.x;
+  p.input.mouseY = to.y;
+  p.aimAngle = Math.atan2(to.y - p.y, to.x - p.x);
+  act();
+  p.input.mouseX = mouseX;
+  p.input.mouseY = mouseY;
+  p.aimAngle = aimAngle;
+}
+
+/** One cast, or three with a Split gem. */
+function release(host: EngineHost, p: Player, skill: CastSkill, empowered: boolean, boost: Boost, extra = false): void {
+  skill.cast({ host, p, empowered, boost, extra });
+  if (!boost.gems.includes('split')) return;
+  const dx = p.input.mouseX - p.x;
+  const dy = p.input.mouseY - p.y;
+  for (const turn of [-SPLIT_TURN, SPLIT_TURN]) {
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    aimedAt(p, { x: p.x + dx * cos - dy * sin, y: p.y + dx * sin + dy * cos }, () => skill.cast({ host, p, empowered, boost, extra: true }));
+  }
+}
+
+/** Repeats what Echo gems asked for. */
+export function updateEchoes(host: EngineHost): void {
+  const due = host.echoes.filter((echo) => echo.at <= host.time);
+  if (due.length === 0) return;
+  host.echoes = host.echoes.filter((echo) => echo.at > host.time);
+  for (const { playerId, skillId, empowered, boost, aim } of due) {
+    const p = host.players.find((pl) => pl.id === playerId);
+    const skill = getSkill(skillId);
+    if (!p || p.downed || !skill || skill.kind === 'aura') continue;
+    aimedAt(p, aim, () => release(host, p, skill, empowered, { ...boost, power: boost.power * ECHO_POWER }, true));
+  }
+}
 
 function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill): void {
   const overdrive = p.inOverdrive && p.burnoutTimer <= 0;
@@ -19,20 +64,25 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
     if (cried) {
       p.warCries -= 1;
     } else if (overdrive) {
-      p.heat = Math.max(0, p.heat - OVERDRIVE_COST);
+      p.heat = Math.max(0, p.heat - OVERDRIVE_COST * heatFactor(p, slot));
       p.inOverdrive = p.heat >= p.stats.overdriveMin;
     }
     if (cried || overdrive) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
   }
-  p.cooldowns[slot] = cooldownOf(p, skill);
+  p.cooldowns[slot] += cooldownOf(p, slot);
   p.castDuration = p.castTimer = 0.38;
-  skill.cast({ host, p, empowered: cried || overdrive });
-  if (!cried && !overdrive && skill.heat > 0) addHeat(host, p, skill.heat * p.stats.heatGainMult);
+  const empowered = cried || overdrive;
+  const boost = boostFor(p, slot);
+  release(host, p, skill, empowered, boost);
+  if (boost.gems.includes('echo')) {
+    host.echoes.push({ at: host.time + ECHO_SEC, playerId: p.id, skillId: skill.id, empowered, boost, aim: { x: p.input.mouseX, y: p.input.mouseY } });
+  }
+  if (!cried && !overdrive && skill.heat > 0) addHeat(host, p, skill.heat * heatFactor(p, slot) * p.stats.heatGainMult);
 }
 
 function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill): void {
   const on = !isAuraOn(p, slot);
-  if (on && heatLimit(p) <= 100 - AURA_HEAT * MAX_AURAS) {
+  if (on && aurasRunning(p) >= MAX_AURAS) {
     host.spawnFloatingText(p.x, p.y - 12, `${MAX_AURAS} AURAS AT MOST`, PALETTE.BONE_SHADE);
     return;
   }
@@ -48,7 +98,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
   const pressed = p.input.casts;
   p.input.casts = 0;
   for (let slot = 0; slot < SLOTS; slot++) {
-    p.cooldowns[slot] = Math.max(0, p.cooldowns[slot] - dt);
+    p.cooldowns[slot] = Math.max(0, p.cooldowns[slot] - dt * (host.room.roomType === 'hub' ? HUB_SPEED : 1));
     p.castBuffer[slot] = Math.max(0, p.castBuffer[slot] - dt);
     const isNew = Boolean((pressed >> slot) & 1);
     if (isNew) p.castBuffer[slot] = BUFFER_SEC;
@@ -59,8 +109,11 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
       toggleAura(host, p, slot, skill);
       continue;
     }
-    if (p.cooldowns[slot] > 0) continue;
-    const reason = skill.blocked?.(p);
+    if (waitFor(p, slot) > 0) continue;
+    const need = heatNeeded(p, slot);
+    // There is nothing in the hub to build up Heat on.
+    if (need > 0 && isNew && host.room.roomType === 'hub') p.heat = Math.max(p.heat, need);
+    const reason = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
     if (reason) {
       if (isNew) host.spawnFloatingText(p.x, p.y - 12, reason, PALETTE.BONE_SHADE);
       continue;
@@ -78,11 +131,12 @@ export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
     for (let slot = 0; slot < SLOTS; slot++) {
       const skill = getSkill(wearer.gear.skills[slot]);
       if (skill?.kind !== 'aura' || !isAuraOn(wearer, slot)) continue;
+      const boost = boostFor(wearer, slot);
       const covered = out.get(skill) ?? [];
       out.set(skill, covered);
       for (const hero of standing) {
         if (Math.hypot(hero.x - wearer.x, hero.y - wearer.y) > AURA_REACH || covered.some((c) => c.hero === hero)) continue;
-        covered.push({ hero, wearer });
+        covered.push({ hero, wearer, boost });
       }
     }
   }

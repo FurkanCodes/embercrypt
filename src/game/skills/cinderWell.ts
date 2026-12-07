@@ -1,6 +1,6 @@
-import { landSkill } from '../engine/combos';
 import { PALETTE } from '../palette';
-import { aimPoint, strikeArea } from './parts';
+import { aimPoint, slam } from './parts';
+import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
 
 const REACH = 160;
@@ -10,6 +10,7 @@ export const cinderWell: CastSkill = {
   name: 'Cinder Well',
   desc: 'Pulls enemies together where you aim. Overdrive: pulls from further away.',
   kind: 'attack',
+  gems: AIMED_GEMS,
   hero: 'wand',
   cooldown: 7,
   heat: 14,
@@ -19,14 +20,12 @@ export const cinderWell: CastSkill = {
       pen(9 + Math.cos(a * 0.3) * r, 9 + Math.sin(a * 0.3) * r, 2, 2, a > 40 ? PALETTE.EMBER_DARK : a > 18 ? PALETTE.EMBER : '#ffe9a0');
     }
   },
-  cast: ({ host, p, empowered }) => {
+  cast: (c) => {
+    const { host, p } = c;
     const at = aimPoint(host, p, REACH);
-    const size = empowered ? 1.4 : 1;
     const dist = Math.hypot(at.x - p.x, at.y - p.y);
     if (dist >= 12) host.emitVfx('cinder_well_stream', p.x, p.y, Math.atan2(at.y - p.y, at.x - p.x), dist / REACH);
-    host.emitVfx('cinder_well', at.x, at.y, p.aimAngle, size);
     host.emitSfx('skillPyre', at);
-    strikeArea(host, p, at, { radius: 42 * size, damage: 17 * size, push: -155 * size });
-    landSkill(host, p, at, 42 * size);
+    slam(c, at, { vfx: 'cinder_well', radius: 42, damage: 17, push: -155 });
   },
 };

@@ -14,11 +14,11 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Area | Files |
 |---|---|
 | Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
-| Hero skills | `skills/` (one file each, listed in `skills/index.ts`; `parts.ts` is what they are built from), `engine/casting.ts` (keys, Heat, auras), `combos.ts`, `skills.ts` (pillars, kegs, parries in flight), `emberOrbs.ts`, `cinderTide.ts` |
+| Hero skills | `skills/` (one file each, listed in `skills/index.ts`; `parts.ts` is what they are built from), `engine/casting.ts` (keys, Heat, auras), `combos.ts`, `gemEffects.ts`, `skills.ts` (pillars, kegs, parries in flight), `emberOrbs.ts`, `cinderTide.ts` |
 | HUD | `hd2d/hudOverlay.ts`, `skillBar.ts` (orbs and slots), `areaMap.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
-| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays) |
+| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills and gems) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
 | Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
 | Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |
@@ -79,6 +79,13 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Never rename a skill's id, and import skills only through `index.ts`.
 - Skills travel as `gear.skills`. Below Overdrive a skill adds Heat; in Overdrive it is empowered and spends 20. Each aura that is on brings Burnout 15 Heat closer (`heatLimit`).
 - Damage that comes often, like an aura's, must be `quiet` in `damageEnemy`.
+
+## Gems
+- `skills/gems.ts` lists them; `gemEffects.ts` is what they do where a skill lands. A skill's `gems` says which fit (`AIMED_GEMS`, `BLAST_GEMS` or its own list).
+- A cast carries a `boost`. `slam` and `throwShot` apply it for you; anything else a skill leaves in the world must keep it and call `landGems`.
+- Never rename a gem's id. They travel as `gear.gems`, by slot. `p.cooldowns` is the time until all charges are back; ask `waitFor` if a skill is ready.
+- Skill relics (`skills/relics.ts`) have made-up ids like `gem:scorch:fireball`, and one of every three choices is one.
+- Sockets are filled at the Ember Altar in the hub (`altarScreen.ts`). The skeletons there are `dummy` enemies.
 
 ## Hordes
 - An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.

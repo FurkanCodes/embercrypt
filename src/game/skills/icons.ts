@@ -1,19 +1,34 @@
-import type { SkillDef } from './types';
+import { drawGem, GemDef } from './gems';
+import type { IconPen, SkillDef } from './types';
 
 const drawn = new Map<string, HTMLCanvasElement>();
 
-/** A skill's 18x18 icon, drawn once. */
-export function skillIcon(skill: SkillDef): HTMLCanvasElement {
-  let canvas = drawn.get(skill.id);
+function drawOnce(key: string, w: number, h: number, draw: (pen: IconPen) => void): HTMLCanvasElement {
+  let canvas = drawn.get(key);
   if (!canvas) {
     canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 18;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    skill.icon((x, y, w, h, color) => {
+    draw((x, y, pw, ph, color) => {
       ctx.fillStyle = color;
-      ctx.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+      ctx.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.round(pw)), Math.max(1, Math.round(ph)));
     });
-    drawn.set(skill.id, canvas);
+    drawn.set(key, canvas);
   }
   return canvas;
+}
+
+/** A skill's 18x18 icon, drawn once. */
+export function skillIcon(skill: SkillDef): HTMLCanvasElement {
+  return drawOnce(skill.id, 18, 18, skill.icon);
+}
+
+export function gemIcon(gem: GemDef): HTMLCanvasElement {
+  return drawOnce(`gem:${gem.id}`, 9, 8, (pen) => drawGem(pen, gem));
+}
+
+/** Anything else drawn with a pen on 18x18, such as a relic about a skill. */
+export function penIcon(key: string, draw: (pen: IconPen) => void): HTMLCanvasElement {
+  return drawOnce(key, 18, 18, draw);
 }

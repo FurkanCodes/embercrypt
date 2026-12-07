@@ -1,12 +1,24 @@
-import { allocId, GeneratedRoom, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { allocId, createEnemy, GeneratedRoom, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
 import { placeScenery, SceneryPlacement } from './scenery';
 import type { Prop, PropKind, Rect, RoomState, TileKind } from './types';
 
-export type HubStationKind = Extract<PropKind, 'hub_merchant' | 'blacksmith' | 'chest' | 'mission_gate'>;
+export type HubStationKind = Extract<PropKind, 'hub_merchant' | 'blacksmith' | 'chest' | 'mission_gate' | 'ember_altar'>;
 
 export const HUB_SPAWN = { x: 27 * TILE_SIZE, y: 20 * TILE_SIZE };
 
-const HUB_STATIONS: ReadonlySet<PropKind> = new Set(['hub_merchant', 'blacksmith', 'chest', 'mission_gate']);
+/** Skeletons around the Ember Altar to try skills on, as columns and rows. Near enough for skills that hit around the hero. */
+const PRACTICE: [number, number][] = [
+  [28.8, 22.2],
+  [30.4, 23.4],
+  [32.6, 23.4],
+  [34.2, 22.2],
+  [31.5, 24.8],
+];
+const PRACTICE_HP = 300;
+/** The middle of them, where heroes at the altar aim. */
+export const PRACTICE_SPOT = { x: 31.5 * TILE_SIZE, y: 23.2 * TILE_SIZE };
+
+const HUB_STATIONS: ReadonlySet<PropKind> = new Set(['hub_merchant', 'blacksmith', 'chest', 'mission_gate', 'ember_altar']);
 
 export function isHubStation(kind: PropKind): kind is HubStationKind {
   return HUB_STATIONS.has(kind);
@@ -58,9 +70,7 @@ export function generateHubRoom(): GeneratedRoom {
     ['candelabra', 24, 10],
     ['candelabra', 29, 10],
     ['candles', 20, 22],
-    ['candles', 31, 22],
     ['knight', 17, 23],
-    ['angel', 36, 23],
   ];
   const scenery = placeScenery(tiles, placements);
 
@@ -103,6 +113,7 @@ export function generateHubRoom(): GeneratedRoom {
     { kind: 'blacksmith', x: 19 * TILE_SIZE, y: 16 * TILE_SIZE + 8 },
     { kind: 'hub_merchant', x: 35 * TILE_SIZE, y: 16 * TILE_SIZE + 8 },
     { kind: 'chest', x: 22 * TILE_SIZE + 8, y: 22 * TILE_SIZE + 8 },
+    { kind: 'ember_altar', x: 31 * TILE_SIZE + 8, y: 20 * TILE_SIZE },
   ];
   for (const st of stations) {
     props.push({
@@ -145,5 +156,10 @@ export function generateHubRoom(): GeneratedRoom {
     cursedRewardPending: false,
   };
 
-  return { room, props, enemies: [] };
+  const enemies = PRACTICE.flatMap(([col, row]) => {
+    const at = { x: col * TILE_SIZE, y: row * TILE_SIZE };
+    const dummy = createEnemy('skeleton', 1, tiles, [], at);
+    return dummy ? [{ ...dummy, state: 'chase' as const, hp: PRACTICE_HP, maxHp: PRACTICE_HP, dummy: at }] : [];
+  });
+  return { room, props, enemies };
 }

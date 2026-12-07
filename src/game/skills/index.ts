@@ -8,6 +8,7 @@ import { fireball } from './fireball';
 import { flareNova } from './flareNova';
 import { oathSeal } from './oathSeal';
 import { pyrePillar } from './pyrePillar';
+import { Boost, getGem, GEMS, GemDef, GemId, SOCKETS } from './gems';
 import type { SkillDef } from './types';
 import { warCry } from './warCry';
 
@@ -80,13 +81,93 @@ export function startingAuras(skills: string[]): number {
   return bits;
 }
 
+/** A hero, or just what one would wear. */
+type Geared = Pick<Player, 'gear'>;
+
+/** The gems this hero found for a skill this run. They cost no Heat. */
+function relicGems(p: Player, skillId: string): GemId[] {
+  return GEMS.filter((gem) => p.relics[`gem:${gem.id}:${skillId}`]).map((gem) => gem.id);
+}
+
+export const RELIC_POWER = 0.25;
+
+export function boostFor(p: Player, slot: number): Boost {
+  const id = p.gear.skills[slot];
+  const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])];
+  const boost: Boost = { slot, power: 1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER, size: 1, gems, fed: { sec: 0 } };
+  for (const gem of gems) {
+    const def = getGem(gem)!;
+    boost.power *= def.power ?? 1;
+    boost.size *= def.size ?? 1;
+  }
+  return boost;
+}
+
+/** How many times the usual Heat a slot costs, for its gems. */
+export function heatFactor(p: Geared, slot: number): number {
+  return p.gear.gems[slot].reduce((sum, id) => sum * (getGem(id)?.heat ?? 1), 1);
+}
+
+/** The Heat a skill needs before it can be cast. */
+export function heatNeeded(p: Geared, slot: number): number {
+  const skill = getSkill(p.gear.skills[slot]);
+  if (!skill || skill.kind === 'aura' || !skill.minHeat) return 0;
+  return skill.minHeat + gemWeight(p, slot) * 10;
+}
+
+/** A slot's gems, where one that costs double counts as two. */
+function gemWeight(p: Geared, slot: number): number {
+  return p.gear.gems[slot].reduce((sum, id) => sum + ((getGem(id)?.heat ?? 1) >= 2 ? 2 : 1), 0);
+}
+
+/** How much sooner Burnout comes while a slot's aura is on. */
+export function auraHeat(p: Geared, slot: number): number {
+  return AURA_HEAT + gemWeight(p, slot) * 5;
+}
+
+export function aurasRunning(p: Player): number {
+  let count = 0;
+  for (let slot = 0; slot < SLOTS; slot++) if (isAuraOn(p, slot)) count++;
+  return count;
+}
+
 /** The Heat at which this hero burns out. */
 export function heatLimit(p: Player): number {
   let limit = 100;
-  for (let slot = 0; slot < SLOTS; slot++) if (isAuraOn(p, slot)) limit -= AURA_HEAT;
+  for (let slot = 0; slot < SLOTS; slot++) if (isAuraOn(p, slot)) limit -= auraHeat(p, slot);
   return limit;
 }
 
-export function cooldownOf(p: Player, skill: SkillDef): number {
-  return skill.kind === 'aura' ? 0 : skill.cooldown * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
+/** Seconds for one charge. */
+export function cooldownOf(p: Player, slot: number): number {
+  const skill = getSkill(p.gear.skills[slot]);
+  if (!skill || skill.kind === 'aura') return 0;
+  const gems = boostFor(p, slot).gems.reduce((sum, id) => sum * (getGem(id)?.cooldown ?? 1), 1);
+  return skill.cooldown * gems * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
+}
+
+export function chargesOf(p: Player, slot: number): number {
+  return boostFor(p, slot).gems.includes('reserve') ? 2 : 1;
+}
+
+/**
+ * `p.cooldowns` holds the time until every charge is back, so a skill with two
+ * is ready while no more than one is missing.
+ */
+export function waitFor(p: Player, slot: number): number {
+  const spare = (chargesOf(p, slot) - 1) * cooldownOf(p, slot);
+  // Guests get these rounded up to a twentieth of a second.
+  return spare > 0 ? Math.max(0, p.cooldowns[slot] - spare - 0.05) : p.cooldowns[slot];
+}
+
+export function gemFits(gem: GemDef | undefined, skill: SkillDef | undefined): boolean {
+  return Boolean(gem && skill?.gems.includes(gem.id));
+}
+
+/** The gems in one skill: two at most, all different, and all of them fit. Nothing is taken on trust. */
+export function readSockets(value: unknown, skillId: string): GemId[] {
+  const asked: unknown[] = Array.isArray(value) ? value : [];
+  const skill = getSkill(skillId);
+  const out = asked.filter((id, i): id is GemId => typeof id === 'string' && asked.indexOf(id) === i && gemFits(getGem(id), skill));
+  return out.slice(0, SOCKETS);
 }

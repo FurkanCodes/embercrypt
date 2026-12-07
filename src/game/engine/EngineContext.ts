@@ -19,7 +19,9 @@ import type {
   Prop,
   PyrePillar,
   Rect,
+  EchoCast,
   RollingKeg,
+  Scorch,
   RoomState,
   SaveRecords,
   ScreenMode,
@@ -53,6 +55,8 @@ export interface EngineHost {
   emberOrbs: EmberOrb[];
   cinderTides: CinderTide[];
   rollingKegs: RollingKeg[];
+  scorches: Scorch[];
+  echoes: EchoCast[];
   solarBeams: SolarBeam[];
   vfxEvents: VfxSpawnEvent[];
   bossIntro: BossIntroState;

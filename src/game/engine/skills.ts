@@ -1,8 +1,8 @@
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
-import { RollingKeg } from '../types';
+import { Enemy, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
-import { updateAuras } from './casting';
+import { updateAuras, updateEchoes } from './casting';
 import { damageSceneryNear } from './breakables';
 import { updateCinderTides } from './cinderTide';
 import { findHitObstacle } from './collision';
@@ -10,20 +10,22 @@ import { damageEnemy } from './combat';
 import { landSkill } from './combos';
 import { updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
+import { landGems, updateScorches } from './gemEffects';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 
 export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   const owner = host.players.find((pl) => pl.id === keg.ownerId) ?? host.players[0];
-  const blastRadius = (keg.empowered ? 74 : 62) * owner.stats.barrelBlastMult;
-  const dmg = Math.round((keg.empowered ? 44 : 34) * owner.stats.cursedDamageMult);
+  const blastRadius = (keg.empowered ? 74 : 62) * owner.stats.barrelBlastMult * keg.boost.size;
+  const dmg = Math.round((keg.empowered ? 44 : 34) * keg.boost.power * owner.stats.cursedDamageMult);
 
-  const triggerBlast = (bx: number, by: number, rad: number, hitDmg: number) => {
+  const triggerBlast = (bx: number, by: number, rad: number, hitDmg: number): Enemy[] => {
+    const hit: Enemy[] = [];
     host.emitSfx('barrelExplode', keg);
     host.hitStopTimer = 0.04;
     host.addShake(0.24, 3.8, keg);
     host.emitShockwave(bx, by, rad * 1.15, 0.042, 0.34, PALETTE.EMBER_BRIGHT);
-    host.emitVfx('keg_detonation', bx, by, 0, Math.min(1.4, rad / 62));
+    host.emitVfx('keg_detonation', bx, by, 0, Math.min(1.9, rad / 62));
     host.flareRings.push({
       x: bx,
       y: by,
@@ -39,6 +41,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
     for (const e of [...host.enemies]) {
       if (e.hp <= 0 || e.state === 'spawning') continue;
       if (Math.hypot(e.x - bx, e.y - by) <= rad + e.radius) {
+        hit.push(e);
         const ang = Math.atan2(e.y - by, e.x - bx);
         damageEnemy(host, e, hitDmg, Math.cos(ang) * 200, Math.sin(ang) * 200, true, owner);
       }
@@ -46,9 +49,11 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
 
     destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - bx, prop.y - by) <= rad, owner);
     damageSceneryNear(host, bx, by, rad);
+    return hit;
   };
 
-  triggerBlast(keg.x, keg.y, blastRadius, dmg);
+  const hit = triggerBlast(keg.x, keg.y, blastRadius, dmg);
+  landGems(host, owner, keg.boost, keg, blastRadius, hit);
   landSkill(host, owner, keg, blastRadius);
 
   if (keg.empowered) {
@@ -65,6 +70,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
   updateEmberOrbs(host, dt);
   updateCinderTides(host, dt);
   updateAuras(host, dt);
+  updateEchoes(host);
+  updateScorches(host, dt);
 
   // 1. Update Cinder Mage Pyre Pillars
   for (let i = host.pyrePillars.length - 1; i >= 0; i--) {
@@ -74,11 +81,11 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
       if (pillar.fuse <= 0) {
         pillar.erupted = true;
         const owner = host.players.find((pl) => pl.id === pillar.ownerId) ?? host.players[0];
-        const dmg = Math.round((pillar.empowered ? 34 : 26) * owner.stats.cursedDamageMult);
+        const dmg = Math.round((pillar.empowered ? 34 : 26) * pillar.boost.power * owner.stats.cursedDamageMult);
 
         host.emitSfx('flareNova', pillar);
         host.addShake(0.18, 2.8, pillar);
-        host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, pillar.empowered ? 1.25 : 0.95);
+        host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
         host.flareRings.push({
           x: pillar.x,
           y: pillar.y,
@@ -94,14 +101,17 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - pillar.x, prop.y - pillar.y) <= pillar.radius + prop.radius, owner);
         damageSceneryNear(host, pillar.x, pillar.y, pillar.radius);
 
+        const hit: Enemy[] = [];
         for (const e of [...host.enemies]) {
           if (e.hp <= 0 || e.state === 'spawning') continue;
           if (Math.hypot(e.x - pillar.x, e.y - pillar.y) <= pillar.radius + e.radius) {
+            hit.push(e);
             const ang = Math.atan2(e.y - pillar.y, e.x - pillar.x);
             damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner);
           }
         }
 
+        landGems(host, owner, pillar.boost, pillar, pillar.radius, hit);
         landSkill(host, owner, pillar, pillar.radius);
 
         if (pillar.empowered) {
@@ -195,8 +205,9 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
     p.aegisTimer = Math.max(0, p.aegisTimer - dt);
     p.aegisAngle = p.aimAngle;
-    const maxArc = p.aegisEmpowered ? 1.85 : 1.25;
-    const shieldDist = p.radius + 18;
+    const boost = p.aegisBoost;
+    const maxArc = (p.aegisEmpowered ? 1.85 : 1.25) * (boost?.size ?? 1);
+    const shieldDist = p.radius + 18 * (boost?.size ?? 1);
 
     for (let i = host.projectiles.length - 1; i >= 0; i--) {
       const proj = host.projectiles[i];
@@ -219,7 +230,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         ? Math.atan2(nearest.y - proj.y, nearest.x - proj.x)
         : p.aegisAngle;
       const spd = Math.max(260, Math.hypot(proj.vx, proj.vy) * 2.15);
-      const dmg = Math.round(p.stats.damage * 1.45 * p.stats.cursedDamageMult);
+      const dmg = Math.round(p.stats.damage * 1.45 * (boost?.power ?? 1) * p.stats.cursedDamageMult);
 
       const offsets = p.aegisEmpowered ? [-0.2, 0, 0.2] : [0];
       for (const off of offsets) {
@@ -229,6 +240,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
           owner: 'player',
           ownerId: p.id,
           style: 'lance',
+          traits: boost?.gems.includes('storm') ? { style: 'lance', radius: 4, chain: 2 } : undefined,
+          boost,
           x: proj.x,
           y: proj.y,
           vx: Math.cos(ang) * spd,

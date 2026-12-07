@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
 import { throwShot } from './parts';
+import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
 
 export const fireball: CastSkill = {
@@ -7,6 +8,7 @@ export const fireball: CastSkill = {
   name: 'Fireball',
   desc: 'A slow ball of fire that blows up where you aim, or on the first enemy it meets. Overdrive: bigger blast.',
   kind: 'attack',
+  gems: AIMED_GEMS,
   hero: 'wand',
   cooldown: 4,
   heat: 20,
@@ -23,9 +25,10 @@ export const fireball: CastSkill = {
       }
     }
   },
-  cast: ({ host, p, empowered }) => {
+  cast: (c) => {
+    const { host, p, empowered } = c;
     const blast = empowered ? 76 : 56;
-    throwShot(host, p, {
+    throwShot(c, {
       speed: 165,
       reach: 230,
       damage: empowered ? 46 : 32,

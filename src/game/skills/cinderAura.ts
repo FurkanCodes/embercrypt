@@ -10,6 +10,7 @@ export const cinderAura: AuraSkill = {
   name: 'Cinder Aura',
   desc: 'Burns enemies near you, and near friends who stay close. While it is on, Burnout comes 15 Heat sooner.',
   kind: 'aura',
+  gems: ['widen', 'frost', 'overburn'],
   radius: RADIUS,
   color: PALETTE.EMBER,
   icon: (pen) => {
@@ -25,8 +26,11 @@ export const cinderAura: AuraSkill = {
     for (const enemy of [...host.enemies]) {
       // Sleepers are left alone, so walking past a pack doesn't wake it.
       if (enemy.hp <= 0 || enemy.state === 'spawning' || enemy.asleep) continue;
-      const near = covered.find(({ hero }) => Math.hypot(enemy.x - hero.x, enemy.y - hero.y) <= RADIUS + enemy.radius);
-      if (near) damageEnemy(host, enemy, DAMAGE * near.wearer.stats.cursedDamageMult, 0, 0, false, near.wearer, true);
+      const near = covered.find(({ hero, boost }) => Math.hypot(enemy.x - hero.x, enemy.y - hero.y) <= RADIUS * boost.size + enemy.radius);
+      if (!near) continue;
+      const { wearer, boost } = near;
+      if (boost.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 0.7);
+      damageEnemy(host, enemy, DAMAGE * boost.power * wearer.stats.cursedDamageMult, 0, 0, false, wearer, true);
     }
   },
 };

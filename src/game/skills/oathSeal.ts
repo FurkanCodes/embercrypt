@@ -1,6 +1,6 @@
-import { landSkill } from '../engine/combos';
 import { PALETTE } from '../palette';
-import { strikeArea } from './parts';
+import { slam } from './parts';
+import { BLAST_GEMS } from './gems';
 import type { CastSkill } from './types';
 
 export const oathSeal: CastSkill = {
@@ -8,6 +8,7 @@ export const oathSeal: CastSkill = {
   name: 'Oath Seal',
   desc: 'Strikes and slows enemies in a circle around you. Overdrive: wider, and slows for longer.',
   kind: 'attack',
+  gems: BLAST_GEMS,
   hero: 'lance',
   cooldown: 8,
   heat: 14,
@@ -21,11 +22,8 @@ export const oathSeal: CastSkill = {
     pen(5, 7, 8, 2, PALETTE.CYAN);
     pen(8, 7, 2, 2, PALETTE.WHITE);
   },
-  cast: ({ host, p, empowered }) => {
-    const size = empowered ? 1.4 : 1;
-    host.emitVfx('oath_seal', p.x, p.y, p.aimAngle, size);
-    host.emitSfx('skillParry', p);
-    strikeArea(host, p, p, { radius: 48 * size, damage: 20 * size, push: 30, slow: 1.6 * size });
-    landSkill(host, p, p, 48 * size);
+  cast: (c) => {
+    c.host.emitSfx('skillParry', c.p);
+    slam(c, c.p, { vfx: 'oath_seal', radius: 48, damage: 20, push: 30, slow: 1.6 });
   },
 };

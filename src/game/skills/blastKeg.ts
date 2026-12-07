@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
+import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
 
 export const blastKeg: CastSkill = {
@@ -7,6 +8,7 @@ export const blastKeg: CastSkill = {
   name: 'Blast Keg',
   desc: 'A rolling keg that blows up and sets off barrels. Overdrive: two more blasts.',
   kind: 'attack',
+  gems: AIMED_GEMS,
   hero: 'scattergun',
   cooldown: 5.5,
   heat: 16,
@@ -19,13 +21,13 @@ export const blastKeg: CastSkill = {
     pen(10, 0, 3, 3, PALETTE.EMBER_BRIGHT);
     pen(11, 1, 1, 1, PALETTE.WHITE);
   },
-  cast: ({ host, p, empowered }) => {
+  cast: ({ host, p, empowered, boost }) => {
     const speed = empowered ? 215 : 188;
     const cos = Math.cos(p.aimAngle);
     const sin = Math.sin(p.aimAngle);
     const x = p.x + cos * 11;
     const y = p.y + sin * 11;
-    host.rollingKegs.push({ id: allocId(), ownerId: p.id, x, y, vx: cos * speed, vy: sin * speed, radius: 7, life: 1.15, empowered });
+    host.rollingKegs.push({ id: allocId(), ownerId: p.id, x, y, vx: cos * speed, vy: sin * speed, radius: 7, life: 1.15, empowered, boost });
     host.emitSfx('skillKeg', p);
     host.spawnBurst(x, y, 6, PALETTE.EMBER_BRIGHT, 55);
   },

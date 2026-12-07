@@ -1,5 +1,7 @@
+export * from './roomSize';
 import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
 import { BIOMES, PALETTE } from './palette';
+import { PLAYER_SPAWN_X, PLAYER_SPAWN_Y, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './roomSize';
 import { placeScenery } from './scenery';
 import {
   BiomeId,
@@ -16,16 +18,6 @@ import {
   TileKind,
 } from './types';
 import { rollMerchantInventory } from './upgrades';
-
-export const TILE_SIZE = 16;
-export const CANVAS_W = 480; // viewport width
-export const CANVAS_H = 272; // viewport height
-export const ROOM_COLS = 54;
-export const ROOM_ROWS = 34;
-export const WORLD_W = ROOM_COLS * TILE_SIZE; // 864
-export const WORLD_H = ROOM_ROWS * TILE_SIZE; // 544
-export const PLAYER_SPAWN_X = WORLD_W / 2; // 432
-export const PLAYER_SPAWN_Y = WORLD_H - 64; // 480
 
 /** In a run's first room, torches this close to the start are already lit. */
 const LIT_TORCH_ROW = 28;

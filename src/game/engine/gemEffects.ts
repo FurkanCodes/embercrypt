@@ -1,0 +1,81 @@
+import { PALETTE } from '../palette';
+import { cooldownOf } from '../skills';
+import type { Boost } from '../skills/gems';
+import type { Enemy, Player, Scorch, Vec2 } from '../types';
+import { damageEnemy, triggerChainLightning } from './combat';
+import type { EngineHost } from './EngineContext';
+
+const FROST_SEC = 2;
+/** How far around a skill Vacuum reaches, and how much of the way in it drags them. */
+const VACUUM_REACH = 1.8;
+const VACUUM_DRAG = 0.75;
+/** Enemies lose speed at this rate, so one thrown at speed v slides v / SLIDE. */
+const SLIDE = 6.2;
+const STORM_BOLTS = 3;
+const STORM_LEAPS = 2;
+const STORM_DAMAGE = 9;
+const SCORCH_SEC = 3;
+const SCORCH_TICK = 0.5;
+const SCORCH_DAMAGE = 5;
+/** The radius its effect is drawn for. */
+const SCORCH_VFX = 40;
+/** Seconds each kill takes off the wait, up to this share of it for each cast. */
+const FEED_SEC = 0.25;
+const FEED_MAX = 0.5;
+
+function feed(host: EngineHost, p: Player, boost: Boost, hit: Enemy[]): void {
+  const kills = hit.reduce((sum, e) => sum + (e.hp <= 0 ? 1 : 0), 0);
+  const gain = Math.min(kills * FEED_SEC, cooldownOf(p, boost.slot) * FEED_MAX - boost.fed.sec);
+  if (gain <= 0) return;
+  boost.fed.sec += gain;
+  p.cooldowns[boost.slot] = Math.max(0, p.cooldowns[boost.slot] - gain);
+  host.spawnBurst(p.x, p.y - 6, 4, '#2fc0ac', 40);
+}
+
+/** What a skill's gems do where it lands. `hit` is everyone it just struck, dead or not. */
+export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, { x, y }: Vec2, radius: number, hit: Enemy[]): void {
+  if (!boost) return;
+  const has = (gem: Boost['gems'][number]) => boost.gems.includes(gem);
+  if (has('frost') && hit.length > 0) {
+    for (const e of hit) e.slowTimer = Math.max(e.slowTimer, FROST_SEC);
+    host.emitVfx('gem_frost', x, y, 0, radius / SCORCH_VFX);
+  }
+  if (has('vacuum')) {
+    for (const e of host.enemies) {
+      const dx = x - e.x;
+      const dy = y - e.y;
+      if (e.kind === 'boss' || e.asleep || e.state === 'spawning' || Math.hypot(dx, dy) > radius * VACUUM_REACH) continue;
+      const pull = SLIDE * VACUUM_DRAG * (e.kind === 'brute' ? 0.5 : 1);
+      e.vx = dx * pull;
+      e.vy = dy * pull;
+    }
+    host.emitVfx('gem_vacuum', x, y, 0, (radius * VACUUM_REACH) / 72);
+  }
+  if (has('storm')) {
+    for (const e of hit.slice(0, STORM_BOLTS)) triggerChainLightning(host, e, STORM_DAMAGE * boost.power * p.stats.cursedDamageMult, STORM_LEAPS, p);
+  }
+  if (has('scorch')) {
+    host.scorches.push({ ownerId: p.id, x, y, radius, age: 0, boost });
+    host.emitVfx('gem_scorch', x, y, 0, radius / SCORCH_VFX);
+  }
+  if (has('soulfeed')) feed(host, p, boost, hit);
+}
+
+function burn(host: EngineHost, { ownerId, x, y, radius, boost }: Scorch): void {
+  const owner = host.players.find((pl) => pl.id === ownerId);
+  if (!owner) return;
+  const hit = host.enemies.filter((e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && Math.hypot(e.x - x, e.y - y) <= radius + e.radius);
+  for (const e of hit) damageEnemy(host, e, SCORCH_DAMAGE * boost.power * owner.stats.cursedDamageMult, 0, 0, false, owner, true);
+  if (hit.length > 0) host.spawnBurst(x, y, 3, PALETTE.EMBER, 50);
+  if (boost.gems.includes('soulfeed')) feed(host, owner, boost, hit);
+}
+
+/** Ground that Scorch gems left burning. */
+export function updateScorches(host: EngineHost, dt: number): void {
+  for (const scorch of host.scorches) {
+    const ticks = Math.floor(scorch.age / SCORCH_TICK);
+    scorch.age += dt;
+    if (Math.floor(scorch.age / SCORCH_TICK) > ticks) burn(host, scorch);
+  }
+  host.scorches = host.scorches.filter((s) => s.age < SCORCH_SEC);
+}

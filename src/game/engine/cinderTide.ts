@@ -1,10 +1,12 @@
 import { getTideLayer } from '../hd2d/vfxRecipes';
 import { allocId } from '../rooms';
 import { TideFlight, tideStages, waveFront } from '../tideFlight';
+import type { Boost } from '../skills/gems';
 import { CinderTide, Enemy, Player } from '../types';
 import { damageSceneryNear } from './breakables';
 import { damageEnemy } from './combat';
 import type { EngineHost } from './EngineContext';
+import { landGems } from './gemEffects';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 
@@ -21,7 +23,7 @@ const EMPOWERED_MULT = 1.3;
 const WAVE_DEPTH = 22;
 const PULL_SPEED = 70;
 
-export function castCinderTide(host: EngineHost, p: Player, empowered: boolean): void {
+export function castCinderTide(host: EngineHost, p: Player, empowered: boolean, boost: Boost): void {
   const dx = p.input.mouseX - p.x;
   const dy = p.input.mouseY - p.y;
   const reach = clamp(Math.hypot(dx, dy), MIN_REACH, MAX_REACH);
@@ -38,6 +40,7 @@ export function castCinderTide(host: EngineHost, p: Player, empowered: boolean):
     stage: 'wave',
     hitIds: [],
     empowered,
+    boost,
   });
   host.emitSfx('tideRoll', p);
 }
@@ -71,20 +74,24 @@ function sweep(host: EngineHost, f: TideFlight, tide: CinderTide, owner: Player,
 }
 
 function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: CinderTide, owner: Player, power: number): void {
+  const reach = f.blast * tide.boost.size;
+  const hit: Enemy[] = [];
   host.emitSfx('tideSlam', { x, y });
-  host.emitVfx('cinder_finale', x, y, 0, f.blast / 62);
+  host.emitVfx('cinder_finale', x, y, 0, reach / 62);
   host.addShake(0.34, 5, { x, y });
-  host.emitShockwave(x, y, f.blast * 1.1, 0.05, 0.36, tide.empowered ? '#1fb4ff' : '#ff6a1f');
+  host.emitShockwave(x, y, reach * 1.1, 0.05, 0.36, tide.empowered ? '#1fb4ff' : '#ff6a1f');
   host.decals.push({ x, y, radius: 26, color: '#2b0f14', alpha: 0.5 });
-  kindleNearbyTorches(host, x, y, f.blast + 18);
-  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= f.blast + prop.radius, owner);
-  damageSceneryNear(host, x, y, f.blast);
+  kindleNearbyTorches(host, x, y, reach + 18);
+  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= reach + prop.radius, owner);
+  damageSceneryNear(host, x, y, reach);
   for (const e of [...host.enemies]) {
     const d = Math.hypot(e.x - x, e.y - y);
-    if (e.state === 'spawning' || d > f.blast + e.radius) continue;
+    if (e.state === 'spawning' || e.hp <= 0 || d > reach + e.radius) continue;
+    hit.push(e);
     const ang = Math.atan2(e.y - y, e.x - x);
     damageEnemy(host, e, BLAST_DAMAGE * power, Math.cos(ang) * 210, Math.sin(ang) * 210, true, owner);
   }
+  landGems(host, owner, tide.boost, { x, y }, reach, hit);
   host.hitStopTimer = Math.max(host.hitStopTimer, 0.06);
 }
 
@@ -94,7 +101,7 @@ export function updateCinderTides(host: EngineHost, dt: number): void {
   for (const tide of host.cinderTides) {
     tide.age += dt;
     const owner = host.players.find((pl) => pl.id === tide.ownerId) ?? host.players[0];
-    const power = owner.stats.cursedDamageMult * (tide.empowered ? EMPOWERED_MULT : 1);
+    const power = owner.stats.cursedDamageMult * tide.boost.power * (tide.empowered ? EMPOWERED_MULT : 1);
     const ends = tideStages(f, tide.dist);
     const x = tide.x + Math.cos(tide.angle) * tide.dist;
     const y = tide.y + Math.sin(tide.angle) * tide.dist;

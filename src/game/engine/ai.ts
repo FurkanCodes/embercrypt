@@ -84,6 +84,17 @@ function canCharge(host: EngineHost, e: Enemy, target: Player): boolean {
   return isClear(host.room, { x: e.x, y: e.y, radius: 9 }, e.x + (target.x - e.x) * near, e.y + (target.y - e.y) * near, false);
 }
 
+/** A practice skeleton shrugs off what hits it and walks back to its place. */
+function holdPost(host: EngineHost, e: Enemy, dt: number): void {
+  const { x, y } = e.dummy!;
+  e.hp = Math.min(e.maxHp, e.hp + (e.maxHp / 12) * dt);
+  e.vx *= Math.pow(0.002, dt);
+  e.vy *= Math.pow(0.002, dt);
+  const dist = Math.hypot(x - e.x, y - e.y);
+  const walk = dist < 1 || Math.hypot(e.vx, e.vy) > 12 ? 0 : (Math.min(22, dist * 4) * (e.slowTimer > 0 ? 0.5 : 1)) / dist;
+  moveCircleWithCollisions(host.room, e, (e.vx + (x - e.x) * walk) * dt, (e.vy + (y - e.y) * walk) * dt, false, false);
+}
+
 export function updateEnemies(host: EngineHost, dt: number): void {
   resetPaths(host.room);
   callPacks(host, dt);
@@ -94,6 +105,11 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
     if (e.hazardCooldown > 0) e.hazardCooldown = Math.max(0, e.hazardCooldown - dt);
+
+    if (e.dummy) {
+      holdPost(host, e, dt);
+      continue;
+    }
 
     if (e.asleep) {
       if (!shouldWake(host, e)) continue;
