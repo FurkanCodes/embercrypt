@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { GameEngine } from './engine';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { Actor3DPool, renderPlayer3D } from './hd2d/actor3dPool';
+import { GroundShadows } from './hd2d/groundShadows';
 import { FxOverlayPass, PixelActorPass } from './hd2d/pixelActorPass';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './hd2d/heroSheetPool';
@@ -26,7 +27,7 @@ import { OrbPoint, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
 import { PALETTE } from './palette';
 import { perf } from './perf';
-import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './rooms';
+import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
 import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
 
@@ -63,6 +64,10 @@ const MAX_SCENE_PIXELS = 1920 * 1200;
 const BOOST_SCENE_PIXELS = 1280 * 800;
 const MIN_SCENE_PIXELS = 854 * 480;
 const MAX_BLOOM_W = 960;
+const HERO_SHADOW_W = 23;
+/** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
+const ENEMY_SHADOW_SCALE = 3.2;
+const SLIME_SHADOW_SCALE = 4.5;
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 function isMenuBgMode(mode: GameEngine['mode']): boolean {
@@ -94,6 +99,7 @@ export class ThreeHD2DRenderer {
   private rigPool!: RigPool;
   private heroSheetPool!: HeroSpriteSheetPool;
   private actor3dPool!: Actor3DPool;
+  private groundShadows!: GroundShadows;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
   private lineBatch!: FloorLineBatch;
@@ -159,6 +165,7 @@ export class ThreeHD2DRenderer {
     this.rigPool = new RigPool(this.entityGroup, 40);
     this.heroSheetPool = new HeroSpriteSheetPool(this.entityGroup, this.heroSheetBank, 14);
     this.actor3dPool = new Actor3DPool(this.actor3dGroup);
+    this.groundShadows = new GroundShadows(this.entityGroup);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
     this.lineBatch = new FloorLineBatch(this.fxGroup);
@@ -292,6 +299,7 @@ export class ThreeHD2DRenderer {
     this.beginEntityFrame();
     const rig = this.rigBank.getRig('skeleton');
     const heroId = engine.player.weaponId;
+    this.groundShadows.add(x, z, 18);
     for (const alpha of [1, 0.5]) {
       if (rig) this.rigPool.acquire({ rig, x, z, facing: 1, animTime: 0, moving: false, aimAngle: 0, alpha });
       this.heroSheetPool.acquire({ heroId, clipName: 'attack', clipTime: 0, x, z, facing: 1, alpha });
@@ -465,6 +473,7 @@ export class ThreeHD2DRenderer {
     this.rigPool.beginFrame();
     this.heroSheetPool.beginFrame();
     this.actor3dPool.beginFrame();
+    this.groundShadows.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
     this.lineBatch.beginFrame();
@@ -475,9 +484,16 @@ export class ThreeHD2DRenderer {
     this.rigPool.endFrame();
     this.heroSheetPool.endFrame();
     this.actor3dPool.endFrame();
+    this.groundShadows.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
     this.lineBatch.endFrame();
+  }
+
+  /** Flying enemies cross pits, where there's no floor to catch a shadow. */
+  private drawShadow(engine: GameEngine, x: number, z: number, width: number): void {
+    if (engine.room.tiles[Math.floor(z / TILE_SIZE)]?.[Math.floor(x / TILE_SIZE)] === 'chasm') return;
+    this.groundShadows.add(x, z, width);
   }
 
   private drawProp(
@@ -724,6 +740,7 @@ export class ThreeHD2DRenderer {
       const rig = this.rigBank.getRig(p.weaponId);
       const use3D = this.actor3dPool.hasActor(p.weaponId);
       const useSheet = use3D || this.heroSheetBank.hasHero(p.weaponId);
+      this.drawShadow(engine, p.x, p.y, HERO_SHADOW_W);
 
       if (p.downed) {
         if (use3D) {
@@ -738,8 +755,6 @@ export class ThreeHD2DRenderer {
       if (blinkHide) continue;
 
       if (useSheet || rig) {
-        this.fxPool.acquire({ tex: glowTex, x: p.x, y: 0.12, z: p.y, w: 18, h: 10, color: 0x05040a, alpha: 0.65 });
-
         let pClipName: AnimClipName = p.moving ? 'run' : 'idle';
         let pNormT = 0;
         if (p.castTimer > 0 && p.castDuration > 0) {
@@ -818,23 +833,14 @@ export class ThreeHD2DRenderer {
           : e.kind;
       const rig = this.rigBank.getRig(rigId);
 
-      // Grounded contact shadow
-      this.fxPool.acquire({
-        tex: glowTex,
-        x: e.x,
-        y: 0.1,
-        z: e.y,
-        w: e.radius * 2.1,
-        h: e.radius * 1.25,
-        color: 0x05040a,
-        alpha: e.isDecoy ? 0.3 : 0.62,
-      });
-
       let pop = 1;
       if (e.animTime < 0.18) {
         const t = e.animTime / 0.18;
         pop = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
       }
+      const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
+      const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
+      this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * pop * (e.isDecoy ? 0.7 : 1));
       const moving = Math.hypot(e.vx, e.vy) > 6;
       const aimAngle =
         e.kind === 'skeleton' || e.kind === 'brute' || e.kind === 'boss'
@@ -904,7 +910,7 @@ export class ThreeHD2DRenderer {
           flash: e.flashTimer > 0,
           windup: e.state === 'windup',
           hover: e.kind === 'shade' || e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant !== 'warden'),
-          slimeSquish: e.kind === 'slime' || e.kind === 'mini_slime',
+          slimeSquish: isSlime,
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
           popScale: pop,
           alpha: e.isDecoy ? 0.62 : 1,
@@ -1183,6 +1189,7 @@ export class ThreeHD2DRenderer {
     this.heroSheetPool?.dispose();
     this.heroSheetBank.dispose();
     this.actor3dPool?.dispose();
+    this.groundShadows?.dispose();
     this.fxPool?.dispose();
     this.vfxPool?.dispose();
     this.lineBatch?.dispose();
