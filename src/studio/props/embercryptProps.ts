@@ -50,6 +50,8 @@ const MAX_DIST = 800;
 /** The row and column the shown props are centred on, well away from the walls. */
 const MID_ROW = 18;
 const MID_COL = 27;
+/** As many rows of props, three tiles apart, as fit between the walls. */
+const MAX_LINES = 10;
 
 function entries(theme: string): PropEntry[] {
   const atlas = getThemeArt(theme as BiomeId)!.scenery;
@@ -85,30 +87,37 @@ function entries(theme: string): PropEntry[] {
 }
 
 /** Lays the props out in rows on an open floor, centred on the middle of the room. */
-function layOut(ids: string[]): { room: CraftedRoom; width: number; depth: number } {
+function layOut(ids: string[]): { room: CraftedRoom; width: number; depth: number; midRow: number } {
   const rows = Array.from({ length: ROOM_ROWS }, (_, r) =>
     Array.from({ length: ROOM_COLS }, (_, c) => (r === 0 || r === ROOM_ROWS - 1 || c === 0 || c === ROOM_COLS - 1 ? '#' : '.'))
   );
   const tilesOf = (id: string) => (isCommon(id) ? 1 : SCENERY[id as SceneryKind].tiles);
-  const lines: string[][] = [[]];
-  let used = 0;
-  for (const id of ids) {
-    const need = tilesOf(id) + 1;
-    if (used + need > 22) {
-      lines.push([]);
-      used = 0;
+  const wrap = (budget: number) => {
+    const wrapped: string[][] = [[]];
+    let used = 0;
+    for (const id of ids) {
+      const need = tilesOf(id) + 1;
+      if (used + need > budget) {
+        wrapped.push([]);
+        used = 0;
+      }
+      wrapped[wrapped.length - 1].push(id);
+      used += need;
     }
-    lines[lines.length - 1].push(id);
-    used += need;
-  }
+    return wrapped;
+  };
+  // Short rows while they fit, then longer ones. Past a full room, the rest are left out.
+  const lines = ([22, 34].map(wrap).find((w) => w.length <= MAX_LINES) ?? wrap(50)).slice(0, MAX_LINES);
+  const span = (lines.length - 1) * 3;
+  const first = Math.max(2, Math.min(MID_ROW - Math.floor((lines.length - 1) / 2) * 3, ROOM_ROWS - 3 - span));
   const scenery: [string, number, number][] = [];
   const props: [string, number, number][] = [];
   let width = 0;
   lines.forEach((line, i) => {
-    const span = line.reduce((sum, id) => sum + tilesOf(id) + 1, -1);
-    width = Math.max(width, span);
-    const row = MID_ROW + (i - Math.floor((lines.length - 1) / 2)) * 3;
-    let col = MID_COL - Math.floor(span / 2);
+    const across = line.reduce((sum, id) => sum + tilesOf(id) + 1, -1);
+    width = Math.max(width, across);
+    const row = first + i * 3;
+    let col = MID_COL - Math.floor(across / 2);
     for (const id of line) {
       if (isCommon(id)) props.push([id, col, row]);
       else {
@@ -120,7 +129,9 @@ function layOut(ids: string[]): { room: CraftedRoom; width: number; depth: numbe
     }
   });
   const room = { rows: rows.map((r) => r.join('')), scenery, props, waves: [] };
-  return { room: room as unknown as CraftedRoom, width: width * TILE_SIZE, depth: lines.length * 3 * TILE_SIZE };
+  // A lone prop sits on MID_ROW; a lineup is framed on its own middle.
+  const midRow = first + Math.floor((lines.length - 1) / 2) * 3;
+  return { room: room as unknown as CraftedRoom, width: width * TILE_SIZE, depth: lines.length * 3 * TILE_SIZE, midRow };
 }
 
 class EmbercryptPropStage implements PropStage {
@@ -176,7 +187,7 @@ class EmbercryptPropStage implements PropStage {
   }
 
   public show(theme: string, ids: string[]): void {
-    const { room, width, depth } = layOut(ids);
+    const { room, width, depth, midRow } = layOut(ids);
     setTestRoom({ ...room, name: 'Prop viewer', theme: theme as BiomeId, use: 'fight' } as CraftedRoom);
     const hero = createInitialPlayer('p1', 0, 'P1', 'wand', 0);
     const made = generateRoom(FLOOR_OF_THEME[theme as BiomeId], 1, 'combat', hero, 0);
@@ -197,7 +208,7 @@ class EmbercryptPropStage implements PropStage {
     }
 
     const alone = ids.length === 1;
-    this.focus = { x: (MID_COL + (alone ? 0.5 : 0)) * TILE_SIZE, z: (MID_ROW + 0.5) * TILE_SIZE };
+    this.focus = { x: (MID_COL + (alone ? 0.5 : 0)) * TILE_SIZE, z: (midRow + 0.5) * TILE_SIZE };
     this.size = { width, depth };
     // Beside a lone prop, clear of its widest side.
     this.hero = alone ? Object.assign(hero, { x: this.focus.x + width / 2 + 22, y: this.focus.z }) : null;

@@ -9,6 +9,7 @@ import { UprightBillboardPool } from '../../game/hd2d/billboardPool';
 import { LightingRig } from '../../game/hd2d/lighting';
 import { RigAssetBank } from '../../game/hd2d/rigManifest';
 import { buildRoom3D, Room3DHandle } from '../../game/hd2d/roomGeometry';
+import { SolidPropPool } from '../../game/hd2d/solidProps';
 import { ThreeTextureCache } from '../../game/hd2d/textures';
 import { CANVAS_H, CANVAS_W, generateRoom, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../../game/rooms';
 import { getSprites } from '../../game/sprites';
@@ -41,6 +42,7 @@ export class EmbercryptView implements LevelView {
   private readonly props = new THREE.Group();
   private readonly overlay = new THREE.Group();
   private readonly billboards = new UprightBillboardPool(this.props, 24);
+  private readonly solids = new SolidPropPool(this.props);
   private readonly cellGeo = new THREE.PlaneGeometry(TILE_SIZE, TILE_SIZE).rotateX(-Math.PI / 2);
   private readonly spotGeo = new THREE.RingGeometry(4, 6.5, 20).rotateX(-Math.PI / 2);
   private readonly spotMats = WAVE_COLORS.map((color) => new THREE.MeshBasicMaterial({ color, fog: false }));
@@ -220,12 +222,18 @@ export class EmbercryptView implements LevelView {
 
   private drawProps(time: number): void {
     this.billboards.beginFrame();
+    this.solids.beginFrame();
     for (const prop of this.roomProps) {
+      if (prop.kind !== 'torch' && prop.kind !== 'merchant') {
+        this.solids.add(prop.kind, prop.x, prop.y);
+        continue;
+      }
       const lit = Math.floor(time * 8 + prop.id) % 2;
       const key = prop.kind === 'torch' ? `torch_lit_${lit}` : prop.kind;
       const spec = this.rigBank.getProp(key);
       if (spec) this.billboards.acquire({ ...spec, x: prop.x, z: prop.y });
     }
     this.billboards.endFrame();
+    this.solids.endFrame();
   }
 }

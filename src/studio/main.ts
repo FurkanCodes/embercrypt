@@ -298,7 +298,8 @@ async function boot(): Promise<void> {
     } else {
       syncStageSize();
     }
-    levelEditor?.setVisible(levelOpen);
+    // levelOpen also pauses the preview under the Prop Viewer, where the editor must stay off.
+    levelEditor?.setVisible(levelOpen && !propsOpen);
   };
 
   const propsStage = document.getElementById('props-stage') as HTMLDivElement;
@@ -315,6 +316,8 @@ async function boot(): Promise<void> {
     propsStage.classList.toggle('hidden', !open);
     propsPanel.classList.toggle('hidden', !open);
     btnProps.classList.toggle('active', open);
+    // The viewer has nothing to save, and this button would save rooms or animations from here.
+    btnSave.classList.toggle('hidden', open);
     propViewer?.setVisible(open);
   };
 
