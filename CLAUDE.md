@@ -30,7 +30,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Draw all new art in code. No AI images, no downloads.
 - A prop is `[width, height, (p) => { ... }]`, drawn with `Px` from `hd2d/pixelArt.ts`. Scale is 2 pixels per world unit; a tile is 16 units (32 px). One theme's props share a 512x512 atlas.
 - Use short dark-to-light colour ramps, lit from the left. Outlines and normal maps are automatic. Only exact `FLAME` or `GLOW` colours glow.
-- Props are never flat cards. A standing prop gets thickness from its outline automatically (`depth` in `SCENERY` overrides it). Box-shaped furniture (tombs, altars, shelves, forges) is built as boxes in the theme's `SOLIDS`: `boxFace`, `boxTop` and `cut` from `pixelArt.ts`, 1 tile deep at most. Hanging wall props stay flat. Crates, barrels, urns and shrines are 3D shapes in `hd2d/solidProps.ts`.
+- Props are never flat cards. A standing prop gets thickness from its outline automatically (`depth` in `SCENERY` overrides it). Box-shaped furniture (tombs, altars, shelves, forges) is built as boxes in the theme's `SOLIDS`: `boxFace`, `boxTop` and `cut` from `pixelArt.ts`, 1 tile deep at most. Natural things (trees, mushrooms, crystals, rocks, boats) are modelled in `hd2d/sceneryModels.ts`; never give them outline thickness. Hanging wall props stay flat. Crates, barrels, urns and shrines are 3D shapes in `hd2d/solidProps.ts`.
 - New prop: draw it in the theme's art file, then add its name to `SceneryKind` (`types.ts`), `SCENERY` (`scenery.ts`) and `SCENERY_LABELS` (`embercryptKit.ts`).
 - New theme: copy `catacombsArt.ts`. `git show --stat d2d9553` lists everything a theme touches.
 

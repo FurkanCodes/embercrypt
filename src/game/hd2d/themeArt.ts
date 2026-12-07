@@ -2,6 +2,7 @@ import type { BiomeId } from '../types';
 import { CATACOMBS_ART } from './catacombsArt';
 import { CRYPT_ART } from './cryptArt';
 import { SANCTUM_ART } from './sanctumArt';
+import { SCENERY_MODELS } from './sceneryModels';
 import {
   buildLightAtlas,
   buildMasonryAtlas,
@@ -68,7 +69,7 @@ export function getThemeArt(biome: BiomeId): ThemeArt | null {
   let art = built.get(biome);
   if (!art) {
     art = {
-      scenery: buildSceneryAtlas(drawings.scenery, drawings.solids),
+      scenery: buildSceneryAtlas(drawings.scenery, drawings.solids, SCENERY_MODELS),
       masonry: buildMasonryAtlas(drawings.masonry),
       light: buildLightAtlas(),
       ripples: buildRippleAtlas(),

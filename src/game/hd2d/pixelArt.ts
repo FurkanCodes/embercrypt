@@ -2,6 +2,7 @@ import { generateNormalMap } from '../normalMap';
 import { PALETTE } from '../palette';
 import type { SceneryKind } from '../types';
 import { hash } from './emberStamps';
+import type { ModelPart, ModelSet, Point } from './sceneryModels';
 
 /** Stone, darkest to lightest. */
 export const S = ['#1d1929', '#322c44', '#4a4360', '#676081', '#8b84a4', '#b4adc6'];
@@ -212,6 +213,8 @@ export interface SceneryAtlas {
   rects: Partial<Record<SceneryKind, AtlasRect>>;
   solids: Partial<Record<SceneryKind, AtlasBox[]>>;
   edges: Partial<Record<SceneryKind, PropEdge[]>>;
+  /** Props that are modelled outright, each part with its skin's place in the atlas. */
+  models: Partial<Record<SceneryKind, { uv: AtlasRect['uv']; sections: Point[][] }[]>>;
 }
 
 export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -281,7 +284,8 @@ function traceEdges(px: Px, x0: number, y0: number, size: number): PropEdge[] {
   return edges;
 }
 
-export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: SolidDrawings = {}): SceneryAtlas {
+export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: SolidDrawings = {},
+  modelSet?: ModelSet): SceneryAtlas {
   const size = 512;
   const [color, cctx] = makeCanvas(size, size);
   const [normal, nctx] = makeCanvas(size, size);
@@ -329,7 +333,16 @@ export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: Soli
       side: pack(box.d, box.h, box.side, false).uv,
     }));
   }
-  return { color, normal, glow: glowOnly(color), rects, solids, edges };
+  const models: SceneryAtlas['models'] = {};
+  const skins = new Map<ModelPart['skin'], AtlasRect['uv']>();
+  for (const kind of Object.keys(drawings) as SceneryKind[]) {
+    models[kind] = modelSet?.parts[kind]?.map(({ skin, sections }: ModelPart) => {
+      let uv = skins.get(skin);
+      if (!uv) skins.set(skin, (uv = pack(16, 16, modelSet!.skins[skin], false).uv));
+      return { uv, sections };
+    });
+  }
+  return { color, normal, glow: glowOnly(color), rects, solids, edges, models };
 }
 export type MasonryPart =
   | 'brickA'

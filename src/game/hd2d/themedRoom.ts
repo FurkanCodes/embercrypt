@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { LAVA, WATER } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
-import type { RoomState } from '../types';
+import type { RoomState, SceneryKind } from '../types';
 import { hash } from './emberStamps';
-import type { AtlasRect, MasonryAtlas, MasonryPart, PropEdge } from './pixelArt';
+import type { AtlasRect, MasonryAtlas, MasonryPart, PropEdge, SceneryAtlas } from './pixelArt';
 import type { Pillar3DRef } from './roomGeometry';
 import type { ThemeArt } from './themeArt';
 import type { BiomeLightSpot, ThreeTextureCache } from './textures';
@@ -39,6 +39,24 @@ class QuadBatch {
       if (color) this.colors.push(color.r, color.g, color.b);
     }
     this.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  /** A four-cornered patch that need not be flat or square; `uv` holds a pair per corner. */
+  public patch(corners: Vec3[], uv: [number, number][]): void {
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]]) {
+      const [p, q, r] = [corners[a], corners[b], corners[c]].map((v) => new THREE.Vector3(...v));
+      const n = q.clone().sub(p).cross(r.clone().sub(p));
+      // A ring closed to a point leaves one triangle of each pair with no area.
+      if (n.lengthSq() < 1e-6) continue;
+      n.normalize();
+      const base = this.positions.length / 3;
+      for (const i of [a, b, c]) {
+        this.positions.push(...corners[i]);
+        this.normals.push(n.x, n.y, n.z);
+        this.uvs.push(...uv[i]);
+      }
+      this.index.push(base, base + 1, base + 2);
+    }
   }
 
   public get empty(): boolean {
@@ -92,6 +110,25 @@ function addThickness(batch: QuadBatch, edges: PropEdge[], x: number, z: number,
     if (e.side === 'top') batch.add(at, [e.length, 0, 0], back, e.uv);
     else if (e.side === 'right') batch.add(at, back, along, e.uv);
     else batch.add([at[0], at[1], at[2] - depth], [0, 0, depth], along, e.uv);
+  }
+}
+
+/** Stretches each part's skin over its cross-sections, standing at (x, z). */
+function addModel(batch: QuadBatch, parts: NonNullable<SceneryAtlas['models'][SceneryKind]>, x: number, z: number): void {
+  for (const { uv, sections } of parts) {
+    const [u0, v0, u1, v1] = uv;
+    for (let s = 0; s < sections.length - 1; s++) {
+      const [near, far] = [sections[s], sections[s + 1]];
+      for (let k = 0; k < near.length - 1; k++) {
+        const place = ([px, py, pz]: Vec3): Vec3 => [x + px, py, z + pz];
+        const across = (i: number) => u0 + ((u1 - u0) * i) / (near.length - 1);
+        const along = (i: number) => v0 + ((v1 - v0) * i) / (sections.length - 1);
+        batch.patch(
+          [near[k], near[k + 1], far[k + 1], far[k]].map(place),
+          [[across(k), along(s)], [across(k + 1), along(s)], [across(k + 1), along(s + 1)], [across(k), along(s + 1)]]
+        );
+      }
+    }
   }
 }
 
@@ -243,6 +280,8 @@ export function buildThemedRoom(
     const rect = scenery.rects[item.kind];
     if (!rect) continue;
     const { uv, w, h } = rect;
+    const model = scenery.models[item.kind];
+    if (model) addModel(sprites, model, item.x, item.y);
     for (const box of scenery.solids[item.kind] ?? []) {
       const x0 = item.x + box.x - box.w / 2;
       const x1 = x0 + box.w;
@@ -256,10 +295,10 @@ export function buildThemedRoom(
     }
     const y = def.wall && !def.pours ? (item.y === TILE_SIZE ? 10 : 2) : 0;
     const up: Vec3 = def.wall ? [0, h, 0] : [0, h * Math.cos(LEAN), -h * Math.sin(LEAN)];
-    if (!scenery.solids[item.kind]) {
+    if (!model && !scenery.solids[item.kind]) {
       sprites.add([item.x - w / 2, y, item.y + (def.wall ? 0.4 : 0)], [w, 0, 0], up, uv);
       // Hanging pieces stay flat on their wall.
-      if (!def.wall) addThickness(sprites, scenery.edges[item.kind] ?? [], item.x - w / 2, item.y, def.depth ?? Math.min(7, w / 3));
+      if (!def.wall) addThickness(sprites, scenery.edges[item.kind] ?? [], item.x - w / 2, item.y, def.depth ?? Math.min(3, w / 6));
     }
     if (def.pours) {
       water.add([item.x - 4.5, 1, item.y + 0.6], [9, 0, 0], [0, 18, 0], ripples.fall, skylight.clone().multiplyScalar(0.6));
