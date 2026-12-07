@@ -20,6 +20,26 @@ A game friends replay for a long time without getting bored, and that is just as
 - Co-op never stops for a menu or a level-up. Solo may pause.
 - 60 fps at 4K still holds.
 
+## Pace: 20 hours
+Agreed on 2026-12-08. One player should keep finding something new for about 20 hours (about 100 missions of 12 minutes). The balance file can stretch this to 40 later, once there is more content.
+
+| Hours | What pulls them on |
+|---|---|
+| 0-5 | First hero to mastery 12: skills, gems, passives |
+| 5-15 | The other two heroes |
+| 15-20 | Harder tiers, finding and upgrading items |
+
+Someone who sticks to one hero reaches tiers after 5 hours, so tiers must be worth far more than 5 hours to them.
+
+**Balance file**
+- One file holds what decides length and difficulty: mastery XP and reward track, level costs, drop rates, forge and merchant prices, monster strength, tiers.
+- One pace number stretches or shrinks the whole game. Finer numbers sit under it.
+- A script prints the result: hours to mastery 12, to every unlock, to a fully upgraded item.
+- Saves store total XP, and nothing unlocked is ever taken back when numbers change.
+- The game keeps a small log of each mission on the player's computer (length, result, level, where they died, what they earned), so tuning uses real evenings.
+
+No daily chores or timers.
+
 ## Steps
 
 Each step is its own branch and is playable when done.
@@ -70,7 +90,8 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 
 **Mastery**
 - Each hero has a permanent level, earned in missions (failed ones count half). About 25 missions to reach 12.
-- Each level unlocks one skill of the player's choice. Auras and buffs unlock for every hero. Levels 1-12 also give a passive point; later ones only unlock skills.
+- Levels 1-12 each give a passive point and one reward from a track in the balance file. There are not enough skills for one per level: each hero has only 2 locked class skills, plus 5 shared ones (War Cry, Ash Skin, Blood Pact, Rime and Zeal auras).
+- Proposed track: a shared skill at 2, 4 and 8 (the player's choice; a gem if none are left), a class skill at 3 and 6, a special weapon at 10, gems at the other levels. Shared skills unlock for every hero.
 - Start with the hero's two built skills, Flare Nova and Cinder aura.
 - Passive tree: three branches of eight nodes per hero, 12 points, free resets in the hub. Last nodes:
   - Mage: Inferno (burning enemies explode), Gravity (pulled enemies are crushed), Lantern (lit torches cast your Q too).
@@ -84,15 +105,16 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 **HUD:** health orb left, Heat orb right, slots between, at most 12% of the screen height. Keep the Heat ring at the crosshair; show the bar over the hero only when hurt.
 
 **Parts**
-1. Skill system, existing skills moved in, Fireball, Cinder aura, War Cry, new HUD. The owner plays it with friends before part 2.
+1. Skill system, existing skills moved in, Fireball, Cinder aura, War Cry, new HUD.
 2. Gems and the Ember Altar.
-3. Mastery and passive trees.
-4. The owner's video skills, then the loot table.
+3. a. Balance file, calculator script and mission log. b. Mastery and passive trees, with a testing switch that unlocks everything. Everyone keeps the skills they have equipped.
+4. Harder tiers (moved up from step 5).
+5. The owner's video skills, then the loot table.
 
 Done before part 3: the nine backup skills (Emberstep, Powder Trail, Chain Hook, Sunfall, Dawn Banner, Rime Aura, Zeal Aura, Ash Skin, Blood Pact), and painted fire for every skill and gem.
 
 ### 5. Staying power
-- Tiers that add random twists ("monsters explode", "the lights are out", "two bosses"), replacing Ascension.
+- Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.
 - More map pieces: 4-6 per theme.
 - More missions: defend, steal and escape.
 

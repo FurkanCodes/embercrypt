@@ -5,6 +5,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 ## Commands
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
+- `node scripts/balance.mjs [log.json]`: hours that `balance.ts` adds up to; the log comes from the Records screen.
 - `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas per theme can be reached. Run it after changing area pieces or the joiner.
 - `node scripts/area-pieces/build.mjs [theme or piece name]`: writes `areaPieces.json` from the drawings beside it and reports anything cut off or that doesn't fit. Never edit the JSON by hand.
 - A push to `main` deploys to https://furkancodes.github.io/embercrypt/. Push only when the owner says so.
@@ -17,6 +18,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Hero skills | `skills/` (one file each, listed in `skills/index.ts`; `parts.ts` is what they are built from), `engine/casting.ts` (keys, Heat, auras), `combos.ts`, `gemEffects.ts`, `skills.ts` (pillars, kegs, parries in flight), `emberOrbs.ts`, `cinderTide.ts` |
 | HUD | `hd2d/hudOverlay.ts`, `skillBar.ts` (orbs and slots), `areaMap.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
+| Pace, difficulty, prices, drops, mastery | `balance.ts` (change numbers here, not in the code), `missionLog.ts` |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
 | Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills and gems) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |

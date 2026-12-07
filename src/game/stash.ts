@@ -1,3 +1,4 @@
+import { PRICES } from './balance';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
 import { gemFits, getSkill, readSkills, readSockets } from './skills';
 import { GemDef, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
@@ -37,20 +38,11 @@ const STORAGE_KEY = 'embercrypt_stash';
 const VERSION = 4;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1 };
-/** What a fifth copy of a gem is worth. */
-export const SPARE_GEM_SHARDS = 6;
-
-/** Blacksmith rank-up costs indexed by current rank (1..4). */
-export const UPGRADE_COSTS: Record<number, { gold: number; shards: number }> = {
-  1: { gold: 40, shards: 4 },
-  2: { gold: 80, shards: 8 },
-  3: { gold: 140, shards: 14 },
-  4: { gold: 220, shards: 22 },
-};
-
-export const FORGE_MYSTERY_COST = { gold: 60, shards: 10 };
-export const SHARD_BUNDLE = { shards: 5, gold: 45 };
-export const MERCHANT_REFRESH_COST = 25;
+export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
+export const UPGRADE_COSTS = PRICES.upgrade;
+export const FORGE_MYSTERY_COST = PRICES.forgeMystery;
+export const SHARD_BUNDLE = PRICES.shardBundle;
+export const MERCHANT_REFRESH_COST = PRICES.merchantRefresh;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const nonNegInt = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -298,9 +290,10 @@ export function forgeMystery(hero: WeaponId): Find | null {
 
 export function merchantPrice(id: string): number {
   const item = getItem(id);
-  if (!item) return 65;
-  if (itemRank(id) > 0) return 50;
-  return item.slot === 'weapon' ? 75 : 65;
+  const { spareCopy, weapon, other } = PRICES.merchant;
+  if (!item) return other;
+  if (itemRank(id) > 0) return spareCopy;
+  return item.slot === 'weapon' ? weapon : other;
 }
 
 function pickStockFor(stash: Stash, hero: WeaponId, exclude: Set<string>): ItemDef | undefined {
@@ -371,7 +364,7 @@ export function buyHubMerchantItem(id: string, hero: WeaponId): Find | null {
   if (!stash.stock.includes(id)) return null;
   const item = getItem(id);
   if (!item || !canWear(item, item.slot, hero) || (stash.items[id] ?? 0) >= MAX_RANK) return null;
-  const price = (stash.items[id] ?? 0) > 0 ? 50 : item.slot === 'weapon' ? 75 : 65;
+  const price = merchantPrice(id);
   if (stash.gold < price) return null;
   stash.gold -= price;
   stash.stock = stash.stock.filter((s) => s !== id);

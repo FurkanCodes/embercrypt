@@ -1,3 +1,4 @@
+import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
@@ -286,13 +287,17 @@ export class GameEngine implements EngineHost {
     if (this.mode === next) return;
     if (next === 'victory') {
       this.takeFinds();
+      const first = this.findsAtRisk;
       this.findsAtRisk = false;
       this.bankRunLoot();
+      if (first) this.logMission('won');
       this.gemFound = this.playtest || this.areaSeed !== undefined ? null : findGem();
     } else if (next === 'gameover') {
       this.takeFinds();
-      this.forfeitFinds();
+      const first = this.findsAtRisk;
+      this.forfeitFinds(false);
       this.bankRunLoot();
+      if (first) this.logMission('died');
     } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
       // A new run, or on into the endless floors: what was won is safe.
       this.startFinds();
@@ -367,9 +372,40 @@ export class GameEngine implements EngineHost {
   }
 
   /** Losing a mission, or leaving it early, costs half of what was found. */
-  private forfeitFinds(): void {
+  private forfeitFinds(leaving = true): void {
     if (this.findsAtRisk) loseHalf(this.finds);
+    if (leaving) this.noteLeaving();
     this.findsAtRisk = false;
+  }
+
+  /** Logs a mission that is being given up, by choice or by closing the page. */
+  public noteLeaving(): void {
+    if (this.findsAtRisk) this.logMission('left');
+  }
+
+  private logMission(result: MissionRecord['result']): void {
+    const { player, room } = this;
+    // Restarts in the first seconds say nothing about how long or hard a mission is.
+    if (this.playtest || this.areaSeed !== undefined || !room || room.roomType === 'hub') return;
+    if (result !== 'won' && player.runTime < 30) return;
+    addMissionRecord({
+      at: new Date().toISOString(),
+      kind: this.isDescent() ? 'descent' : this.selectedMission.kind,
+      hero: player.weaponId,
+      players: this.players.length,
+      ascension: player.ascensionLevel,
+      result,
+      seconds: Math.round(player.runTime),
+      level: this.partyLevel,
+      kills: player.kills,
+      floor: room.floor,
+      boss: room.isBossRoom,
+      seals: room.mission?.kind === 'hunt' ? room.mission.marks.length : undefined,
+      gold: result === 'left' ? 0 : this.lastBanked.gold,
+      shards: result === 'left' ? 0 : this.lastBanked.shards,
+      items: this.finds.filter((f) => !f.lost).length,
+      itemsLost: this.finds.filter((f) => f.lost).length,
+    });
   }
 
   /** How many items leaving now would cost. */
@@ -698,7 +734,10 @@ export class GameEngine implements EngineHost {
   }
 
   public returnToTitle(keepFinds = false): void {
-    if (keepFinds) this.findsAtRisk = false;
+    if (keepFinds) {
+      this.noteLeaving();
+      this.findsAtRisk = false;
+    }
     this.forfeitFinds();
     this.net?.disconnect();
     this.role = 'solo';

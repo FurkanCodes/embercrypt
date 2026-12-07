@@ -1,5 +1,6 @@
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
+import { readMissionLog } from '../../game/missionLog';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
 import { gearFor } from '../../game/stash';
@@ -441,6 +442,18 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
       onClick: () => engine.returnToTitle(),
     })
   );
+  const missions = readMissionLog();
+  const copyLog = createScreenButton(sound, {
+    label: `Copy mission log (${missions.length})`,
+    variant: 'ghost',
+    disabled: missions.length === 0,
+    onClick: () => {
+      void navigator.clipboard.writeText(JSON.stringify(missions)).then(() => {
+        copyLog.textContent = 'Copied';
+      });
+    },
+  });
+  footer.appendChild(copyLog);
   panel.appendChild(footer);
   return panel;
 }

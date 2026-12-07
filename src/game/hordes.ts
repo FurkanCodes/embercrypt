@@ -1,9 +1,8 @@
+import { DIFFICULTY } from './balance';
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
 import type { BiomeId, Enemy, EnemyKind, Prop, TileKind, Vec2 } from './types';
 
-/** Monsters in one area, for 1 to 4 players. */
-const TOTALS = [220, 280, 340, 400];
 const PACK_SIZE = 16;
 const MIN_PACK = 8;
 const MAX_PACK = 24;
@@ -27,7 +26,7 @@ const HORDES: Record<BiomeId, { weak: EnemyKind[]; leaders: EnemyKind[] }> = {
 const RUSH_SPEED: Record<EnemyKind, number> = { slime: 46, mini_slime: 60, skeleton: 50, imp: 56, shade: 58, brute: 36, boss: 0 };
 
 export function hordeTotal(players: number): number {
-  return TOTALS[Math.max(1, Math.min(4, players)) - 1];
+  return DIFFICULTY.hordeSize[Math.max(1, Math.min(4, players)) - 1];
 }
 
 interface Spot {
@@ -97,8 +96,8 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const { weak, leaders } = HORDES[theme];
   // Relics make heroes stronger all run long, so health climbs to keep up.
   const ascHp = 1 + ascension * 0.15;
-  const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp);
-  const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15));
+  const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
+  const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
   const leaderCount = places.length >= TWO_LEADERS ? 2 : 1;
   const casters = power < 1.5 && stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);

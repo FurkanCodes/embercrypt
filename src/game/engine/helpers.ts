@@ -1,3 +1,4 @@
+import { LEVELS } from '../balance';
 import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
 import { SLOTS, startingAuras } from '../skills';
 import { hordeTotal } from '../hordes';
@@ -14,7 +15,7 @@ export function clamp(v: number, min: number, max: number): number {
 
 /** Experience from one level to the next. Bigger parties meet more monsters, so they need more. */
 export function xpForLevel(level: number, players: number, kind?: MissionKind): number {
-  return Math.round(((85 + (level - 1) * 26) * xpCost(kind, level) * hordeTotal(players)) / hordeTotal(1));
+  return Math.round(((LEVELS.firstLevel + (level - 1) * LEVELS.perLevel) * xpCost(kind, level) * hordeTotal(players)) / hordeTotal(1));
 }
 
 export function defaultInput(): InputState {

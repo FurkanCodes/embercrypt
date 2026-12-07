@@ -1,4 +1,5 @@
 export * from './roomSize';
+import { DIFFICULTY } from './balance';
 import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
 import { BIOMES, PALETTE } from './palette';
 import { PLAYER_SPAWN_X, PLAYER_SPAWN_Y, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './roomSize';
@@ -610,7 +611,7 @@ export function generateRoom(
   if (!isTitlePreview) {
     if (isBossRoom) {
       const baseHp = bossInfo.variant === 'warden' ? 1150 : bossInfo.variant === 'shade' ? 1650 : 2500;
-      const bossHp = Math.round(((isHunt ? HUNT_BOSS_HP : baseHp) + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale);
+      const bossHp = Math.round(((isHunt ? HUNT_BOSS_HP : baseHp) + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale * DIFFICULTY.bossHealth);
       enemies.push({
         id: allocId(),
         kind: 'boss',
@@ -779,7 +780,7 @@ export function createEnemy(
     if (!placed) return null;
   }
 
-  const scale = (1 + (floor - 1) * 0.34) * (1 + ascensionLevel * 0.18) * coopHpScale;
+  const scale = (1 + (floor - 1) * 0.34) * (1 + ascensionLevel * 0.18) * coopHpScale * DIFFICULTY.monsterHealth;
   const statsByKind: Record<
     Exclude<EnemyKind, 'boss'>,
     { hp: number; speed: number; damage: number; xp: number; score: number }

@@ -1,3 +1,4 @@
+import { DROPS, LEVELS } from './balance';
 import type { Vec2 } from './types';
 
 export type MissionKind = 'hunt' | 'survive' | 'descent';
@@ -37,10 +38,10 @@ export function missionName({ kind, place }: Mission): string {
 
 /** Last stands have far more to kill, and ever faster, so levels cost more there. */
 export function xpCost(kind: MissionKind | undefined, level: number): number {
-  return kind === 'survive' ? 1.7 + (level - 1) * 0.35 : 1;
+  return kind === 'survive' ? LEVELS.survive.first + (level - 1) * LEVELS.survive.perLevel : 1;
 }
 
 /** For the same reason the small ones there drop less gold and fewer hearts. */
 export function lootShare(kind: MissionKind | undefined): number {
-  return kind === 'survive' ? 0.35 : 1;
+  return kind === 'survive' ? DROPS.surviveShare : 1;
 }

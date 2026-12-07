@@ -408,6 +408,8 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('pagehide', () => engine.noteLeaving());
+
 window.addEventListener('keyup', (e) => {
   setMoveKey(e.code, false);
 });

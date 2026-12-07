@@ -1,3 +1,4 @@
+import { DROPS } from '../balance';
 import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
@@ -712,8 +713,8 @@ export function onEnemyKilled(
   killer.kills += 1;
   killer.score += enemy.scoreValue;
   // In a hunt the boss is one drop of several; in the Descent bosses are all there is.
-  if (enemy.kind === 'boss') dropFinds(host, host.room.mission?.kind === 'hunt' ? 1 : 2);
-  else if (enemy.champion) dropFinds(host, 1);
+  if (enemy.kind === 'boss') dropFinds(host, host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
+  else if (enemy.champion) dropFinds(host, DROPS.items.champion);
 
   if (killer.stats.emberSiphon && killer.inLightPool) {
     killer.burnoutTimer = 0;
@@ -779,21 +780,23 @@ export function onEnemyKilled(
   // Coins go to everyone and bigger parties kill more, so each kill drops less.
   const fewer = lootShare(host.room.mission?.kind);
   const share = (hordeTotal(1) / hordeTotal(host.players.length)) * fewer;
-  const goldChance = enemy.minor ? 0.05 * share : enemy.soldier ? 0.12 * share : enemy.elite ? 0.8 * share : 0.58;
+  const gold = DROPS.goldChance;
+  const goldChance = enemy.minor ? gold.minor * share : enemy.soldier ? gold.soldier * share : enemy.elite ? gold.elite * share : gold.other;
   if (enemy.kind === 'boss' || Math.random() < goldChance) {
-    const goldAmt = enemy.kind === 'boss' ? 15 : enemy.minor ? 1 : 1 + Math.floor(Math.random() * 2);
+    const goldAmt = enemy.kind === 'boss' ? DROPS.bossGold : enemy.minor ? 1 : 1 + Math.floor(Math.random() * 2);
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
-  const heartChance = enemy.minor ? 0.015 * fewer : enemy.soldier ? 0.035 * fewer : enemy.elite ? 0.3 * fewer : 0.12;
+  const heart = DROPS.heartChance;
+  const heartChance = enemy.minor ? heart.minor * fewer : enemy.soldier ? heart.soldier * fewer : enemy.elite ? heart.elite * fewer : heart.other;
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
     host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }
   if (enemy.kind === 'boss') {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, host.room.mission?.kind === 'hunt' ? 4 : 5);
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, host.room.mission?.kind === 'hunt' ? DROPS.shards.huntBoss : DROPS.shards.boss);
   } else if (enemy.champion) {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, 2);
-  } else if (enemy.elite && Math.random() < 0.5) {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, 1);
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, DROPS.shards.champion);
+  } else if (enemy.elite && Math.random() < DROPS.shards.eliteChance) {
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, DROPS.shards.elite);
   }
 
   // Saving is slow, so not for every one of a horde.

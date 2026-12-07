@@ -1,10 +1,8 @@
+import { DROPS } from '../balance';
 import type { LootKind } from '../scenery';
 import type { Scenery } from '../types';
 import type { EngineHost } from './EngineContext';
 import { openRelicDraft } from './progression';
-
-/** Chance that the prize at the end of a side path holds an item too. */
-const TOMB_FIND = 0.35;
 
 /** Everyone gets their own items, wherever they are. A mission should give 3-6 each. */
 export function dropFinds(host: EngineHost, count: number): void {
@@ -43,14 +41,12 @@ export function dropLoot(host: EngineHost, kind: LootKind, x: number, y: number)
   }
 }
 
-const TOMB_GOLD = 4;
-const TOMB_COINS = 3;
-
 /** The prize at the end of an area's side path. */
 export function plunderTomb(host: EngineHost, tomb: Scenery): void {
-  for (let i = 0; i < TOMB_COINS; i++) host.spawnPickup('gold', tomb.x, tomb.y + 8, TOMB_GOLD);
-  host.spawnPickup('shard', tomb.x, tomb.y + 8, 2);
-  host.spawnPickup('heart', tomb.x, tomb.y + 8, 2);
-  if (Math.random() < TOMB_FIND) dropFinds(host, 1);
+  const prize = DROPS.tomb;
+  for (let i = 0; i < prize.coins; i++) host.spawnPickup('gold', tomb.x, tomb.y + 8, prize.gold);
+  host.spawnPickup('shard', tomb.x, tomb.y + 8, prize.shards);
+  host.spawnPickup('heart', tomb.x, tomb.y + 8, prize.hearts);
+  if (Math.random() < prize.itemChance) dropFinds(host, 1);
   openRelicDraft(host, 'TREASURE FOUND · CLAIM A RELIC', false);
 }
