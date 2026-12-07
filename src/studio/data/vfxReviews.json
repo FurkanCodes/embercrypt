@@ -1,5 +1,5 @@
 {
-  "reviews": {},
+  "reviews": {"fireball_blast":{"picked":"flashpoint"}},
   "drafts": {
     "fireball_blast~meteor": {
       "duration": 1.9,
@@ -47,26 +47,6 @@
         {"kind":"light","duration":5,"color":"#ff6a1f","intensity":85,"distance":125,"offsetY":12}
       ]
     },
-    "fireball_blast~flashpoint": {
-      "duration": 0.75,
-      "arrives": "fireball_flight~flashpoint",
-      "layers": [
-        {"kind":"shader","shader":"groundScorch","duration":0.75,"radiusStart":34,"radiusEnd":52,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.5,"ease":"easeOut"},
-        {"kind":"ember","shape":"star","duration":0.34,"radius":72,"height":16,"count":12,"size":5.2,"upright":true,"colorEdge":"#d9481c","colorOuter":"#ffb52e","colorCore":"#fff0a0"},
-        {"kind":"ember","shape":"crown","duration":0.3,"radius":58,"height":7,"count":0,"size":2.2,"delay":0.03,"colorEdge":"#d9481c","colorOuter":"#ffb52e","colorCore":"#fff0a0"},
-        {"kind":"ember","shape":"sparks","duration":0.55,"radius":66,"height":-16,"count":30,"size":1.4,"colorEdge":"#d9481c","colorOuter":"#ffb52e","colorCore":"#fff0a0"},
-        {"kind":"light","duration":0.22,"color":"#ffcf6a","intensity":260,"distance":220,"offsetY":22},
-        {"kind":"shake","intensity":4.5,"duration":0.12}
-      ]
-    },
-    "fireball_flight~flashpoint": {
-      "duration": 5,
-      "loop": true,
-      "layers": [
-        {"kind":"ember","shape":"fireball","duration":5,"radius":84,"height":10,"count":1,"size":3.6,"hold":0,"colorEdge":"#d9481c","colorOuter":"#ffb52e","colorCore":"#fff0a0"},
-        {"kind":"light","duration":5,"color":"#ffb52e","intensity":105,"distance":130,"offsetY":12}
-      ]
-    },
     "fireball_blast~skull": {
       "duration": 1.5,
       "arrives": "fireball_flight~skull",
@@ -110,6 +90,28 @@
       "layers": [
         {"kind":"ember","shape":"phoenix","duration":5,"radius":34,"height":12,"count":8,"size":3.6,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
         {"kind":"light","duration":5,"color":"#ff6a1f","intensity":85,"distance":125,"offsetY":12}
+      ]
+    },
+    "fireball_flight~original": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind":"ember","shape":"fireball","duration":5,"radius":50,"height":9,"count":2,"size":6.65,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":5,"color":"#ff6a1f","intensity":85,"distance":125,"offsetY":12}
+      ]
+    },
+    "fireball_blast~original": {
+      "duration": 1.2,
+      "arrives": "fireball_flight~original",
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","delay":0.05,"duration":1.15,"radiusStart":34,"radiusEnd":52,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.7,"ease":"easeOut"},
+        {"kind":"ember","shape":"smoke","delay":0.14,"duration":1,"radius":44,"height":48,"count":18,"size":8,"colorEdge":"#241c27","colorOuter":"#46363a","colorCore":"#66544e","colorHot":"#8a7468"},
+        {"kind":"ember","shape":"crown","duration":0.5,"radius":54,"height":15,"count":0,"size":3.2,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"blast","duration":0.58,"radius":42,"height":38,"count":32,"size":9.5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"jets","duration":0.6,"radius":62,"height":30,"count":10,"size":2.8,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"sparks","duration":0.9,"radius":56,"height":36,"count":18,"size":1.5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","delay":0,"duration":0.4,"color":"#ff6a1f","intensity":170,"distance":180,"offsetY":22},
+        {"kind":"shake","intensity":3.4,"duration":0.22}
       ]
     }
   }

@@ -34,7 +34,6 @@ export const fireball: CastSkill = {
       damage: empowered ? 46 : 32,
       traits: { style: empowered ? 'orb_blue' : 'orb', radius: empowered ? 9 : 7, reach: 3, endBlast: blast, blastVfx: empowered ? `fireball_blast${BLUE_FIRE}` : 'fireball_blast', lands: true },
     });
-    host.emitVfx(empowered ? `pyre_cast_burst${BLUE_FIRE}` : 'pyre_cast_burst', p.x, p.y, p.aimAngle);
     host.emitSfx('skillPyre', p);
   },
 };

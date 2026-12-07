@@ -647,7 +647,8 @@ export class ThreeHD2DRenderer {
     facing: number,
     aimAngle: number | undefined,
     scale = 1,
-    minor = false
+    minor = false,
+    blue = false
   ): void {
     const typedMap = map as Map<string | number, PrevActorClipState>;
     const prev = typedMap.get(actorId);
@@ -658,7 +659,7 @@ export class ThreeHD2DRenderer {
       const vfxAngle = aimAngle ?? (facing < 0 ? Math.PI : 0);
       for (const ev of events) {
         if (ev.type === 'vfx' && ev.id) {
-          this.vfxRecipes.spawn(ev.id, x, z, { angle: vfxAngle, scale });
+          this.vfxRecipes.spawn(blue ? ev.id + BLUE_FIRE : ev.id, x, z, { angle: vfxAngle, scale });
         }
       }
     }
@@ -1066,7 +1067,8 @@ export class ThreeHD2DRenderer {
           pNormT = ((p.animTime / dur) % 1 + 1) % 1;
         }
 
-        this.fireClipEventsForActor(p.id, this.prevPlayerClips, p.weaponId, pClipName, pNormT, p.x, p.y, p.facing, p.aimAngle);
+        const blue = p.inOverdrive && p.weaponId === 'wand' && pClipName === 'cast';
+        this.fireClipEventsForActor(p.id, this.prevPlayerClips, p.weaponId, pClipName, pNormT, p.x, p.y, p.facing, p.aimAngle, 1, false, blue);
         if (use3D) {
           renderPlayer3D(this.actor3dPool, p, pClipName, pNormT, engine.time);
         } else {
