@@ -4,7 +4,7 @@ import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
 import type { RoomState } from '../types';
 import { hash } from './emberStamps';
-import type { AtlasRect, MasonryAtlas, MasonryPart } from './pixelArt';
+import type { AtlasRect, MasonryAtlas, MasonryPart, PropEdge } from './pixelArt';
 import type { Pillar3DRef } from './roomGeometry';
 import type { ThemeArt } from './themeArt';
 import type { BiomeLightSpot, ThreeTextureCache } from './textures';
@@ -80,6 +80,19 @@ function addBox(
     batch.add([x + s.x * size, y0, z + s.z * size], [s.rx * size, 0, s.rz * size], [0, y1 - y0, 0], uv[side]);
   }
   batch.add([x, y1, z + size], [size, 0, 0], [0, 0, -size], uv.cap);
+}
+
+/** Gives a leaning card a body: its outline carried straight back by `depth`. */
+function addThickness(batch: QuadBatch, edges: PropEdge[], x: number, z: number, depth: number): void {
+  const back: Vec3 = [0, 0, -depth];
+  for (const e of edges) {
+    const rise = e.y * Math.cos(LEAN);
+    const at: Vec3 = [x + e.x, rise, z - e.y * Math.sin(LEAN)];
+    const along: Vec3 = [0, e.length * Math.cos(LEAN), -e.length * Math.sin(LEAN)];
+    if (e.side === 'top') batch.add(at, [e.length, 0, 0], back, e.uv);
+    else if (e.side === 'right') batch.add(at, back, along, e.uv);
+    else batch.add([at[0], at[1], at[2] - depth], [0, 0, depth], along, e.uv);
+  }
 }
 
 function pickFace(r: number, c: number): MasonryPart {
@@ -230,9 +243,24 @@ export function buildThemedRoom(
     const rect = scenery.rects[item.kind];
     if (!rect) continue;
     const { uv, w, h } = rect;
+    for (const box of scenery.solids[item.kind] ?? []) {
+      const x0 = item.x + box.x - box.w / 2;
+      const x1 = x0 + box.w;
+      const front = item.y - box.back;
+      const rear = front - box.d;
+      const up: Vec3 = [0, box.h, 0];
+      sprites.add([x0, box.lift, front], [box.w, 0, 0], up, box.front);
+      sprites.add([x1, box.lift, front], [0, 0, -box.d], up, box.side);
+      sprites.add([x0, box.lift, rear], [0, 0, box.d], up, box.side);
+      sprites.add([x0, box.lift + box.h, front], [box.w, 0, 0], [0, 0, -box.d], box.top);
+    }
     const y = def.wall && !def.pours ? (item.y === TILE_SIZE ? 10 : 2) : 0;
     const up: Vec3 = def.wall ? [0, h, 0] : [0, h * Math.cos(LEAN), -h * Math.sin(LEAN)];
-    sprites.add([item.x - w / 2, y, item.y + (def.wall ? 0.4 : 0)], [w, 0, 0], up, uv);
+    if (!scenery.solids[item.kind]) {
+      sprites.add([item.x - w / 2, y, item.y + (def.wall ? 0.4 : 0)], [w, 0, 0], up, uv);
+      // Hanging pieces stay flat on their wall.
+      if (!def.wall) addThickness(sprites, scenery.edges[item.kind] ?? [], item.x - w / 2, item.y, def.depth ?? Math.min(7, w / 3));
+    }
     if (def.pours) {
       water.add([item.x - 4.5, 1, item.y + 0.6], [9, 0, 0], [0, 18, 0], ripples.fall, skylight.clone().multiplyScalar(0.6));
     }

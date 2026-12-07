@@ -7,6 +7,7 @@ import { GameEngine } from './engine';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { Actor3DPool, renderPlayer3D } from './hd2d/actor3dPool';
 import { GroundShadows } from './hd2d/groundShadows';
+import { SolidPropPool } from './hd2d/solidProps';
 import { FxOverlayPass, PixelActorPass } from './hd2d/pixelActorPass';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './hd2d/heroSheetPool';
@@ -100,6 +101,7 @@ export class ThreeHD2DRenderer {
   private heroSheetPool!: HeroSpriteSheetPool;
   private actor3dPool!: Actor3DPool;
   private groundShadows!: GroundShadows;
+  private solidProps!: SolidPropPool;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
   private lineBatch!: FloorLineBatch;
@@ -166,6 +168,7 @@ export class ThreeHD2DRenderer {
     this.heroSheetPool = new HeroSpriteSheetPool(this.entityGroup, this.heroSheetBank, 14);
     this.actor3dPool = new Actor3DPool(this.actor3dGroup);
     this.groundShadows = new GroundShadows(this.entityGroup);
+    this.solidProps = new SolidPropPool(this.entityGroup);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
     this.lineBatch = new FloorLineBatch(this.fxGroup);
@@ -305,7 +308,8 @@ export class ThreeHD2DRenderer {
       this.heroSheetPool.acquire({ heroId, clipName: 'attack', clipTime: 0, x, z, facing: 1, alpha });
       this.actor3dPool.acquire({ actorId: heroId, clipName: 'attack', clipTime: 0, time: 0, x, z, facing: 1, alpha });
     }
-    this.drawProp('barrel', x, z, this.sprites.barrel);
+    for (const kind of ['crate', 'barrel', 'urn', 'shrine'] as const) this.solidProps.add(kind, x, z);
+    this.drawProp('torch_unlit', x, z, this.sprites.torchUnlit);
     this.billboardPool.acquire({ tex: this.texCache.get(this.sprites.coin), x, z, w: 8, h: 8 });
     for (const tex of [
       this.texCache.glowTexture,
@@ -474,6 +478,7 @@ export class ThreeHD2DRenderer {
     this.heroSheetPool.beginFrame();
     this.actor3dPool.beginFrame();
     this.groundShadows.beginFrame();
+    this.solidProps.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
     this.lineBatch.beginFrame();
@@ -485,6 +490,7 @@ export class ThreeHD2DRenderer {
     this.heroSheetPool.endFrame();
     this.actor3dPool.endFrame();
     this.groundShadows.endFrame();
+    this.solidProps.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
     this.lineBatch.endFrame();
@@ -665,13 +671,10 @@ export class ThreeHD2DRenderer {
       } else if (prop.kind === 'merchant') {
         this.drawProp('merchant', prop.x, prop.y, this.sprites.merchantNpc);
       } else if (prop.kind === 'shrine') {
-        this.drawProp('shrine', prop.x, prop.y, this.sprites.shrineAltar);
-      } else if (prop.kind === 'barrel') {
-        this.drawProp('barrel', prop.x, prop.y, this.sprites.barrel);
-      } else if (prop.kind === 'urn') {
-        this.drawProp('urn', prop.x, prop.y, this.sprites.urn);
+        this.solidProps.add('shrine', prop.x, prop.y);
       } else {
-        this.drawProp('crate', prop.x, prop.y, this.sprites.crate);
+        // A small turn that differs per prop, so a row of them shows its sides.
+        this.solidProps.add(prop.kind, prop.x, prop.y, ((prop.id * 37) % 9 - 4) * 0.1);
       }
     }
 
@@ -1184,6 +1187,7 @@ export class ThreeHD2DRenderer {
     this.vfxRecipes.clear();
     this.hudOverlay?.destroy();
     this.billboardPool?.dispose();
+    this.solidProps?.dispose();
     this.rigPool?.dispose();
     this.rigBank.dispose();
     this.heroSheetPool?.dispose();

@@ -13,6 +13,7 @@ import {
   RippleAtlas,
   SceneryAtlas,
   SceneryDrawings,
+  SolidDrawings,
 } from './pixelArt';
 
 export interface FloorTileArt {
@@ -31,6 +32,7 @@ export type JoinedTile = (
 /** Everything that has to be drawn to give a floor its own look. */
 export interface ThemeDrawings {
   scenery: SceneryDrawings;
+  solids?: SolidDrawings;
   masonry: MasonryDrawings;
   /** Special floor tiles by floor kind, given the plain slab to draw on. */
   floorTiles: (slab: HTMLCanvasElement) => Record<number, FloorTileArt>;
@@ -66,7 +68,7 @@ export function getThemeArt(biome: BiomeId): ThemeArt | null {
   let art = built.get(biome);
   if (!art) {
     art = {
-      scenery: buildSceneryAtlas(drawings.scenery),
+      scenery: buildSceneryAtlas(drawings.scenery, drawings.solids),
       masonry: buildMasonryAtlas(drawings.masonry),
       light: buildLightAtlas(),
       ripples: buildRippleAtlas(),

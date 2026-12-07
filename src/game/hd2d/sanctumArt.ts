@@ -2,7 +2,7 @@ import { BROKEN, CARPET, LAVA, MOSAIC, SOIL } from '../floorKinds';
 import { generateNormalMap } from '../normalMap';
 import { CRYPT_ART } from './cryptArt';
 import { hash } from './emberStamps';
-import { BONE, DARK, FACE_H, FLAME, MasonryDrawings, Px, SceneryDrawings, WOOD } from './pixelArt';
+import { BONE, boxFace, boxTop, cut, DARK, FACE_H, FLAME, MasonryDrawings, Px, SceneryDrawings, SolidDrawings, WOOD } from './pixelArt';
 import type { FloorTileArt, JoinedTile, ThemeDrawings } from './themeArt';
 
 /** Volcanic basalt rock, darkest to lightest. */
@@ -492,8 +492,32 @@ const crust: JoinedTile = (ctx, x, y, joins: Join) => {
   }
 };
 
+const obsidian = (w: number, h: number, d: number, seed: number) => ({
+  w,
+  h,
+  d,
+  side: boxFace(seed, OBS),
+  top: boxTop(seed + 1, OBS),
+});
+
+const SOLIDS: SolidDrawings = {
+  forge: [
+    { ...obsidian(64, 31, 24, 410), front: cut(SCENERY_ART.forge!, 6, 21) },
+    { ...obsidian(48, 3, 20, 412), lift: 31, back: 2, front: cut(SCENERY_ART.forge!, 14, 13) },
+    { ...obsidian(40, 12, 14, 414), lift: 34, back: 6, front: cut(SCENERY_ART.forge!, 18, 2) },
+  ],
+  fire_altar: [
+    { ...obsidian(56, 8, 28, 420), front: cut(SCENERY_ART.fire_altar!, 4, 42) },
+    { ...obsidian(44, 17, 20, 422), lift: 8, back: 4, front: cut(SCENERY_ART.fire_altar!, 10, 23) },
+    { ...obsidian(18, 6, 10, 424), lift: 25, back: 9, front: cut(SCENERY_ART.fire_altar!, 23, 15) },
+    { ...obsidian(6, 9, 6, 426), x: -18, lift: 25, back: 11, front: cut(SCENERY_ART.fire_altar!, 11, 12), top: () => {} },
+    { ...obsidian(6, 9, 6, 428), x: 18, lift: 25, back: 11, front: cut(SCENERY_ART.fire_altar!, 47, 12), top: () => {} },
+  ],
+};
+
 export const SANCTUM_ART: ThemeDrawings = {
   scenery: SCENERY_ART,
+  solids: SOLIDS,
   masonry: MASONRY,
   floorTiles: buildFloorTiles,
   joinedTiles: { [CARPET]: grate, [LAVA]: crust },

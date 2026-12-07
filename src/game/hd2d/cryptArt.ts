@@ -2,7 +2,7 @@ import { BROKEN, CARPET, MOSAIC, SOIL } from '../floorKinds';
 import { generateNormalMap } from '../normalMap';
 import { BIOMES } from '../palette';
 import { hash } from './emberStamps';
-import { BONE, DARK, FACE_H, GOLD, IRON, MasonryDrawings, MOSS, Px, RED, S, SceneryDrawings, WOOD } from './pixelArt';
+import { BONE, boxFace, boxTop, cut, DARK, FACE_H, GOLD, IRON, MasonryDrawings, MOSS, Px, RED, S, SceneryDrawings, SolidBox, SolidDrawings, WOOD } from './pixelArt';
 import type { FloorTileArt, JoinedTile, ThemeDrawings } from './themeArt';
 
 function tombstone(p: Px, seed: number): void {
@@ -336,8 +336,119 @@ const carpet: JoinedTile = (ctx, x, y, joins) => {
   }
 };
 
+const SARCOPHAGUS: SolidDrawings['sarcophagus'] = [
+  // Plinth.
+  { w: 62, h: 7, d: 28, front: boxFace(3, S, 2), side: boxFace(4, S, 2), top: boxTop(5) },
+  // Chest, with a niche for each skull.
+  {
+    w: 54, h: 17, d: 20, lift: 7, back: 4,
+    front: (p) => {
+      boxFace(6, S, 2)(p);
+      for (let i = 0; i < 4; i++) {
+        const x = 5 + i * 12;
+        p.rect(x, 4, 9, 11, S[0]).rect(x + 1, 3, 7, 1, S[0]).rect(x, 15, 9, 1, S[4]);
+        p.skull(x + 1, 6);
+      }
+    },
+    side: (p) => {
+      boxFace(7, S, 2)(p);
+      p.rect(8, 4, 4, 11, S[0]).rect(5, 7, 10, 3, S[0]);
+    },
+    top: boxTop(8),
+  },
+  // Lid, with a gold band.
+  {
+    w: 60, h: 6, d: 26, lift: 24, back: 1,
+    front: (p) => {
+      boxFace(9, S, 3)(p);
+      p.rect(1, 3, 57, 1, GOLD[0]);
+      for (let x = 6; x < 56; x += 8) p.rect(x, 2, 2, 2, GOLD[1]);
+    },
+    side: (p) => {
+      boxFace(10, S, 3)(p);
+      p.rect(1, 3, p.w - 3, 1, GOLD[0]);
+    },
+    top: (p) => {
+      boxTop(11)(p);
+      p.rect(3, 3, 54, 1, S[2]).rect(3, 22, 54, 1, S[5]).rect(3, 3, 1, 20, S[2]).rect(56, 3, 1, 20, S[5]);
+    },
+  },
+  // The knight lying on the lid: head, body and feet.
+  {
+    w: 9, h: 5, d: 10, x: -18, lift: 30, back: 9,
+    front: boxFace(12, S, 3),
+    side: boxFace(13, S, 3),
+    top: (p) => {
+      p.rect(0, 0, 9, 10, S[5]).rect(2, 3, 5, 1, S[1]).rect(4, 3, 1, 5, S[2]).rect(8, 0, 1, 10, S[3]);
+    },
+  },
+  {
+    w: 28, h: 4, d: 14, x: 1, lift: 30, back: 7,
+    front: boxFace(14, S, 3),
+    side: boxFace(15, S, 3),
+    top: (p) => {
+      boxTop(16)(p);
+      // A gilded sword down the chest, hands folded on the hilt.
+      p.rect(4, 6, 22, 2, GOLD[1]).rect(8, 3, 2, 8, GOLD[1]).rect(4, 5, 4, 4, S[5]);
+    },
+  },
+  {
+    w: 9, h: 3, d: 10, x: 20, lift: 30, back: 9,
+    front: boxFace(17, S, 3),
+    side: boxFace(18, S, 3),
+    top: (p) => {
+      boxTop(19)(p);
+      p.rect(0, 4, 9, 2, S[2]);
+    },
+  },
+];
+
+/** A candle as two flat faces; its empty top is cut away. */
+function candleBox(x: number, lift: number, back: number, height: number): SolidBox {
+  const wax = (p: Px) => p.candle(0, p.h, height);
+  return { w: 3, h: height + 6, d: 3, x, lift, back, front: wax, side: wax, top: () => {} };
+}
+
+const SOLIDS: SolidDrawings = {
+  sarcophagus: SARCOPHAGUS,
+  // The same tomb, its lid pushed aside to show who lies inside.
+  sarcophagus_open: [
+    ...SARCOPHAGUS.slice(0, 1),
+    {
+      ...SARCOPHAGUS[1],
+      top: (p) => {
+        boxTop(20)(p);
+        p.rect(3, 3, 48, 14, DARK);
+        p.skull(8, 6);
+        p.rect(19, 8, 16, 2, BONE[2]).rect(21, 12, 11, 1, BONE[1]);
+      },
+    },
+    { w: 22, h: 5, d: 28, x: 21, lift: 24, front: boxFace(21, S, 3), side: boxFace(22, S, 3), top: boxTop(23) },
+  ],
+  altar: [
+    {
+      w: 58, h: 17, d: 24,
+      front: cut(SCENERY_ART.altar!, 3, 33),
+      side: boxFace(24),
+      top: (p) => {
+        boxTop(25)(p);
+        p.rect(15, 0, 28, p.h, RED[2]).rect(15, 0, 2, p.h, RED[3]).rect(41, 0, 2, p.h, RED[0]);
+      },
+    },
+    { w: 8, h: 8, d: 7, lift: 17, back: 8, front: (p) => p.skull(0, 0), side: boxFace(26, BONE, 2), top: boxTop(27, BONE, 2) },
+    candleBox(-22, 17, 6, 12),
+    candleBox(-16, 17, 14, 8),
+    candleBox(16, 17, 14, 8),
+    candleBox(22, 17, 6, 13),
+  ],
+  bookshelf: [
+    { w: 62, h: 64, d: 16, back: 6, front: cut(SCENERY_ART.bookshelf!, 1, 1), side: boxFace(28, WOOD, 1), top: boxTop(29, WOOD, 3) },
+  ],
+};
+
 export const CRYPT_ART: ThemeDrawings = {
   scenery: SCENERY_ART,
+  solids: SOLIDS,
   masonry: MASONRY,
   floorTiles: buildFloorTiles,
   joinedTiles: { [CARPET]: carpet },
