@@ -12,7 +12,7 @@ import { DamageMarks } from './hd2d/damageMarks';
 import { Debris } from './hd2d/debris';
 import { GroundShadows } from './hd2d/groundShadows';
 import { SolidPropPool } from './hd2d/solidProps';
-import { FxOverlayPass, PixelActorPass } from './hd2d/pixelActorPass';
+import { FxOverlayPass, HeroesOnTopPass, PixelActorPass } from './hd2d/pixelActorPass';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './hd2d/heroSheetPool';
 import { HudOverlay3D } from './hd2d/hudOverlay';
@@ -249,6 +249,7 @@ export class ThreeHD2DRenderer {
       composer.addPass(new FxOverlayPass(actors, scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup));
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92);
       composer.addPass(bloomPass);
+      composer.addPass(new HeroesOnTopPass(actors));
       composer.addPass(new OutputPass());
       this.bloomPass = bloomPass;
       this.composer = composer;
@@ -1042,8 +1043,8 @@ export class ThreeHD2DRenderer {
         continue;
       }
 
-      const blinkHide = p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(engine.time * 24) % 2 === 0;
-      if (blinkHide) continue;
+      // While nothing can hurt them they pulse. They never vanish, or players lose track of them.
+      const pulse = p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(engine.time * 12) % 2 === 0;
 
       if (useSheet || rig) {
         let pClipName: AnimClipName = p.moving ? 'run' : 'idle';
@@ -1070,7 +1071,7 @@ export class ThreeHD2DRenderer {
         const blue = p.inOverdrive && p.weaponId === 'wand' && pClipName === 'cast';
         this.fireClipEventsForActor(p.id, this.prevPlayerClips, p.weaponId, pClipName, pNormT, p.x, p.y, p.facing, p.aimAngle, 1, false, blue);
         if (use3D) {
-          renderPlayer3D(this.actor3dPool, p, pClipName, pNormT, engine.time);
+          renderPlayer3D(this.actor3dPool, p, pClipName, pNormT, engine.time, pulse);
         } else {
           renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, pClipName, pClip, pNormT, engine.time);
         }

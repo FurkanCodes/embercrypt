@@ -7,7 +7,12 @@ export interface CelActorUniforms {
   uFlashColor: { value: THREE.Color };
   uFlashMix: { value: number };
   uOutlineOpacity: { value: number };
+  /** The alpha its solid parts are drawn with: 1, or HERO_ALPHA. */
+  uSolidAlpha: { value: number };
 }
+
+/** Marks a hero's pixels in the actors' picture, so PixelActorPass can draw them over the effects. */
+export const HERO_ALPHA = 3;
 
 /** Global pixel-grid size synced with PixelActorPass so Bayer dithering locks to actor texels. */
 export const SHARED_CEL_PIXEL_SCALE = { value: 3.0 };
@@ -17,6 +22,7 @@ export function createCelActorUniforms(): CelActorUniforms {
     uFlashColor: { value: new THREE.Color(0xffffff) },
     uFlashMix: { value: 0 },
     uOutlineOpacity: { value: 1 },
+    uSolidAlpha: { value: 1 },
   };
 }
 
@@ -194,9 +200,11 @@ export function createPixelCelMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFlashColor = uniforms.uFlashColor;
     shader.uniforms.uFlashMix = uniforms.uFlashMix;
-    addCelShading(shader, 'uniform vec3 uFlashColor;\nuniform float uFlashMix;', 'uFlashColor * 1.25, uFlashMix');
+    shader.uniforms.uSolidAlpha = uniforms.uSolidAlpha;
+    addCelShading(shader, 'uniform vec3 uFlashColor;\nuniform float uFlashMix;\nuniform float uSolidAlpha;', 'uFlashColor * 1.25, uFlashMix');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = uSolidAlpha;\n#endif');
   };
-  mat.customProgramCacheKey = () => 'embercrypt-pixel-cel-v2';
+  mat.customProgramCacheKey = () => 'embercrypt-pixel-cel-v3';
   return mat;
 }
 

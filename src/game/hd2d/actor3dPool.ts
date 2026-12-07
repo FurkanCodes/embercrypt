@@ -10,6 +10,7 @@ import {
 } from './actor3dRig';
 import { ActorCrowd, CROWD_KINDS } from './actorCrowd';
 import type { AnimClipName } from './animClips';
+import { HERO_ALPHA } from './pixelCelShader';
 import { createNeutralPose, evaluateRig3DPose } from './rig3dClips';
 
 export interface Actor3DAcquireOpts {
@@ -25,11 +26,15 @@ export interface Actor3DAcquireOpts {
   alpha?: number;
   tint?: string | number;
   flash?: boolean;
+  /** A soft white flash. */
+  pulse?: boolean;
   windup?: boolean;
   overdrive?: boolean;
   dashSquashRatio?: number;
   recoilRatio?: number;
   popScale?: number;
+  /** Never hidden by effects. */
+  hero?: boolean;
 }
 
 const FLASH = 0xffffff;
@@ -153,6 +158,9 @@ export class Actor3DPool {
     if (opts.flash) {
       inst.uniforms.uFlashColor.value.setHex(FLASH);
       inst.uniforms.uFlashMix.value = 0.85;
+    } else if (opts.pulse) {
+      inst.uniforms.uFlashColor.value.setHex(FLASH);
+      inst.uniforms.uFlashMix.value = 0.08;
     } else if (opts.windup) {
       inst.uniforms.uFlashColor.value.setHex(WINDUP);
       inst.uniforms.uFlashMix.value = 0.14;
@@ -163,6 +171,7 @@ export class Actor3DPool {
       inst.uniforms.uFlashMix.value = 0;
     }
 
+    inst.uniforms.uSolidAlpha.value = opts.hero ? HERO_ALPHA : 1;
     inst.uniforms.uOutlineOpacity.value = alpha;
     const wantTrans = alpha < 0.99;
     inst.outlineMat.transparent = wantTrans;
@@ -240,7 +249,8 @@ export function renderPlayer3D(
   p: Player,
   clipName: AnimClipName,
   normT: number,
-  time: number
+  time: number,
+  pulse = false
 ): void {
   if (p.downed) {
     const hoverY = 3 + Math.sin(time * 5 + p.slot) * 2;
@@ -288,6 +298,8 @@ export function renderPlayer3D(
     dashSquashRatio: p.dashEndSquash / 0.12,
     recoilRatio: p.recoilTimer / 0.12,
     flash: p.flashTimer > 0,
+    pulse,
     overdrive: p.inOverdrive,
+    hero: true,
   });
 }

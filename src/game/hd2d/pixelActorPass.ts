@@ -139,6 +139,7 @@ export class PixelActorPass extends Pass {
       uniforms: {
         tActors: { value: null },
         tActorDepth: { value: null },
+        uHeroesOnly: { value: false },
         uPixelRes: { value: new THREE.Vector2(320, 180) },
         uInkColor: { value: new THREE.Color(PALETTE.OUTLINE) },
         uCameraNear: { value: camera.near },
@@ -155,6 +156,7 @@ export class PixelActorPass extends Pass {
         uniform sampler2D tActors;
         uniform sampler2D tActorDepth;
         uniform vec2 uPixelRes;
+        uniform bool uHeroesOnly;
         uniform vec3 uInkColor;
         uniform float uCameraNear;
         uniform float uCameraFar;
@@ -171,20 +173,22 @@ export class PixelActorPass extends Pass {
           vec2 pUv = (floor(vUv * uPixelRes) + 0.5) * texel;
 
           vec4 actorCol = texture2D(tActors, pUv);
+          // Heroes have a higher alpha. See HERO_ALPHA.
+          float solid = uHeroesOnly ? 1.2 : 0.42;
 
           // Outside opaque silhouette -> check 4 orthogonal neighbors for crisp 1px outer ink outline
-          if (actorCol.a < 0.42) {
+          if (actorCol.a < solid) {
             float aL = texture2D(tActors, pUv + vec2(-texel.x, 0.0)).a;
             float aR = texture2D(tActors, pUv + vec2( texel.x, 0.0)).a;
             float aU = texture2D(tActors, pUv + vec2(0.0,  texel.y)).a;
             float aD = texture2D(tActors, pUv + vec2(0.0, -texel.y)).a;
             float neighborMax = max(max(aL, aR), max(aU, aD));
-            if (neighborMax >= 0.42) {
+            if (neighborMax >= solid) {
               gl_FragColor = vec4(uInkColor, 1.0);
               return;
             }
             // Faint translucent afterimage / downed ghost without heavy border
-            if (actorCol.a > 0.03) {
+            if (actorCol.a > 0.03 && !uHeroesOnly) {
               gl_FragColor = actorCol;
               return;
             }
@@ -286,9 +290,11 @@ export class PixelActorPass extends Pass {
     renderer.setRenderTarget(oldTarget);
   }
 
-  /** Draws the actors, their 1px ink outline and limb creases over the buffer being drawn to. */
-  public composite(renderer: THREE.WebGLRenderer): void {
+  /** Draws the actors, or just the heroes, with their 1px ink outline and limb creases over the buffer being drawn to. */
+  public composite(renderer: THREE.WebGLRenderer, heroesOnly = false): void {
     const uniforms = this.compositeMat.uniforms;
+    uniforms.uHeroesOnly.value = heroesOnly;
+    this.compositeMat.uniformsNeedUpdate = true;
     uniforms.tActors.value = this.pixelRT.texture;
     uniforms.tActorDepth.value = this.pixelRT.depthTexture;
     uniforms.uPixelRes.value.set(this.pixelRT.width, this.pixelRT.height);
@@ -364,5 +370,24 @@ export class FxOverlayPass extends Pass {
     renderer.shadowMap.autoUpdate = oldShadowAuto;
     renderer.autoClear = oldAutoClear;
     renderer.setRenderTarget(oldTarget);
+  }
+}
+
+/**
+ * Draws the heroes again over the effects and their bloom, so players never lose sight of them.
+ * It goes straight after the bloom, which leaves this same buffer bound, so it costs no switch.
+ */
+export class HeroesOnTopPass extends Pass {
+  constructor(private readonly actors: PixelActorPass) {
+    super();
+    this.needsSwap = false;
+  }
+
+  public override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    this.actors.composite(renderer, true);
+    renderer.autoClear = oldAutoClear;
   }
 }
