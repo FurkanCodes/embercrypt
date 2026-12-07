@@ -1,3 +1,4 @@
+import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
@@ -11,6 +12,7 @@ import type { EngineHost } from './EngineContext';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
+import { dropFinds } from './loot';
 import { detonateRollingKeg } from './skills';
 
 export function revivePlayer(host: EngineHost, p: Player): void {
@@ -114,9 +116,9 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
   }
 }
 
-export function triggerDashNova(host: EngineHost, p: Player): void {
-  const novaRadius = 48;
-  const dmg = Math.round(p.stats.damage * 1.15 * p.stats.cursedDamageMult);
+/** A blast around the hero: from a dash, or from what they wear. */
+export function triggerDashNova(host: EngineHost, p: Player, novaRadius = 48, power = 1.15): void {
+  const dmg = Math.round(p.stats.damage * power * p.stats.cursedDamageMult);
   host.spawnBurst(p.x, p.y, 18, PALETTE.EMBER, 110);
   host.decals.push({ x: p.x, y: p.y, radius: 14, color: PALETTE.EMBER_DARK, alpha: 0.35 });
   host.emitShockwave(p.x, p.y, novaRadius * 1.2, 0.03, 0.28, PALETTE.EMBER);
@@ -126,7 +128,7 @@ export function triggerDashNova(host: EngineHost, p: Player): void {
       : p.weaponId === 'scattergun'
         ? 'marauder_flare_nova'
         : 'wand_flare_nova';
-  host.emitVfx(dashNovaId, p.x, p.y, p.aimAngle, 0.72);
+  host.emitVfx(dashNovaId, p.x, p.y, p.aimAngle, 0.72 * (novaRadius / 48));
 
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= novaRadius + prop.radius, p);
   damageSceneryNear(host, p.x, p.y, novaRadius);
@@ -148,6 +150,120 @@ const BOLT_BLAST_DAMAGE = 0.75;
 const SWEEP_REACH = 36;
 const SWEEP_HALF_ANGLE = Math.PI / 3;
 const SWEEP_DAMAGE = 0.6;
+/** The Halo Glaive's circle hits harder than that. */
+const SPIN_DAMAGE = 0.9;
+/** Share of a special shot's damage dealt by its blast and its lightning. */
+const END_BLAST_DAMAGE = 0.9;
+const LEAP_DAMAGE = 0.7;
+const AURA_SEC = 0.22;
+const QUAKE_SEC = 0.08;
+const RICOCHET_REACH = 120;
+/** How long a thrown spear may take to come back. */
+const RETURN_SEC = 1.6;
+const WARD_SEC = 25;
+
+/** What worn items set off, as blast radius and share of the hero's damage. */
+const MAIL_BLAST = [72, 2] as const;
+const BELL_BLAST = [95, 2] as const;
+const COAL_BLAST = [100, 3] as const;
+const BELL_KILLS = 40;
+
+/** Whole damage whose average is exact, so small bonuses count on small hits too. */
+function rollWhole(damage: number): number {
+  return Math.max(1, Math.floor(damage + Math.random()));
+}
+
+function spinGlaive(host: EngineHost, p: Player, hitIds: Set<number>, damage: number, radius: number): void {
+  for (const turn of [0, 1, 2]) host.emitVfx('lance_thrust_arc', p.x, p.y, p.aimAngle + (turn * Math.PI * 2) / 3, radius / 45);
+  damageSceneryNear(host, p.x, p.y, radius, 1);
+  destroyProps(host, (prop) => prop.destructible && prop.kind !== 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius, p);
+  for (const enemy of [...host.enemies]) {
+    if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
+    const dx = enemy.x - p.x;
+    const dy = enemy.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > radius + enemy.radius) continue;
+    hitIds.add(enemy.id);
+    const push = p.stats.knockback / Math.max(1, dist);
+    damageEnemy(host, enemy, damage, dx * push, dy * push, false, p);
+  }
+}
+
+/** Hurts every enemy this near a shot. */
+function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: number, push: number, owner: Player): void {
+  for (const enemy of [...host.enemies]) {
+    if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
+    const dx = enemy.x - proj.x;
+    const dy = enemy.y - proj.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > reach + enemy.radius) continue;
+    const force = push / Math.max(1, dist);
+    damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner);
+  }
+}
+
+/** Takes a hero's shot away, with a bang if it has one. */
+function endShot(host: EngineHost, index: number): void {
+  const [proj] = host.projectiles.splice(index, 1);
+  const blast = proj.traits?.endBlast;
+  if (!blast) return;
+  const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
+  const reach = blast * owner.stats.barrelBlastMult;
+  const { x, y } = proj;
+  host.emitSfx('barrelExplode', proj);
+  host.emitVfx('barrel_explosion', x, y, 0, reach / 80);
+  host.addShake(0.12, 1.8, proj);
+  damageSceneryNear(host, x, y, reach);
+  destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - x, prop.y - y) <= reach, owner);
+  burnAround(host, proj, reach, proj.damage * END_BLAST_DAMAGE, 130, owner);
+}
+
+function turnBack(proj: Projectile): void {
+  proj.returning = true;
+  proj.life = RETURN_SEC;
+  // However big the crowd, it gets back.
+  proj.pierceLeft = Infinity;
+  proj.hitIds.clear();
+}
+
+/** What special shots do as they fly. Returns false once a thrown spear is back in hand. */
+function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean {
+  const traits = proj.traits!;
+  const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
+  if (proj.returning) {
+    const dx = owner.x - proj.x;
+    const dy = owner.y - proj.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 14) return false;
+    const speed = Math.hypot(proj.vx, proj.vy);
+    proj.vx = (dx / dist) * speed;
+    proj.vy = (dy / dist) * speed;
+  }
+  if (!traits.aura && !traits.quakes) return true;
+  proj.pulseTimer = (proj.pulseTimer ?? 0) - dt;
+  if (proj.pulseTimer > 0) return true;
+  proj.pulseTimer = traits.aura ? AURA_SEC : QUAKE_SEC;
+  host.emitVfx('ember_orb_impact', proj.x, proj.y, 0, traits.aura ? 0.9 : 0.7);
+  if (traits.aura) {
+    damageSceneryNear(host, proj.x, proj.y, traits.aura, 1);
+    burnAround(host, proj, traits.aura, proj.damage, 12, owner);
+  }
+  return true;
+}
+
+/** Sends a spent slug on to the next enemy. Returns false if there is none. */
+function ricochet(host: EngineHost, proj: Projectile): boolean {
+  if (!proj.ricochetsLeft) return false;
+  const next = findNearestEnemy(host, proj.x, proj.y, RICOCHET_REACH, proj.hitIds);
+  if (!next) return false;
+  proj.ricochetsLeft -= 1;
+  const speed = Math.hypot(proj.vx, proj.vy);
+  const angle = Math.atan2(next.y - proj.y, next.x - proj.x);
+  proj.vx = Math.cos(angle) * speed;
+  proj.vy = Math.sin(angle) * speed;
+  proj.life = Math.max(proj.life, 0.6);
+  return true;
+}
 
 function sweepLance(host: EngineHost, p: Player, hitIds: Set<number>, damage: number): void {
   const tipX = p.x + Math.cos(p.aimAngle) * 20;
@@ -185,6 +301,8 @@ function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Pla
 
 export function firePlayerVolley(host: EngineHost, p: Player): void {
   const w = WEAPONS[p.weaponId];
+  const special = getItem(p.gear.weapon);
+  const traits = special?.shot;
   p.shotCount += 1;
 
   if (p.burnoutTimer <= 0) {
@@ -213,6 +331,7 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
         });
       }
       host.spawnFloatingText(p.x, p.y - 14, 'BURNOUT!', PALETTE.CRIMSON);
+      if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
     }
   }
   p.recoilTimer = 0.12;
@@ -229,9 +348,10 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
 
   let anyCrit = false;
   const swept = new Set<number>();
-  if (p.weaponId === 'lance') {
-    sweepLance(host, p, swept, p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult * SWEEP_DAMAGE);
-  }
+  const swingDamage = p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult;
+  if (special?.spin) spinGlaive(host, p, swept, swingDamage * SPIN_DAMAGE, special.spin + p.stats.extraProjectiles * 8);
+  else if (p.weaponId === 'lance' && !traits) sweepLance(host, p, swept, swingDamage * SWEEP_DAMAGE);
+  const aimDist = Math.hypot(p.input.mouseX - p.x, p.input.mouseY - p.y);
   for (let i = 0; i < total; i++) {
     const offsetIndex = i - (total - 1) / 2;
     const angle = p.aimAngle + offsetIndex * spreadStep;
@@ -239,21 +359,23 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
     if (isCrit) anyCrit = true;
 
     const baseDmg = p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult;
-    const dmg = Math.max(1, Math.round(isCrit ? baseDmg * 2 : baseDmg));
+    const dmg = rollWhole(isCrit ? baseDmg * 2 : baseDmg);
     const speed = p.stats.projectileSpeed * (isHomingShot ? 0.9 : 1);
     const muzzleDist = 9;
     host.projectiles.push({
       id: allocId(),
       owner: 'player',
       ownerId: p.id,
-      blast: p.weaponId === 'wand' ? BOLT_BLAST : undefined,
-      reach: p.weaponId === 'lance' ? 4 : undefined,
-      style: p.weaponId,
+      blast: p.weaponId === 'wand' && !traits ? BOLT_BLAST : undefined,
+      reach: traits ? traits.reach : p.weaponId === 'lance' ? 4 : undefined,
+      traits,
+      ricochetsLeft: traits?.ricochets,
+      style: traits?.style ?? p.weaponId,
       x: p.x + Math.cos(angle) * muzzleDist,
       y: p.y + Math.sin(angle) * muzzleDist,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      radius: isCrit ? 4 : p.weaponId === 'lance' ? 3.5 : 3,
+      radius: traits ? traits.radius : isCrit ? 4 : p.weaponId === 'lance' ? 3.5 : 3,
       damage: dmg,
       knockback: p.stats.knockback,
       color: isHomingShot
@@ -266,8 +388,8 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
       coreColor: PALETTE.WHITE,
       pierceLeft: p.stats.pierce,
       bouncesLeft: p.stats.bounces,
-      homing: isHomingShot && i === Math.floor(total / 2),
-      life: p.stats.weaponRange,
+      homing: traits?.homing || (isHomingShot && i === Math.floor(total / 2)),
+      life: traits?.lobbed ? clamp((aimDist - muzzleDist) / speed, 0.08, p.stats.weaponRange) : p.stats.weaponRange,
       isCrit,
       hitIds: new Set(swept),
       trail: [],
@@ -299,7 +421,12 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
   for (let i = host.projectiles.length - 1; i >= 0; i--) {
     const proj = host.projectiles[i];
     proj.life -= dt;
+    if (proj.life <= 0 && proj.traits?.returns && !proj.returning) turnBack(proj);
     if (proj.life <= 0) {
+      endShot(host, i);
+      continue;
+    }
+    if (proj.traits && !flySpecialShot(host, proj, dt)) {
       host.projectiles.splice(i, 1);
       continue;
     }
@@ -332,8 +459,11 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
     }
 
     let hitWall = false;
-    const hitRectX = findHitObstacle(host.room, nextX, proj.y, proj.radius);
-    const hitRectY = findHitObstacle(host.room, proj.x, nextY, proj.radius);
+    // Big shots still fit where small ones do, and a spear on its way back goes through walls.
+    const girth = Math.min(4, proj.radius);
+    const strikes = (x: number, y: number) => (proj.returning ? null : findHitObstacle(host.room, x, y, proj.owner === 'player' ? girth : proj.radius));
+    const hitRectX = strikes(nextX, proj.y);
+    const hitRectY = strikes(proj.x, nextY);
 
     if (hitRectX || hitRectY) {
       host.emitVfx(WALL_HIT, proj.x, proj.y, Math.atan2(proj.vy, proj.vx));
@@ -346,7 +476,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         hitWall = true;
       }
     } else {
-      const cornerHit = findHitObstacle(host.room, nextX, nextY, proj.radius);
+      const cornerHit = strikes(nextX, nextY);
       if (cornerHit) {
         if (proj.bouncesLeft > 0) {
           proj.bouncesLeft -= 1;
@@ -364,7 +494,8 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
 
     if (hitWall) {
       host.spawnBurst(proj.x, proj.y, 4, proj.color, 50);
-      host.projectiles.splice(i, 1);
+      if (proj.traits?.returns) turnBack(proj);
+      else endShot(host, i);
       continue;
     }
 
@@ -383,7 +514,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         }
       }
       if (consumed) {
-        host.projectiles.splice(i, 1);
+        endShot(host, i);
         continue;
       }
       for (let k = host.props.length - 1; k >= 0; k--) {
@@ -397,7 +528,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         }
       }
       if (consumed) {
-        host.projectiles.splice(i, 1);
+        endShot(host, i);
         continue;
       }
 
@@ -414,14 +545,17 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
-          if (chainCount > 0) {
-            triggerChainLightning(host, enemy, proj.damage * 0.5, chainCount, owner);
+          const leaps = proj.traits?.chain ?? 0;
+          if (chainCount + leaps > 0) {
+            triggerChainLightning(host, enemy, proj.damage * (leaps ? LEAP_DAMAGE : 0.5), chainCount + leaps, owner);
           }
 
           if (proj.pierceLeft > 0) {
             proj.pierceLeft -= 1;
+          } else if (ricochet(host, proj)) {
+            break;
           } else {
-            host.projectiles.splice(i, 1);
+            endShot(host, i);
             break;
           }
         }
@@ -561,6 +695,9 @@ export function onEnemyKilled(
 
   killer.kills += 1;
   killer.score += enemy.scoreValue;
+  // In a hunt the boss is one drop of several; in the Descent bosses are all there is.
+  if (enemy.kind === 'boss') dropFinds(host, host.room.mission?.kind === 'hunt' ? 1 : 2);
+  else if (enemy.champion) dropFinds(host, 1);
 
   if (killer.stats.emberSiphon && killer.inLightPool) {
     killer.burnoutTimer = 0;
@@ -639,6 +776,10 @@ export function onEnemyKilled(
   // Saving is slow, so not for every one of a horde.
   if (!enemy.minor && !enemy.soldier) host.saveRecords(false);
   if (enemy.elite) burstLeader(host, enemy, killer);
+  if (killer.kills % BELL_KILLS === 0 && !killer.downed && wears(killer, 'grave_bell')) {
+    host.emitSfx('skillParry', killer);
+    triggerDashNova(host, killer, ...BELL_BLAST);
+  }
 }
 
 /** A fallen leader blows up and takes its own crowd along. Heroes are safe from it. */
@@ -684,6 +825,14 @@ export function damagePlayer(
   srcY: number
 ): void {
   if (p.downed || p.invulnTimer > 0) return;
+  if (wears(p, 'warden_plate') && p.runTime >= p.wardAt) {
+    p.wardAt = p.runTime + WARD_SEC;
+    p.invulnTimer = 0.72;
+    host.emitSfx('parryReflect', p);
+    host.spawnBurst(p.x, p.y, 12, PALETTE.CYAN, 90);
+    host.spawnFloatingText(p.x, p.y - 12, 'BLOCKED!', PALETTE.CYAN);
+    return;
+  }
 
   p.hp = Math.max(0, p.hp - amount);
   p.invulnTimer = host.room.area ? CROWD_GRACE : 0.72;
@@ -699,6 +848,7 @@ export function damagePlayer(
   const ang = Math.atan2(p.y - srcY, p.x - srcX);
   if (p.id === host.localPlayerId) host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);
   moveCircleWithCollisions(host.room, p, Math.cos(ang) * 10, Math.sin(ang) * 10, false);
+  if (wears(p, 'cinder_mail')) triggerDashNova(host, p, ...MAIL_BLAST);
 
   if (p.hp <= 0) {
     if (host.players.length === 1 && p.selfRevives > 0) {

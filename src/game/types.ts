@@ -1,3 +1,4 @@
+import type { Gear, ShotTraits } from './gear';
 import type { RoomMission } from './missions';
 
 export type ScreenMode =
@@ -159,6 +160,11 @@ export interface Player {
   moving: boolean;
   flashTimer: number;
   weaponId: WeaponId;
+  gear: Gear;
+  /** Items dropped for this hero so far. Each player's own game decides what they are. */
+  finds: number;
+  /** Run time at which Warden's Plate can block again. */
+  wardAt: number;
   heat: number;
   burnoutTimer: number;
   heatCoolDelay: number;
@@ -275,6 +281,14 @@ export type ProjectileStyle =
   | 'wand'
   | 'scattergun'
   | 'lance'
+  | 'orb'
+  | 'storm'
+  | 'moth'
+  | 'slug'
+  | 'shell'
+  | 'flame'
+  | 'spear'
+  | 'quake'
   | 'enemy_imp'
   | 'enemy_skeleton'
   | 'enemy_shade'
@@ -303,6 +317,12 @@ export interface Projectile {
   blast?: number;
   /** Extra width, against enemies only. */
   reach?: number;
+  /** Set on a special weapon's shots. Only the host has these. */
+  traits?: ShotTraits;
+  /** Until its aura burns or the ground cracks again. */
+  pulseTimer?: number;
+  ricochetsLeft?: number;
+  returning?: boolean;
   style?: ProjectileStyle;
   x: number;
   y: number;

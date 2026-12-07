@@ -34,6 +34,7 @@ import {
   renderShrineScreen,
   renderVictoryScreen,
 } from './ui/screens/runScreens';
+import { renderGearScreen } from './ui/screens/gearScreen';
 import { ScreenContext } from './ui/screens/screenHelpers';
 import { renderSettingsScreen } from './ui/screens/settingsScreen';
 
@@ -61,10 +62,12 @@ if ('FontFace' in window) {
 
 let activeCleanups: Array<() => void> = [];
 /**
- * Screen the settings page was opened over, or null when closed. Settings is a
- * UI layer, not an engine mode, so opening it never disturbs a paused run.
+ * Screen that settings or gear was opened over, or null when closed. Each is a
+ * UI layer, not an engine mode, so opening it never disturbs a paused run or a lobby.
  */
 let settingsOver: ScreenMode | null = null;
+/** The button that opened it, which gets the focus back. */
+let layerButton = 'btn-settings';
 
 const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
@@ -77,6 +80,7 @@ const screenCtx: ScreenContext = {
   sound,
   rerender: (mode) => renderOverlay(mode),
   openSettings: () => openSettings(),
+  openGear: () => openGear(),
   onCleanup: (fn) => activeCleanups.push(fn),
 };
 
@@ -127,6 +131,7 @@ function clearOverlay(): void {
 
 function openSettings(): void {
   settingsOver = engine.mode;
+  layerButton = 'btn-settings';
   let boost = getSettings().performanceBoost;
   clearOverlay();
   uiLayer.appendChild(
@@ -146,11 +151,18 @@ function openSettings(): void {
   );
 }
 
+function openGear(): void {
+  settingsOver = engine.mode;
+  layerButton = 'btn-gear';
+  clearOverlay();
+  uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
+}
+
 function closeSettings(): void {
   settingsOver = null;
   renderOverlay(engine.mode);
   // Queued after the title screen's own autofocus.
-  queueMicrotask(() => document.getElementById('btn-settings')?.focus());
+  queueMicrotask(() => document.getElementById(layerButton)?.focus());
 }
 
 function renderOverlay(mode: ScreenMode): void {
@@ -182,7 +194,7 @@ function handleSettingsKey(e: KeyboardEvent): void {
     closeSettings();
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
-    moveMenuFocus(e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : -1, 'button, input');
+    moveMenuFocus(e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : -1, 'button:not(:disabled), input');
   }
 }
 

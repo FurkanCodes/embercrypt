@@ -34,7 +34,8 @@ function addLatePlayer(host: EngineHost, member: LobbyMember): void {
   const team = [...host.players];
   const friend = team.find((pl) => !pl.downed) ?? team[0];
   const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
-  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension);
+  const gear = { ...member.gear, power: Math.max(member.gear.power, ...team.map((pl) => pl.gear.power)) };
+  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, gear);
   const spot = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => ({ x: friend.x + Math.cos((i * Math.PI) / 4) * 20, y: friend.y + Math.sin((i * Math.PI) / 4) * 20 }))
     .find(({ x, y }) => isPointWalkable(x, y, p.radius + 1, host.room.tiles, false));
@@ -156,7 +157,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
 
   net.onHostLeft = () => {
     if (host.role === 'guest') {
-      host.returnToTitle();
+      host.returnToTitle(true);
       host.lobbyError = 'The host left, so the room has closed.';
       host.setMode('coop');
     }
@@ -218,7 +219,7 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
 function applyParty(host: EngineHost, members: PartyMember[]): void {
   const known = new Map(host.players.map((pl) => [pl.id, pl]));
   host.players = members.map((m) => {
-    const p = known.get(m.id) ?? createInitialPlayer(m.id, m.slot, m.name, m.weaponId, host.selectedAscension);
+    const p = known.get(m.id) ?? createInitialPlayer(m.id, m.slot, m.name, m.weaponId, host.selectedAscension, m.gear);
     if (!known.has(m.id)) host.snapActors = true;
     unpackMember(m, p);
     return p;

@@ -117,7 +117,8 @@ export interface EngineHost {
   initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;
   enterSharedRoom(room: RoomState, fresh: boolean): void;
   enterLobby(): void;
-  returnToTitle(): void;
+  /** Leaving a mission early costs items, unless it wasn't this player's doing. */
+  returnToTitle(keepFinds?: boolean): void;
   handlePlayerAction(playerId: string, action: import('../net').ClientAction): void;
   onModeChange?: (mode: ScreenMode) => void;
 }

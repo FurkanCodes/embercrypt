@@ -392,6 +392,7 @@ export class HudOverlay3D {
       if (engine.players.length === 1 && p.selfRevives > 0) {
         this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, barY - 5, 5, PALETTE.CYAN);
       }
+      if (engine.mode === 'playing' && engine.findCards.length > 0) this.drawFindCard(engine, sprites);
       if (engine.role !== 'solo' && engine.mode === 'playing' && p.draftChoices.length > 0) this.drawRelicOffer(engine, sprites);
 
       // Bottom-left Relic Chips
@@ -521,6 +522,30 @@ export class HudOverlay3D {
 
     ctx.restore();
     this.renderMonumentOverlay(engine, showHud);
+  }
+
+  /** The item just found, above the hero bar. */
+  private drawFindCard(engine: GameEngine, sprites: SpriteBank): void {
+    const ctx = this.uctx;
+    const { item, rank } = engine.findCards[0];
+    const w = 164;
+    const h = 34;
+    const x = (this.viewW - w) / 2;
+    const y = this.viewH - 78;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, engine.findCardTimer * 2.5);
+    drawChamferPlate(ctx, x, y, w, h, 4, PALETTE.GOLD, 'rgba(13, 12, 22, 0.86)');
+    const icon = sprites.itemIcons[item.id];
+    if (icon) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(icon, x + 7, y + 7, 20, 20);
+    }
+    this.drawOutlinedText(ctx, rank === 1 ? `NEW ${item.slot.toUpperCase()}` : `RANK ${rank}`, x + 34, y + 6.5, 5, PALETTE.CYAN, 'left');
+    this.drawOutlinedText(ctx, item.name.toUpperCase(), x + 34, y + 14, 7, PALETTE.GOLD, 'left');
+    this.wrapText(item.desc, w - 40, 5.2).forEach((line, n) =>
+      this.drawOutlinedText(ctx, line, x + 34, y + 22 + n * 5.6, 5.2, '#cfc4ad', 'left', 'Crimson Pro')
+    );
+    ctx.restore();
   }
 
   /** Co-op never stops, so relics are picked here with a key. */

@@ -1,3 +1,4 @@
+import { Gear, getItem, RANK_DAMAGE } from '../gear';
 import { hordeTotal } from '../hordes';
 import { MissionKind, xpCost } from '../missions';
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
@@ -38,9 +39,10 @@ export function createInitialPlayer(
   slot: number,
   name: string,
   weaponId: WeaponId,
-  ascensionLevel: number
+  ascensionLevel: number,
+  gear: Gear = { power: 0 }
 ): Player {
-  const w = WEAPONS[weaponId];
+  const w = { ...WEAPONS[weaponId], ...getItem(gear.weapon)?.stats };
   const p: Player = {
     id,
     slot,
@@ -75,6 +77,9 @@ export function createInitialPlayer(
     moving: false,
     flashTimer: 0,
     weaponId,
+    gear,
+    finds: 0,
+    wardAt: 0,
     heat: 0,
     burnoutTimer: 0,
     heatCoolDelay: 0,
@@ -127,7 +132,7 @@ export function createInitialPlayer(
     stats: {
       moveSpeed: 98,
       fireRate: w.fireRate,
-      damage: w.damage,
+      damage: w.damage * (1 + gear.power * RANK_DAMAGE),
       projectileSpeed: w.projectileSpeed,
       extraProjectiles: 0,
       pierce: w.pierce,
@@ -163,6 +168,8 @@ export function createInitialPlayer(
     afterimages: [],
   };
   w.applyPassive(p);
+  getItem(gear.armour)?.apply?.(p);
+  getItem(gear.charm)?.apply?.(p);
   return p;
 }
 

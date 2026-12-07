@@ -13,6 +13,7 @@ export interface ScreenContext {
   readonly sound: SoundEngine;
   readonly rerender: (mode: ScreenMode) => void;
   readonly openSettings: () => void;
+  readonly openGear: () => void;
   readonly onCleanup: (fn: () => void) => void;
 }
 

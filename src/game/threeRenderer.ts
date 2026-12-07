@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Enemy } from './types';
+import type { Enemy, ProjectileStyle } from './types';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -115,6 +115,18 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
     mode === 'lobby'
   );
 }
+
+/** How special weapons' shots look: a streak shape, and its size next to the shot's radius. */
+const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
+  orb: { style: 3, len: 3.4, width: 3.2, color: '#ff6a1f' },
+  storm: { style: 2, len: 7, width: 1.8, color: '#7fd8ff' },
+  moth: { style: 0, len: 4, width: 3, color: '#ffe9a0' },
+  slug: { style: 1, len: 4, width: 2.6, color: '#efe3c4' },
+  shell: { style: 3, len: 3.2, width: 2.6, color: '#ff8a3a' },
+  flame: { style: 1, len: 4.2, width: 3.2, color: '#ff5a1a' },
+  spear: { style: 2, len: 8, width: 2.4, color: '#ffd166' },
+  quake: { style: 0, len: 6, width: 4, color: '#ffb347' },
+};
 
 export class ThreeHD2DRenderer {
   private readonly sprites: SpriteBank = getSprites();
@@ -1170,7 +1182,13 @@ export class ThreeHD2DRenderer {
       let streakW = proj.radius * 2.2;
       let col: string = proj.color;
       let styleIdx = 3;
-      if (proj.style === 'lance') {
+      const look = proj.style && SPECIAL_SHOTS[proj.style];
+      if (look) {
+        styleIdx = look.style;
+        streakLen = proj.radius * look.len;
+        streakW = proj.radius * look.width;
+        col = look.color;
+      } else if (proj.style === 'lance') {
         styleIdx = 2;
         streakLen = proj.radius * 7.8;
         streakW = proj.radius * 2.1;

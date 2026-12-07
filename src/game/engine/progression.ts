@@ -1,3 +1,4 @@
+import { wears } from '../gear';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
 import { Player, ShrineOption, UpgradeDef } from '../types';
@@ -230,11 +231,11 @@ export function updateRevives(host: EngineHost, dt: number): void {
   if (host.players.length <= 1) return;
   for (const downed of host.players) {
     if (!downed.downed) continue;
-    const healerNear = host.players.some(
+    const healers = host.players.filter(
       (ally) => !ally.downed && Math.hypot(ally.x - downed.x, ally.y - downed.y) <= 28
     );
-    if (healerNear) {
-      downed.reviveProgress += dt / 2.2;
+    if (healers.length > 0) {
+      downed.reviveProgress += (dt / 2.2) * (healers.some((ally) => wears(ally, 'gravekeeper_coat')) ? 2 : 1);
       if (downed.reviveProgress >= 1) {
         revivePlayer(host, downed);
       }

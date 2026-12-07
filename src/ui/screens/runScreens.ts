@@ -1,7 +1,9 @@
+import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { getUpgradeById } from '../../game/upgrades';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
+import { createGearButton } from './gearScreen';
 import {
   appendSectionHeader,
   createPixelIcon,
@@ -216,7 +218,7 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
   const h = WEAPONS[local.weaponId];
 
   appendSectionHeader(panel, 'Paused', {
-    sub: `${h.heroName} (${h.name}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`,
+    sub: `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`,
   });
 
   if (local.relicOrder.length > 0) {
@@ -235,6 +237,14 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
       strip.appendChild(chip);
     });
     panel.appendChild(strip);
+  }
+
+  const atStake = engine.findsToLose();
+  if (atStake > 0) {
+    const warning = document.createElement('p');
+    warning.className = 'section-sub';
+    warning.textContent = `Leaving or restarting now costs ${atStake} of the ${engine.finds.length} items you found.`;
+    panel.appendChild(warning);
   }
 
   const row = document.createElement('div');
@@ -317,6 +327,29 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
   return panel;
 }
 
+/** What the mission gave, and what failing it cost. */
+function buildFinds({ engine, sprites }: ScreenContext): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  const lost = engine.finds.filter((f) => f.lost).length;
+  title.textContent = lost > 0 ? `Items found · ${lost} lost` : 'Items found';
+  const strip = document.createElement('div');
+  strip.className = 'pause-relics';
+  for (const { item, rank, lost: isLost } of engine.finds) {
+    const chip = document.createElement('span');
+    chip.className = `pause-relic-chip${isLost ? ' is-lost' : ''}`;
+    chip.appendChild(createPixelIcon(sprites.itemIcons[item.id]));
+    const text = document.createElement('span');
+    text.textContent = `${item.name} · ${isLost ? 'Lost' : rank === 1 ? 'New' : `Rank ${rank}`}`;
+    chip.appendChild(text);
+    strip.appendChild(chip);
+  }
+  box.append(title, strip);
+  return box;
+}
+
 function buildRunSummaryPanel(
   ctx: ScreenContext,
   opts: {
@@ -349,10 +382,12 @@ function buildRunSummaryPanel(
     statsRow.appendChild(item);
   }
   panel.appendChild(statsRow);
+  if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
 
   const actions = document.createElement('div');
   actions.className = 'action-row';
   opts.buildActions(actions);
+  actions.appendChild(createGearButton(ctx));
   actions.appendChild(
     createScreenButton(ctx.sound, {
       id: 'btn-title',
@@ -382,7 +417,7 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
   return buildRunSummaryPanel(ctx, {
     kicker: isDescent ? 'Pyre Sanctum Conquered' : missionName(engine.selectedMission),
     title: isDescent ? 'Crypt Cleared!' : 'Mission Complete!',
-    sub: `${h.heroName} (${h.name}) · Heat Ascension ${local.ascensionLevel}`,
+    sub: `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · Heat Ascension ${local.ascensionLevel}`,
     stats: [
       ['Time', formatTime(local.runTime)],
       ['Score', totalScore],
@@ -422,7 +457,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
   return buildRunSummaryPanel(ctx, {
     kicker: `Slain in ${engine.room.biomeName}`,
     title: 'Run Ended',
-    sub: `${h.heroName} (${h.name}) · ${formatTime(local.runTime)}`,
+    sub: `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · ${formatTime(local.runTime)}`,
     stats: [
       engine.selectedMission.kind === 'descent' ? ['Floor', `${engine.room.floor}-${engine.room.roomIndex + 1}`] : ['Level', local.level],
       ['Score', totalScore],
