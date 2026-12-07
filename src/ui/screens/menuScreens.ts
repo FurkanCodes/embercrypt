@@ -44,7 +44,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
     label: 'Play Solo',
     variant: 'primary',
     size: 'menu',
-    onClick: () => engine.openScreen('missions'),
+    onClick: () => engine.enterHub(),
   });
   menu.appendChild(btnPlay);
   menu.appendChild(

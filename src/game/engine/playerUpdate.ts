@@ -19,6 +19,7 @@ export function syncAimCoords(host: {
     host.input.mouseY = clamp(msy + host.camY, 0, host.room.worldH);
   }
 }
+import { isHubStation } from '../hub';
 import { Player, Prop } from '../types';
 import { damageSceneryNear } from './breakables';
 import { moveCircleWithCollisions } from './collision';
@@ -247,8 +248,11 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   let nearProp: Prop | null = null;
   for (const prop of host.props) {
     const canUse =
-      prop.kind === 'merchant' || (prop.kind === 'shrine' && !p.shrineUsed && !prop.used);
-    if (canUse && Math.hypot(prop.x - p.x, prop.y - p.y) < 34) {
+      prop.kind === 'merchant' ||
+      isHubStation(prop.kind) ||
+      (prop.kind === 'shrine' && !p.shrineUsed && !prop.used);
+    const reach = isHubStation(prop.kind) ? 38 : 34;
+    if (canUse && Math.hypot(prop.x - p.x, prop.y - p.y) < reach) {
       nearProp = prop;
       break;
     }

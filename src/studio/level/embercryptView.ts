@@ -228,6 +228,7 @@ export class EmbercryptView implements LevelView {
         this.solids.add(prop.kind, prop.x, prop.y);
         continue;
       }
+      if (prop.kind === 'merchant') continue;
       const lit = Math.floor(time * 8 + prop.id) % 2;
       const key = prop.kind === 'torch' ? `torch_lit_${lit}` : prop.kind;
       const spec = this.rigBank.getProp(key);

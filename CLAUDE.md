@@ -16,7 +16,8 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
 | Hero skills | `engine/skills.ts`, `skillRegistry.ts`, `emberOrbs.ts`, `cinderTide.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
-| Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, finding and losing), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
+| Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
+| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
 | Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
 | Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |

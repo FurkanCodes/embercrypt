@@ -1052,10 +1052,160 @@ function buildBossSeraph(): Actor3DRigInstance {
   return rig;
 }
 
+function buildBlacksmith(): Actor3DRigInstance {
+  const rig = makeRigShell('blacksmith', 'humanoid_knight', 0.54);
+  const d: LimbsDims = {
+    scale: 1.26,
+    hipH: 9.2,
+    thighL: 4.6,
+    shinL: 4.6,
+    hipSpread: 2.3,
+    torsoW: 6.8,
+    topW: 8.6,
+    torsoH: 8.6,
+    botD: 4.8,
+    topD: 6.0,
+    uArmL: 3.8,
+    fArmL: 3.6,
+  };
+  rigStandardHumanoidSkeleton(rig, d, {
+    thigh: '#26242e',
+    shin: '#1e1c24',
+    boot: '#3b2418',
+    arm: '#4b5063',
+    forearm: '#7a4425',
+    glove: '#362118',
+    chest: '#363a4a',
+    belt: '#8f4f28',
+    limbSurface: 'leather',
+    chestSurface: 'plate',
+    bootSurface: 'leather',
+  });
+  const { chest, head, armL, armR, weapon } = rig.joints;
+
+  // Heavy Leather Smith Apron & Glowing Forge Medallion
+  addPart(rig, rig.joints.pelvis, geoHeroTorso(7.2, 6.2, 5.2, 5.0, 4.4), '#6b381b', {
+    pos: [0, -2.5, 0],
+    surface: 'leather',
+  });
+  addPart(rig, chest, geoBox(1.1, 2.2, 2.4), PALETTE.EMBER, {
+    pos: [2.7, 4.5, 0],
+    emissive: PALETTE.EMBER,
+    emissiveIntensity: 1.1,
+    surface: 'plate',
+  });
+  addPart(rig, armL, geoPauldron(2.4), '#565e73', { pos: [0, 0.4, -0.4], metalness: 0.5, surface: 'plate' });
+  addPart(rig, armR, geoPauldron(2.4), '#565e73', { pos: [0, 0.4, 0.4], metalness: 0.5, surface: 'plate' });
+
+  // Forged Iron Brow-Helm + Soot Visor + Glowing Amber Eyes
+  addPart(rig, head, geoSculptedHead(2.9, 3.0, 2.9), '#4c5268', { metalness: 0.5, surface: 'plate' });
+  addPart(rig, head, geoBox(3.4, 1.0, 3.3), '#69728f', { pos: [0.3, 3.4, 0], metalness: 0.55, surface: 'plate' });
+  addPart(rig, head, geoBox(0.65, 0.75, 0.85), PALETTE.EMBER_BRIGHT, {
+    pos: [2.7, 2.2, -0.9],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.0,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.65, 0.75, 0.85), PALETTE.EMBER_BRIGHT, {
+    pos: [2.7, 2.2, 0.9],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.0,
+    noOutline: true,
+  });
+
+  // Heavy Forged Smithing Hammer with Hot Ember Face
+  addPart(rig, weapon, geoSword(8.0, 0.85), PALETTE.WOOD, { pos: [-0.8, 0, 0], rot: [0, 0, 0.18], surface: 'wood' });
+  addPart(rig, weapon, geoBox(2.8, 4.4, 2.8), '#6c7694', { pos: [7.4, 1.2, 0], rot: [0, 0, 0.18], metalness: 0.65, surface: 'plate' });
+  addPart(rig, weapon, geoBox(3.0, 1.2, 2.2), PALETTE.EMBER_BRIGHT, {
+    pos: [7.4, 1.2, 0],
+    rot: [0, 0, 0.18],
+    emissive: PALETTE.EMBER,
+    emissiveIntensity: 2.0,
+    noOutline: true,
+  });
+
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildMerchant(): Actor3DRigInstance {
+  const rig = makeRigShell('merchant', 'humanoid_caster', 0.52);
+  const d: LimbsDims = {
+    scale: 1.22,
+    hipH: 8.6,
+    thighL: 4.3,
+    shinL: 4.3,
+    hipSpread: 2.0,
+    torsoW: 5.8,
+    topW: 7.2,
+    torsoH: 8.2,
+    botD: 4.4,
+    topD: 5.0,
+    uArmL: 3.6,
+    fArmL: 3.4,
+  };
+  rigStandardHumanoidSkeleton(rig, d, {
+    thigh: '#24183b',
+    shin: '#191029',
+    boot: '#3b2818',
+    arm: '#3a225c',
+    forearm: '#5b368a',
+    glove: PALETTE.GOLD_DARK,
+    chest: '#2e1c4a',
+    belt: PALETTE.GOLD,
+    limbSurface: 'cloth',
+    chestSurface: 'cloth',
+  });
+  const { chest, head, cape, weapon } = rig.joints;
+
+  // Royal Violet Robe Skirt, Gold Trim & Flowing Cloak
+  addPart(rig, rig.joints.pelvis, geoHeroTorso(6.5, 5.6, 4.4, 4.8, 4.2), '#24183b', {
+    pos: [0, -2.8, 0],
+    surface: 'cloth',
+  });
+  addPart(rig, chest, geoBox(1.1, 2.0, 2.2), PALETTE.GOLD, {
+    pos: [2.4, 1.2, 0],
+    metalness: 0.5,
+    surface: 'plate',
+  });
+  addPart(rig, rig.joints.armL, geoPauldron(1.9), '#5b368a', { pos: [0, 0.35, -0.35], surface: 'cloth' });
+  addPart(rig, rig.joints.armR, geoPauldron(1.9), '#5b368a', { pos: [0, 0.35, 0.35], surface: 'cloth' });
+  addPart(rig, cape, geoFlowingCape(3.8, 5.8, 11.4), '#5b368a', { surface: 'cloth' });
+
+  // Pointed Hood + Shadow Face + Glowing Golden Eyes
+  addPart(rig, head, geoSculptedHead(2.7, 2.7, 2.7), PALETTE.BG_VOID, { surface: 'cloth' });
+  addPart(rig, head, geoWizardHood(3.6, 7.2), '#492975', { pos: [0.1, 0.6, 0], surface: 'cloth' });
+  addPart(rig, head, geoBox(0.6, 0.75, 0.8), PALETTE.GOLD, {
+    pos: [2.5, 2.2, -0.85],
+    emissive: PALETTE.GOLD,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.6, 0.75, 0.8), PALETTE.GOLD, {
+    pos: [2.5, 2.2, 0.85],
+    emissive: PALETTE.GOLD,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+
+  // Gilded Lantern Staff
+  addPart(rig, weapon, geoSword(7.8, 0.75), PALETTE.GOLD, { pos: [0, 0, 0], rot: [0, 0, 0.22], surface: 'plate' });
+  addPart(rig, weapon, geoBox(2.2, 2.8, 2.2), PALETTE.EMBER_BRIGHT, {
+    pos: [7.6, 1.5, 0],
+    emissive: PALETTE.EMBER,
+    emissiveIntensity: 2.4,
+  });
+
+  recordBasePositions(rig);
+  return rig;
+}
+
 const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   wand: buildCinderMage,
   scattergun: buildAshMarauder,
   lance: buildSolarianKnight,
+  blacksmith: buildBlacksmith,
+  merchant: buildMerchant,
   slime: () => buildSlime(false),
   mini_slime: () => buildSlime(true),
   skeleton: buildSkeleton,

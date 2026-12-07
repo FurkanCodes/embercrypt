@@ -69,6 +69,7 @@ export function createInitialPlayer(
     xpToNext: xpForLevel(1, 1),
     level: 1,
     gold: 0,
+    shards: 0,
     kills: 0,
     vampiricCounter: 0,
     score: 0,
@@ -171,6 +172,21 @@ export function createInitialPlayer(
   getItem(gear.armour)?.apply?.(p);
   getItem(gear.charm)?.apply?.(p);
   return p;
+}
+
+/** Rebuilds a hero's weapon, gear, and passive stats in place when swapping loadouts in the hub. */
+export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, ascensionLevel: number): void {
+  const fresh = createInitialPlayer(p.id, p.slot, p.name, weaponId, ascensionLevel, gear);
+  p.weaponId = weaponId;
+  p.gear = gear;
+  p.ascensionLevel = ascensionLevel;
+  p.hp = fresh.hp;
+  p.maxHp = fresh.maxHp;
+  p.maxDashCharges = fresh.maxDashCharges;
+  p.dashCharges = fresh.dashCharges;
+  p.skillMaxCooldown = fresh.skillMaxCooldown;
+  p.skillCooldown = 0;
+  p.stats = fresh.stats;
 }
 
 export function loadRecordsFromStorage(): SaveRecords {

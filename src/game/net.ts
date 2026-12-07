@@ -200,7 +200,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v6-';
+const PEER_PREFIX = 'embercrypt-v7-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -259,6 +259,7 @@ export class NetClient {
   private role: NetRole = 'solo';
   private lobby: LobbyState = { code: '', mission: { kind: 'hunt', place: 1 }, ascensionLevel: 0, members: [] };
   private started = false;
+  public inHub = false;
   /** Host: one per guest. Guest: just the host. */
   private links: Link[] = [];
   private seq = 0;
@@ -269,6 +270,7 @@ export class NetClient {
   public onLobbyUpdate?: (data: LobbyState) => void;
   public onRunStarted?: (data: LobbyState) => void;
   public onRunEnded?: (data: LobbyState) => void;
+  public onMemberConfig?: (playerId: string, weaponId: WeaponId, gear: Gear) => void;
   public onGuestInput?: (fromPlayerId: string, input: InputState) => void;
   public onGuestAction?: (fromPlayerId: string, action: ClientAction) => void;
   /** Someone joined a run that is already going. */
@@ -307,7 +309,8 @@ export class NetClient {
           if (ready || this.peer !== peer) return;
           ready = true;
           this.role = 'host';
-          this.started = false;
+          this.started = true;
+          this.inHub = true;
           const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, gear, isHost: true };
           this.lobby = { code, mission, ascensionLevel, members: [self] };
           this.startPings();
@@ -382,6 +385,7 @@ export class NetClient {
   public startRun(): void {
     if (this.role !== 'host') return;
     this.started = true;
+    this.inHub = false;
     this.broadcast({ type: 'run_started', ...this.lobby });
     this.onRunStarted?.(this.lobby);
   }
@@ -392,10 +396,19 @@ export class NetClient {
     this.publishLobby();
   }
 
+  /** Host: marks the party back in the walkable hub and updates everyone's lobby state. */
+  public returnToHub(): void {
+    if (this.role !== 'host') return;
+    this.started = true;
+    this.inHub = true;
+    this.publishLobby();
+  }
+
   /** Host: takes everyone back to the lobby to pick another mission. */
   public reopenLobbyScreen(): void {
     if (this.role !== 'host') return;
     this.started = false;
+    this.inHub = false;
     this.broadcast({ type: 'run_ended', ...this.lobby });
     this.onRunEnded?.(this.lobby);
   }
@@ -449,6 +462,7 @@ export class NetClient {
     this.links = [];
     this.role = 'solo';
     this.started = false;
+    this.inHub = false;
     window.clearInterval(this.pingTimer);
     for (const link of links) this.sendTo(link, { type: 'bye' });
     if (peer) {
@@ -560,8 +574,12 @@ export class NetClient {
     const { playerId } = link.member;
     if (msg.type === 'lobby_config') {
       const weaponId = asWeapon(msg.weaponId);
-      // During a run the hero is fixed, but gear may be changed for the next one.
-      if (!this.started || weaponId === link.member.weaponId) this.setMemberHero(playerId, weaponId, readGear(msg.gear, weaponId));
+      // During a mission the hero is fixed, but gear may be changed for the next one; in the hub both update live.
+      if (!this.started || this.inHub || weaponId === link.member.weaponId) {
+        const gear = readGear(msg.gear, weaponId);
+        this.setMemberHero(playerId, weaponId, gear);
+        this.onMemberConfig?.(playerId, weaponId, gear);
+      }
     } else if (msg.type === 'input') {
       if (!msg.input || typeof msg.input !== 'object' || typeof msg.seq !== 'number') return;
       const { dashPressed, flarePressed, skillPressed, interactPressed } = msg.input;

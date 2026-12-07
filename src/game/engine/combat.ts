@@ -772,6 +772,13 @@ export function onEnemyKilled(
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
     host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }
+  if (enemy.kind === 'boss') {
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, host.room.mission?.kind === 'hunt' ? 4 : 5);
+  } else if (enemy.champion) {
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, 2);
+  } else if (enemy.elite && Math.random() < 0.5) {
+    host.spawnPickup('shard', enemy.x, enemy.y + 5, 1);
+  }
 
   // Saving is slow, so not for every one of a horde.
   if (!enemy.minor && !enemy.soldier) host.saveRecords(false);

@@ -216,9 +216,12 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
   const panel = createEmberPanel();
   const local = engine.player;
   const h = WEAPONS[local.weaponId];
+  const inHub = engine.room?.roomType === 'hub';
 
   appendSectionHeader(panel, 'Paused', {
-    sub: `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`,
+    sub: inHub
+      ? `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · Sanctuary Hub${engine.roomCode ? ` · Room ${engine.roomCode}` : ''}`
+      : `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · Floor ${engine.room.floor} (${engine.room.biomeName}) · Chamber ${engine.room.roomIndex + 1}/4`,
   });
 
   if (local.relicOrder.length > 0) {
@@ -291,7 +294,7 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
     })
   );
 
-  if (engine.role !== 'guest') {
+  if (!inHub && engine.role !== 'guest') {
     row.appendChild(
       createScreenButton(sound, {
         label: 'Restart',
@@ -303,13 +306,30 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
     );
     row.appendChild(
       createScreenButton(sound, {
-        label: engine.role === 'host' ? 'Back to Lobby' : 'Missions',
+        label: 'Return to Hub',
         variant: 'secondary',
         size: 'sm',
         showRunes: false,
         onClick: () => engine.chooseMission(),
       })
     );
+  }
+  if (inHub && engine.roomCode) {
+    const copyBtn = createScreenButton(sound, {
+      label: `Copy Code (${engine.roomCode})`,
+      variant: 'secondary',
+      size: 'sm',
+      showRunes: false,
+      onClick: () => {
+        void navigator.clipboard?.writeText(engine.roomCode);
+        const lbl = copyBtn.querySelector('.ec-btn__label');
+        if (lbl) lbl.textContent = 'Copied!';
+        window.setTimeout(() => {
+          if (lbl) lbl.textContent = `Copy Code (${engine.roomCode})`;
+        }, 1200);
+      },
+    });
+    row.appendChild(copyBtn);
   }
 
   row.appendChild(
@@ -382,6 +402,15 @@ function buildRunSummaryPanel(
     statsRow.appendChild(item);
   }
   panel.appendChild(statsRow);
+  const { gold: bankedGold, shards: bankedShards } = ctx.engine.lastBanked;
+  if (bankedGold > 0 || bankedShards > 0) {
+    addText(
+      panel,
+      'p',
+      'section-sub',
+      `Banked to Stash: ${[bankedGold > 0 ? `${bankedGold} Gold` : '', bankedShards > 0 ? `${bankedShards} Ember Shards` : ''].filter(Boolean).join(' · ')}`
+    );
+  }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
 
   const actions = document.createElement('div');
@@ -402,7 +431,7 @@ function buildRunSummaryPanel(
 }
 
 function nextMissionButton({ engine, sound }: ScreenContext, variant: 'primary' | 'secondary'): HTMLButtonElement {
-  return createScreenButton(sound, { id: 'btn-next-mission', label: 'Choose Mission', variant, onClick: () => engine.chooseMission() });
+  return createScreenButton(sound, { id: 'btn-next-mission', label: 'Return to Hub', variant, onClick: () => engine.chooseMission() });
 }
 
 export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {

@@ -501,7 +501,6 @@ export interface SpriteBank {
   torchLit: [HTMLCanvasElement, HTMLCanvasElement];
   torchUnlit: HTMLCanvasElement;
   brazier: [HTMLCanvasElement, HTMLCanvasElement];
-  merchantNpc: HTMLCanvasElement;
   shrineAltar: HTMLCanvasElement;
   bonePile: HTMLCanvasElement;
   wallChain: HTMLCanvasElement;
@@ -515,6 +514,7 @@ export interface SpriteBank {
   heartHalf: HTMLCanvasElement;
   heartEmpty: HTMLCanvasElement;
   coin: HTMLCanvasElement;
+  emberShard: HTMLCanvasElement;
   xpGem: HTMLCanvasElement;
   biomeFloorTiles: Record<BiomeId, HTMLCanvasElement[]>;
   biomeWallTile: Record<BiomeId, HTMLCanvasElement>;
@@ -1253,22 +1253,6 @@ export function getSprites(): SpriteBank {
     '...##############...',
   ]);
 
-  const merchantNpc = bakeMatrix([
-    '....######....',
-    '...#VVVVVV#...',
-    '..#VvvvvvvV#..',
-    '..#V#AAAA#V#..',
-    '..#v######v#..',
-    '...#VVVVVV#...',
-    '..#VVAAAAVV#..',
-    '.#Y#VaAAaV#...',
-    '#YY#VVVVVV#...',
-    '.#E#VVvvVV#...',
-    '..##.#vv#.#...',
-    '.....#ii#.....',
-    '.....####.....',
-  ]);
-
   const shrineAltar = bakeMatrix([
     '.....######.....',
     '....#XXXXXX#....',
@@ -1446,6 +1430,17 @@ export function getSprites(): SpriteBank {
     '#AAAAAA#',
     '.#aaaa#.',
     '..####..',
+  ]);
+
+  const emberShard = bakeMatrix([
+    '...##...',
+    '..#YY#..',
+    '.#YWWY#.',
+    '#YYEEYY#',
+    '#YEEEEY#',
+    '.#EEeE#.',
+    '..#ee#..',
+    '...##...',
   ]);
 
   const xpGem = bakeMatrix([
@@ -2036,7 +2031,6 @@ export function getSprites(): SpriteBank {
     torchLit: [torchLit0, torchLit1],
     torchUnlit,
     brazier: [brazier0, brazier1],
-    merchantNpc,
     shrineAltar,
     bonePile,
     wallChain,
@@ -2050,6 +2044,7 @@ export function getSprites(): SpriteBank {
     heartHalf,
     heartEmpty,
     coin,
+    emberShard,
     xpGem,
     biomeFloorTiles,
     biomeWallTile,

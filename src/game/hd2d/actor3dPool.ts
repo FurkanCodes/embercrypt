@@ -63,6 +63,8 @@ export class Actor3DPool {
       'wand',
       'scattergun',
       'lance',
+      'blacksmith',
+      'merchant',
       'slime',
       'mini_slime',
       'skeleton',

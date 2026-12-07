@@ -15,6 +15,7 @@ import { readPlaytest } from './game/playtest';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W } from './game/rooms';
 import { FrameLimiter } from './game/frameLimiter';
+import { HubStationKind, isHubStation } from './game/hub';
 import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
 import { ScreenMode } from './game/types';
@@ -35,6 +36,7 @@ import {
   renderVictoryScreen,
 } from './ui/screens/runScreens';
 import { renderGearScreen } from './ui/screens/gearScreen';
+import { renderBlacksmithScreen, renderHubMerchantScreen, renderMissionGateScreen } from './ui/screens/hubScreens';
 import { ScreenContext } from './ui/screens/screenHelpers';
 import { renderSettingsScreen } from './ui/screens/settingsScreen';
 
@@ -68,11 +70,15 @@ let activeCleanups: Array<() => void> = [];
 let settingsOver: ScreenMode | null = null;
 /** The button that opened it, which gets the focus back. */
 let layerButton = 'btn-settings';
+let activeHubStation: HubStationKind | null = null;
 
 const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
 });
 engine.attachNet(net);
+engine.onLobbySync = () => {
+  if (activeHubStation === 'mission_gate') renderHubStation('mission_gate');
+};
 
 const screenCtx: ScreenContext = {
   engine,
@@ -130,6 +136,7 @@ function clearOverlay(): void {
 }
 
 function openSettings(): void {
+  activeHubStation = null;
   settingsOver = engine.mode;
   layerButton = 'btn-settings';
   let boost = getSettings().performanceBoost;
@@ -152,22 +159,46 @@ function openSettings(): void {
 }
 
 function openGear(): void {
+  activeHubStation = null;
   settingsOver = engine.mode;
   layerButton = 'btn-gear';
   clearOverlay();
   uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
 }
 
+function renderHubStation(kind: HubStationKind): void {
+  clearOverlay();
+  if (kind === 'hub_merchant') uiLayer.appendChild(renderHubMerchantScreen(screenCtx, closeSettings));
+  else if (kind === 'blacksmith') uiLayer.appendChild(renderBlacksmithScreen(screenCtx, closeSettings));
+  else if (kind === 'chest') uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
+  else if (kind === 'mission_gate') uiLayer.appendChild(renderMissionGateScreen(screenCtx, closeSettings));
+}
+
+function openHubStation(kind: HubStationKind): void {
+  engine.input.up = false;
+  engine.input.down = false;
+  engine.input.left = false;
+  engine.input.right = false;
+  engine.input.firing = false;
+  activeHubStation = kind;
+  settingsOver = engine.mode;
+  layerButton = '';
+  sound.uiConfirm();
+  renderHubStation(kind);
+}
+
 function closeSettings(): void {
+  activeHubStation = null;
   settingsOver = null;
   renderOverlay(engine.mode);
   // Queued after the title screen's own autofocus.
-  queueMicrotask(() => document.getElementById(layerButton)?.focus());
+  if (layerButton) queueMicrotask(() => document.getElementById(layerButton)?.focus());
 }
 
 function renderOverlay(mode: ScreenMode): void {
   // Same-screen refreshes (co-op sync) must not close settings; a real mode change does.
   if (settingsOver === mode) return;
+  activeHubStation = null;
   settingsOver = null;
   clearOverlay();
 
@@ -287,7 +318,11 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyE' && !e.repeat) {
     if (engine.mode === 'playing') {
-      engine.input.interactPressed = true;
+      if (engine.room?.roomType === 'hub' && engine.nearbyInteractable && isHubStation(engine.nearbyInteractable.kind)) {
+        openHubStation(engine.nearbyInteractable.kind);
+      } else {
+        engine.input.interactPressed = true;
+      }
     }
     return;
   }

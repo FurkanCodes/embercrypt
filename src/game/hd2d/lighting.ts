@@ -83,6 +83,8 @@ export class LightingRig {
   private readonly scratchTorches: Prop[] = [];
   private activeBiome: BiomeId | null = null;
   private pointLimit = MAX_POINT_LIGHTS;
+  private dirOffX = -85;
+  private dirOffZ = 90;
 
   constructor(private readonly scene: THREE.Scene) {
     this.ambient = new THREE.AmbientLight(0x887eb8, 0.42);
@@ -140,9 +142,46 @@ export class LightingRig {
   ): void {
     this.syncBiome(engine.room.biome);
 
+    const t = engine.time;
+    const mood = BIOME_MOOD[engine.room.biome];
+    const lp = engine.player;
+
+    // Nearest lit torches sorted toward camera focus (zero per-frame heap allocation)
+    const cx = engine.camX + CANVAS_W / 2;
+    const cz = engine.camY + CANVAS_H / 2;
+    this.scratchTorches.length = 0;
+    for (const pr of engine.props) {
+      if (pr.kind === 'torch' && pr.lit && isNearView(engine, pr.x, pr.y)) this.scratchTorches.push(pr);
+    }
+    this.scratchTorches.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
+
+    // Steer directional shadow angle smoothly toward nearby flames and player lantern + subtle breath.
+    let targetOffX = -85;
+    let targetOffZ = mood.dirZ;
+    if (lp && !lp.downed) {
+      targetOffX += Math.max(-52, Math.min(52, (lp.x - focusX) * 0.5));
+      targetOffZ += Math.max(-32, Math.min(32, (lp.y - focusZ) * 0.38));
+    }
+    const anchor = engine.pyrePillars[0] ?? this.scratchTorches[0];
+    if (anchor) {
+      const dx = anchor.x - focusX;
+      const dz = anchor.y - focusZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 4 && dist < 210) {
+        const w = (1 - dist / 210) * 0.35;
+        targetOffX += Math.max(-32, Math.min(32, dx * w));
+        targetOffZ += Math.max(-22, Math.min(22, dz * w));
+      }
+    }
+    targetOffX += Math.sin(t * 2.1) * 1.6;
+    targetOffZ += Math.cos(t * 1.9) * 1.2;
+    this.dirOffX += (targetOffX - this.dirOffX) * 0.1;
+    this.dirOffZ += (targetOffZ - this.dirOffZ) * 0.1;
+
     // Keep shadow frustum tightly centered around the visible arena.
     this.dir.target.position.set(focusX, 0, focusZ);
-    this.dir.position.set(focusX - 85, 190, focusZ + BIOME_MOOD[engine.room.biome].dirZ);
+    this.dir.position.set(focusX + this.dirOffX, 160, focusZ + this.dirOffZ);
+    this.dir.intensity = mood.dirIntensity * (1 + 0.025 * Math.sin(t * 5.5));
     this.dir.target.updateMatrixWorld();
 
     let idx = 0;
@@ -164,12 +203,11 @@ export class LightingRig {
       engine.mode === 'lobby';
 
     if (isMenu) {
-      const f = 1 + Math.sin(engine.time * 9) * 0.12;
-      pushPoint(WORLD_W / 2, 18, WORLD_H / 2, PALETTE.EMBER_BRIGHT, 130 * f, 260);
+      const f = 1 + Math.sin(t * 7.5) * 0.08;
+      pushPoint(WORLD_W / 2 + Math.sin(t * 4.2) * 0.8, 18 + Math.cos(t * 6.4) * 0.6, WORLD_H / 2 + Math.cos(t * 3.7) * 0.8, PALETTE.EMBER_BRIGHT, 130 * f, 260);
     }
 
     // Active local player lantern light
-    const lp = engine.player;
     if (lp && !lp.downed) {
       const radius = 155 * lp.stats.lightRadiusMult;
       const col = lp.burnoutTimer > 0
@@ -178,7 +216,15 @@ export class LightingRig {
           ? PALETTE.EMBER_BRIGHT
           : '#ffaa58';
       const boost = lp.inOverdrive ? 125 : 92;
-      pushPoint(lp.x, 18, lp.y, col, boost, radius);
+      const sway = 0.96 + 0.04 * Math.sin(t * 6.5);
+      pushPoint(
+        lp.x + Math.sin(t * 4.4) * 0.6,
+        18 + Math.cos(t * 6.1) * 0.6,
+        lp.y + Math.cos(t * 3.9) * 0.6,
+        col,
+        boost * sway,
+        radius
+      );
     }
 
     // Active VFX dynamic lights
@@ -208,26 +254,31 @@ export class LightingRig {
       pushPoint(ring.x, 18, ring.y, ring.color, 135 * a, ring.maxRadius * 1.7);
     }
 
-    // Nearest lit torches sorted toward camera focus (zero per-frame heap allocation)
-    const cx = engine.camX + CANVAS_W / 2;
-    const cz = engine.camY + CANVAS_H / 2;
-    this.scratchTorches.length = 0;
-    for (const pr of engine.props) {
-      if (pr.kind === 'torch' && pr.lit && isNearView(engine, pr.x, pr.y)) this.scratchTorches.push(pr);
-    }
-    this.scratchTorches.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
-
     for (const torch of this.scratchTorches) {
       if (idx >= this.pointLimit - 1) break;
-      const flicker = 0.88 + 0.14 * Math.sin(engine.time * 11 + torch.id * 3);
-      pushPoint(torch.x, 18, torch.y, PALETTE.EMBER, 82 * flicker, 145);
+      const flicker = 0.9 + 0.08 * Math.sin(t * 7.5 + torch.id * 3) + 0.04 * Math.sin(t * 16 + torch.id * 7);
+      pushPoint(
+        torch.x + Math.sin(t * 5.2 + torch.id * 2.1) * 0.9,
+        18 + Math.cos(t * 7.4 + torch.id * 1.7) * 0.8,
+        torch.y + Math.cos(t * 4.6 + torch.id * 3.3) * 0.9,
+        PALETTE.EMBER,
+        82 * flicker,
+        145
+      );
     }
 
     // Candles and other fixed lights take the slots that remain, nearest first
+    const slowGlow = engine.room.biome === 'catacombs';
     biomeSpots.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
     for (const spot of biomeSpots) {
       if (idx >= this.pointLimit) break;
-      pushPoint(spot.x, 10, spot.y, spot.color, 48, spot.r * 3.2);
+      const phase = spot.x * 0.13 + spot.y * 0.07;
+      const flicker = slowGlow
+        ? 0.9 + 0.1 * Math.sin(t * 1.6 + phase)
+        : 0.92 + 0.08 * Math.sin(t * 6.5 + phase);
+      const wx = slowGlow ? 0 : Math.sin(t * 4.8 + phase) * 0.5;
+      const wz = slowGlow ? 0 : Math.cos(t * 4.1 + phase * 1.3) * 0.5;
+      pushPoint(spot.x + wx, 10, spot.y + wz, spot.color, 48 * flicker, spot.r * 3.2);
     }
 
     // Boss aura light

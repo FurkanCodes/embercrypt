@@ -37,8 +37,12 @@ const COMMON: Record<PropKind, [label: string, made: string]> = {
   barrel: ['Barrel', '3D shape'],
   urn: ['Urn', '3D shape'],
   shrine: ['Shrine', '3D shape'],
+  chest: ['Stash Chest', '3D shape'],
+  mission_gate: ['Mission Gate', '3D shape'],
+  blacksmith: ['Blacksmith Forge', '3D shape + NPC'],
+  hub_merchant: ['Merchant Stall', '3D shape + NPC'],
   torch: ['Torch', 'flat sprite'],
-  merchant: ['Merchant', 'flat sprite'],
+  merchant: ['Merchant', '3D character'],
 };
 const isCommon = (id: string): id is PropKind => id in COMMON;
 
@@ -91,7 +95,8 @@ function layOut(ids: string[]): { room: CraftedRoom; width: number; depth: numbe
   const rows = Array.from({ length: ROOM_ROWS }, (_, r) =>
     Array.from({ length: ROOM_COLS }, (_, c) => (r === 0 || r === ROOM_ROWS - 1 || c === 0 || c === ROOM_COLS - 1 ? '#' : '.'))
   );
-  const tilesOf = (id: string) => (isCommon(id) ? 1 : SCENERY[id as SceneryKind].tiles);
+  const tilesOf = (id: string) =>
+    id === 'mission_gate' ? 3 : id === 'blacksmith' || id === 'hub_merchant' ? 2 : isCommon(id) ? 1 : SCENERY[id as SceneryKind].tiles;
   const wrap = (budget: number) => {
     const wrapped: string[][] = [[]];
     let used = 0;
@@ -258,12 +263,21 @@ class EmbercryptPropStage implements PropStage {
     this.shadows.beginFrame();
     this.heroes.beginFrame();
     for (const prop of this.roomProps) {
-      if (prop.kind === 'torch' || prop.kind === 'merchant') {
-        const key = prop.kind === 'torch' ? `torch_lit_${Math.floor(time * 8) % 2}` : prop.kind;
-        const spec = this.rigBank.getProp(key);
+      if (prop.kind === 'torch') {
+        const spec = this.rigBank.getProp(`torch_lit_${Math.floor(time * 8) % 2}`);
         if (spec) this.billboards.acquire({ ...spec, x: prop.x, z: prop.y });
+      } else if (prop.kind === 'merchant') {
+        this.shadows.add(prop.x, prop.y, 18);
+        this.heroes.acquire({ actorId: 'merchant', clipName: 'idle', clipTime: time, time, x: prop.x, z: prop.y, facing: -1 });
       } else {
         this.solids.add(prop.kind, prop.x, prop.y);
+        if (prop.kind === 'blacksmith') {
+          this.shadows.add(prop.x + 19, prop.y + 3, 18);
+          this.heroes.acquire({ actorId: 'blacksmith', clipName: 'idle', clipTime: time, time, x: prop.x + 19, z: prop.y + 3, facing: -1 });
+        } else if (prop.kind === 'hub_merchant') {
+          this.shadows.add(prop.x - 14, prop.y + 4, 18);
+          this.heroes.acquire({ actorId: 'merchant', clipName: 'idle', clipTime: time, time, x: prop.x - 14, z: prop.y + 4, facing: -1 });
+        }
       }
     }
     if (this.hero) {

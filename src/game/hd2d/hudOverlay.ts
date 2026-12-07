@@ -6,6 +6,7 @@ import { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
+import { getWallet } from '../stash';
 import { getUpgradeById } from '../upgrades';
 import { isNearView } from '../engine/helpers';
 import { AreaMap } from './areaMap';
@@ -195,11 +196,35 @@ export class HudOverlay3D {
       }
     });
 
+    if (engine.room.roomType === 'hub') {
+      const labels: Partial<Record<string, { text: string; lift: number }>> = {
+        mission_gate: { text: 'MISSION GATE', lift: 34 },
+        blacksmith: { text: 'BLACKSMITH', lift: 34 },
+        hub_merchant: { text: 'MERCHANT', lift: 32 },
+        chest: { text: 'STASH', lift: 22 },
+      };
+      for (const prop of engine.props) {
+        const entry = labels[prop.kind];
+        if (!entry) continue;
+        const pos = this.projectToLogical(prop.x, entry.lift, prop.y, camera);
+        this.drawOutlinedText(ctx, entry.text, pos.x, pos.y, 6, prop.kind === 'mission_gate' ? PALETTE.CYAN : PALETTE.GOLD);
+      }
+    }
+
     if (engine.nearbyInteractable) {
       const pr = engine.nearbyInteractable;
-      const pos = this.projectToLogical(pr.x, 24, pr.y, camera);
-      const prompt = pr.kind === 'merchant' ? '[E] TRADE' : '[E] COMMUNE';
-      drawChamferPlate(ctx, pos.x - 28, pos.y - 7, 56, 13, 3, PALETTE.EMBER_BRIGHT);
+      const lift = pr.kind === 'mission_gate' ? 24 : pr.kind === 'blacksmith' || pr.kind === 'hub_merchant' ? 28 : 24;
+      const pos = this.projectToLogical(pr.x, lift, pr.y, camera);
+      const promptMap: Partial<Record<string, string>> = {
+        merchant: '[E] TRADE',
+        hub_merchant: '[E] MERCHANT',
+        blacksmith: '[E] BLACKSMITH',
+        chest: '[E] STASH & GEAR',
+        mission_gate: '[E] MISSION GATE',
+      };
+      const prompt = promptMap[pr.kind] ?? '[E] COMMUNE';
+      const w = Math.max(56, prompt.length * 4.4 + 12);
+      drawChamferPlate(ctx, pos.x - w / 2, pos.y - 7, w, 13, 3, PALETTE.EMBER_BRIGHT);
       this.drawOutlinedText(ctx, prompt, pos.x, pos.y, 6.5, PALETTE.EMBER_BRIGHT);
     }
 
@@ -286,12 +311,18 @@ export class HudOverlay3D {
       const roomTag = engine.role !== 'solo' && engine.roomCode ? `${engine.roomCode} · ` : '';
 
       // Top-center chamfered encounter header (Guildrun Image 1/5 bar)
-      const hdrW = 216;
+      const inHub = engine.room.roomType === 'hub';
+      const hdrW = inHub ? 236 : 244;
       const hdrH = 18;
       const hdrX = (this.viewW - hdrW) / 2;
       const hdrY = 4;
       drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
-      const hdrText = `${roomTag}${p.gold}G   ·   ${describeGoal(engine) ?? (engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`)}   ·   ${p.score} PTS   ·   ${timeStr}`;
+      const hdrText = inHub
+        ? (() => {
+            const wallet = getWallet();
+            return `${roomTag}SANCTUARY HUB   ·   ${wallet.gold}G   ·   ${wallet.shards} SHARDS`;
+          })()
+        : `${roomTag}${p.gold}G · ${p.shards}✦   ·   ${describeGoal(engine) ?? (engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`)}   ·   ${p.score} PTS   ·   ${timeStr}`;
       this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip

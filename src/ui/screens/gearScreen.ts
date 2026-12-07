@@ -2,7 +2,7 @@ import { GearSlot, GEAR_SLOTS, ITEMS, MAX_RANK, RANK_DAMAGE } from '../../game/g
 import { gearFor, itemRank } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
-import { appendSectionHeader, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
+import { appendSectionHeader, buildCompactHeroSwitcher, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
 
 const SLOT_NAMES: Record<GearSlot, string> = { weapon: 'Weapon', armour: 'Armour', charm: 'Charm' };
 
@@ -50,17 +50,25 @@ function buildCard({ sound }: ScreenContext, card: Card): HTMLButtonElement {
 /** A layer over the current screen, like settings, so it works in the lobby and after a mission. */
 export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLElement {
   const { engine, sprites, sound } = ctx;
-  const hero = engine.selectedWeapon;
+  const inHub = engine.room?.roomType === 'hub';
   const panel = createEmberPanel({ className: 'overlay--gear' });
 
   const draw = (focusId?: string): void => {
+    const hero = engine.selectedWeapon;
     panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((el) => el.remove());
     const gear = gearFor(hero);
     const bonus = Math.round(gear.power * RANK_DAMAGE * 1000) / 10;
-    appendSectionHeader(panel, 'Gear', {
+    appendSectionHeader(panel, inHub ? 'Stash & Gear' : 'Gear', {
       kicker: WEAPONS[hero].heroName,
       sub: `Champions and bosses drop items. Finding one again raises its rank${bonus > 0 ? `: +${bonus}% damage so far.` : ' and your damage.'}`,
     });
+    if (inHub) {
+      const switcher = buildCompactHeroSwitcher(ctx);
+      switcher.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement).closest('button')) queueMicrotask(() => draw());
+      });
+      panel.appendChild(switcher);
+    }
     const wearAndDraw = (slot: GearSlot, id: string | undefined, cardId: string): void => {
       engine.wearItem(slot, id);
       draw(`gear-${cardId}`);

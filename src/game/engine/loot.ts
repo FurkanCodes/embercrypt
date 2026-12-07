@@ -49,6 +49,7 @@ const TOMB_COINS = 3;
 /** The prize at the end of an area's side path. */
 export function plunderTomb(host: EngineHost, tomb: Scenery): void {
   for (let i = 0; i < TOMB_COINS; i++) host.spawnPickup('gold', tomb.x, tomb.y + 8, TOMB_GOLD);
+  host.spawnPickup('shard', tomb.x, tomb.y + 8, 2);
   host.spawnPickup('heart', tomb.x, tomb.y + 8, 2);
   if (Math.random() < TOMB_FIND) dropFinds(host, 1);
   openRelicDraft(host, 'TREASURE FOUND · CLAIM A RELIC', false);

@@ -391,6 +391,9 @@ export function buildThemedRoom(
     },
     update(time) {
       rippleMap.offset.x = (Math.floor(time * 5) % ripples.frames) / ripples.frames;
+      glowMaterial.opacity = art.slowGlow
+        ? 0.9 + 0.1 * Math.sin(time * 1.6)
+        : 0.92 + 0.08 * Math.sin(time * 6.5);
       if (!flames) return;
       flames.emissiveIntensity = art.slowGlow
         ? 1.15 + 0.25 * Math.sin(time * 1.6)

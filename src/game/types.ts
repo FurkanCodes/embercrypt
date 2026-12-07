@@ -20,7 +20,7 @@ export const PLAYER_ACCENTS = ['#ff7b29', '#4deeea', '#52e07c', '#a78bfa'] as co
 
 export type WeaponId = 'wand' | 'scattergun' | 'lance';
 export type BiomeId = 'crypt' | 'catacombs' | 'sanctum';
-export type RoomType = 'combat' | 'merchant' | 'shrine' | 'cursed' | 'boss';
+export type RoomType = 'combat' | 'merchant' | 'shrine' | 'cursed' | 'boss' | 'hub';
 export type BossVariant = 'warden' | 'shade' | 'seraph';
 export type TileKind = 'floor' | 'wall' | 'pillar' | 'chasm' | 'bridge' | 'spike' | 'lava_vent' | 'block';
 export type HazardState = 'idle' | 'telegraph' | 'active';
@@ -152,6 +152,7 @@ export interface Player {
   xpToNext: number;
   level: number;
   gold: number;
+  shards: number;
   kills: number;
   vampiricCounter: number;
   score: number;
@@ -483,7 +484,7 @@ export interface BossIntroState {
   bossY: number;
 }
 
-export type PickupKind = 'xp' | 'gold' | 'heart';
+export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard';
 
 export interface Pickup {
   id: number;
@@ -497,7 +498,7 @@ export interface Pickup {
   life: number;
 }
 
-export type PropKind = 'urn' | 'crate' | 'barrel' | 'torch' | 'merchant' | 'shrine';
+export type PropKind = 'urn' | 'crate' | 'barrel' | 'torch' | 'merchant' | 'shrine' | 'hub_merchant' | 'blacksmith' | 'chest' | 'mission_gate';
 
 export interface Prop {
   id: number;

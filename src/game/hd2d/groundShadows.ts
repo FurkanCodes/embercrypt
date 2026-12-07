@@ -54,9 +54,9 @@ export class GroundShadows {
     this.mesh.count = 0;
   }
 
-  public add(x: number, z: number, width: number): void {
+  public add(x: number, z: number, width: number, offsetX = 0, offsetZ = 0): void {
     if (this.mesh.count >= CAPACITY) return;
-    MATRIX.makeScale(width, 1, width * DEPTH_RATIO).setPosition(x, 0.6, z + 1);
+    MATRIX.makeScale(width, 1, width * DEPTH_RATIO).setPosition(x + offsetX, 0.6, z + 1 + offsetZ);
     this.mesh.setMatrixAt(this.mesh.count++, MATRIX);
   }
 

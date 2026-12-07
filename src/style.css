@@ -1293,3 +1293,42 @@ body {
     justify-self: start;
   }
 }
+
+/* --- Hub Stations --- */
+.wallet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.wallet-pill {
+  padding: 5px 12px;
+  border: 1px solid var(--ec-iron-500);
+  background: rgba(16, 13, 26, 0.9);
+  font-family: var(--ec-font-display);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.wallet-pill--gold {
+  color: var(--gold);
+  border-color: rgba(247, 201, 72, 0.45);
+}
+
+.wallet-pill--shard {
+  color: var(--ember-bright);
+  border-color: rgba(255, 130, 46, 0.5);
+}
+
+.hub-forge-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.hub-station-actions {
+  margin-top: 8px;
+}

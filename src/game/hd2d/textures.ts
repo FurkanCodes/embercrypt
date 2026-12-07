@@ -102,19 +102,28 @@ export class ThreeTextureCache {
   }
 
   private buildGlowTexture(): THREE.CanvasTexture {
+    const size = 32;
     const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
+    c.width = size;
+    c.height = size;
     const g = c.getContext('2d')!;
-    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.35, 'rgba(255,255,255,0.48)');
-    grad.addColorStop(0.7, 'rgba(255,255,255,0.12)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
+    const steps = 6;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (x + 0.5 - size / 2) / (size / 2);
+        const dy = (y + 0.5 - size / 2) / (size / 2);
+        const level = Math.max(0, 1 - Math.hypot(dx, dy));
+        const shown = Math.floor(level * steps + ((x + y) % 2) * 0.5) / steps;
+        if (shown <= 0) continue;
+        g.fillStyle = `rgba(255,255,255,${Math.min(1, shown)})`;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
 
     const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     this.allOwned.push(tex);

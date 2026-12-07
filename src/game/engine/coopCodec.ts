@@ -22,7 +22,7 @@ export function isNearPlayer(room: RoomState, p: Vec2, at: Vec2): boolean {
 
 const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade'];
 const STATES: EnemyState[] = ['spawning', 'chase', 'windup', 'attack', 'recover'];
-const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart'];
+const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'shard'];
 const STYLES: (ProjectileStyle | undefined)[] = [
   undefined,
   'wand',
@@ -276,6 +276,7 @@ const HERO_NUMBERS = {
   burnoutTimer: 50,
   recoilTimer: 100,
   gold: 1,
+  shards: 1,
   kills: 1,
   score: 1,
   reviveProgress: 100,

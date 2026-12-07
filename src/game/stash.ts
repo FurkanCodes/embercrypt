@@ -10,6 +10,10 @@ interface Stash {
   /** Item id to rank, from 1 to MAX_RANK. */
   items: Record<string, number>;
   worn: Partial<Record<WeaponId, Partial<Record<GearSlot, string>>>>;
+  gold: number;
+  shards: number;
+  /** Persisted Hub Merchant stock of item ids. */
+  stock: string[];
 }
 
 /** One item found in a mission. */
@@ -22,16 +26,29 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 1;
+const VERSION = 2;
+
+/** Blacksmith rank-up costs indexed by current rank (1..4). */
+export const UPGRADE_COSTS: Record<number, { gold: number; shards: number }> = {
+  1: { gold: 40, shards: 4 },
+  2: { gold: 80, shards: 8 },
+  3: { gold: 140, shards: 14 },
+  4: { gold: 220, shards: 22 },
+};
+
+export const FORGE_MYSTERY_COST = { gold: 60, shards: 10 };
+export const SHARD_BUNDLE = { shards: 5, gold: 45 };
+export const MERCHANT_REFRESH_COST = 25;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const nonNegInt = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 
 /** Used when the browser won't store anything, so items last at least until the page closes. */
 let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {} };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, gold: 0, shards: 0, stock: [] };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -49,7 +66,15 @@ function read(): Stash {
       const set = isRecord(saved.worn) ? saved.worn[hero] : undefined;
       if (isRecord(set)) worn[hero] = set;
     }
-    return { version: typeof saved.version === 'number' ? saved.version : VERSION, items, worn };
+    const stock = Array.isArray(saved.stock) ? saved.stock.filter((s): s is string => typeof s === 'string') : [];
+    return {
+      version: typeof saved.version === 'number' ? saved.version : VERSION,
+      items,
+      worn,
+      gold: nonNegInt(saved.gold),
+      shards: nonNegInt(saved.shards),
+      stock,
+    };
   } catch {
     // Keep what can't be read, so it isn't overwritten and gone for good.
     try {
@@ -68,14 +93,44 @@ function write(stash: Stash): void {
     return;
   }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stash));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stash, version: VERSION }));
   } catch {
     unsaved = stash;
   }
 }
 
+export function getWallet(): { gold: number; shards: number } {
+  const { gold, shards } = read();
+  return { gold, shards };
+}
+
+export function bankLoot(gold: number, shards: number): void {
+  const addGold = Math.max(0, Math.floor(gold));
+  const addShards = Math.max(0, Math.floor(shards));
+  if (addGold === 0 && addShards === 0) return;
+  const stash = read();
+  stash.gold += addGold;
+  stash.shards += addShards;
+  write(stash);
+}
+
+export function upgradeCost(currentRank: number): { gold: number; shards: number } {
+  return UPGRADE_COSTS[currentRank] ?? UPGRADE_COSTS[4];
+}
+
 export function itemRank(id: string): number {
   return read().items[id] ?? 0;
+}
+
+function grantToStash(stash: Stash, item: ItemDef, hero: WeaponId): number {
+  const rank = (stash.items[item.id] ?? 0) + 1;
+  stash.items[item.id] = rank;
+  // Nothing there yet, so it goes straight on. Weapons change how you play, so those are the player's choice.
+  const worn = stash.worn[hero]?.[item.slot];
+  if (item.slot !== 'weapon' && (worn === undefined || !stash.items[worn])) {
+    stash.worn[hero] = { ...stash.worn[hero], [item.slot]: item.id };
+  }
+  return rank;
 }
 
 export function gearFor(hero: WeaponId): Gear {
@@ -112,13 +167,134 @@ export function findItem(hero: WeaponId, already: Find[]): Find | null {
   let roll = Math.random() * pool.reduce((sum, item) => sum + weight(item), 0);
   const item = pool.find((it) => (roll -= weight(it)) < 0) ?? pool[0];
   if (!item) return null;
-  const rank = rankOf(item) + 1;
-  stash.items[item.id] = rank;
-  // Nothing there yet, so it goes straight on. Weapons change how you play, so those are the player's choice.
-  const worn = stash.worn[hero]?.[item.slot];
-  if (item.slot !== 'weapon' && (worn === undefined || !stash.items[worn])) stash.worn[hero] = { ...stash.worn[hero], [item.slot]: item.id };
+  const rank = grantToStash(stash, item, hero);
   write(stash);
   return { item, rank };
+}
+
+/** Upgrades an owned item by 1 rank if affordable. */
+export function forgeUpgrade(id: string): { ok: boolean; rank: number } {
+  const stash = read();
+  const rank = stash.items[id] ?? 0;
+  if (rank < 1 || rank >= MAX_RANK || !getItem(id)) return { ok: false, rank };
+  const cost = upgradeCost(rank);
+  if (stash.gold < cost.gold || stash.shards < cost.shards) return { ok: false, rank };
+  stash.gold -= cost.gold;
+  stash.shards -= cost.shards;
+  stash.items[id] = rank + 1;
+  write(stash);
+  return { ok: true, rank: rank + 1 };
+}
+
+/** Forges a random unowned item (or rank-up) for `hero` using gold and shards. */
+export function forgeMystery(hero: WeaponId): Find | null {
+  const stash = read();
+  if (stash.gold < FORGE_MYSTERY_COST.gold || stash.shards < FORGE_MYSTERY_COST.shards) return null;
+  const rankOf = (item: ItemDef) => stash.items[item.id] ?? 0;
+  const unowned = ITEMS.filter((item) => canWear(item, item.slot, hero) && rankOf(item) === 0);
+  const upgradable = ITEMS.filter((item) => canWear(item, item.slot, hero) && rankOf(item) < MAX_RANK);
+  const pool = unowned.length > 0 ? unowned : upgradable;
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  if (!item) return null;
+  stash.gold -= FORGE_MYSTERY_COST.gold;
+  stash.shards -= FORGE_MYSTERY_COST.shards;
+  const rank = grantToStash(stash, item, hero);
+  write(stash);
+  return { item, rank };
+}
+
+export function merchantPrice(id: string): number {
+  const item = getItem(id);
+  if (!item) return 65;
+  if (itemRank(id) > 0) return 50;
+  return item.slot === 'weapon' ? 75 : 65;
+}
+
+function pickStockFor(stash: Stash, hero: WeaponId, exclude: Set<string>): ItemDef | undefined {
+  const rankOf = (item: ItemDef) => stash.items[item.id] ?? 0;
+  const usable = ITEMS.filter((item) => canWear(item, item.slot, hero) && rankOf(item) < MAX_RANK && !exclude.has(item.id));
+  const unowned = usable.filter((item) => rankOf(item) === 0);
+  const pool = unowned.length > 0 ? unowned : usable;
+  if (pool.length === 0) return undefined;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** Returns up to 3 usable items for `hero`, filling missing or maxed slots and persisting stock. */
+export function getHubMerchantStock(hero: WeaponId): ItemDef[] {
+  const stash = read();
+  const valid: ItemDef[] = [];
+  const seen = new Set<string>();
+  for (const id of stash.stock) {
+    const item = getItem(id);
+    if (!item || seen.has(id) || !canWear(item, item.slot, hero) || (stash.items[id] ?? 0) >= MAX_RANK) continue;
+    valid.push(item);
+    seen.add(id);
+    if (valid.length >= 3) break;
+  }
+  let changed = valid.length !== stash.stock.length;
+  while (valid.length < 3) {
+    const picked = pickStockFor(stash, hero, seen);
+    if (!picked) break;
+    valid.push(picked);
+    seen.add(picked.id);
+    changed = true;
+  }
+  if (changed) {
+    stash.stock = valid.map((it) => it.id);
+    write(stash);
+  }
+  return valid;
+}
+
+/** Clears the Hub Merchant's stock (e.g. after returning from a mission). */
+export function refreshMerchantStock(): void {
+  const stash = read();
+  if (stash.stock.length === 0) return;
+  stash.stock = [];
+  write(stash);
+}
+
+/** Pays gold to reroll the Hub Merchant's stock for `hero`. */
+export function rerollMerchantStock(hero: WeaponId): boolean {
+  const stash = read();
+  if (stash.gold < MERCHANT_REFRESH_COST) return false;
+  stash.gold -= MERCHANT_REFRESH_COST;
+  const next: ItemDef[] = [];
+  const seen = new Set<string>();
+  while (next.length < 3) {
+    const picked = pickStockFor(stash, hero, seen);
+    if (!picked) break;
+    next.push(picked);
+    seen.add(picked.id);
+  }
+  stash.stock = next.map((it) => it.id);
+  write(stash);
+  return true;
+}
+
+/** Buys an item from the Hub Merchant stock with gold. */
+export function buyHubMerchantItem(id: string, hero: WeaponId): Find | null {
+  const stash = read();
+  if (!stash.stock.includes(id)) return null;
+  const item = getItem(id);
+  if (!item || !canWear(item, item.slot, hero) || (stash.items[id] ?? 0) >= MAX_RANK) return null;
+  const price = (stash.items[id] ?? 0) > 0 ? 50 : item.slot === 'weapon' ? 75 : 65;
+  if (stash.gold < price) return null;
+  stash.gold -= price;
+  stash.stock = stash.stock.filter((s) => s !== id);
+  const rank = grantToStash(stash, item, hero);
+  write(stash);
+  return { item, rank };
+}
+
+/** Buys a bundle of Ember Shards for gold. */
+export function buyShardBundle(): boolean {
+  const stash = read();
+  if (stash.gold < SHARD_BUNDLE.gold) return false;
+  stash.gold -= SHARD_BUNDLE.gold;
+  stash.shards += SHARD_BUNDLE.shards;
+  write(stash);
+  return true;
 }
 
 /** A failed mission costs half of what was found in it, rounded down. Marks those as lost. */

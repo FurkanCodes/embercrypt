@@ -2,6 +2,7 @@ import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
 import type { GearSlot } from '../gear';
+import { generateHubRoom, HUB_SPAWN } from '../hub';
 import { Mission, missionName } from '../missions';
 import { updateMission } from './missionRun';
 import { PALETTE } from '../palette';
@@ -48,7 +49,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { Find, findItem, gearFor, loseHalf, wear } from '../stash';
+import { bankLoot, Find, findItem, gearFor, loseHalf, refreshMerchantStock, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -88,6 +89,7 @@ import {
   defaultInput,
   loadRecordsFromStorage,
   isNearView,
+  refreshHubPlayer,
   saveRecordsToStorage,
   xpForLevel,
 } from './helpers';
@@ -205,6 +207,9 @@ export class GameEngine implements EngineHost {
   private findsTaken = 0;
   /** False once the mission is won or lost, when nothing more can be lost. */
   private findsAtRisk = false;
+  public lastBanked = { gold: 0, shards: 0 };
+  private bankedGold = 0;
+  private bankedShards = 0;
 
   private hitStopRest = 0;
   private inHitStop = false;
@@ -220,6 +225,7 @@ export class GameEngine implements EngineHost {
   public readonly input: InputState = defaultInput();
 
   public onModeChange?: (mode: ScreenMode) => void;
+  public onLobbySync?: () => void;
   public net?: NetClient;
   public screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
 
@@ -270,9 +276,11 @@ export class GameEngine implements EngineHost {
     if (next === 'victory') {
       this.takeFinds();
       this.findsAtRisk = false;
+      this.bankRunLoot();
     } else if (next === 'gameover') {
       this.takeFinds();
       this.forfeitFinds();
+      this.bankRunLoot();
     } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
       // A new run, or on into the endless floors: what was won is safe.
       this.startFinds();
@@ -302,7 +310,7 @@ export class GameEngine implements EngineHost {
       this.mode === 'shrine'
     ) {
       if (this.room.isBossRoom) track = 'boss';
-      else if (this.room.roomType === 'merchant' || this.room.roomType === 'shrine')
+      else if (this.room.roomType === 'merchant' || this.room.roomType === 'shrine' || this.room.roomType === 'hub')
         track = 'merchant';
       else track = this.room.biome;
     }
@@ -392,10 +400,38 @@ export class GameEngine implements EngineHost {
     this.findCardTimer = FIND_CARD_SEC;
   }
 
-  /** Changes what the chosen hero wears from the next mission on. */
+  /** Banks mission gold and Ember Shards to the local stash once per amount earned. */
+  private bankRunLoot(): void {
+    if (this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
+    const gold = Math.max(0, this.player.gold - this.bankedGold);
+    const shards = Math.max(0, this.player.shards - this.bankedShards);
+    this.bankedGold += gold;
+    this.bankedShards += shards;
+    this.lastBanked = { gold, shards };
+    bankLoot(gold, shards);
+    refreshMerchantStock();
+  }
+
+  /** Changes what the chosen hero wears from the next mission on, or right away in the hub. */
   public wearItem(slot: GearSlot, id: string | undefined): void {
     wear(this.selectedWeapon, slot, id);
+    this.syncHubGear();
+  }
+
+  /** Applies current stash gear and weapon changes live when standing in the hub. */
+  public syncHubGear(): void {
     this.shareHero();
+    if (this.room?.roomType !== 'hub' || this.role === 'guest') return;
+    const localGear = gearFor(this.selectedWeapon);
+    const power =
+      this.role === 'host' && this.lobbyMembers.length > 0
+        ? Math.max(localGear.power, ...this.lobbyMembers.map((m) => m.gear.power))
+        : localGear.power;
+    refreshHubPlayer(this.player, this.selectedWeapon, { ...localGear, power }, this.selectedAscension);
+    for (const pl of this.players) {
+      if (pl !== this.player) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, this.selectedAscension);
+    }
+    this.pushSnapshotNow();
   }
 
   /** Tells the party about our hero and gear. */
@@ -409,6 +445,9 @@ export class GameEngine implements EngineHost {
     if (this.mode === 'title' || this.mode === 'heroes' || this.mode === 'coop') {
       this.player.weaponId = weaponId;
       this.onModeChange?.(this.mode);
+    } else if (this.room?.roomType === 'hub') {
+      this.syncHubGear();
+      this.onLobbySync?.();
     } else if (this.mode === 'lobby') {
       this.shareHero();
     }
@@ -418,6 +457,9 @@ export class GameEngine implements EngineHost {
     this.selectedAscension = clamp(level, 0, this.records.unlockedAscension);
     if (this.mode === 'title' || this.mode === 'heroes') {
       this.onModeChange?.(this.mode);
+    } else if (this.room?.roomType === 'hub') {
+      if (this.role === 'host') this.shareHero();
+      this.onLobbySync?.();
     } else if (this.mode === 'lobby' && this.role === 'host') {
       this.shareHero();
     }
@@ -425,8 +467,14 @@ export class GameEngine implements EngineHost {
 
   public setMission(mission: Mission): void {
     this.selectedMission = mission;
-    if (this.mode === 'lobby') this.net?.updateMission(mission);
-    else this.onModeChange?.(this.mode);
+    if (this.mode === 'lobby' || (this.room?.roomType === 'hub' && this.role === 'host')) {
+      this.net?.updateMission(mission);
+      this.onLobbySync?.();
+    } else if (this.room?.roomType === 'hub') {
+      this.onLobbySync?.();
+    } else {
+      this.onModeChange?.(this.mode);
+    }
   }
 
   /** The long run of three floors, which rooms tested from the Level Designer also follow. */
@@ -487,10 +535,10 @@ export class GameEngine implements EngineHost {
 
   public startNewRun(): void {
     this.sound.unlock();
-    if (this.role === 'host' && this.lobbyMembers.length > 0) {
+    if (this.role === 'host' && this.lobbyMembers.length > 0 && this.net) {
       this.forfeitFinds();
       this.shareHero();
-      this.startCoopRun(this.lobbyMembers, this.selectedAscension);
+      this.net.startRun();
       return;
     }
     if (this.role === 'guest') {
@@ -514,15 +562,37 @@ export class GameEngine implements EngineHost {
     return this.isDescent() ? 1 : this.selectedMission.place;
   }
 
-  /** Ends the run to pick another mission. In co-op the party stays together. */
+  /** Ends the run and returns solo or the whole co-op party to the walkable Sanctuary Hub. */
   public chooseMission(): void {
     if (this.role === 'guest') return;
-    if (this.role === 'host') {
-      this.net?.reopenLobbyScreen();
+    this.enterHub();
+  }
+
+  /** Enters the walkable Sanctuary Hub (solo or shared in co-op). */
+  public enterHub(): void {
+    if (this.role === 'guest') return;
+    this.sound.unlock();
+    this.forfeitFinds();
+    if (this.role === 'host') this.net?.returnToHub();
+    if (this.role === 'host' && this.lobbyMembers.length > 0) {
+      const power = Math.max(0, ...this.lobbyMembers.map((m) => m.gear.power));
+      this.players = this.lobbyMembers.map((m) =>
+        createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, this.selectedAscension, { ...m.gear, power })
+      );
+      this.knownGuests.clear();
     } else {
-      this.returnToTitle();
-      this.setMode('missions');
+      this.role = 'solo';
+      this.localPlayerId = 'p1';
+      this.players = [
+        createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
+      ];
     }
+    this.resetRunState();
+    this.findsAtRisk = false;
+    this.enterRoom(generateHubRoom(), 1, false);
+    this.showBanner('SANCTUARY HUB', 1.8);
+    this.setMode('playing');
+    this.pushSnapshotNow();
   }
 
   /** Back in the lobby with everyone still connected. */
@@ -579,6 +649,9 @@ export class GameEngine implements EngineHost {
     this.forfeitFinds();
     this.startFinds();
     this.findsTaken = 0;
+    this.bankedGold = 0;
+    this.bankedShards = 0;
+    this.lastBanked = { gold: 0, shards: 0 };
     this.partyLevel = 1;
     this.partyXp = 0;
     this.partyXpToNext = xpForLevel(1, this.players.length, this.isDescent() ? undefined : this.selectedMission.kind);
@@ -773,10 +846,11 @@ export class GameEngine implements EngineHost {
     this.doorVoteTimers = [0, 0];
 
     const count = this.players.length;
+    const origin = this.room.roomType === 'hub' ? HUB_SPAWN : this.room.area?.start;
     this.players.forEach((p, idx) => {
       const sp = isTitlePreview
         ? { x: WORLD_W / 2, y: WORLD_H / 2 + 44 }
-        : getSpawnPosForSlot(idx, count, this.room.area?.start);
+        : getSpawnPosForSlot(idx, count, origin);
       p.x = sp.x;
       p.y = sp.y;
       p.lastSafeX = sp.x;
@@ -889,8 +963,10 @@ export class GameEngine implements EngineHost {
 
     this.syncLocalInputToPlayer(this.players[0]);
 
-    for (const p of this.players) {
-      p.runTime += dt;
+    if (this.room.roomType !== 'hub') {
+      for (const p of this.players) {
+        p.runTime += dt;
+      }
     }
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -953,8 +1029,10 @@ export class GameEngine implements EngineHost {
     updateProjectiles(this, dt);
     updatePickups(this, dt);
     updateVfx(this, dt, true);
-    if (updateMission(this, dt)) this.winRun();
-    this.checkRoomClearAndDoors(dt);
+    if (this.room.roomType !== 'hub') {
+      if (updateMission(this, dt)) this.winRun();
+      this.checkRoomClearAndDoors(dt);
+    }
 
     if (this.role === 'host') {
       this.tickSnapshotBroadcast(baseDt);

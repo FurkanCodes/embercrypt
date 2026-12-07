@@ -177,6 +177,8 @@ export class ThreeHD2DRenderer {
   private lastCamFocusX = WORLD_W / 2;
   private lastCamFocusZ = WORLD_H / 2;
   private lastRenderTime = performance.now();
+  private readonly shadowLights: Array<{ x: number; z: number; r: number }> = [];
+  private shadowLightCount = 0;
 
   private readonly skyBolts: Array<{ id: number; x: number; z: number; life: number; maxLife: number; color: string }> = [];
   private readonly seenEruptions = new Set<number>();
@@ -563,10 +565,40 @@ export class ThreeHD2DRenderer {
     this.lineBatch.endFrame();
   }
 
+  private addShadowLight(x: number, z: number, r: number): void {
+    let slot = this.shadowLights[this.shadowLightCount];
+    if (!slot) {
+      slot = { x, z, r };
+      this.shadowLights.push(slot);
+    } else {
+      slot.x = x;
+      slot.z = z;
+      slot.r = r;
+    }
+    this.shadowLightCount++;
+  }
+
   /** Flying enemies cross pits, where there's no floor to catch a shadow. */
   private drawShadow(engine: GameEngine, x: number, z: number, width: number): void {
     if (engine.room.tiles[Math.floor(z / TILE_SIZE)]?.[Math.floor(x / TILE_SIZE)] === 'chasm') return;
-    this.groundShadows.add(x, z, width);
+    let bestW = 0;
+    let ox = 0;
+    let oz = 0;
+    for (let i = 0; i < this.shadowLightCount; i++) {
+      const l = this.shadowLights[i];
+      const dx = x - l.x;
+      const dz = z - l.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 3 || dist >= l.r) continue;
+      const w = 1 - dist / l.r;
+      if (w > bestW) {
+        bestW = w;
+        const push = w * 4.5;
+        ox = (dx / dist) * push;
+        oz = (dz / dist) * push;
+      }
+    }
+    this.groundShadows.add(x, z, width, ox, oz);
   }
 
   private drawProp(
@@ -716,6 +748,24 @@ export class ThreeHD2DRenderer {
     const glowTex = this.texCache.glowTexture;
     const whiteTex = this.texCache.whiteTexture;
 
+    // Gather nearby lights so actor ground shadows lean away from flames and dance with them.
+    this.shadowLightCount = 0;
+    for (const prop of engine.props) {
+      if (!isNearView(engine, prop.x, prop.y)) continue;
+      if (prop.kind === 'torch' && prop.lit) this.addShadowLight(prop.x, prop.y, 130);
+      else if (prop.kind === 'blacksmith') this.addShadowLight(prop.x - 6, prop.y - 2, 120);
+      else if (prop.kind === 'hub_merchant') this.addShadowLight(prop.x + 10, prop.y + 2, 95);
+      else if (prop.kind === 'mission_gate') this.addShadowLight(prop.x, prop.y + 4, 125);
+    }
+    for (const pil of engine.pyrePillars) {
+      if (isNearView(engine, pil.x, pil.y)) this.addShadowLight(pil.x, pil.y, 140);
+    }
+    if (this.roomHandle) {
+      for (const spot of this.roomHandle.lightSpots) {
+        if (isNearView(engine, spot.x, spot.y)) this.addShadowLight(spot.x, spot.y, spot.r * 2.5);
+      }
+    }
+
     for (const d of engine.decals) {
       this.fxPool.acquire({
         tex: glowTex,
@@ -743,23 +793,138 @@ export class ThreeHD2DRenderer {
           prop.lit ? this.sprites.torchLit[litIdx] : this.sprites.torchUnlit
         );
         if (prop.lit) {
-          this.lineBatch.addRing(prop.x, prop.y, lightPoolR, PALETTE.EMBER_BRIGHT, poolAlpha, 0.28, 24);
-          const flick = Math.sin(engine.time * 11 + prop.id * 3) * 4;
+          if (engine.room.roomType !== 'hub') {
+            this.lineBatch.addRing(prop.x, prop.y, lightPoolR, PALETTE.EMBER_BRIGHT, poolAlpha, 0.28, 24);
+          }
+          const w = litIdx === 0 ? 44 : 46;
           this.fxPool.acquire({
             tex: glowTex,
             x: prop.x,
             y: 0.22,
             z: prop.y,
-            w: 42 + flick,
-            h: 42 + flick,
+            w,
+            h: w,
             color: PALETTE.EMBER,
-            alpha: 0.35,
+            alpha: 0.3 + 0.04 * Math.sin(engine.time * 7 + prop.id),
             additive: true,
             rotX: -Math.PI / 2,
           });
         }
       } else if (prop.kind === 'merchant') {
-        this.drawProp('merchant', prop.x, prop.y, this.sprites.merchantNpc);
+        this.actor3dPool.acquire({
+          actorId: 'merchant',
+          clipName: 'idle',
+          clipTime: engine.time,
+          time: engine.time,
+          x: prop.x,
+          z: prop.y,
+          facing: -1,
+        });
+        this.drawShadow(engine, prop.x, prop.y, HERO_SHADOW_W);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x,
+          y: 0.18,
+          z: prop.y,
+          w: 36,
+          h: 36,
+          color: '#e0863a',
+          alpha: 0.22,
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+      } else if (prop.kind === 'hub_merchant') {
+        this.solidProps.add('hub_merchant', prop.x, prop.y);
+        this.actor3dPool.acquire({
+          actorId: 'merchant',
+          clipName: 'idle',
+          clipTime: engine.time,
+          time: engine.time,
+          x: prop.x - 14,
+          z: prop.y + 4,
+          facing: -1,
+        });
+        this.drawShadow(engine, prop.x - 14, prop.y + 4, HERO_SHADOW_W);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x + 10,
+          y: 0.2,
+          z: prop.y + 2,
+          w: 40,
+          h: 40,
+          color: '#e0863a',
+          alpha: 0.24 + 0.03 * Math.sin(engine.time * 5 + prop.id),
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+      } else if (prop.kind === 'blacksmith') {
+        this.solidProps.add('blacksmith', prop.x, prop.y);
+        this.actor3dPool.acquire({
+          actorId: 'blacksmith',
+          clipName: 'idle',
+          clipTime: engine.time,
+          time: engine.time,
+          x: prop.x + 19,
+          z: prop.y + 3,
+          facing: -1,
+        });
+        this.drawShadow(engine, prop.x + 19, prop.y + 3, HERO_SHADOW_W);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x - 6,
+          y: 0.2,
+          z: prop.y - 2,
+          w: 48,
+          h: 48,
+          color: PALETTE.EMBER,
+          alpha: 0.32 + 0.04 * Math.sin(engine.time * 7),
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+        vfxLights.push({
+          x: prop.x - 6,
+          y: 16,
+          z: prop.y - 2,
+          color: PALETTE.EMBER,
+          intensity: 75 + Math.sin(engine.time * 7) * 5,
+          distance: 110,
+        });
+      } else if (prop.kind === 'chest') {
+        this.solidProps.add('chest', prop.x, prop.y);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x,
+          y: 0.18,
+          z: prop.y,
+          w: 30,
+          h: 30,
+          color: '#e0863a',
+          alpha: 0.18,
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+      } else if (prop.kind === 'mission_gate') {
+        this.solidProps.add('mission_gate', prop.x, prop.y);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x,
+          y: 0.22,
+          z: prop.y + 4,
+          w: 60,
+          h: 60,
+          color: PALETTE.CYAN,
+          alpha: 0.28 + 0.06 * Math.sin(engine.time * 3.2),
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+        vfxLights.push({
+          x: prop.x,
+          y: 22,
+          z: prop.y + 4,
+          color: PALETTE.CYAN,
+          intensity: 85 + Math.sin(engine.time * 3.2) * 8,
+          distance: 120,
+        });
       } else if (prop.kind === 'shrine') {
         this.solidProps.add('shrine', prop.x, prop.y);
       } else {
@@ -806,13 +971,17 @@ export class ThreeHD2DRenderer {
           ? this.sprites.xpGem
           : item.kind === 'gold'
             ? this.sprites.coin
-            : this.sprites.heartFull;
+            : item.kind === 'shard'
+              ? this.sprites.emberShard
+              : this.sprites.heartFull;
       const glowCol =
         item.kind === 'xp'
           ? PALETTE.CYAN
           : item.kind === 'gold'
             ? PALETTE.GOLD
-            : PALETTE.CRIMSON;
+            : item.kind === 'shard'
+              ? PALETTE.EMBER_BRIGHT
+              : PALETTE.CRIMSON;
       this.fxPool.acquire({
         tex: glowTex,
         x: item.x,

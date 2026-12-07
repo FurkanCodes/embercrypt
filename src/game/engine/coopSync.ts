@@ -1,6 +1,7 @@
 import type { FxBatch, LobbyMember, NetClient, PartyMember, RoomSnapshot, WorldSnapshot } from '../net';
+import { HUB_SPAWN, isHubStation } from '../hub';
 import { PALETTE } from '../palette';
-import { decodeTileRows, encodeTileRows, isPointWalkable } from '../rooms';
+import { decodeTileRows, encodeTileRows, getSpawnPosForSlot, isPointWalkable } from '../rooms';
 import { Player, ScreenMode } from '../types';
 import { rollMerchantInventory } from '../upgrades';
 import {
@@ -24,7 +25,7 @@ import {
 import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
 import { correctOrb, correctTide } from './guestMotion';
-import { clamp, createInitialPlayer } from './helpers';
+import { clamp, createInitialPlayer, refreshHubPlayer } from './helpers';
 import { owePick } from './progression';
 
 const HAZARD_STATES = ['idle', 'telegraph', 'active'] as const;
@@ -69,7 +70,8 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.selectedMission = data.mission;
     host.lobbyError = '';
     host.hostRoomVersion = 0;
-    host.setMode('lobby');
+    if (data.isHost) host.enterHub();
+    else host.setMode('lobby');
   };
 
   net.onLobbyUpdate = (data) => {
@@ -79,6 +81,8 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     host.selectedMission = data.mission;
     if (host.mode === 'lobby') {
       host.onModeChange?.('lobby');
+    } else if (host.room?.roomType === 'hub') {
+      host.onLobbySync?.();
     }
   };
 
@@ -121,7 +125,34 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
   };
 
   net.onGuestJoined = (member) => {
-    if (host.role === 'host' && !host.players.some((p) => p.id === member.playerId)) addLatePlayer(host, member);
+    if (host.role !== 'host' || host.players.some((p) => p.id === member.playerId)) return;
+    if (host.room.roomType === 'hub') {
+      const power = Math.max(0, ...host.lobbyMembers.map((m) => m.gear.power));
+      const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, { ...member.gear, power });
+      const sp = getSpawnPosForSlot(member.slot, host.lobbyMembers.length, HUB_SPAWN);
+      Object.assign(p, { x: sp.x, y: sp.y, lastSafeX: sp.x, lastSafeY: sp.y, capeHistory: p.capeHistory.map(() => ({ x: sp.x, y: sp.y })) });
+      for (const pl of host.players) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, host.selectedAscension);
+      host.players.push(p);
+      host.players.sort((a, b) => a.slot - b.slot);
+      host.spawnBurst(sp.x, sp.y, 16, PALETTE.CYAN, 85);
+      host.showBanner(`${p.name} ENTERED THE HUB`, 1.8);
+      host.emitSfx('levelUp');
+      host.pushSnapshotNow();
+      return;
+    }
+    addLatePlayer(host, member);
+  };
+
+  net.onMemberConfig = (playerId, weaponId, gear) => {
+    if (host.role !== 'host' || host.room.roomType !== 'hub') return;
+    const target = host.players.find((p) => p.id === playerId);
+    if (!target) return;
+    const power = Math.max(0, ...host.lobbyMembers.map((m) => m.gear.power));
+    refreshHubPlayer(target, weaponId, { ...gear, power }, host.selectedAscension);
+    for (const pl of host.players) {
+      if (pl !== target) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, host.selectedAscension);
+    }
+    host.pushSnapshotNow();
   };
 
   net.onGuestLeft = (playerId) => {
@@ -286,8 +317,11 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   host.nearbyInteractable = null;
   for (const prop of host.props) {
     const canUse =
-      prop.kind === 'merchant' || (prop.kind === 'shrine' && !local.shrineUsed && !prop.used);
-    if (canUse && Math.hypot(prop.x - local.x, prop.y - local.y) < 34) {
+      prop.kind === 'merchant' ||
+      isHubStation(prop.kind) ||
+      (prop.kind === 'shrine' && !local.shrineUsed && !prop.used);
+    const reach = isHubStation(prop.kind) ? 38 : 34;
+    if (canUse && Math.hypot(prop.x - local.x, prop.y - local.y) < reach) {
       host.nearbyInteractable = prop;
       break;
     }
