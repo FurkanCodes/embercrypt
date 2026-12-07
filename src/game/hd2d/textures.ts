@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAVA } from '../floorKinds';
 import { BIOMES } from '../palette';
 import { SpriteBank } from '../sprites';
 import { BiomeId, RoomState } from '../types';
@@ -278,6 +279,12 @@ export function paintFloor(
   }
 }
 
+const AREA_MAP_COLORS: Record<RoomState['biome'], [ground: string, wall: string]> = {
+  crypt: ['#6f6796', '#37304f'],
+  catacombs: ['#4f8a82', '#263f42'],
+  sanctum: ['#92695c', '#472c29'],
+};
+
 /** One pixel per tile. */
 export function paintMinimap(room: RoomState, canvas: HTMLCanvasElement): void {
   if (canvas.width !== room.cols || canvas.height !== room.rows) {
@@ -292,7 +299,8 @@ export function paintMinimap(room: RoomState, canvas: HTMLCanvasElement): void {
       // Drawn small and over a dark plate, so brighter, and the drop all around is left out.
       if (room.area) {
         if (tile === 'chasm') return;
-        ctx.fillStyle = tile === 'bridge' ? '#a39a7c' : tile === 'wall' ? '#37304f' : '#6f6796';
+        const [ground, wall] = AREA_MAP_COLORS[room.biome];
+        ctx.fillStyle = tile === 'bridge' ? '#a39a7c' : tile === 'wall' ? wall : room.floorVariants[r]?.[c] === LAVA ? '#c4501c' : ground;
         ctx.fillRect(c, r, 1, 1);
         return;
       }

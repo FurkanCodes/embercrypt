@@ -91,6 +91,7 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   pyre_brazier: { tiles: 1, solid: true, light: { color: '#d95a22', r: 32 } },
   obelisk: { tiles: 1, solid: true, light: { color: '#c9431e', r: 24 } },
   fire_altar: { tiles: 2, solid: true, light: { color: '#c9431e', r: 30 } },
+  strongbox: { tiles: 2, solid: true, breaks: { hp: 8, loot: 'tomb', pieces: [['iron', 10], ['plank', 6], ['chip', 5]] } },
   obsidian_spire: { tiles: 1, solid: true },
   iron_cage: { tiles: 1, solid: true },
   chain_post: { tiles: 1, solid: true, depth: 2 },

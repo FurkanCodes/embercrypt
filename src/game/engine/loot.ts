@@ -42,5 +42,5 @@ const TOMB_COINS = 3;
 export function plunderTomb(host: EngineHost, tomb: Scenery): void {
   for (let i = 0; i < TOMB_COINS; i++) host.spawnPickup('gold', tomb.x, tomb.y + 8, TOMB_GOLD);
   host.spawnPickup('heart', tomb.x, tomb.y + 8, 2);
-  openRelicDraft(host, 'TOMB PLUNDERED · CLAIM A RELIC', false);
+  openRelicDraft(host, 'TREASURE FOUND · CLAIM A RELIC', false);
 }

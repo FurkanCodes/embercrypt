@@ -4,7 +4,7 @@ import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
 import type { RoomState, SceneryKind } from '../types';
 import { hash } from './emberStamps';
-import { areaWallHeight, CORNERS, CUT, cutFaces, Face, fillFaces, isCut, sectionKey, straightFaces } from './areaShape';
+import { areaWallHeight, CORNERS, CUT, cutFaces, Face, fillFaces, isCut, sectionKey, straightFaces, hasSea, SEA_Y } from './areaShape';
 import type { MasonryAtlas, MasonryPart, PropEdge, SceneryAtlas } from './pixelArt';
 import { addBox, QuadBatch, SIDES, Vec3 } from './quadBatch';
 import type { Pillar3DRef } from './roomGeometry';
@@ -258,6 +258,11 @@ export function buildThemedRoom(
   for (let r = 0; r < room.rows; r++) {
     for (let c = 0; c < room.cols; c++) {
       const fv = room.floorVariants[r]?.[c];
+      if (room.area && hasSea(room) && room.tiles[r][c] === 'chasm') {
+        const pick = hash(r * 53 + c * 29);
+        if (pick < 0.12) water.add([c * TILE_SIZE, SEA_Y + 0.5, (r + 1) * TILE_SIZE], [TILE_SIZE * 2, 0, 0], [0, 0, -TILE_SIZE * 2], ripples.pool(pick / 0.12), glint);
+        continue;
+      }
       if ((fv !== WATER && fv !== LAVA) || room.tiles[r][c] === 'wall') continue;
       const at: Vec3 = [c * TILE_SIZE, 0.3, (r + 1) * TILE_SIZE];
       water.add(
@@ -267,6 +272,11 @@ export function buildThemedRoom(
         ripples.pool(hash(r * 41 + c * 7)),
         fv === LAVA ? lavaGlint : glint
       );
+      // A stream that reaches the edge pours over it.
+      if (room.area && room.tiles[r + 1]?.[c] === 'chasm') {
+        const color = fv === LAVA ? lavaGlint : skylight.clone().multiplyScalar(0.5);
+        for (const y of [SEA_Y, SEA_Y / 2]) water.add([c * TILE_SIZE, y, (r + 1) * TILE_SIZE + 0.6], [TILE_SIZE, 0, 0], [0, -SEA_Y / 2, 0], ripples.fall, color);
+      }
     }
   }
   const lightSpots: BiomeLightSpot[] = [];

@@ -110,3 +110,7 @@ export function sectionKey(x: number, z: number): string {
   const size = SECTION_TILES * TILE_SIZE;
   return `${Math.floor(x / size)},${Math.floor(z / size)}`;
 }
+
+/** How far below the floor the lake or the lava sea lies. The Crypt has only a dark drop. */
+export const SEA_Y = -56;
+export const hasSea = (room: RoomState): boolean => room.biome !== 'crypt';

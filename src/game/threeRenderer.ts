@@ -335,11 +335,10 @@ export class ThreeHD2DRenderer {
 
     // One room of each floor, so reaching a new floor has no art left to draw or shaders to compile.
     if (this.shaderKeeperRooms.length === 0) {
-      this.shaderKeeperRooms = (['crypt', 'catacombs', 'sanctum'] as const).map((biome) =>
-        buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache)
-      );
       const area = { seed: 0, start: { x: 0, y: 0 }, pieces: [], rewards: [] };
-      this.shaderKeeperRooms.push(buildShaderKeeperRoom(engine.room, 'crypt', this.sprites, this.texCache, area));
+      this.shaderKeeperRooms = (['crypt', 'catacombs', 'sanctum'] as const).flatMap((biome) =>
+        [undefined, area].map((kind) => buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache, kind))
+      );
     }
     const keepers = this.shaderKeeperRooms.map((room) => room.group);
     for (const keeper of keepers) keeper.position.set(x - 32, 0, z - 32);

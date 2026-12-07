@@ -80,6 +80,7 @@ export const SCENERY_LABELS: Record<SceneryKind, string> = {
   pyre_brazier: 'Pyre brazier',
   obelisk: 'Obsidian obelisk',
   fire_altar: 'Fire altar',
+  strongbox: 'Strongbox',
   obsidian_spire: 'Obsidian spire',
   iron_cage: 'Iron cage',
   chain_post: 'Chain post',
