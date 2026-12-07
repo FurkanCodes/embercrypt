@@ -327,6 +327,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.code === 'KeyF' && !e.repeat && engine.mode === 'playing') {
+    engine.input.techniquePressed = true;
+    return;
+  }
+
   if (e.code === 'KeyQ' && !e.repeat) {
     if (engine.mode === 'playing') {
       engine.input.skillPressed = true;

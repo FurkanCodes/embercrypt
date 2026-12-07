@@ -26,6 +26,7 @@ export function defaultInput(): InputState {
     dashPressed: false,
     flarePressed: false,
     skillPressed: false,
+    techniquePressed: false,
     interactPressed: false,
     mouseX: PLAYER_SPAWN_X,
     mouseY: PLAYER_SPAWN_Y - 40,
@@ -124,6 +125,7 @@ export function createInitialPlayer(
     overdriveWarnTimer: 0,
     dashEndSquash: 0,
     skillCooldown: 0,
+    techniqueCooldown: 0,
     skillMaxCooldown: w.skillCooldown,
     tideCharge: 0,
     aegisTimer: 0,
@@ -186,6 +188,8 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   p.dashCharges = fresh.dashCharges;
   p.skillMaxCooldown = fresh.skillMaxCooldown;
   p.skillCooldown = 0;
+  p.techniqueCooldown = 0;
+  p.comboRune = undefined;
   p.stats = fresh.stats;
 }
 

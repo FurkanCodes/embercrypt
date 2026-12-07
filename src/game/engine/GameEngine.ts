@@ -868,6 +868,8 @@ export class GameEngine implements EngineHost {
       p.hazardCooldown = 0;
       p.aegisTimer = 0;
       p.skillCooldown = 0;
+      p.techniqueCooldown = 0;
+      p.comboRune = undefined;
       p.heat = p.stats.cursedStartHeat;
       p.afterimages = [];
       p.localModal = 'none';
@@ -1055,6 +1057,10 @@ export class GameEngine implements EngineHost {
       p.input.flarePressed = true;
       this.input.flarePressed = false;
     }
+    if (this.input.techniquePressed) {
+      p.input.techniquePressed = true;
+      this.input.techniquePressed = false;
+    }
     if (this.input.skillPressed) {
       p.input.skillPressed = true;
       this.input.skillPressed = false;
@@ -1113,6 +1119,7 @@ export class GameEngine implements EngineHost {
       this.input.dashPressed ||
       this.input.flarePressed ||
       this.input.skillPressed ||
+      this.input.techniquePressed ||
       this.input.interactPressed;
     this.guestInputTimer -= dt;
     if (hasDiscrete || this.guestInputTimer <= 0) {
@@ -1122,6 +1129,7 @@ export class GameEngine implements EngineHost {
       this.input.flarePressed = false;
       this.input.skillPressed = false;
       this.input.interactPressed = false;
+      this.input.techniquePressed = false;
       this.net?.sendGuestInput(sendPayload, hasDiscrete);
     }
   }

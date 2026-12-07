@@ -326,7 +326,7 @@ export class HudOverlay3D {
       this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip
-      const barW = 224;
+      const barW = 268;
       const barH = 26;
       const barX = (this.viewW - barW) / 2;
       const barY = this.viewH - barH - 5;
@@ -405,7 +405,12 @@ export class HudOverlay3D {
         }
       }
 
-      const flX = skX + 56;
+      const techX = skX + 56;
+      const techReady = p.techniqueCooldown <= 0;
+      drawChamferPlate(ctx, techX, barY + 4, 40, 18, 3, techReady ? PALETTE.CYAN : '#46405c', 'rgba(18, 24, 38, 0.85)');
+      this.drawOutlinedText(ctx, techReady ? '[F] RUNE' : `[F] ${p.techniqueCooldown.toFixed(1)}s`, techX + 20, barY + 13.5, 5.6, techReady ? PALETTE.CYAN : '#8c83a8');
+
+      const flX = techX + 44;
       const flareReady = p.burnoutTimer <= 0 && p.heat >= 25;
       drawChamferPlate(
         ctx,

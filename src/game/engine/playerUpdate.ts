@@ -29,6 +29,7 @@ import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 import { syncLocalModalToScreenMode } from './progression';
+import { castTechnique } from './techniques';
 import { tryTriggerHeroSkill } from './skills';
 
 function tickLife<T extends { life: number }>(list: T[], dt: number): void {
@@ -206,6 +207,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.hazardCooldown > 0) p.hazardCooldown = Math.max(0, p.hazardCooldown - dt);
   if (p.dashEndSquash > 0) p.dashEndSquash = Math.max(0, p.dashEndSquash - dt);
   if (p.dashBufferTimer > 0) p.dashBufferTimer = Math.max(0, p.dashBufferTimer - dt);
+  p.techniqueCooldown = Math.max(0, p.techniqueCooldown - dt);
   if (p.skillBufferTimer > 0) p.skillBufferTimer = Math.max(0, p.skillBufferTimer - dt);
   if (p.flareBufferTimer > 0) p.flareBufferTimer = Math.max(0, p.flareBufferTimer - dt);
   if (p.overdriveWarnTimer > 0) p.overdriveWarnTimer = Math.max(0, p.overdriveWarnTimer - dt);
@@ -228,6 +230,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.input.dashPressed = false;
     p.input.flarePressed = false;
     p.input.skillPressed = false;
+    p.input.techniquePressed = false;
     p.input.interactPressed = false;
     p.dashBufferTimer = 0;
     p.skillBufferTimer = 0;
@@ -290,6 +293,12 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     tryTriggerFlareNova(host, p);
   }
 
+  p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
+  if (p.input.techniquePressed) {
+    p.input.techniquePressed = false;
+    castTechnique(host, p);
+  }
+
   if (p.input.skillPressed) {
     p.input.skillPressed = false;
     p.skillBufferTimer = 0.13;
@@ -337,7 +346,6 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
   }
 
-  p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (Math.cos(p.aimAngle) < -0.1) p.facing = -1;
   else if (Math.cos(p.aimAngle) > 0.1) p.facing = 1;
 

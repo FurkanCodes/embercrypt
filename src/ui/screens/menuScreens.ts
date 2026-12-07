@@ -3,7 +3,7 @@ import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
-import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
+import { TECHNIQUES, WEAPON_LIST, WEAPONS } from '../../game/weapons';
 import {
   createEmberHeroPill,
   createEmberPanel,
@@ -238,6 +238,8 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
     <div class="loadout-box skill-box">
       <div class="skill-label">Signature Skill [RMB / Q] · ${selected.skillName} (${selected.skillCooldown.toFixed(1)}s)</div>
       <div>${selected.skillDesc}</div>
+      <div class="skill-label">[F] · ${TECHNIQUES[selected.id].name} (${TECHNIQUES[selected.id].cooldown}s)</div>
+      <div>${TECHNIQUES[selected.id].desc} Cast F on another class’s rune within 1.5s to combine.</div>
     </div>
     <div class="loadout-box passive-box">
       <div class="passive-label">Passive · ${selected.passiveName}</div>

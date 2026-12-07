@@ -203,6 +203,8 @@ export interface Player {
   burnoutFlashTimer: number;
   dashBufferTimer: number;
   skillBufferTimer: number;
+  techniqueCooldown: number;
+  comboRune?: Vec2 & { expires: number };
   flareBufferTimer: number;
   prevMoveDirX: number;
   prevMoveDirY: number;
@@ -683,6 +685,7 @@ export interface InputState {
   dashPressed: boolean;
   flarePressed: boolean;
   skillPressed: boolean;
+  techniquePressed: boolean;
   interactPressed: boolean;
   mouseX: number;
   mouseY: number;

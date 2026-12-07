@@ -1,6 +1,12 @@
 import { PALETTE } from './palette';
 import { HeroDef, WeaponId } from './types';
 
+export const TECHNIQUES = {
+  wand: { name: 'Cinder Well', desc: 'Pull enemies toward the cursor.', cooldown: 7, reach: 160, radius: 42, damage: 17, impulse: -155, recipe: 'cinder_well' },
+  scattergun: { name: 'Breach Charge', desc: 'Blast a pack ahead of you and scatter it.', cooldown: 6, reach: 62, radius: 39, damage: 26, impulse: 210, recipe: 'breach_charge' },
+  lance: { name: 'Oath Seal', desc: 'Slow enemies in a circle around you.', cooldown: 8, reach: 0, radius: 48, damage: 20, impulse: 30, recipe: 'oath_seal' },
+} as const;
+
 export const WEAPONS: Record<WeaponId, HeroDef> = {
   wand: {
     id: 'wand',

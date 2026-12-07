@@ -289,6 +289,7 @@ const HERO_NUMBERS = {
   burnoutFlashTimer: 50,
   skillCooldown: 20,
   skillMaxCooldown: 20,
+  techniqueCooldown: 20,
   tideCharge: 1,
   aegisTimer: 100,
   aegisAngle: 100,
