@@ -10,6 +10,7 @@ import { getVfxLibrary, getVfxRecipe, setVfxLibrary, VfxLibrary } from '../game/
 import { BiomeId } from '../game/types';
 import { InspectorHostState, renderInspectorPanel } from './inspector';
 import type { LevelEditor } from './level/levelEditor';
+import type { PropViewer } from './props/propViewer';
 import type { LevelRoom } from './level/levelKit';
 import { StudioPreviewState, StudioStage } from './studioStage';
 
@@ -274,6 +275,7 @@ async function boot(): Promise<void> {
 
   const setLevelOpen = async (open: boolean) => {
     levelOpen = open;
+    if (open) setPropsOpen(false);
     for (const node of document.querySelectorAll('[data-preview-only]')) node.classList.toggle('hidden', open);
     levelStage.classList.toggle('hidden', !open);
     levelPanel.classList.toggle('hidden', !open);
@@ -299,15 +301,52 @@ async function boot(): Promise<void> {
     levelEditor?.setVisible(levelOpen);
   };
 
+  const propsStage = document.getElementById('props-stage') as HTMLDivElement;
+  const propsPanel = document.getElementById('props-panel') as HTMLElement;
+  const btnProps = document.getElementById('tab-props') as HTMLButtonElement;
+  let propViewer: PropViewer | null = null;
+  let propsOpen = false;
+  let propsLoading: Promise<void> | null = null;
+
+  const setPropsOpen = (open: boolean) => {
+    // Leaving the tab takes it out of the address, so a reload stays where you are.
+    if (propsOpen && !open) history.replaceState(null, '', location.pathname);
+    propsOpen = open;
+    propsStage.classList.toggle('hidden', !open);
+    propsPanel.classList.toggle('hidden', !open);
+    btnProps.classList.toggle('active', open);
+    propViewer?.setVisible(open);
+  };
+
+  const openProps = async () => {
+    await setLevelOpen(false);
+    // The other tabs' preview stays paused while this one is open, like under the Level Designer.
+    levelOpen = true;
+    for (const node of document.querySelectorAll('[data-preview-only]')) node.classList.add('hidden');
+    btnAnim.classList.remove('active');
+    btnVfx.classList.remove('active');
+    setPropsOpen(true);
+    propsLoading ??= Promise.all([import('./props/propViewer'), import('./props/embercryptProps')]).then(
+      ([{ PropViewer }, { createEmbercryptProps }]) => {
+        propViewer = new PropViewer(createEmbercryptProps(), { stage: propsStage, panel: propsPanel });
+        propViewer.setVisible(propsOpen);
+      }
+    );
+    await propsLoading;
+  };
+
   // Wire toolbar & transport
   btnLevel.addEventListener('click', () => void setLevelOpen(true));
+  btnProps.addEventListener('click', () => void openProps());
   btnAnim.addEventListener('click', () => {
+    setPropsOpen(false);
     void setLevelOpen(false);
     state.tab = 'anim';
     state.timeSec = 0;
     refreshAll();
   });
   btnVfx.addEventListener('click', () => {
+    setPropsOpen(false);
     void setLevelOpen(false);
     state.tab = 'vfx';
     state.timeSec = 0;
@@ -417,6 +456,7 @@ async function boot(): Promise<void> {
 
   refreshAll();
   if (new URLSearchParams(window.location.search).get('tab') === 'level') void setLevelOpen(true);
+  if (new URLSearchParams(window.location.search).get('tab') === 'props') void openProps();
 
   let lastTs = performance.now();
   const loop = (now: number) => {

@@ -43,12 +43,7 @@ export const SKINS = {
   deadBark: streaks('#75606e', '#453646', '#a08a92'),
   wood: streaks(WOOD[2], WOOD[0], WOOD[3]),
   inside: streaks(WOOD[0], DARK, WOOD[1]),
-  rings: (p: Px) => {
-    p.rect(0, 0, p.w, p.h, WOOD[3]);
-    for (const [r, color] of [[7, WOOD[1]], [6, WOOD[3]], [4, WOOD[2]], [3, WOOD[3]], [1, WOOD[0]]] as const) {
-      p.disc(8, 8, r, r, color);
-    }
-  },
+  rings: streaks(WOOD[3], WOOD[2], BONE[1]),
   cap: (p: Px) => {
     speckle(TEAL[1], TEAL[0], TEAL[2])(p);
     for (const [cx, cy] of [[3, 4], [11, 3], [7, 10], [13, 12]]) p.rect(cx, cy, 2, 2, GLOW[1]);
@@ -204,15 +199,28 @@ function deadTree(): ModelPart[] {
   ];
 }
 
+function brokenColumn(): ModelPart[] {
+  const sides = 10;
+  const ring = (r: number, height: (turn: number, i: number) => number): Point[] =>
+    Array.from({ length: sides + 1 }, (_, k): Point => {
+      const i = k % sides;
+      const turn = (i / sides) * Math.PI * 2;
+      return [Math.sin(turn) * r, height(turn, i), -7 + Math.cos(turn) * r];
+    });
+  const broken = (turn: number, i: number) => 15 + Math.sin(turn) * 4 + ((i * 7) % 3);
+  return [
+    turned('stone', 0, -7, [[8, 0], [8, 3], [6.5, 4.5]], sides),
+    { skin: 'stone', sections: [ring(5.6, () => 4.5), ring(5.6, broken)] },
+    { skin: 'stone', sections: [ring(5.6, broken), ring(0, () => 16)] },
+    rock('stone', 6, -1, 2.6, 3),
+    rock('stone', -7, -2, 1.8, 2),
+  ];
+}
+
 const PARTS: Partial<Record<SceneryKind, ModelPart[]>> = {
   dead_tree: deadTree(),
-  stump: [
-    turned('bark', 0, -7, [[7.5, 0], [5.6, 3], [5.2, 11]]),
-    turned('rings', 0, -7, [[5.2, 11], [0, 11.2]]),
-    tube('bark', [[-3, 3, -5, 2], [-9, 0, -1, 0.7]], 5),
-    tube('bark', [[3, 3, -6, 2], [9, 0, -4, 0.7]], 5),
-    tube('bark', [[1, 3, -4, 2], [3, 0, 2, 0.7]], 5),
-  ],
+  // A column snapped off at a slant, with what fell from it.
+  stump: brokenColumn(),
   root_knot: [
     turned('bark', 0, -7, [[6, 0], [4, 5], [2.5, 11], [0, 15]], 7),
     tube('bark', [[-1, 9, -6, 2], [-6, 12, -4, 1.7], [-8, 0, 0, 0.8]], 6),
