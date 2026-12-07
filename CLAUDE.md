@@ -66,5 +66,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
 
 ## Hordes
-- An area holds 150, 200, 250 or 300 monsters for 1-4 players, in packs of 8-20 led by one or two `elite`s.
-- The rest are `minor`: they die in a hit or two. Keep their deaths cheap, with no lights, hit-stop, numbers or saving.
+- An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.
+- `minor` ones die in a hit, `soldier`s (about a third) in 2-4, and each pack has one or two `elite` leaders, who blow up when they die. One blast can kill many, so loop over a copy of `enemies` when dealing damage.
+- Packs near the heroes get up and walk in (`callPacks` in `engine/packs.ts`), to keep about 40 up near a lone hero.
+- Keep the deaths of `minor`s and `soldier`s cheap, with no hit-stop or saving.
