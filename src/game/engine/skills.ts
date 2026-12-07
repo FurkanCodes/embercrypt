@@ -1,5 +1,5 @@
 import { PALETTE } from '../palette';
-import { allocId, WORLD_H, WORLD_W } from '../rooms';
+import { allocId } from '../rooms';
 import { Player, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
 import { damageSceneryNear } from './breakables';
@@ -24,8 +24,8 @@ registerHeroSkill('wand', ({ host, player: p, empowered }) => {
   const dist = Math.hypot(dx, dy);
   const maxDist = 195;
   const factor = dist > maxDist && dist > 0.01 ? maxDist / dist : 1;
-  const tx = clamp(p.x + dx * factor, 28, WORLD_W - 28);
-  const ty = clamp(p.y + dy * factor, 28, WORLD_H - 28);
+  const tx = clamp(p.x + dx * factor, 28, host.room.worldW - 28);
+  const ty = clamp(p.y + dy * factor, 28, host.room.worldH - 28);
 
   host.pyrePillars.push({
     id: allocId(),
@@ -144,8 +144,8 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   if (keg.empowered) {
     const perp = Math.atan2(keg.vy, keg.vx) + Math.PI / 2;
     for (const side of [-1, 1]) {
-      const sx = clamp(keg.x + Math.cos(perp) * 22 * side, 26, WORLD_W - 26);
-      const sy = clamp(keg.y + Math.sin(perp) * 22 * side, 26, WORLD_H - 26);
+      const sx = clamp(keg.x + Math.cos(perp) * 22 * side, 26, host.room.worldW - 26);
+      const sy = clamp(keg.y + Math.sin(perp) * 22 * side, 26, host.room.worldH - 26);
       triggerBlast(sx, sy, blastRadius * 0.65, Math.round(dmg * 0.65));
     }
   }

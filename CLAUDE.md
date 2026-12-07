@@ -5,6 +5,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 ## Commands
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
+- `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas can be reached. Run it after changing area pieces or the joiner.
 - A push to `main` deploys to https://furkancodes.github.io/embercrypt/. Push only when the owner says so.
 - If `rooms.json` changes don't show up, restart the dev server.
 
@@ -24,6 +25,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
+| Big areas (test, `?area=crypt`, solo) | `areas.ts` (joins pieces), `data/cryptPieces.json`, `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
 | Level Designer | `src/studio/level/` |
 | Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 
@@ -49,7 +51,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Target: steady 60 fps at 4K in heavy fights. The frame limit is 60, 120 or Unlimited.
 - Draw order: `worldGroup` + `entityGroup`, then the 3D characters (`PixelActorPass`), then `fxGroup`, then bloom. Anything under characters goes in `entityGroup` or `worldGroup`.
 - No shader may compile during play. Reuse materials, and add anything new to `warmUp` in `threeRenderer.ts`.
-- Use instanced pools, and keep each room's walls and scenery in one mesh each.
+- Use instanced pools, and keep each room's walls and scenery in one mesh each. Big areas (`room.area`) are the exception: their floor, walls and scenery are split into 16x16-tile sections so the camera can skip the ones out of view.
 - At most 12 point lights (8 with Performance Boost); torches get them first.
 - F3 shows the speed overlay.
 

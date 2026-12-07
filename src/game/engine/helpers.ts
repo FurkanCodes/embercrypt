@@ -1,5 +1,5 @@
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
-import { InputState, Player, PLAYER_ACCENTS, SaveRecords, Vec2, WeaponId } from '../types';
+import { InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
 
 export const SAVE_STORAGE_KEY = 'embercrypt_records_v2';
@@ -206,4 +206,12 @@ export function buildJaggedArc(x1: number, y1: number, x2: number, y2: number): 
   }
   pts.push({ x: x2, y: y2 });
   return pts;
+}
+
+/** Far enough past the screen edge, in any window shape, that nobody can see it. Ordinary rooms count as all in view. */
+export function isNearView(host: { room: RoomState; camX: number; camY: number }, x: number, y: number): boolean {
+  if (!host.room.area) return true;
+  const dx = x - host.camX - CANVAS_W / 2;
+  const dy = y - host.camY - CANVAS_H / 2;
+  return Math.abs(dx) < 480 && dy > -420 && dy < 240;
 }

@@ -6,6 +6,8 @@ import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { getUpgradeById } from '../upgrades';
+import { isNearView } from '../engine/helpers';
+import { AreaMap } from './areaMap';
 import { WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
 
@@ -55,6 +57,7 @@ export class HudOverlay3D {
   private readonly uctx: CanvasRenderingContext2D;
   private readonly monumentCanvas: HTMLCanvasElement;
   private readonly mctx: CanvasRenderingContext2D;
+  private readonly areaMap = new AreaMap();
   private readonly projVec = new THREE.Vector3();
   private readonly paintedPortraits: Partial<Record<WeaponId, HTMLImageElement>> = {};
   private monumentKey = '';
@@ -163,6 +166,7 @@ export class HudOverlay3D {
     // 1. 3D-Projected Door Labels & Interact Prompts
     engine.room.doors.forEach((door, doorIdx) => {
       const dg = door.rect;
+      if (!isNearView(engine, dg.x, dg.y)) return;
       const p = this.projectToLogical(dg.x + dg.w / 2, engine.room.gateLocked ? 22 : 48, dg.y + dg.h, camera);
       this.drawOutlinedText(
         ctx,
@@ -188,7 +192,7 @@ export class HudOverlay3D {
     // 2. Guildrun-style Overhead Health & Heat Bars on Fighters
     if (showHud) {
       for (const e of engine.enemies) {
-        if (e.state === 'spawning' || e.kind === 'boss') continue;
+        if (e.state === 'spawning' || e.kind === 'boss' || e.asleep || !isNearView(engine, e.x, e.y)) continue;
         const lift = e.kind === 'brute' ? 32 : 24;
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
         const bw = e.kind === 'brute' ? 32 : 24;
@@ -270,7 +274,7 @@ export class HudOverlay3D {
       const hdrX = (this.viewW - hdrW) / 2;
       const hdrY = 4;
       drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
-      const hdrText = `${roomTag}${p.gold}G   ·   F${engine.room.floor}-${engine.room.roomIndex + 1}/4   ·   ${p.score} PTS   ·   ${timeStr}`;
+      const hdrText = `${roomTag}${p.gold}G   ·   ${engine.room.area ? 'CRYPT DEPTHS' : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`}   ·   ${p.score} PTS   ·   ${timeStr}`;
       this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip
@@ -392,29 +396,35 @@ export class HudOverlay3D {
 
       // Top-right Chamfered Minimap
       const room = engine.room;
-      const mx = this.viewW - room.cols - 10;
-      const my = 6;
-      drawChamferPlate(ctx, mx - 3, my - 3, room.cols + 6, room.rows + 6, 4, 'rgba(130, 122, 168, 0.55)');
-      ctx.save();
-      ctx.globalAlpha = 0.88;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(minimapCanvas, mx, my);
-      ctx.restore();
-      if (!room.gateLocked) {
-        ctx.fillStyle = PALETTE.EMBER_BRIGHT;
-        for (const door of room.doors) {
-          ctx.fillRect(mx + Math.floor(door.rect.x / TILE_SIZE), my, 2, 1);
+      if (room.area) {
+        this.areaMap.draw(ctx, engine, minimapCanvas, this.viewW, (x, y, w, h) =>
+          drawChamferPlate(ctx, x, y, w, h, 4, 'rgba(130, 122, 168, 0.55)', 'rgba(13, 12, 22, 0.62)')
+        );
+      } else {
+        const mx = this.viewW - room.cols - 10;
+        const my = 6;
+        drawChamferPlate(ctx, mx - 3, my - 3, room.cols + 6, room.rows + 6, 4, 'rgba(130, 122, 168, 0.55)');
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(minimapCanvas, mx, my);
+        ctx.restore();
+        if (!room.gateLocked) {
+          ctx.fillStyle = PALETTE.EMBER_BRIGHT;
+          for (const door of room.doors) {
+            ctx.fillRect(mx + Math.floor(door.rect.x / TILE_SIZE), my, 2, 1);
+          }
         }
-      }
-      for (const e of engine.enemies) {
-        const c = Math.floor(e.x / TILE_SIZE);
-        const r = Math.floor(e.y / TILE_SIZE);
-        ctx.fillStyle = e.kind === 'boss' ? PALETTE.CRIMSON : '#ff6b82';
-        ctx.fillRect(mx + c, my + r, e.kind === 'boss' ? 2 : 1, e.kind === 'boss' ? 2 : 1);
-      }
-      for (const pl of engine.players) {
-        ctx.fillStyle = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
-        ctx.fillRect(mx + Math.floor(pl.x / TILE_SIZE), my + Math.floor(pl.y / TILE_SIZE), 2, 2);
+        for (const e of engine.enemies) {
+          const c = Math.floor(e.x / TILE_SIZE);
+          const r = Math.floor(e.y / TILE_SIZE);
+          ctx.fillStyle = e.kind === 'boss' ? PALETTE.CRIMSON : '#ff6b82';
+          ctx.fillRect(mx + c, my + r, e.kind === 'boss' ? 2 : 1, e.kind === 'boss' ? 2 : 1);
+        }
+        for (const pl of engine.players) {
+          ctx.fillStyle = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
+          ctx.fillRect(mx + Math.floor(pl.x / TILE_SIZE), my + Math.floor(pl.y / TILE_SIZE), 2, 2);
+        }
       }
 
       // Top-of-screen Boss Health Plate

@@ -65,9 +65,9 @@ export function decodeTileRows(rows: string[]): TileKind[][] {
   return rows.map((row) => row.split('').map((ch) => CHAR_TILE_MAP[ch] ?? 'floor'));
 }
 
-export function getSpawnPosForSlot(slot: number, totalPlayers: number): { x: number; y: number } {
+export function getSpawnPosForSlot(slot: number, totalPlayers: number, start = { x: PLAYER_SPAWN_X, y: PLAYER_SPAWN_Y }): { x: number; y: number } {
   const offset = (slot - (totalPlayers - 1) / 2) * 26;
-  return { x: Math.round(PLAYER_SPAWN_X + offset), y: PLAYER_SPAWN_Y };
+  return { x: Math.round(start.x + offset), y: start.y };
 }
 
 let nextId = 1;

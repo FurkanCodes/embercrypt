@@ -1,7 +1,7 @@
 import { NetClient, PlayerSnapshot, RoomSnapshot, WorldSnapshot } from '../net';
 import { PALETTE } from '../palette';
 import { markBroken } from '../scenery';
-import { decodeTileRows, encodeTileRows, WORLD_H, WORLD_W } from '../rooms';
+import { decodeTileRows, encodeTileRows } from '../rooms';
 import { ScreenMode, UpgradeDef } from '../types';
 import { getUpgradeById } from '../upgrades';
 import { applyFxBatch } from './coopFx';
@@ -51,8 +51,8 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     target.input.left = Boolean(guestInput.left);
     target.input.right = Boolean(guestInput.right);
     target.input.firing = Boolean(guestInput.firing);
-    target.input.mouseX = clamp(Number(guestInput.mouseX) || 0, 0, WORLD_W);
-    target.input.mouseY = clamp(Number(guestInput.mouseY) || 0, 0, WORLD_H);
+    target.input.mouseX = clamp(Number(guestInput.mouseX) || 0, 0, host.room.worldW);
+    target.input.mouseY = clamp(Number(guestInput.mouseY) || 0, 0, host.room.worldH);
     if (guestInput.dashPressed) target.input.dashPressed = true;
     if (guestInput.flarePressed) target.input.flarePressed = true;
     if (guestInput.skillPressed) target.input.skillPressed = true;

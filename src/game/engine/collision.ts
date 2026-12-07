@@ -1,4 +1,5 @@
-import { ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+import { TILE_SIZE } from '../rooms';
+import { CORNERS, CUT } from '../hd2d/areaShape';
 import { Rect, RoomState } from '../types';
 import { clamp } from './helpers';
 
@@ -23,9 +24,9 @@ export function resolveObstacles(
   allowChasm = false
 ): void {
   const minC = Math.max(0, Math.floor((entity.x - entity.radius) / TILE_SIZE) - 1);
-  const maxC = Math.min(ROOM_COLS - 1, Math.floor((entity.x + entity.radius) / TILE_SIZE) + 1);
+  const maxC = Math.min(room.cols - 1, Math.floor((entity.x + entity.radius) / TILE_SIZE) + 1);
   const minR = Math.max(0, Math.floor((entity.y - entity.radius) / TILE_SIZE) - 1);
-  const maxR = Math.min(ROOM_ROWS - 1, Math.floor((entity.y + entity.radius) / TILE_SIZE) + 1);
+  const maxR = Math.min(room.rows - 1, Math.floor((entity.y + entity.radius) / TILE_SIZE) + 1);
 
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
@@ -38,6 +39,8 @@ export function resolveObstacles(
           w: TILE_SIZE,
           h: TILE_SIZE,
         });
+      } else if (room.area) {
+        pushOffSlants(room, entity, c, r, allowChasm);
       }
     }
   }
@@ -46,11 +49,37 @@ export function resolveObstacles(
       pushCircleOutOfRect(entity, d.rect);
     }
   }
-  entity.x = clamp(entity.x, 16 + entity.radius, WORLD_W - 16 - entity.radius);
+  entity.x = clamp(entity.x, 16 + entity.radius, room.worldW - 16 - entity.radius);
   const inDoorway =
     allowNorthDoors &&
     room.doors.some((d) => entity.x >= d.rect.x + 2 && entity.x <= d.rect.x + d.rect.w - 2);
-  entity.y = clamp(entity.y, inDoorway ? 4 : 16 + entity.radius, WORLD_H - 16 - entity.radius);
+  entity.y = clamp(entity.y, inDoorway ? 4 : 16 + entity.radius, room.worldH - 16 - entity.radius);
+}
+
+/** Areas slant the inner corners of their walls and cut the outer corners off their ledges. */
+function pushOffSlants(
+  room: RoomState,
+  entity: { x: number; y: number; radius: number },
+  c: number,
+  r: number,
+  allowChasm: boolean
+): void {
+  for (const [dc, dr] of CORNERS) {
+    const side = room.tiles[r][c + dc];
+    if (side !== room.tiles[r + dr]?.[c]) continue;
+    const solid = side === 'wall' ? room.tiles[r + dr][c + dc] === 'wall' : side === 'chasm' && !allowChasm;
+    if (!solid) continue;
+    // How far the entity is from the corner along each side; the slant is where they add up to CUT.
+    const fromX = (c + (dc > 0 ? 1 : 0)) * TILE_SIZE - entity.x;
+    const fromY = (r + (dr > 0 ? 1 : 0)) * TILE_SIZE - entity.y;
+    const ax = fromX * dc;
+    const ay = fromY * dr;
+    if (ax < 0 || ay < 0 || ax > TILE_SIZE || ay > TILE_SIZE) continue;
+    const overlap = entity.radius - (ax + ay - CUT) * Math.SQRT1_2;
+    if (overlap <= 0) continue;
+    entity.x -= dc * overlap * Math.SQRT1_2;
+    entity.y -= dr * overlap * Math.SQRT1_2;
+  }
 }
 
 export function pushCircleOutOfRect(
@@ -91,9 +120,9 @@ export function findHitObstacle(room: RoomState, x: number, y: number, radius: n
     return dx * dx + dy * dy < radius * radius;
   };
   const minC = Math.max(0, Math.floor((x - radius) / TILE_SIZE) - 1);
-  const maxC = Math.min(ROOM_COLS - 1, Math.floor((x + radius) / TILE_SIZE) + 1);
+  const maxC = Math.min(room.cols - 1, Math.floor((x + radius) / TILE_SIZE) + 1);
   const minR = Math.max(0, Math.floor((y - radius) / TILE_SIZE) - 1);
-  const maxR = Math.min(ROOM_ROWS - 1, Math.floor((y + radius) / TILE_SIZE) + 1);
+  const maxR = Math.min(room.rows - 1, Math.floor((y + radius) / TILE_SIZE) + 1);
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
       const t = room.tiles[r]?.[c];

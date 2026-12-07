@@ -1,7 +1,8 @@
 import { BIOMES, PALETTE } from '../palette';
-import { CANVAS_H, CANVAS_W, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
 
 export function syncAimCoords(host: {
+  room: import('../types').RoomState;
   camX: number;
   camY: number;
   input: import('../types').InputState;
@@ -11,11 +12,11 @@ export function syncAimCoords(host: {
   const msy = host.input.mouseScreenY ?? CANVAS_H / 2;
   if (host.screenToWorld) {
     const w = host.screenToWorld(msx, msy);
-    host.input.mouseX = clamp(w.x, 0, WORLD_W);
-    host.input.mouseY = clamp(w.y, 0, WORLD_H);
+    host.input.mouseX = clamp(w.x, 0, host.room.worldW);
+    host.input.mouseY = clamp(w.y, 0, host.room.worldH);
   } else {
-    host.input.mouseX = clamp(msx + host.camX, 0, WORLD_W);
-    host.input.mouseY = clamp(msy + host.camY, 0, WORLD_H);
+    host.input.mouseX = clamp(msx + host.camX, 0, host.room.worldW);
+    host.input.mouseY = clamp(msy + host.camY, 0, host.room.worldH);
   }
 }
 import { Player, Prop } from '../types';
@@ -41,9 +42,15 @@ function tickLife<T extends { life: number }>(list: T[], dt: number): void {
 export function spawnAmbientMote(host: EngineHost, randomY = false): void {
   const b = BIOMES[host.room?.biome ?? 'crypt'];
   const isCatacombs = host.room?.biome === 'catacombs';
+  // A big area only has dust around the camera.
+  const inView = Boolean(host.room?.area);
   host.ambientParticles.push({
-    x: 24 + Math.random() * (WORLD_W - 48),
-    y: randomY ? 24 + Math.random() * (WORLD_H - 48) : WORLD_H - 22,
+    x: inView ? host.camX + Math.random() * CANVAS_W : 24 + Math.random() * (WORLD_W - 48),
+    y: inView
+      ? host.camY + Math.random() * CANVAS_H * 1.3
+      : randomY
+        ? 24 + Math.random() * (WORLD_H - 48)
+        : WORLD_H - 22,
     vx: (Math.random() - 0.5) * 10,
     vy: isCatacombs ? -4 - Math.random() * 7 : -7 - Math.random() * 11,
     size: 1.5,
@@ -102,7 +109,7 @@ export function updateAmbientMotes(host: EngineHost, dt: number): void {
 export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): number {
   const localPlayer = host.player;
   const isCombatActive =
-    host.mode === 'playing' && !host.room.cleared && host.enemies.some((e) => !e.isDecoy);
+    host.mode === 'playing' && !host.room.cleared && host.enemies.some((e) => !e.isDecoy && !e.asleep);
   const isMuffled =
     host.mode === 'paused' ||
     Boolean(localPlayer?.burnoutTimer > 0) ||
@@ -452,8 +459,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   const canVaultChasm = p.dashTimer > 0;
   moveCircleWithCollisions(host.room, p, p.vx * dt, p.vy * dt, !host.room.gateLocked, canVaultChasm);
 
-  const curCol = clamp(Math.floor(p.x / TILE_SIZE), 0, ROOM_COLS - 1);
-  const curRow = clamp(Math.floor(p.y / TILE_SIZE), 0, ROOM_ROWS - 1);
+  const curCol = clamp(Math.floor(p.x / TILE_SIZE), 0, host.room.cols - 1);
+  const curRow = clamp(Math.floor(p.y / TILE_SIZE), 0, host.room.rows - 1);
   const standingTile = host.room.tiles[curRow]?.[curCol] ?? 'floor';
   if (!canVaultChasm) {
     if (standingTile === 'chasm') {

@@ -247,6 +247,9 @@ export interface Enemy {
   hazardCooldown: number;
   targetTorchId?: number;
   isDecoy?: boolean;
+  /** Waits where it stands until a hero comes near or hits its pack. */
+  asleep?: boolean;
+  pack?: number;
 }
 
 export type ProjectileStyle =
@@ -528,6 +531,8 @@ export interface Scenery {
   /** Damage so far. Only the host counts it. */
   hits?: number;
   broken?: boolean;
+  /** Holds the prize at the end of a side path. */
+  reward?: boolean;
 }
 
 export interface Decal {
@@ -595,6 +600,17 @@ export interface RoomState {
   shrineUsed: boolean;
   merchantItems: MerchantItem[];
   cursedRewardPending: boolean;
+  /** Set when this is a big explorable area, not a single room. */
+  area?: AreaInfo;
+}
+
+/** Plain JSON, like the rest of a room. */
+export interface AreaInfo {
+  seed: number;
+  start: { x: number; y: number };
+  /** In tiles. */
+  pieces: { name: string; col: number; row: number; mirrored: boolean; side: boolean }[];
+  rewards: { kind: 'tomb' | 'shrine'; x: number; y: number }[];
 }
 
 export interface UpgradeDef {

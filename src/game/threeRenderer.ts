@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GameEngine } from './engine';
+import { isNearView } from './engine/helpers';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
 import { Actor3DPool, renderPlayer3D } from './hd2d/actor3dPool';
 import { DamageMarks } from './hd2d/damageMarks';
@@ -72,6 +73,7 @@ const HERO_SHADOW_W = 23;
 /** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
 const ENEMY_SHADOW_SCALE = 3.2;
 const SLIME_SHADOW_SCALE = 4.5;
+const ASLEEP_TINT = '#6f7492';
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 function isMenuBgMode(mode: GameEngine['mode']): boolean {
@@ -336,6 +338,8 @@ export class ThreeHD2DRenderer {
       this.shaderKeeperRooms = (['crypt', 'catacombs', 'sanctum'] as const).map((biome) =>
         buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache)
       );
+      const area = { seed: 0, start: { x: 0, y: 0 }, pieces: [], rewards: [] };
+      this.shaderKeeperRooms.push(buildShaderKeeperRoom(engine.room, 'crypt', this.sprites, this.texCache, area));
     }
     const keepers = this.shaderKeeperRooms.map((room) => room.group);
     for (const keeper of keepers) keeper.position.set(x - 32, 0, z - 32);
@@ -422,6 +426,8 @@ export class ThreeHD2DRenderer {
         this.minimapCanvas
       );
       this.worldGroup.add(this.roomHandle.group);
+      // Send an area's floor over now, not bit by bit as the hero reaches it.
+      if (engine.room.area) for (const tex of this.roomHandle.textures) this.renderer.initTexture(tex);
       const fresh = this.cachedRoomsEntered !== engine.roomsEntered;
       this.cachedRoomsEntered = engine.roomsEntered;
       if (fresh) {
@@ -591,6 +597,27 @@ export class ThreeHD2DRenderer {
     typedMap.set(actorId, { clipName, normT, rigId, x, z, facing, aimAngle });
   }
 
+  /** Marks the tomb at the end of a side path until it is plundered. */
+  private drawRewardGlow(engine: GameEngine, lights: VfxDynamicLight[]): void {
+    for (const item of engine.room.scenery) {
+      if (!item.reward || item.broken || !isNearView(engine, item.x, item.y)) continue;
+      const size = 88 + Math.sin(engine.time * 2.4) * 10;
+      this.fxPool.acquire({
+        tex: this.texCache.glowTexture,
+        x: item.x,
+        y: 0.3,
+        z: item.y - 2,
+        w: size,
+        h: size,
+        color: PALETTE.GOLD,
+        alpha: 0.42,
+        additive: true,
+        rotX: -Math.PI / 2,
+      });
+      lights.push({ x: item.x, y: 24, z: item.y + 12, color: PALETTE.GOLD, intensity: 70, distance: 110 });
+    }
+  }
+
   private drawEmberOrbs(engine: GameEngine, lights: VfxDynamicLight[]): void {
     const flight = getOrbLayer();
     if (!flight || engine.emberOrbs.length === 0) return;
@@ -675,6 +702,7 @@ export class ThreeHD2DRenderer {
     const lightPoolR = 52 * engine.player.stats.lightRadiusMult;
     const poolAlpha = engine.player.inLightPool ? 0.36 : 0.18;
     for (const prop of engine.props) {
+      if (!isNearView(engine, prop.x, prop.y)) continue;
       if (prop.kind === 'torch') {
         const litIdx = Math.floor(engine.time * 8 + prop.id) % 2;
         this.drawProp(
@@ -736,8 +764,11 @@ export class ThreeHD2DRenderer {
       });
     }
 
+    if (engine.room.area) this.drawRewardGlow(engine, vfxLights);
+
     // Pickups (XP gems, gold coins, hearts) with floor glow
     for (const item of engine.pickups) {
+      if (!isNearView(engine, item.x, item.y)) continue;
       const bobY = 3 + Math.sin(item.bobPhase) * 1.6;
       const img =
         item.kind === 'xp'
@@ -855,6 +886,7 @@ export class ThreeHD2DRenderer {
     const aliveEnemyIds = new Set<number>();
     for (const e of engine.enemies) {
       aliveEnemyIds.add(e.id);
+      if (!isNearView(engine, e.x, e.y)) continue;
       if (e.state === 'spawning') {
         const progress = 1 - Math.max(0, e.stateTimer / e.spawnDuration);
         const r = Math.max(6, e.radius * (1.4 - progress * 0.35));
@@ -880,9 +912,11 @@ export class ThreeHD2DRenderer {
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * pop * (e.isDecoy ? 0.7 : 1));
-      const moving = Math.hypot(e.vx, e.vy) > 6;
-      const aimAngle =
-        e.kind === 'skeleton' || e.kind === 'brute' || e.kind === 'boss'
+      const moving = !e.asleep && Math.hypot(e.vx, e.vy) > 6;
+      // Sleepers look off to their own side, not at the hero.
+      const aimAngle = e.asleep
+        ? e.facing < 0 ? Math.PI * 0.8 : Math.PI * 0.2
+        : e.kind === 'skeleton' || e.kind === 'brute' || e.kind === 'boss'
           ? Math.atan2(engine.player.y - e.y, engine.player.x - e.x)
           : undefined;
 
@@ -933,7 +967,7 @@ export class ThreeHD2DRenderer {
           windup: e.state === 'windup',
           popScale: pop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : undefined,
+          tint: e.isDecoy ? PALETTE.VIOLET : e.asleep ? ASLEEP_TINT : undefined,
         });
       } else if (rig) {
         this.rigPool.acquire({

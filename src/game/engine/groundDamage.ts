@@ -1,6 +1,6 @@
 import { LAVA } from '../floorKinds';
 import { PALETTE } from '../palette';
-import { ROOM_COLS, ROOM_ROWS, TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../rooms';
 import { RoomState } from '../types';
 import { damageEnemy, damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
@@ -43,10 +43,10 @@ export const GROUND_HAZARDS: Partial<Record<number, GroundHazardDef>> = {
   },
 };
 
-function tileCoordsAt(x: number, y: number): [col: number, row: number] {
+function tileCoordsAt(room: RoomState, x: number, y: number): [col: number, row: number] {
   return [
-    clamp(Math.floor(x / TILE_SIZE), 0, ROOM_COLS - 1),
-    clamp(Math.floor(y / TILE_SIZE), 0, ROOM_ROWS - 1),
+    clamp(Math.floor(x / TILE_SIZE), 0, room.cols - 1),
+    clamp(Math.floor(y / TILE_SIZE), 0, room.rows - 1),
   ];
 }
 
@@ -63,7 +63,7 @@ export function blocksGroundPath(room: RoomState, col: number, row: number): boo
 
 /** Movement speed multiplier at world position `(x, y)` based on floor kind. */
 export function getGroundSpeedMult(room: RoomState, x: number, y: number): number {
-  const [col, row] = tileCoordsAt(x, y);
+  const [col, row] = tileCoordsAt(room, x, y);
   return getGroundHazardAt(room, col, row)?.playerSpeedMult ?? 1;
 }
 
@@ -76,7 +76,7 @@ export function isSafeGroundTile(room: RoomState, col: number, row: number): boo
 export function updateGroundDamage(host: EngineHost): void {
   for (const pl of host.players) {
     if (pl.downed || pl.dashTimer > 0) continue;
-    const [col, row] = tileCoordsAt(pl.x, pl.y);
+    const [col, row] = tileCoordsAt(host.room, pl.x, pl.y);
     const hazard = getGroundHazardAt(host.room, col, row);
     if (!hazard || pl.hazardCooldown > 0) continue;
     pl.hazardCooldown = hazard.playerCooldown;
@@ -89,10 +89,10 @@ export function updateGroundDamage(host: EngineHost): void {
 
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
-    if (e.state === 'spawning' || e.hazardCooldown > 0) continue;
+    if (e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
     if (e.kind === 'imp' || e.kind === 'shade') continue;
     if (e.kind === 'boss' && e.bossVariant === 'seraph') continue;
-    const [col, row] = tileCoordsAt(e.x, e.y);
+    const [col, row] = tileCoordsAt(host.room, e.x, e.y);
     const hazard = getGroundHazardAt(host.room, col, row);
     if (!hazard) continue;
     e.hazardCooldown = hazard.enemyCooldown;

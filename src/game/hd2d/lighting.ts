@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GameEngine } from '../engine';
+import { isNearView } from '../engine/helpers';
 import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../rooms';
 import { BiomeId, Prop } from '../types';
@@ -206,7 +207,7 @@ export class LightingRig {
     const cz = engine.camY + CANVAS_H / 2;
     this.scratchTorches.length = 0;
     for (const pr of engine.props) {
-      if (pr.kind === 'torch' && pr.lit) this.scratchTorches.push(pr);
+      if (pr.kind === 'torch' && pr.lit && isNearView(engine, pr.x, pr.y)) this.scratchTorches.push(pr);
     }
     this.scratchTorches.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
 

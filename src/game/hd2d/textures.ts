@@ -13,6 +13,7 @@ export interface BiomeLightSpot {
 
 /** Tiles with visible floor. Scenery stands on 'block'. */
 const WALKED = new Set<string>(['floor', 'block']);
+export const TILE_PX = 32;
 
 export class ThreeTextureCache {
   private readonly colorMap = new WeakMap<HTMLCanvasElement, THREE.CanvasTexture>();
@@ -221,34 +222,17 @@ export class ThreeTextureCache {
   }
 }
 
-export function bakeHD2DRoomSurfaces(
+/** Paints the tiles from (c0, r0) up to (c1, r1), with the first at the canvas corner. */
+export function paintFloor(
   room: RoomState,
   sprites: SpriteBank,
-  albedoCanvas: HTMLCanvasElement,
-  normalCanvas: HTMLCanvasElement,
-  minimapCanvas: HTMLCanvasElement
-): BiomeLightSpot[] {
-  const texW = room.worldW * 2;
-  const texH = room.worldH * 2;
-
-  if (albedoCanvas.width !== texW || albedoCanvas.height !== texH) {
-    albedoCanvas.width = texW;
-    albedoCanvas.height = texH;
-    normalCanvas.width = texW;
-    normalCanvas.height = texH;
-  }
-  if (minimapCanvas.width !== room.cols || minimapCanvas.height !== room.rows) {
-    minimapCanvas.width = room.cols;
-    minimapCanvas.height = room.rows;
-  }
-
-  const actx = albedoCanvas.getContext('2d')!;
-  const nctx = normalCanvas.getContext('2d')!;
-  const mctx = minimapCanvas.getContext('2d')!;
-  actx.imageSmoothingEnabled = false;
-  nctx.imageSmoothingEnabled = false;
-
-  const biome = BIOMES[room.biome];
+  actx: CanvasRenderingContext2D,
+  nctx: CanvasRenderingContext2D,
+  c0: number,
+  r0: number,
+  c1: number,
+  r1: number
+): void {
   const floorSet = sprites.biomeFloorTiles[room.biome];
   const floorNormSet = sprites.biomeFloorNormals[room.biome];
   const bridgeTile = sprites.biomeBridgeTile[room.biome];
@@ -257,34 +241,26 @@ export function bakeHD2DRoomSurfaces(
   const wallNorm = sprites.biomeWallNormal[room.biome];
   const pillarTile = sprites.biomePillarTile[room.biome];
   const pillarNorm = sprites.biomePillarNormal[room.biome];
-  const lightSpots: BiomeLightSpot[] = [];
-
-  actx.clearRect(0, 0, texW, texH);
+  actx.imageSmoothingEnabled = false;
+  nctx.imageSmoothingEnabled = false;
+  actx.clearRect(0, 0, actx.canvas.width, actx.canvas.height);
   nctx.fillStyle = 'rgb(128, 128, 255)';
-  nctx.fillRect(0, 0, texW, texH);
-  mctx.clearRect(0, 0, room.cols, room.rows);
+  nctx.fillRect(0, 0, nctx.canvas.width, nctx.canvas.height);
 
   const themeTiles = getThemeFloor(room.biome, floorSet[0]);
-  const tilePx = 32;
-  for (let r = 0; r < room.rows; r++) {
-    for (let c = 0; c < room.cols; c++) {
+  for (let r = r0; r < r1; r++) {
+    for (let c = c0; c < c1; c++) {
       const tile = room.tiles[r][c];
-      const px = c * tilePx;
-      const py = r * tilePx;
-
-      if (tile === 'chasm') {
-        mctx.fillStyle = 'rgba(4, 3, 8, 0.92)';
-        mctx.fillRect(c, r, 1, 1);
-      } else if (tile === 'bridge') {
+      const px = (c - c0) * TILE_PX;
+      const py = (r - r0) * TILE_PX;
+      if (tile === 'chasm') continue;
+      if (tile === 'bridge') {
         actx.drawImage(bridgeTile, px, py);
         nctx.drawImage(bridgeNorm, px, py);
-        mctx.fillStyle = '#473d5e';
-        mctx.fillRect(c, r, 1, 1);
-      } else if (tile === 'wall' || tile === 'pillar') {
+      } else if ((tile === 'wall' && !room.area) || tile === 'pillar') {
+        // An area's walls have cut corners, so floor shows at their feet.
         actx.drawImage(tile === 'wall' ? wallTile : pillarTile, px, py);
         nctx.drawImage(tile === 'wall' ? wallNorm : pillarNorm, px, py);
-        mctx.fillStyle = tile === 'pillar' ? biome.wallHilite : biome.wallTrim;
-        mctx.fillRect(c, r, 1, 1);
       } else {
         const variant = room.floorVariants[r]?.[c] ?? 0;
         const special = themeTiles?.[variant];
@@ -297,11 +273,56 @@ export function bakeHD2DRoomSurfaces(
           const next = room.tiles[r2]?.[c2];
           return next === 'bridge' || (WALKED.has(next) && room.floorVariants[r2][c2] === variant);
         });
-        mctx.fillStyle = '#241f36';
-        mctx.fillRect(c, r, 1, 1);
       }
     }
   }
+}
 
-  return lightSpots;
+/** One pixel per tile. */
+export function paintMinimap(room: RoomState, canvas: HTMLCanvasElement): void {
+  if (canvas.width !== room.cols || canvas.height !== room.rows) {
+    canvas.width = room.cols;
+    canvas.height = room.rows;
+  }
+  const biome = BIOMES[room.biome];
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, room.cols, room.rows);
+  room.tiles.forEach((row, r) =>
+    row.forEach((tile, c) => {
+      // Drawn small and over a dark plate, so brighter, and the drop all around is left out.
+      if (room.area) {
+        if (tile === 'chasm') return;
+        ctx.fillStyle = tile === 'bridge' ? '#a39a7c' : tile === 'wall' ? '#37304f' : '#6f6796';
+        ctx.fillRect(c, r, 1, 1);
+        return;
+      }
+      ctx.fillStyle =
+        tile === 'chasm'
+          ? 'rgba(4, 3, 8, 0.92)'
+          : tile === 'bridge'
+            ? '#473d5e'
+            : tile === 'pillar'
+              ? biome.wallHilite
+              : tile === 'wall'
+                ? biome.wallTrim
+                : '#241f36';
+      ctx.fillRect(c, r, 1, 1);
+    })
+  );
+}
+
+export function bakeHD2DRoomSurfaces(
+  room: RoomState,
+  sprites: SpriteBank,
+  albedoCanvas: HTMLCanvasElement,
+  normalCanvas: HTMLCanvasElement
+): void {
+  const texW = room.cols * TILE_PX;
+  const texH = room.rows * TILE_PX;
+  for (const canvas of [albedoCanvas, normalCanvas]) {
+    if (canvas.width === texW && canvas.height === texH) continue;
+    canvas.width = texW;
+    canvas.height = texH;
+  }
+  paintFloor(room, sprites, albedoCanvas.getContext('2d')!, normalCanvas.getContext('2d')!, 0, 0, room.cols, room.rows);
 }

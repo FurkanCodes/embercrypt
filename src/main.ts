@@ -5,6 +5,7 @@ import './ui/tokens.css';
 import './ui/components.css';
 import './style.css';
 import { assetUrl } from './game/assetUrl';
+import { readAreaTest } from './game/areas';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
@@ -12,7 +13,7 @@ import { setTestRoom } from './game/craftedRooms';
 import { perf } from './game/perf';
 import { readPlaytest } from './game/playtest';
 import { GameRenderer } from './game/renderer';
-import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './game/rooms';
+import { CANVAS_H, CANVAS_W } from './game/rooms';
 import { FrameLimiter } from './game/frameLimiter';
 import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
@@ -112,8 +113,8 @@ function updateMouseCoords(e: MouseEvent): void {
   engine.input.mouseScreenX = Math.max(0, Math.min(CANVAS_W, nx));
   engine.input.mouseScreenY = Math.max(0, Math.min(CANVAS_H, ny));
   const world = renderer.screenToWorld(engine.input.mouseScreenX, engine.input.mouseScreenY);
-  engine.input.mouseX = Math.max(0, Math.min(WORLD_W, world.x));
-  engine.input.mouseY = Math.max(0, Math.min(WORLD_H, world.y));
+  engine.input.mouseX = Math.max(0, Math.min(engine.room.worldW, world.x));
+  engine.input.mouseY = Math.max(0, Math.min(engine.room.worldH, world.y));
 }
 
 function clearOverlay(): void {
@@ -362,6 +363,7 @@ async function boot(): Promise<void> {
   resizeCanvas();
   renderer.warmUp(engine);
   renderOverlay(engine.mode);
+  engine.areaTest = readAreaTest();
   engine.playtest = readPlaytest();
   if (engine.playtest) {
     setTestRoom(engine.playtest.room);

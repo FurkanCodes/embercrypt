@@ -1,6 +1,5 @@
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
-import { WORLD_H, WORLD_W } from '../rooms';
 import { Player, ShrineOption, UpgradeDef } from '../types';
 import { getUpgradeById, rollUpgradeChoices } from '../upgrades';
 import { findNearestLivingPlayer } from './ai';
@@ -105,6 +104,8 @@ export function openRelicDraft(host: EngineHost, banner: string, includeCursed: 
 }
 
 export function checkLevelUp(host: EngineHost): void {
+  // A tomb can open a draft in the same frame. Don't replace it; the next gem brings the level.
+  if (host.room.area && host.mode === 'draft') return;
   if (host.partyXp >= host.partyXpToNext) {
     host.partyXp -= host.partyXpToNext;
     host.partyLevel += 1;
@@ -261,8 +262,8 @@ export function updatePickups(host: EngineHost, dt: number): void {
       }
     }
 
-    item.x = clamp(item.x + item.vx * dt, 20, WORLD_W - 20);
-    item.y = clamp(item.y + item.vy * dt, 22, WORLD_H - 22);
+    item.x = clamp(item.x + item.vx * dt, 20, host.room.worldW - 20);
+    item.y = clamp(item.y + item.vy * dt, 22, host.room.worldH - 22);
 
     if (dist < picker.radius + 7 && !picker.downed) {
       host.pickups.splice(i, 1);

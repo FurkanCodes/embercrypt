@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
-import { FloorHazard, RoomState, TileKind } from '../types';
-import { BiomeLightSpot, bakeHD2DRoomSurfaces, ThreeTextureCache } from './textures';
+import { AreaInfo, FloorHazard, RoomState, TileKind } from '../types';
+import { BiomeLightSpot, bakeHD2DRoomSurfaces, paintMinimap, ThreeTextureCache } from './textures';
+import { buildAreaGround } from './areaGround';
 import { getThemeArt } from './themeArt';
 import { buildThemedRoom } from './themedRoom';
 
@@ -36,29 +37,27 @@ export interface Room3DHandle {
   pillars: Pillar3DRef[];
   gates: Gate3DRef[];
   hazards: Hazard3DRef[];
-  floorTexture: THREE.CanvasTexture;
-  normalTexture: THREE.CanvasTexture;
+  /** Pictures only this room uses. */
+  textures: THREE.Texture[];
   breakScenery: (index: number) => void;
   updateDynamicState: (gateLocked: boolean, time: number, dt: number) => void;
   updatePillarCutaway: (playerX: number, playerZ: number, dt: number) => void;
   dispose: () => void;
 }
 
-export function buildRoom3D(
+/** A room's floor is one picture, with its pits cut out. */
+function buildRoomGround(
   room: RoomState,
   sprites: SpriteBank,
   cache: ThreeTextureCache,
   floorCanvas: HTMLCanvasElement,
   normalCanvas: HTMLCanvasElement,
-  minimapCanvas: HTMLCanvasElement
-): Room3DHandle {
-  const lightSpots = bakeHD2DRoomSurfaces(
-    room,
-    sprites,
-    floorCanvas,
-    normalCanvas,
-    minimapCanvas
-  );
+  group: THREE.Group,
+  geometries: THREE.BufferGeometry[],
+  materials: THREE.Material[],
+  textures: THREE.Texture[]
+): void {
+  bakeHD2DRoomSurfaces(room, sprites, floorCanvas, normalCanvas);
 
   const floorTexture = new THREE.CanvasTexture(floorCanvas);
   floorTexture.magFilter = THREE.NearestFilter;
@@ -74,10 +73,7 @@ export function buildRoom3D(
   normalTexture.colorSpace = THREE.NoColorSpace;
   normalTexture.needsUpdate = true;
 
-  const group = new THREE.Group();
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
-  const ownedTextures: THREE.Texture[] = [floorTexture, normalTexture];
+  textures.push(floorTexture, normalTexture);
 
   // 1. Floor surface (crisp pixel tiles & chasm cutouts)
   const floorGeo = new THREE.PlaneGeometry(room.worldW, room.worldH);
@@ -142,6 +138,30 @@ export function buildRoom3D(
     group.add(cliffMesh);
     geometries.push(cliffGeo);
     materials.push(cliffMat);
+  }
+}
+
+export function buildRoom3D(
+  room: RoomState,
+  sprites: SpriteBank,
+  cache: ThreeTextureCache,
+  floorCanvas: HTMLCanvasElement,
+  normalCanvas: HTMLCanvasElement,
+  minimapCanvas: HTMLCanvasElement
+): Room3DHandle {
+  paintMinimap(room, minimapCanvas);
+  const lightSpots: BiomeLightSpot[] = [];
+  const group = new THREE.Group();
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const ownedTextures: THREE.Texture[] = [];
+  if (room.area) {
+    const ground = buildAreaGround(room, sprites, cache, group);
+    geometries.push(...ground.geometries);
+    materials.push(...ground.materials);
+    ownedTextures.push(...ground.textures);
+  } else {
+    buildRoomGround(room, sprites, cache, floorCanvas, normalCanvas, group, geometries, materials, ownedTextures);
   }
 
   const art = getThemeArt(room.biome);
@@ -376,8 +396,7 @@ export function buildRoom3D(
     pillars,
     gates,
     hazards,
-    floorTexture,
-    normalTexture,
+    textures: ownedTextures,
     breakScenery(index: number) {
       const spot = themed?.breakScenery(index);
       if (spot) lightSpots.splice(lightSpots.indexOf(spot), 1);
@@ -437,7 +456,8 @@ export function buildShaderKeeperRoom(
   template: RoomState,
   biome: RoomState['biome'],
   sprites: SpriteBank,
-  cache: ThreeTextureCache
+  cache: ThreeTextureCache,
+  area?: AreaInfo
 ): Room3DHandle {
   const tiles: TileKind[][] = [
     ['wall', 'wall', 'wall', 'wall'],
@@ -457,6 +477,7 @@ export function buildShaderKeeperRoom(
   });
   const room: RoomState = {
     ...template,
+    area,
     biome,
     scenery: [
       { kind: 'candles', x: 8, y: 30 },
