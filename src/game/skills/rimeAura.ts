@@ -12,8 +12,6 @@ export const rimeAura: AuraSkill = {
   gems: ['widen', 'overburn'],
   radius: RADIUS,
   color: '#8fd4ff',
-  tail: '#2c62a8',
-  head: '#d8f3ff',
   icon: (pen) => {
     for (let a = 0; a < 6; a++) {
       const q = (a / 6) * Math.PI * 2;

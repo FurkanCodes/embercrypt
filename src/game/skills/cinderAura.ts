@@ -12,8 +12,6 @@ export const cinderAura: AuraSkill = {
   gems: ['widen', 'frost', 'overburn'],
   radius: RADIUS,
   color: PALETTE.EMBER,
-  tail: '#b3202a',
-  head: '#ffc04a',
   icon: (pen) => {
     for (let a = 0; a < 60; a++) {
       const q = (a / 60) * Math.PI * 2;

@@ -1,6 +1,58 @@
 {
   "version": 2,
   "recipes": {
+    "ash_shell": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "shell", "duration": 5, "radius": 14, "height": 18, "count": 6, "size": 1.8, "hold": 0.5, "colorEdge": "#343a50", "colorOuter": "#727c9a", "colorCore": "#b4bccf", "colorHot": "#ff8a3c"}
+      ]
+    },
+    "zeal_aura": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "aura", "duration": 5, "radius": 22, "height": 13, "count": 3, "size": 1.5, "hold": 0, "colorEdge": "#a8480e", "colorOuter": "#ffd166", "colorCore": "#fff0b8"}
+      ]
+    },
+    "rime_aura": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "aura", "duration": 5, "radius": 50, "height": 13, "count": 3, "size": 1.5, "hold": 0, "colorEdge": "#2c62a8", "colorOuter": "#8fd4ff", "colorCore": "#d8f3ff"}
+      ]
+    },
+    "cinder_aura": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "aura", "duration": 5, "radius": 46, "height": 13, "count": 3, "size": 1.5, "hold": 0, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
+      ]
+    },
+    "pyre_pillar": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "column", "duration": 1, "radius": 7.5, "height": 42, "count": 0, "size": 4, "hold": 0.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "orbit", "duration": 1.25, "radius": 11, "height": 36, "count": 2, "size": 1.9, "spin": 8, "repeat": true, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "orbit", "delay": 0.62, "duration": 1.25, "radius": 11, "height": 36, "count": 2, "size": 1.9, "spin": 8, "repeat": true, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "licks", "duration": 1, "radius": 13, "height": 8, "count": 5, "size": 2, "hold": 0.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
+      ]
+    },
+    "pyre_pillar_rise": {
+      "duration": 0.34,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "gather", "duration": 0.34, "radius": 36, "height": 4, "count": 6, "size": 2.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
+      ]
+    },
+    "fireball_flight": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind": "ember", "shape": "fireball", "duration": 5, "radius": 50, "height": 9, "count": 2, "size": 6.65, "hold": 0, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
+      ]
+    },
     "dawn_banner_stand": {
       "duration": 8,
       "layers": [

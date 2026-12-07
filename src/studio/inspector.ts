@@ -17,6 +17,7 @@ import { TideFlight } from '../game/tideFlight';
 import {
   getVfxLibrary,
   getVfxRecipe,
+  recolorRecipe,
   setVfxLibrary,
   VfxLayer,
   VfxOrbLayer,
@@ -26,6 +27,8 @@ import {
   VfxShaderKind,
 } from '../game/hd2d/vfxRecipes';
 
+import { addColorChips, addVfxGallery, isPainted } from './vfxGallery';
+
 export interface InspectorHostState {
   tab: 'anim' | 'vfx';
   rigId: string;
@@ -33,11 +36,15 @@ export interface InspectorHostState {
   trackName: AnimTrackName;
   keyIndex: number;
   recipeId: string;
+  /** A picture of an effect, for the gallery. */
+  pictureOf: (id: string) => string;
   layerIndex: number;
   jsonOpen: boolean;
 }
 
 export interface InspectorCallbacks {
+  /** Another effect was opened, so it plays from its start. */
+  onOpenEffect: () => void;
   onChange: () => void;
   onSeekNormalized: (normT: number) => void;
 }
@@ -153,8 +160,9 @@ const NEW_EMBER_LAYER: VfxEmberLayer = {
   colorCore: '#ffc04a',
 };
 
-const EMBER_SLIDERS: [label: string, key: 'duration' | 'radius' | 'height' | 'count' | 'size' | 'spin', min: number, max: number, step: number][] = [
-  ['Duration (s)', 'duration', 0.1, 3, 0.02],
+const EMBER_SLIDERS: [label: string, key: 'delay' | 'duration' | 'radius' | 'height' | 'count' | 'size' | 'spin', min: number, max: number, step: number][] = [
+  ['Delay (s)', 'delay', 0, 2, 0.02],
+  ['Duration (s)', 'duration', 0.1, 8, 0.02],
   ['Reach', 'radius', 2, 160, 1],
   ['Height', 'height', -60, 150, 1],
   ['Count', 'count', 0, 40, 1],
@@ -571,20 +579,31 @@ function renderVfxInspector(
   const selCard = document.createElement('div');
   selCard.className = 'insp-card';
   selCard.innerHTML = `<div class="insp-head"><span>VFX Recipe</span><span>${recipeIds.length} spells</span></div>`;
-  const recSel = document.createElement('select');
-  for (const id of recipeIds) {
-    const o = document.createElement('option');
-    o.value = id;
-    o.textContent = id;
-    if (id === state.recipeId) o.selected = true;
-    recSel.appendChild(o);
-  }
-  recSel.addEventListener('change', () => {
-    state.recipeId = recSel.value;
+  const open = (id: string) => {
+    state.recipeId = id;
     state.layerIndex = 0;
-    cb.onChange();
+    cb.onOpenEffect();
+  };
+  addVfxGallery(selCard, state.recipeId, state.pictureOf, open);
+  const copyRow = document.createElement('div');
+  copyRow.className = 'copy-row';
+  const copyName = document.createElement('input');
+  copyName.placeholder = 'Name for a copy';
+  copyName.setAttribute('aria-label', 'Name for a copy of this effect');
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'small-btn';
+  copyBtn.textContent = 'Copy effect';
+  copyBtn.addEventListener('click', () => {
+    const base = copyName.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `${state.recipeId}_copy`;
+    const next = clone(getVfxLibrary());
+    let id = base;
+    for (let n = 2; next.recipes[id]; n++) id = `${base}_${n}`;
+    next.recipes = { [id]: clone(next.recipes[state.recipeId]), ...next.recipes };
+    setVfxLibrary(next);
+    open(id);
   });
-  selCard.appendChild(recSel);
+  copyRow.append(copyName, copyBtn);
+  selCard.appendChild(copyRow);
   root.appendChild(selCard);
 
   if (!recipe) return;
@@ -592,7 +611,7 @@ function renderVfxInspector(
   const timCard = document.createElement('div');
   timCard.className = 'insp-card';
   timCard.innerHTML = `<div class="insp-head"><span>Spell Duration</span><label class="ctrl-inline"><input id="chk-vfx-loop" type="checkbox" ${recipe.loop ? 'checked' : ''} />Loop</label></div>`;
-  addSliderRow(timCard, 'Duration (s)', recipe.duration, 0.12, 2.5, 0.02, (v) => {
+  addSliderRow(timCard, 'Duration (s)', recipe.duration, 0.12, 8, 0.02, (v) => {
     mutateVfxRecipe(state, (r) => (r.duration = v));
     cb.onChange();
   });
@@ -602,6 +621,17 @@ function renderVfxInspector(
     cb.onChange();
   });
   root.appendChild(timCard);
+
+  if (isPainted(recipe)) {
+    const colorCard = document.createElement('div');
+    colorCard.className = 'insp-card';
+    colorCard.innerHTML = '<div class="insp-head"><span>Colour the whole effect</span></div>';
+    addColorChips(colorCard, (colors) => {
+      mutateVfxRecipe(state, (r) => (r.layers = recolorRecipe(r, colors).layers));
+      cb.onChange();
+    });
+    root.appendChild(colorCard);
+  }
 
   // Layers list
   const listCard = document.createElement('div');
@@ -739,6 +769,7 @@ function renderVfxInspector(
     });
     cb.onChange();
   });
+  addRow.style.flexWrap = 'wrap';
   addRow.append(addShader, addPts, addSheet, addOrbs, addTide, addEmber);
   listCard.appendChild(addRow);
   root.appendChild(listCard);
@@ -944,6 +975,11 @@ function renderVfxInspector(
     }
 
     if (curLayer.kind === 'orbs' || curLayer.kind === 'tide' || curLayer.kind === 'ember') {
+      addColorChips(detCard, (colors) =>
+        updateLayer((l) => {
+          if (l.kind === 'orbs' || l.kind === 'tide' || l.kind === 'ember') Object.assign(l, { colorHot: undefined }, colors);
+        })
+      );
       for (const [label, key] of EMBER_COLORS) {
         addColorRow(detCard, label, curLayer[key], (hex) =>
           updateLayer((l) => {

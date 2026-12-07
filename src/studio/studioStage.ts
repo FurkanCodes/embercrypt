@@ -27,13 +27,21 @@ export interface StudioPreviewState {
   showGrid: boolean;
   showDummy: boolean;
   dummyDist: number;
+  /** How much further away the camera is. */
+  zoom: number;
+  /** Cinder Tide plays next to the effect. */
+  compare: boolean;
 }
+
+/** What every effect should look as rich as. */
+export const BENCHMARK = 'cinder_tide';
 
 const CAM_FOV = 36;
 const CAM_PITCH_RAD = (46 * Math.PI) / 180;
 const CAM_DIST = 175;
 const STAGE_W = 480;
 const STAGE_H = 300;
+const THUMB = { width: 200, height: 150 };
 
 const STAGE_BIOME_MOOD: Record<BiomeId, { bg: number; hemiSky: number; hemiGround: number; dir: number }> = {
   crypt: { bg: 0x090713, hemiSky: 0x5c5385, hemiGround: 0x120d1c, dir: 0xd8c8ff },
@@ -275,12 +283,14 @@ export class StudioStage {
       });
     }
 
+    this.camera.position.set(14, Math.sin(CAM_PITCH_RAD) * CAM_DIST * state.zoom, Math.cos(CAM_PITCH_RAD) * CAM_DIST * state.zoom);
     let duration = 0.6;
     const vfxLights: VfxDynamicLight[] = [];
     const isTravelling =
       state.tab === 'vfx' && getVfxRecipe(state.recipeId)?.layers.some((l) => l.kind === 'orbs' || l.kind === 'tide');
     // Effects that travel need both ends of the trip in view.
-    const actorX = isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0;
+    const side = state.compare ? -95 : 0;
+    const actorX = side + (isTravelling ? 14 - state.dummyDist / 2 : state.showDummy ? -10 : 0);
     const dummyX = actorX + state.dummyDist;
     let dummyHitFlash = false;
 
@@ -415,10 +425,15 @@ export class StudioStage {
           aimAngle: 0,
         });
       }
+      const tide = state.compare && getVfxRecipe(BENCHMARK);
+      if (tide) {
+        duration = Math.max(duration, tide.duration);
+        renderRecipeAtTime(tide, state.timeSec, 50, 0, 0, 1, this.vfxPool, this.fxPool, this.texCache, (l) => vfxLights.push(l), 80);
+      }
       if (recipe) {
         const elapsed = recipe.loop
           ? state.timeSec
-          : Math.max(0, Math.min(duration, state.timeSec));
+          : Math.max(0, state.timeSec);
         renderRecipeAtTime(
           recipe,
           elapsed,
@@ -503,6 +518,31 @@ export class StudioStage {
     else this.renderer.render(this.scene, this.camera);
 
     return { duration, firedVfx };
+  }
+
+  /** A small picture of an effect at its fullest. */
+  public pictureOf(recipeId: string, state: StudioPreviewState): string {
+    const recipe = getVfxRecipe(recipeId);
+    if (!recipe) return '';
+    const travels = recipe.layers.some((l) => l.kind === 'orbs' || l.kind === 'tide');
+    const still = recipe.layers.every((l) => l.kind !== 'ember' || l.hold === undefined);
+    const timeSec = travels || recipe.duration < 0.4 ? recipe.duration * 0.4 : still ? Math.min(0.2, recipe.duration * 0.4) : 1.4;
+    const { width: w, height: h } = THUMB;
+    const prevW = this.canvas.clientWidth || STAGE_W;
+    const prevH = this.canvas.clientHeight || STAGE_H;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(1);
+    this.composer?.setSize(w, h);
+    this.renderFrame({ ...state, tab: 'vfx', recipeId, timeSec, showGrid: false, showDummy: false, compare: false, dummyDist: 60, zoom: 0.8 });
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    out.getContext('2d')!.drawImage(this.canvas, 0, 0, w, h);
+    this.resize(prevW, prevH);
+    return out.toDataURL('image/jpeg', 0.85);
   }
 
   public renderFilmstripToCanvas(

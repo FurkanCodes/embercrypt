@@ -28,7 +28,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Breakable furniture, drops | `breaks` in `scenery.ts`, `engine/breakables.ts`, `engine/loot.ts` |
 | Damage looks (chips, cracks, broken pieces) | `hd2d/damageMarks.ts`, `hd2d/debris.ts` |
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
-| Painted fire (skills, gems, novas) | `hd2d/emberShapes.ts` (shapes), `emberLooks.ts` (auras, pillars, fireballs), `emberStamps.ts`, `tideRender.ts`, `orbRibbons.ts` |
+| Painted fire (skills, gems, novas) | `hd2d/emberShapes.ts` (shapes), `emberLooks.ts` (looping recipes the game holds: auras, pillars, fireballs), `emberStamps.ts`, `tideRender.ts`, `orbRibbons.ts` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
 | Big areas (every floor, solo and co-op; `?seed=7` fixes the layouts) | `areas.ts` (joins pieces), `hordes.ts` (how many monsters, and which), `scripts/area-pieces/` (draws `data/areaPieces.json`), `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
@@ -81,7 +81,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Skills travel as `gear.skills`. Below Overdrive a skill adds Heat; in Overdrive it is empowered and spends 20. Each aura that is on brings Burnout 15 Heat closer (`heatLimit`).
 - Damage that comes often, like an aura's, must be `quiet` in `damageEnemy`.
 
-- Skill effects must look as rich as Cinder Tide and the ember orbs. Build them from `ember` layers in `data/vfx.json` (fire, blood, ice, any colours), not sprite sheets or plain rings, and watch them frame by frame. Layers of one colour merge into one outline. `BLUE_FIRE` after an effect's name plays it in Overdrive's blue; `slam` does that for you.
+- Skill effects must look as rich as Cinder Tide and the ember orbs. Build them from `ember` layers in `data/vfx.json` (fire, blood, ice, any colours), not sprite sheets or plain rings, and watch them frame by frame (the VFX Forge's Compare plays Cinder Tide beside them). An aura's effect has its skill's id. Layers of one colour merge into one outline. `BLUE_FIRE` after an effect's name plays it in Overdrive's blue; `slam` does that for you.
 - `later` does something after a delay. It is dropped when the room changes.
 
 ## Gems

@@ -20,7 +20,7 @@ import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { EMPOWERED_COLORS } from './hd2d/emberStamps';
-import { drawAshShell, drawAura, drawFireball, drawPillar, drawPillarFuse, fireColors } from './hd2d/emberLooks';
+import { drawStanding } from './hd2d/emberLooks';
 import { drawOrbs } from './hd2d/orbRibbons';
 import { drawTide } from './hd2d/tideRender';
 import { RigPool } from './hd2d/rigAnimator';
@@ -28,11 +28,11 @@ import { RigAssetBank } from './hd2d/rigManifest';
 import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeometry';
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
-import { getOrbLayer, getTideLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
+import { getOrbLayer, getTideLayer, getVfxRecipe, VfxDynamicLight, VfxEmberLayer, VfxRecipePlayer } from './hd2d/vfxRecipes';
 import { OrbPoint, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
 import { coveredByAuras } from './engine/casting';
-import { PALETTE } from './palette';
+import { BLUE_FIRE, PALETTE } from './palette';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
 import { SCENERY } from './scenery';
@@ -120,6 +120,9 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
 
 
 /** How special weapons' shots look: a streak shape, and its size next to the shot's radius. */
+/** Plates in the shell for each hit Ash Skin can still take. */
+const ASH_PLATES = 3;
+
 const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
   storm: { style: 2, len: 7, width: 1.8, color: '#7fd8ff' },
   moth: { style: 0, len: 4, width: 3, color: '#ffe9a0' },
@@ -683,6 +686,15 @@ export class ThreeHD2DRenderer {
     }
   }
 
+  /** Its tail is never longer than `flown`, so it doesn't start behind the hero. */
+  private drawFireball(blue: boolean, x: number, z: number, angle: number, scale: number, flown: number, time: number): void {
+    const id = blue ? `fireball_flight${BLUE_FIRE}` : 'fireball_flight';
+    const tail = getVfxRecipe(id)?.layers.find((l): l is VfxEmberLayer => l.kind === 'ember' && l.shape === 'fireball');
+    if (!tail) return;
+    const change = { radius: Math.min(tail.radius, flown / scale), height: tail.height / scale };
+    drawStanding(this.vfxPool, id, x, z, time, { angle, scale, change });
+  }
+
   private drawEmberOrbs(engine: GameEngine, lights: VfxDynamicLight[]): void {
     const flight = getOrbLayer();
     if (!flight || engine.emberOrbs.length === 0) return;
@@ -1087,7 +1099,7 @@ export class ThreeHD2DRenderer {
       if (p.inOverdrive) {
         this.vfxPool.spawnSigil(p.x, p.y, 22, PALETTE.GOLD, 0.42, engine.time);
       }
-      if (p.ashSkin > 0) drawAshShell(this.vfxPool, p.x, p.y, p.ashSkin, engine.time);
+      if (p.ashSkin > 0) drawStanding(this.vfxPool, 'ash_shell', p.x, p.y, engine.time + 1, { change: { count: p.ashSkin * ASH_PLATES } });
       if (p.aegisTimer > 0) {
         const shieldR = p.radius + 16;
         const aegisCol = p.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
@@ -1096,14 +1108,13 @@ export class ThreeHD2DRenderer {
     }
 
     for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
-      const colors = { colorEdge: skill.tail, colorOuter: skill.color, colorCore: skill.head };
-      for (const { hero, boost } of covered) drawAura(this.vfxPool, colors, hero.x, hero.y, skill.radius * boost.size, engine.time);
+      for (const { hero, boost } of covered) drawStanding(this.vfxPool, skill.id, hero.x, hero.y, engine.time, { scale: boost.size });
     }
 
     // Rolling Kegs (spinning barrel billboard)
     for (const keg of engine.rollingKegs) {
       this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
-      drawFireball(this.vfxPool, fireColors(keg.empowered), keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 2.6, 40, engine.time);
+      this.drawFireball(keg.empowered, keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 0.4, 40, engine.time);
     }
 
     // Enemies & Bosses (6-part articulated pixel rigs + death collapses)
@@ -1302,15 +1313,16 @@ export class ThreeHD2DRenderer {
     }
 
     for (const pil of engine.pyrePillars) {
-      const blue = pil.empowered;
+      const blue = pil.empowered ? BLUE_FIRE : '';
+      const color = pil.empowered ? EMPOWERED_COLORS.colorOuter : PALETTE.EMBER;
       if (!pil.erupted) {
         const full = 1 - pil.fuse / pil.maxFuse;
-        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + full * 0.55), fireColors(blue).colorOuter, 0.45 + full * 0.3, engine.time * 2.2);
-        drawPillarFuse(this.vfxPool, pil.x, pil.y, pil.radius, full, blue, engine.time);
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + full * 0.55), color, 0.45 + full * 0.3, engine.time * 2.2);
+        drawStanding(this.vfxPool, `pyre_pillar_rise${blue}`, pil.x, pil.y, engine.time, { change: { radius: pil.radius, hold: full } });
       } else {
         const left = Math.min(1, pil.life / 0.8);
-        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, fireColors(blue).colorEdge, left * 0.3, engine.time);
-        drawPillar(this.vfxPool, pil.x, pil.y, left, blue, engine.time + pil.id);
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, color, left * 0.3, engine.time);
+        drawStanding(this.vfxPool, `pyre_pillar${blue}`, pil.x, pil.y, engine.time + (pil.id % 10), { left });
       }
     }
 
@@ -1367,7 +1379,7 @@ export class ThreeHD2DRenderer {
       if (proj.style === 'orb' || proj.style === 'orb_blue') {
         // Guests aren't told who threw it, so the nearest hero stands in.
         const flown = Math.min(...engine.players.map((p) => Math.hypot(p.x - proj.x, p.y - proj.y)));
-        drawFireball(this.vfxPool, fireColors(proj.style === 'orb_blue'), proj.x, proj.y, ang, proj.radius * 0.95, flown, engine.time);
+        this.drawFireball(proj.style === 'orb_blue', proj.x, proj.y, ang, proj.radius / 7, flown, engine.time);
         continue;
       }
       let streakLen = proj.radius * 4.5;

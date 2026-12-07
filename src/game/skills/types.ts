@@ -54,11 +54,9 @@ export interface CastSkill extends SkillBase {
 
 export interface AuraSkill extends SkillBase {
   kind: 'aura';
-  /** Ribbons of `color` mark its edge around everyone it covers, dark at the tail and light at the head. */
+  /** The effect in `data/vfx.json` with the skill's id marks this edge around everyone it covers. */
   radius: number;
   color: string;
-  tail: string;
-  head: string;
   /** Twice a second, with everyone it covers listed once. */
   pulse: (host: EngineHost, covered: Covered[]) => void;
 }

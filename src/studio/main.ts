@@ -7,12 +7,13 @@ import {
   setAnimationsLibrary,
 } from '../game/hd2d/animClips';
 import { getVfxLibrary, getVfxRecipe, setVfxLibrary, VfxLibrary } from '../game/hd2d/vfxRecipes';
+import { BLUE_FIRE } from '../game/palette';
 import { BiomeId } from '../game/types';
 import { InspectorHostState, renderInspectorPanel } from './inspector';
 import type { LevelEditor } from './level/levelEditor';
 import type { PropViewer } from './props/propViewer';
 import type { LevelRoom } from './level/levelKit';
-import { StudioPreviewState, StudioStage } from './studioStage';
+import { BENCHMARK, StudioPreviewState, StudioStage } from './studioStage';
 
 interface StudioAppState extends InspectorHostState {
   biome: BiomeId;
@@ -24,6 +25,9 @@ interface StudioAppState extends InspectorHostState {
   showDummy: boolean;
   dummyDist: number;
   mode: 'live' | 'filmstrip';
+  blue: boolean;
+  compare: boolean;
+  zoom: number;
   filmstripFrames: number;
 }
 
@@ -67,6 +71,8 @@ async function boot(): Promise<void> {
   const btnVfx = document.getElementById('tab-vfx') as HTMLButtonElement;
   const selBiome = document.getElementById('sel-biome') as HTMLSelectElement;
   const btnGrid = document.getElementById('btn-grid') as HTMLButtonElement;
+  const btnBlue = document.getElementById('btn-blue') as HTMLButtonElement;
+  const btnCompare = document.getElementById('btn-compare') as HTMLButtonElement;
   const btnDummy = document.getElementById('btn-dummy') as HTMLButtonElement;
   const rngDummyDist = document.getElementById('rng-dummy-dist') as HTMLInputElement;
   const lblDummyDist = document.getElementById('lbl-dummy-dist') as HTMLSpanElement;
@@ -89,6 +95,10 @@ async function boot(): Promise<void> {
     trackName: 'weapon' as AnimTrackName,
     keyIndex: 0,
     recipeId: urlInit.recipeId ?? 'pyre_eruption',
+    pictureOf: (id) => pictureOf(id),
+    blue: false,
+    compare: false,
+    zoom: 1.5,
     layerIndex: 0,
     jsonOpen: false,
     biome: urlInit.biome ?? 'crypt',
@@ -110,20 +120,31 @@ async function boot(): Promise<void> {
     if (state.tab === 'anim') {
       return Math.max(0.1, resolveClip(state.rigId, state.clipName)?.duration ?? 0.5);
     }
-    return Math.max(0.1, getVfxRecipe(state.recipeId)?.duration ?? 0.5);
+    const own = Math.max(0.1, getVfxRecipe(state.recipeId)?.duration ?? 0.5);
+    return state.compare ? Math.max(own, getVfxRecipe(BENCHMARK)?.duration ?? 0) : own;
   };
 
   const toPreviewState = (): StudioPreviewState => ({
     tab: state.tab,
     rigId: state.rigId,
     clipName: state.clipName,
-    recipeId: state.recipeId,
+    recipeId: state.blue ? state.recipeId + BLUE_FIRE : state.recipeId,
     biome: state.biome,
     timeSec: state.timeSec,
     showGrid: state.showGrid,
     showDummy: state.showDummy,
     dummyDist: state.dummyDist,
+    zoom: state.tab === 'vfx' ? state.zoom : 1,
+    compare: state.tab === 'vfx' && state.compare,
   });
+
+  // Pictures are drawn once, and again for an effect that has changed when another is opened.
+  const pictures = new Map<string, string>();
+  const pictureOf = (id: string): string => {
+    if (!pictures.has(id)) pictures.set(id, stage.pictureOf(id, toPreviewState()));
+    return pictures.get(id)!;
+  };
+  let openEffect = state.recipeId;
 
   const syncStageSize = () => {
     const vp = webglCanvas.parentElement!;
@@ -185,6 +206,9 @@ async function boot(): Promise<void> {
     btnVfx.classList.toggle('active', state.tab === 'vfx');
     selBiome.value = state.biome;
     btnGrid.classList.toggle('active', state.showGrid);
+    btnBlue.classList.toggle('active', state.blue);
+    btnCompare.classList.toggle('active', state.compare);
+    for (const btn of [btnBlue, btnCompare]) btn.classList.toggle('hidden', state.tab !== 'vfx');
     btnDummy.classList.toggle('active', state.showDummy);
     rngDummyDist.value = String(state.dummyDist);
     lblDummyDist.textContent = String(state.dummyDist);
@@ -238,6 +262,12 @@ async function boot(): Promise<void> {
       onChange: () => {
         refreshAll();
         renderVisuals();
+      },
+      onOpenEffect: () => {
+        pictures.delete(openEffect);
+        openEffect = state.recipeId;
+        state.timeSec = 0;
+        refreshAll();
       },
       onSeekNormalized: (normT) => {
         state.playing = false;
@@ -363,6 +393,26 @@ async function boot(): Promise<void> {
     state.showGrid = !state.showGrid;
     refreshAll();
   });
+  btnBlue.addEventListener('click', () => {
+    state.blue = !state.blue;
+    refreshAll();
+  });
+  btnCompare.addEventListener('click', () => {
+    state.compare = !state.compare;
+    state.zoom = state.compare ? 2.4 : 1.5;
+    state.timeSec = 0;
+    refreshAll();
+  });
+  webglCanvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (state.tab !== 'vfx') return;
+      e.preventDefault();
+      state.zoom = Math.max(0.5, Math.min(3, state.zoom * Math.exp(e.deltaY * 0.0015)));
+      renderVisuals();
+    },
+    { passive: false }
+  );
   btnDummy.addEventListener('click', () => {
     state.showDummy = !state.showDummy;
     refreshAll();

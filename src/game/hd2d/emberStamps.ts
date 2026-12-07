@@ -31,6 +31,23 @@ export function hash(n: number): number {
   return s - Math.floor(s);
 }
 
+/** Gathers stamps by colour, so fire of one colour is painted as one outlined shape. */
+export class FirePainter {
+  private readonly fires = new Map<string, { colors: EmberColors; stamps: Stamp[] }>();
+
+  /** The stamps to add to for these colours. */
+  public stampsFor(colors: EmberColors): Stamp[] {
+    const key = colors.colorEdge + colors.colorOuter + colors.colorCore;
+    let fire = this.fires.get(key);
+    if (!fire) this.fires.set(key, (fire = { colors, stamps: [] }));
+    return fire.stamps;
+  }
+
+  public paint(pool: ShaderVfxPool): void {
+    for (const { colors, stamps } of this.fires.values()) paintStamps(pool, colors, stamps);
+  }
+}
+
 /** Paints stamps as one shape: a shared outline first, then each hotter colour on top. */
 export function paintStamps(pool: ShaderVfxPool, colors: EmberColors, stamps: readonly Stamp[]): void {
   const fade = (s: Stamp) => s.solid ? 1 : Math.min(1, 0.25 + s.heat * 2.2);

@@ -17,6 +17,10 @@ export interface EmberShape extends EmberColors {
   size: number;
   /** Turns, in radians, for shapes that spin. */
   spin?: number;
+  /** Stays this far through (0 to 1) while its flames go on moving, for effects that stand. */
+  hold?: number;
+  /** Starts again each time it ends, without a break. */
+  repeat?: boolean;
 }
 
 /** Puts down one dab, measured forwards, sideways and up from the middle. */
@@ -375,19 +379,61 @@ const sparks: Collect = (s, u, _age, dab) => {
   }
 };
 
-const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks };
+/** A ball of fire in flight. `radius` is the length of its tail and `height` how high it flies. */
+const fireball: Collect = (s, _u, age, dab) => {
+  const frame = flicker(age);
+  const r = s.size;
+  for (let k = 0; k < 26; k++) {
+    const heat = k / 25;
+    const wave = Math.sin(heat * 9 + age * 30) * (1 - heat) * r * 0.45;
+    dab(-s.radius * (1 - heat), wave, s.height + wave * 0.4, r * (0.15 + 0.8 * heat * heat) * (0.85 + 0.3 * hash(k * 3 + frame * 17)), heat);
+  }
+  // Thin ribbons winding round the tail.
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 26; k++) {
+      const heat = k / 25;
+      const turn = (i / s.count) * TAU + age * (s.spin ?? 18) - (1 - heat) * 5;
+      dab(-s.radius * 0.85 * (1 - heat), Math.cos(turn) * r * 1.35, s.height + Math.sin(turn) * r * 1.1, r * (0.07 + 0.2 * heat), heat * 0.9);
+    }
+  }
+  dab(0, 0, s.height, r * (frame % 2 ? 1 : 1.12), 1);
+};
+
+/** Thin ribbons chasing each other round an aura's edge, with sparks rising off it to `height`. It is on all the time, so keep it light. */
+const aura: Collect = (s, _u, age, dab) => {
+  const frame = flicker(age);
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 30; k++) {
+      const heat = k / 29;
+      const turn = (i / s.count) * TAU + age * (s.spin ?? 1.5) - (1 - heat) * (44 / s.radius);
+      const lick = hash(k * 3 + frame * 7 + i);
+      const out = s.radius * (0.97 + 0.03 * Math.sin(turn * 6 - age * 4));
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 1.4 + lick * heat * 1.5, s.size * (0.23 + 0.77 * heat * (0.8 + 0.4 * lick)), heat * 0.85);
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const beat = age * 0.8 + i * 0.618;
+    const t = beat % 1;
+    // A new place each time round, scattered but the same on every screen.
+    const seed = i * 7.3 + Math.floor(beat) * 2.4;
+    const out = s.radius * (0.72 + 0.28 * Math.abs(Math.sin(seed * 5.1)));
+    dab(Math.cos(seed * 2.4) * out, Math.sin(seed * 2.4) * out, 1 + t * s.height, s.size * 0.87 * (1 - t * 0.6), 0.85 * (1 - t));
+  }
+};
+
+const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 
-/**
- * Adds a shape's dabs, as it is `age` seconds in. Shapes of one colour join up if
- * painted together. `clock` moves the flames, for a shape held at one age.
- */
-export function collectEmberShape(stamps: Stamp[], s: EmberShape, x: number, z: number, age: number, angle = 0, scale = 1, clock = age): void {
-  if (age < 0 || age > s.duration) return;
+/** Adds a shape's dabs, as it is `age` seconds in. Shapes of one colour join up if painted together. */
+export function collectEmberShape(stamps: Stamp[], s: EmberShape, x: number, z: number, age: number, angle = 0, scale = 1): void {
+  let u = age / s.duration;
+  if (s.repeat) u -= Math.floor(u);
+  if (s.hold !== undefined) u = s.hold;
+  if (u < 0 || u > 1) return;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  SHAPES[s.shape](s, age / s.duration, clock, (forward, across, y, r, heat, solid) => {
+  SHAPES[s.shape](s, u, age, (forward, across, y, r, heat, solid) => {
     if (r < 0.25) return;
     stamps.push({ x: x + (cos * forward - sin * across) * scale, y: y * scale, z: z + (sin * forward + cos * across) * scale, r: r * scale, heat, solid });
   });

@@ -11,8 +11,6 @@ export const zealAura: AuraSkill = {
   gems: ['widen', 'overburn'],
   radius: 22,
   color: PALETTE.GOLD,
-  tail: '#a8480e',
-  head: '#fff0b8',
   icon: (pen) => {
     for (const x of [2, 7, 12]) {
       for (let i = 0; i < 5; i++) {

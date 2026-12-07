@@ -4,7 +4,7 @@ import { OrbFlight } from '../orbFlight';
 import { TideFlight, tideStages } from '../tideFlight';
 import { UnlitFxPool } from './billboardPool';
 import { collectEmberShape, EmberShape } from './emberShapes';
-import { EMPOWERED_COLORS, EmberColors, paintStamps, Stamp } from './emberStamps';
+import { EMPOWERED_COLORS, EmberColors, FirePainter } from './emberStamps';
 import { drawOrbs } from './orbRibbons';
 import { drawTide } from './tideRender';
 import { ThreeTextureCache } from './textures';
@@ -171,12 +171,14 @@ export function subscribeVfx(fn: () => void): () => void {
 
 const empoweredRecipes = new Map<string, VfxRecipe>();
 
-function empower(recipe: VfxRecipe): VfxRecipe {
-  const { colorEdge, colorOuter, colorCore } = EMPOWERED_COLORS;
+/** The same effect in other colours. Smoke stays as it is. */
+export function recolorRecipe(recipe: VfxRecipe, colors: EmberColors): VfxRecipe {
+  const { colorEdge, colorOuter, colorCore, colorHot } = colors;
   return {
     ...recipe,
     layers: recipe.layers.map((layer): VfxLayer => {
-      if (layer.kind === 'ember') return layer.shape === 'smoke' ? layer : { ...layer, ...EMPOWERED_COLORS };
+      if (layer.kind === 'ember') return layer.shape === 'smoke' ? layer : { ...layer, colorEdge, colorOuter, colorCore, colorHot };
+      if (layer.kind === 'orbs' || layer.kind === 'tide') return { ...layer, colorEdge, colorOuter, colorCore, colorHot };
       if (layer.kind === 'shader') return { ...layer, colorOuter, colorCore };
       if (layer.kind === 'light') return { ...layer, color: colorOuter };
       if (layer.kind === 'particles' && layer.additive !== false) return { ...layer, colorStart: colorCore, colorEnd: colorEdge };
@@ -188,7 +190,7 @@ function empower(recipe: VfxRecipe): VfxRecipe {
 export function getVfxRecipe(id: string): VfxRecipe | undefined {
   if (!id.endsWith(BLUE_FIRE)) return currentVfxLib.recipes[id];
   const plain = currentVfxLib.recipes[id.slice(0, -BLUE_FIRE.length)];
-  if (plain && !empoweredRecipes.has(id)) empoweredRecipes.set(id, empower(plain));
+  if (plain && !empoweredRecipes.has(id)) empoweredRecipes.set(id, recolorRecipe(plain, EMPOWERED_COLORS));
   return empoweredRecipes.get(id);
 }
 
@@ -260,8 +262,7 @@ export function renderRecipeAtTime(
 
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  // Fire of one colour is painted together, so its shapes merge into one outline.
-  const fires = new Map<string, { colors: EmberColors; stamps: Stamp[] }>();
+  const painter = new FirePainter();
 
   for (let li = 0; li < recipe.layers.length; li++) {
     const layer = recipe.layers[li];
@@ -430,10 +431,9 @@ export function renderRecipeAtTime(
       );
     } else if (layer.kind === 'ember') {
       const fwd = (layer.offsetForward ?? 0) * scale;
-      const key = layer.colorOuter + layer.colorCore;
-      let fire = fires.get(key);
-      if (!fire) fires.set(key, (fire = { colors: layer, stamps: [] }));
-      collectEmberShape(fire.stamps, layer, x + cos * fwd, z + sin * fwd, localT, layer.upright ? 0 : angle, scale);
+      // What stands or repeats runs on past the end of a looping recipe.
+      const age = layer.hold !== undefined || layer.repeat ? elapsed - delay : localT;
+      collectEmberShape(painter.stampsFor(layer), layer, x + cos * fwd, z + sin * fwd, age, layer.upright ? 0 : angle, scale);
     } else if (layer.kind === 'orbs') {
       const toX = x + cos * targetDist;
       const toZ = z + sin * targetDist;
@@ -475,7 +475,7 @@ export function renderRecipeAtTime(
       }
     }
   }
-  for (const { colors, stamps } of fires.values()) paintStamps(vfxPool, colors, stamps);
+  painter.paint(vfxPool);
 }
 
 export interface ActiveVfxInstance {
