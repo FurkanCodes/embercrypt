@@ -1,3 +1,4 @@
+import { fuse } from './passiveEffects';
 import { getTideLayer } from '../hd2d/vfxRecipes';
 import { allocId } from '../rooms';
 import { TideFlight, tideStages, waveFront } from '../tideFlight';
@@ -62,6 +63,7 @@ function sweep(host: EngineHost, f: TideFlight, tide: CinderTide, owner: Player,
     if (ahead > e.radius + 4 || ahead < -WAVE_DEPTH - e.radius) continue;
     if (!tide.hitIds.includes(e.id)) {
       tide.hitIds.push(e.id);
+      fuse(host, owner, e);
       damageEnemy(host, e, WAVE_DAMAGE * power, 0, 0, false, owner);
     }
     // Carried along until the wave breaks.
@@ -89,6 +91,7 @@ function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: Cind
     if (e.state === 'spawning' || e.hp <= 0 || d > reach + e.radius) continue;
     hit.push(e);
     const ang = Math.atan2(e.y - y, e.x - x);
+    fuse(host, owner, e);
     damageEnemy(host, e, BLAST_DAMAGE * power, Math.cos(ang) * 210, Math.sin(ang) * 210, true, owner);
   }
   landGems(host, owner, tide.boost, { x, y }, reach, hit);

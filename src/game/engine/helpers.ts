@@ -1,3 +1,4 @@
+import { applyPassives } from '../passives';
 import { LEVELS } from '../balance';
 import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
 import { SLOTS, startingAuras } from '../skills';
@@ -175,6 +176,7 @@ export function createInitialPlayer(
   w.applyPassive(p);
   getItem(gear.armour)?.apply?.(p);
   getItem(gear.charm)?.apply?.(p);
+  applyPassives(p);
   return p;
 }
 

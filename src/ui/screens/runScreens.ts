@@ -1,3 +1,4 @@
+import type { MasteryGain } from '../../game/stash';
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { gemIcon } from '../../game/skills/icons';
@@ -374,6 +375,27 @@ function buildFinds({ engine, sprites }: ScreenContext): HTMLElement {
   return box;
 }
 
+function buildMastery({ xp, from, to, rewards }: MasteryGain): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  title.textContent = to > from ? `Mastery ${from} → ${to} · +${xp} XP` : `Mastery ${to} · +${xp} XP`;
+  box.appendChild(title);
+  if (rewards.length > 0) {
+    const strip = document.createElement('div');
+    strip.className = 'pause-relics';
+    for (const reward of rewards) {
+      const chip = document.createElement('span');
+      chip.className = 'pause-relic-chip';
+      chip.textContent = reward;
+      strip.appendChild(chip);
+    }
+    box.appendChild(strip);
+  }
+  return box;
+}
+
 function buildGemFound({ gem, isNew, shards }: GemFind): HTMLElement {
   const box = document.createElement('div');
   box.className = 'finds';
@@ -437,6 +459,7 @@ function buildRunSummaryPanel(
   }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
   if (ctx.engine.gemFound) panel.appendChild(buildGemFound(ctx.engine.gemFound));
+  if (ctx.engine.masteryGain) panel.appendChild(buildMastery(ctx.engine.masteryGain));
 
   const actions = document.createElement('div');
   actions.className = 'action-row';

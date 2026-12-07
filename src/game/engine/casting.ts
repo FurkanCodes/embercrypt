@@ -1,3 +1,4 @@
+import { hasCapstone } from '../passives';
 import { PALETTE } from '../palette';
 import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, SLOTS, waitFor } from '../skills';
 import type { Boost } from '../skills/gems';
@@ -17,6 +18,11 @@ const ECHO_SEC = 0.5;
 const ECHO_POWER = 0.5;
 /** Skills come back this much faster in the hub, for trying them out. */
 const HUB_SPEED = 4;
+const Q_SLOT = 1;
+const LANTERN_NEAR = 220;
+const LANTERN_SIGHT = 150;
+const LANTERN_TORCHES = 2;
+const LANTERN_POWER = 0.4;
 
 /** Does something as if the hero aimed at `to`. */
 function aimedAt(p: Player, to: Vec2, act: () => void): void {
@@ -41,6 +47,26 @@ function release(host: EngineHost, p: Player, skill: CastSkill, empowered: boole
     const cos = Math.cos(turn);
     const sin = Math.sin(turn);
     aimedAt(p, { x: p.x + dx * cos - dy * sin, y: p.y + dx * sin + dy * cos }, () => skill.cast({ host, p, empowered, boost, extra: true }));
+  }
+}
+
+/** The Lantern passive: the nearest lit torches cast it too, each at a monster near itself. */
+function castFromTorches(host: EngineHost, p: Player, skill: CastSkill, empowered: boolean, boost: Boost): void {
+  // A dash would carry the hero off.
+  if (skill.id === 'emberstep') return;
+  const torches = host.props
+    .filter((t) => t.kind === 'torch' && t.lit && Math.hypot(t.x - p.x, t.y - p.y) < LANTERN_NEAR)
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+    .slice(0, LANTERN_TORCHES);
+  const { x, y } = p;
+  for (const torch of torches) {
+    const target = host.enemies.find((e) => e.hp > 0 && !e.asleep && Math.hypot(e.x - torch.x, e.y - torch.y) < LANTERN_SIGHT);
+    if (!target) continue;
+    p.x = torch.x;
+    p.y = torch.y + 8;
+    aimedAt(p, target, () => skill.cast({ host, p, empowered, boost: { ...boost, power: boost.power * LANTERN_POWER }, extra: true }));
+    p.x = x;
+    p.y = y;
   }
 }
 
@@ -82,6 +108,7 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   const empowered = cried || overdrive;
   const boost = boostFor(p, slot);
   release(host, p, skill, empowered, boost);
+  if (slot === Q_SLOT && skill.kind === 'attack' && hasCapstone(p, 'lantern')) castFromTorches(host, p, skill, empowered, boost);
   if (boost.gems.includes('echo')) {
     host.echoes.push({ at: host.time + ECHO_SEC, playerId: p.id, skillId: skill.id, empowered, boost, aim: { x: p.input.mouseX, y: p.input.mouseY } });
   }

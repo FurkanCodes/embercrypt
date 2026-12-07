@@ -107,7 +107,7 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 **Parts**
 1. Skill system, existing skills moved in, Fireball, Cinder aura, War Cry, new HUD.
 2. Gems and the Ember Altar.
-3. a. Balance file, calculator script and mission log. b. Mastery and passive trees, with a testing switch that unlocks everything. Everyone keeps the skills they have equipped.
+3. a. Balance file, calculator script and mission log. b. Mastery and passive trees, with a testing switch that unlocks everything. Everyone keeps the skills they have equipped. (a and b built; the testing switch is `?unlock` in the address.)
 4. Harder tiers (moved up from step 5).
 5. The owner's video skills, then the loot table.
 

@@ -1,3 +1,4 @@
+import { fuse } from './passiveEffects';
 import { getOrbLayer } from '../hd2d/vfxRecipes';
 import { flyOrb } from '../orbFlight';
 import { allocId } from '../rooms';
@@ -92,6 +93,7 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
       const ang = Math.atan2(orb.toY - orb.fromY, orb.toX - orb.fromX);
       const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * orb.boost.power * owner.stats.cursedDamageMult;
       if (orb.boost.gems.includes('frost')) victim.slowTimer = Math.max(victim.slowTimer, 2);
+      fuse(host, owner, victim);
       damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner);
     }
   }

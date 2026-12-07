@@ -1,3 +1,4 @@
+import { fuse } from './passiveEffects';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Player, Prop } from '../types';
@@ -175,6 +176,7 @@ export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player)
     if (e.hp <= 0 || e.state === 'spawning') continue;
     if (Math.hypot(e.x - barrel.x, e.y - barrel.y) <= blastRadius + e.radius) {
       const ang = Math.atan2(e.y - barrel.y, e.x - barrel.x);
+      fuse(host, attacker, e);
       damageEnemy(host, e, dmg, Math.cos(ang) * 210, Math.sin(ang) * 210, true, attacker);
     }
   }

@@ -1,3 +1,4 @@
+import { fuse, passiveDamage, popFused } from './passiveEffects';
 import { DROPS } from '../balance';
 import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
@@ -112,6 +113,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
         enemy.slowTimer = 3.0;
       }
       const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+      fuse(host, p, enemy);
       damageEnemy(host, enemy, dmg, Math.cos(ang) * 190, Math.sin(ang) * 190, true, p);
     }
   }
@@ -140,6 +142,7 @@ export function triggerDashNova(host: EngineHost, p: Player, novaRadius = 48, po
     const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
     if (dist <= novaRadius + enemy.radius) {
       const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+      fuse(host, p, enemy);
       damageEnemy(host, enemy, dmg, Math.cos(ang) * 150, Math.sin(ang) * 150, false, p);
     }
   }
@@ -202,6 +205,7 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
     if (dist > reach + enemy.radius) continue;
     const force = push / Math.max(1, dist);
     hit.push(enemy);
+    fuse(host, owner, enemy);
     damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner);
   }
   return hit;
@@ -629,7 +633,7 @@ export function damageEnemy(
 ): void {
   // One blast can set off another, which may have killed it already.
   if (enemy.hp <= 0) return;
-  const dmg = Math.max(1, Math.round(amount));
+  const dmg = Math.max(1, Math.round(amount * passiveDamage(attacker, enemy)));
   enemy.hp -= dmg;
   if (enemy.dummy) enemy.hp = Math.max(1, enemy.hp);
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
@@ -712,6 +716,7 @@ export function onEnemyKilled(
 
   killer.kills += 1;
   killer.score += enemy.scoreValue;
+  popFused(host, killer, enemy);
   // In a hunt the boss is one drop of several; in the Descent bosses are all there is.
   if (enemy.kind === 'boss') dropFinds(host, host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
   else if (enemy.champion) dropFinds(host, DROPS.items.champion);

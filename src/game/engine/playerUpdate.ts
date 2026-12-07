@@ -1,3 +1,5 @@
+import { hasCapstone } from '../passives';
+import { damageEnemy } from './combat';
 import { heatLimit } from '../skills';
 import { BIOMES, PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
@@ -342,6 +344,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.dashBufferTimer = 0;
     p.dashCharges -= 1;
     p.dashTimer = 0.15;
+    p.dashStruck = new Set();
     p.fireTimer = Math.min(p.fireTimer, 0.04);
     p.invulnTimer = Math.max(p.invulnTimer, 0.19);
     p.heat = Math.max(0, p.heat - 10);
@@ -368,7 +371,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
   }
 
-  const duskSpeedBoost = !p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1;
+  const raging = p.burnoutTimer > 0 && hasCapstone(p, 'furnace');
+  const duskSpeedBoost = (!p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1) * (raging ? 1.2 : 1);
   if (p.dashTimer > 0) {
     const prevDash = p.dashTimer;
     p.dashTimer -= dt;
@@ -468,12 +472,26 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - p.x, prop.y - p.y) < prop.radius + reach, p);
     // Too quick to fell a tree, but bones and candles scatter.
     damageSceneryNear(host, p.x, p.y, reach, 1, 1);
+    if (hasCapstone(p, 'lancer')) strikeThrough(host, p);
   }
 
   if (p.input.firing && p.fireTimer <= 0) {
     firePlayerVolley(host, p);
     const zeal = p.zeal && p.zeal.until > host.time ? p.zeal.rate : 1;
-    const cadenceMult = (p.burnoutTimer > 0 ? 0.5 : 1) * zeal;
+    const burnt = p.burnoutTimer > 0 ? (hasCapstone(p, 'furnace') ? 1.3 : 0.5) : 1;
+    const cadenceMult = burnt * zeal;
     p.fireTimer = 1 / (p.stats.fireRate * cadenceMult);
+  }
+}
+
+const DASH_DAMAGE = 2.2;
+
+/** The Lancer passive: each monster a dash passes through is struck once. */
+function strikeThrough(host: EngineHost, p: Player): void {
+  const struck = (p.dashStruck ??= new Set());
+  for (const enemy of [...host.enemies]) {
+    if (struck.has(enemy.id) || enemy.state === 'spawning' || Math.hypot(enemy.x - p.x, enemy.y - p.y) > enemy.radius + p.radius + 9) continue;
+    struck.add(enemy.id);
+    damageEnemy(host, enemy, p.stats.damage * DASH_DAMAGE * p.stats.cursedDamageMult, p.dashDirX * 90, p.dashDirY * 90, false, p);
   }
 }

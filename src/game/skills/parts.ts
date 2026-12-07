@@ -1,3 +1,5 @@
+import { CRUSH, fuse } from '../engine/passiveEffects';
+import { hasCapstone } from '../passives';
 import { damageSceneryNear } from '../engine/breakables';
 import { damageEnemy } from '../engine/combat';
 import { landSkill } from '../engine/combos';
@@ -51,7 +53,9 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
     hit.push(enemy);
     enemy.slowTimer = Math.max(enemy.slowTimer, slow);
     const force = push / Math.max(1, dist);
-    damageEnemy(host, enemy, damage * p.stats.cursedDamageMult, dx * force, dy * force, false, p);
+    fuse(host, p, enemy);
+    const crush = push < 0 && hasCapstone(p, 'gravity') ? CRUSH : 1;
+    damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, dx * force, dy * force, false, p);
   }
   kindleNearbyTorches(host, x, y, radius);
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= radius + prop.radius, p);

@@ -19,6 +19,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | HUD | `hd2d/hudOverlay.ts`, `skillBar.ts` (orbs and slots), `areaMap.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
 | Pace, difficulty, prices, drops, mastery | `balance.ts` (change numbers here, not in the code), `missionLog.ts` |
+| Mastery and passive trees | `mastery.ts` (levels), `passives.ts` (nodes; never rename a branch or reorder it), `engine/passiveEffects.ts` (last nodes), rewards and unlocks in `stash.ts`. `?unlock` opens everything for testing |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
 | Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills and gems) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
@@ -78,6 +79,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Special weapons change how a hero attacks, through `ShotTraits`. Ranks add only 1.5% damage each, and in co-op everyone gets the best in the party.
 
 ## Skills
+- Skill damage should call `fuse` (`engine/passiveEffects.ts`) before `damageEnemy`, for the Inferno and Powder passives.
 - New skill: copy a file in `skills/`, list it in `index.ts`. The HUD, gear screen, saves and co-op pick it up. Build it from `parts.ts`, which guests already see; call `landSkill` where an area skill lands.
 - Never rename a skill's id, and import skills only through `index.ts`.
 - Skills travel as `gear.skills`. Below Overdrive a skill adds Heat; in Overdrive it is empowered and spends 20. Each aura that is on brings Burnout 15 Heat closer (`heatLimit`).

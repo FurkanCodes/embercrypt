@@ -1,3 +1,5 @@
+import { fuse } from './passiveEffects';
+import { hasCapstone } from '../passives';
 import { BLUE_FIRE, PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, RollingKeg } from '../types';
@@ -13,6 +15,8 @@ import type { EngineHost } from './EngineContext';
 import { landGems, updateScorches } from './gemEffects';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
+/** A parry this soon after raising the shield is a perfect one. */
+const PERFECT_SEC = 0.16;
 
 export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   const owner = host.players.find((pl) => pl.id === keg.ownerId) ?? host.players[0];
@@ -43,6 +47,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
       if (Math.hypot(e.x - bx, e.y - by) <= rad + e.radius) {
         hit.push(e);
         const ang = Math.atan2(e.y - by, e.x - bx);
+        fuse(host, owner, e);
         damageEnemy(host, e, hitDmg, Math.cos(ang) * 200, Math.sin(ang) * 200, true, owner);
       }
     }
@@ -108,6 +113,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
           if (Math.hypot(e.x - pillar.x, e.y - pillar.y) <= pillar.radius + e.radius) {
             hit.push(e);
             const ang = Math.atan2(e.y - pillar.y, e.x - pillar.x);
+            fuse(host, owner, e);
             damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner);
           }
         }
@@ -224,6 +230,12 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
       host.projectiles.splice(i, 1);
       p.aegisReflectCount += 1;
+      // The Oath passive: raised just as the shot arrives, the other skills are ready again.
+      const raised = (p.aegisEmpowered ? 0.62 : 0.46) - p.aegisTimer;
+      if (p.aegisReflectCount === 1 && raised <= PERFECT_SEC && hasCapstone(p, 'oath')) {
+        p.cooldowns = p.cooldowns.map((wait, slot) => (p.gear.skills[slot] === 'aegis_parry' ? wait : 0));
+        host.spawnFloatingText(p.x, p.y - 18, 'PERFECT!', PALETTE.EMBER_BRIGHT);
+      }
       p.heat = Math.max(0, p.heat - 8);
 
       const nearest = findNearestEnemy(host, p.x, p.y, 260, new Set());

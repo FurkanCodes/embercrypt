@@ -1,3 +1,6 @@
+import { resetPops } from './passiveEffects';
+import { masteryXpFor } from '../mastery';
+import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
 import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
@@ -209,6 +212,8 @@ export class GameEngine implements EngineHost {
 
   /** What this player found in this mission. */
   public finds: Find[] = [];
+  /** What the last finished mission did for the hero's mastery. */
+  public masteryGain: MasteryGain | null = null;
   /** Finds still to be shown during play, the current one first. */
   public findCards: Find[] = [];
   public findCardTimer = 0;
@@ -286,18 +291,20 @@ export class GameEngine implements EngineHost {
   public setMode(next: ScreenMode): void {
     if (this.mode === next) return;
     if (next === 'victory') {
+      this.masteryGain = null;
       this.takeFinds();
       const first = this.findsAtRisk;
       this.findsAtRisk = false;
       this.bankRunLoot();
-      if (first) this.logMission('won');
+      if (first) this.finishMission('won');
       this.gemFound = this.playtest || this.areaSeed !== undefined ? null : findGem();
     } else if (next === 'gameover') {
+      this.masteryGain = null;
       this.takeFinds();
       const first = this.findsAtRisk;
       this.forfeitFinds(false);
       this.bankRunLoot();
-      if (first) this.logMission('died');
+      if (first) this.finishMission('died');
     } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
       // A new run, or on into the endless floors: what was won is safe.
       this.startFinds();
@@ -376,6 +383,15 @@ export class GameEngine implements EngineHost {
     if (this.findsAtRisk) loseHalf(this.finds);
     if (leaving) this.noteLeaving();
     this.findsAtRisk = false;
+  }
+
+  /** Logs a mission that ran to its end and gives the hero its mastery XP. */
+  private finishMission(result: 'won' | 'died'): void {
+    this.logMission(result);
+    if (this.playtest || this.areaSeed !== undefined || this.room.roomType === 'hub') return;
+    const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
+    const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
+    if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
   }
 
   /** Logs a mission that is being given up, by choice or by closing the page. */
@@ -459,6 +475,18 @@ export class GameEngine implements EngineHost {
     this.lastBanked = { gold, shards };
     bankLoot(gold, shards);
     refreshMerchantStock();
+  }
+
+  /** Spends a mastery pick on a skill. */
+  public unlockSkill(id: string): boolean {
+    return unlockSkill(this.selectedWeapon, id);
+  }
+
+  public togglePassive(id: string): boolean {
+    if (!togglePassive(this.selectedWeapon, id)) return false;
+    this.syncHubGear();
+    this.shareHero();
+    return true;
   }
 
   /** Changes what the chosen hero wears from the next mission on, or right away in the hub. */
@@ -850,6 +878,7 @@ export class GameEngine implements EngineHost {
     this.scorches = [];
     this.echoes = [];
     this.later = [];
+    resetPops();
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);

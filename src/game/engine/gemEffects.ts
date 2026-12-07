@@ -1,3 +1,4 @@
+import { hasCapstone } from '../passives';
 import { PALETTE } from '../palette';
 import { cooldownOf } from '../skills';
 import type { Boost } from '../skills/gems';
@@ -5,6 +6,7 @@ import type { Enemy, Player, Scorch, Vec2 } from '../types';
 import { damageEnemy, triggerChainLightning } from './combat';
 import type { EngineHost } from './EngineContext';
 
+const VACUUM_CRUSH = 14;
 const FROST_SEC = 2;
 /** How far around a skill Vacuum reaches, and how much of the way in it drags them. */
 const VACUUM_REACH = 1.8;
@@ -41,13 +43,14 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
     host.emitVfx('gem_frost', x, y, 0, radius / SCORCH_VFX);
   }
   if (has('vacuum')) {
-    for (const e of host.enemies) {
+    for (const e of [...host.enemies]) {
       const dx = x - e.x;
       const dy = y - e.y;
       if (e.kind === 'boss' || e.asleep || e.state === 'spawning' || Math.hypot(dx, dy) > radius * VACUUM_REACH) continue;
       const pull = SLIDE * VACUUM_DRAG * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = dx * pull;
       e.vy = dy * pull;
+      if (hasCapstone(p, 'gravity')) damageEnemy(host, e, VACUUM_CRUSH * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, true);
     }
     host.emitVfx('gem_vacuum', x, y, 0, (radius * VACUUM_REACH) / 72);
   }

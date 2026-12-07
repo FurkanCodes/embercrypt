@@ -223,6 +223,8 @@ export interface Player {
   wasInOverdrive: boolean;
   overdriveWarnTimer: number;
   dashEndSquash: number;
+  /** Who the current dash has already struck, with the Lancer passive. Host only. */
+  dashStruck?: Set<number>;
   /** Pillars cast since the last Cinder Tide. */
   tideCharge: number;
   aegisTimer: number;
@@ -270,6 +272,8 @@ export interface Enemy {
   bossPhase: number;
   bossPatternIndex: number;
   slowTimer: number;
+  /** Set off if it dies before this time, by the Inferno or Powder passive. Host only. */
+  fused?: number;
   blinkCooldown: number;
   hazardCooldown: number;
   targetTorchId?: number;

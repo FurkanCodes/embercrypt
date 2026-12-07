@@ -1,6 +1,8 @@
-import { PRICES } from './balance';
+import { MASTERY, PRICES } from './balance';
+import { masteryLevel } from './mastery';
+import { readPassives } from './passives';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
-import { gemFits, getSkill, readSkills, readSockets } from './skills';
+import { gemFits, getSkill, readSkills, readSockets, skillsFor, startingSkills } from './skills';
 import { GemDef, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
 import type { WeaponId } from './types';
 
@@ -23,6 +25,13 @@ interface Stash {
   shards: number;
   /** Persisted Hub Merchant stock of item ids. */
   stock: string[];
+  /** All the mastery XP ever earned with each hero. */
+  xp: Partial<Record<WeaponId, number>>;
+  /** Skills unlocked beyond the starting ones. Never taken back. */
+  unlocked: string[];
+  /** Skills still to choose: shared ones, and each hero's own. */
+  picks: { shared: number } & Partial<Record<WeaponId, number>>;
+  passives: Partial<Record<WeaponId, string[]>>;
 }
 
 /** One item found in a mission. */
@@ -35,7 +44,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 4;
+const VERSION = 5;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
@@ -52,7 +61,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [] };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {} };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -72,7 +81,15 @@ function read(): Stash {
     for (const [id, count] of Object.entries(isRecord(saved.gems) ? saved.gems : {})) {
       if (nonNegInt(count) > 0) gems[id] = Math.min(MAX_COPIES, nonNegInt(count));
     }
+    const xp: Stash['xp'] = {};
+    const passives: Stash['passives'] = {};
+    const picks: Stash['picks'] = { shared: nonNegInt(isRecord(saved.picks) ? saved.picks.shared : 0) };
+    const unlocked = Array.isArray(saved.unlocked) ? saved.unlocked.filter((id): id is string => typeof id === 'string') : null;
     for (const hero of ['wand', 'scattergun', 'lance'] as const) {
+      xp[hero] = nonNegInt(isRecord(saved.xp) ? saved.xp[hero] : 0);
+      picks[hero] = nonNegInt(isRecord(saved.picks) ? saved.picks[hero] : 0);
+      const taken = isRecord(saved.passives) ? saved.passives[hero] : undefined;
+      if (Array.isArray(taken)) passives[hero] = taken.filter((id): id is string => typeof id === 'string');
       const set = isRecord(saved.worn) ? saved.worn[hero] : undefined;
       if (isRecord(set)) worn[hero] = set;
       const chosen = isRecord(saved.skills) ? saved.skills[hero] : undefined;
@@ -93,6 +110,11 @@ function read(): Stash {
       gold: nonNegInt(saved.gold),
       shards: nonNegInt(saved.shards),
       stock,
+      xp,
+      // Saves from before mastery keep every skill they had in a slot.
+      unlocked: unlocked ?? [...new Set(Object.values(skills).flat())],
+      picks,
+      passives,
     };
   } catch {
     // Keep what can't be read, so it isn't overwritten and gone for good.
@@ -153,9 +175,10 @@ function grantToStash(stash: Stash, item: ItemDef, hero: WeaponId): number {
 }
 
 export function gearFor(hero: WeaponId): Gear {
-  const { items, worn, skills: chosen, sockets } = read();
+  const { items, worn, skills: chosen, sockets, passives, xp } = read();
   const skills = readSkills(chosen[hero], hero);
   const gear: Gear = { power: 0, skills, gems: skills.map((id) => readSockets(sockets[hero]?.[id], id)) };
+  gear.passives = readPassives(passives[hero], hero, pointsAt(xp[hero]));
   for (const slot of GEAR_SLOTS) {
     const id = worn[hero]?.[slot];
     if (id === undefined || !items[id] || !canWear(getItem(id), slot, hero)) continue;
@@ -163,6 +186,134 @@ export function gearFor(hero: WeaponId): Gear {
     gear.power += items[id] - 1;
   }
   return gear;
+}
+
+/** `?unlock` in the address opens every skill and passive, for testing. Nothing is saved by it. */
+const UNLOCK_ALL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('unlock');
+
+/** One passive point for each mastery level. */
+function pointsAt(xp: number | undefined): number {
+  return UNLOCK_ALL ? MASTERY.maxLevel : masteryLevel(xp ?? 0).level;
+}
+
+function isUnlocked(id: string, hero: WeaponId, unlocked: string[]): boolean {
+  return UNLOCK_ALL || unlocked.includes(id) || startingSkills(hero).includes(id);
+}
+
+const lockedSkills = (stash: Stash, hero: WeaponId, shared: boolean) =>
+  skillsFor(hero).filter((skill) => (skill.hero === undefined) === shared && !isUnlocked(skill.id, hero, stash.unlocked));
+
+export interface MasteryView {
+  xp: number;
+  level: number;
+  into: number;
+  next: number;
+  points: number;
+  taken: string[];
+  /** Skills that may be unlocked right now, if any picks wait. */
+  choices: string[];
+  isUnlocked: (id: string) => boolean;
+}
+
+export function masteryFor(hero: WeaponId): MasteryView {
+  const stash = read();
+  const xp = stash.xp[hero] ?? 0;
+  const choices = [
+    ...((stash.picks.shared ?? 0) > 0 ? lockedSkills(stash, hero, true) : []),
+    ...((stash.picks[hero] ?? 0) > 0 ? lockedSkills(stash, hero, false) : []),
+  ].map((skill) => skill.id);
+  return {
+    xp,
+    ...masteryLevel(xp),
+    points: pointsAt(xp),
+    taken: readPassives(stash.passives[hero], hero, pointsAt(xp)),
+    choices,
+    isUnlocked: (id) => isUnlocked(id, hero, stash.unlocked),
+  };
+}
+
+/** Spends a pick on a skill. */
+export function unlockSkill(hero: WeaponId, id: string): boolean {
+  const stash = read();
+  const skill = getSkill(id);
+  if (!skill || isUnlocked(id, hero, stash.unlocked) || (skill.hero !== undefined && skill.hero !== hero)) return false;
+  const pool = skill.hero === undefined ? 'shared' : hero;
+  if (!stash.picks[pool]) return false;
+  stash.picks[pool] -= 1;
+  stash.unlocked.push(id);
+  write(stash);
+  return true;
+}
+
+/** Takes the next node of a branch, or with a node already taken, gives back it and all below it. Resets are free. */
+export function togglePassive(hero: WeaponId, id: string): boolean {
+  const stash = read();
+  const points = pointsAt(stash.xp[hero]);
+  const taken = readPassives(stash.passives[hero], hero, points);
+  const [branch, place] = id.split('.');
+  const next = taken.includes(id)
+    ? taken.filter((other) => !(other.startsWith(`${branch}.`) && Number(other.split('.')[1]) >= Number(place)))
+    : readPassives([...taken, id], hero, points);
+  if (next.length === taken.length) return false;
+  stash.passives[hero] = next;
+  write(stash);
+  return true;
+}
+
+export interface MasteryGain {
+  xp: number;
+  from: number;
+  to: number;
+  /** What the new levels gave, in words. */
+  rewards: string[];
+}
+
+/** Adds a mission's mastery XP and hands out what any new levels give. */
+export function earnMastery(hero: WeaponId, amount: number): MasteryGain {
+  const stash = read();
+  const before = masteryLevel(stash.xp[hero] ?? 0).level;
+  stash.xp[hero] = (stash.xp[hero] ?? 0) + amount;
+  const after = masteryLevel(stash.xp[hero]!).level;
+  const rewards: string[] = [];
+  let gems = 0;
+  let weapons = 0;
+  for (let level = before + 1; level <= after; level++) {
+    const reward = MASTERY.rewards[level - 2];
+    const shared = reward === 'shared';
+    // A pick with nothing left to spend it on becomes a gem.
+    const pool = shared ? 'shared' : hero;
+    if (shared || reward === 'class') {
+      if (lockedSkills(stash, hero, shared).length > (stash.picks[pool] ?? 0)) {
+        stash.picks[pool] = (stash.picks[pool] ?? 0) + 1;
+        rewards.push(shared ? 'Choose a shared skill at the Ember Altar' : 'Choose a class skill at the Ember Altar');
+      } else gems++;
+    } else if (reward === 'weapon') weapons++;
+    else gems++;
+  }
+  write(stash);
+  for (; weapons > 0; weapons--) {
+    const found = giveWeapon(hero);
+    if (found) rewards.push(`${found.item.name}${found.rank > 1 ? ` rank ${found.rank}` : ''}`);
+    else gems++;
+  }
+  for (; gems > 0; gems--) {
+    const { gem, shards } = findGem();
+    rewards.push(shards > 0 ? `${shards} Ember Shards` : `${gem.name} gem`);
+  }
+  return { xp: amount, from: before, to: after, rewards };
+}
+
+/** A special weapon the hero doesn't have yet, or else a rank on one they do. */
+function giveWeapon(hero: WeaponId): Find | null {
+  const stash = read();
+  const own = ITEMS.filter((item) => item.slot === 'weapon' && item.hero === hero && (stash.items[item.id] ?? 0) < MAX_RANK);
+  const fresh = own.filter((item) => !stash.items[item.id]);
+  const pool = fresh.length > 0 ? fresh : own;
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  if (!item) return null;
+  const rank = grantToStash(stash, item, hero);
+  write(stash);
+  return { item, rank };
 }
 
 /** Puts an item on, or with no id takes off what is there. */
@@ -176,6 +327,7 @@ export function wear(hero: WeaponId, slot: GearSlot, id: string | undefined): vo
 /** Puts a skill in a slot. If it was in another one, the two swap. */
 export function equipSkill(hero: WeaponId, slot: number, id: string): void {
   const stash = read();
+  if (!isUnlocked(id, hero, stash.unlocked)) return;
   const skills = readSkills(stash.skills[hero], hero);
   const from = skills.indexOf(id);
   if (from >= 0) skills[from] = skills[slot];

@@ -1,3 +1,4 @@
+import { hasCapstone, skillBonus } from '../passives';
 import type { Player, WeaponId } from '../types';
 import { aegisParry } from './aegisParry';
 import { ashSkin } from './ashSkin';
@@ -62,6 +63,11 @@ const STARTERS: Record<WeaponId, string[]> = {
 
 const BY_ID = new Map(SKILLS.map((skill) => [skill.id, skill]));
 
+/** What every hero can use from the start. */
+export function startingSkills(hero: WeaponId): readonly string[] {
+  return STARTERS[hero];
+}
+
 export function getSkill(id: string | undefined): SkillDef | undefined {
   return id === undefined ? undefined : BY_ID.get(id);
 }
@@ -112,7 +118,14 @@ export const RELIC_POWER = 0.25;
 export function boostFor(p: Player, slot: number): Boost {
   const id = p.gear.skills[slot];
   const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])];
-  const boost: Boost = { slot, power: 1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER, size: 1, gems, fed: { sec: 0 } };
+  const dawn = getSkill(id)?.kind === 'aura' && hasCapstone(p, 'dawn');
+  const boost: Boost = {
+    slot,
+    power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER) * skillBonus(p, 'power') * (dawn ? 1.5 : 1),
+    size: skillBonus(p, 'size') * (dawn ? 2 : 1),
+    gems,
+    fed: { sec: 0 },
+  };
   for (const gem of gems) {
     const def = getGem(gem)!;
     boost.power *= def.power ?? 1;
@@ -161,7 +174,7 @@ export function cooldownOf(p: Player, slot: number): number {
   const skill = getSkill(p.gear.skills[slot]);
   if (!skill || skill.kind === 'aura') return 0;
   const gems = boostFor(p, slot).gems.reduce((sum, id) => sum * (getGem(id)?.cooldown ?? 1), 1);
-  return skill.cooldown * gems * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
+  return skill.cooldown * gems * skillBonus(p, 'cooldown') * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
 }
 
 export function chargesOf(p: Player, slot: number): number {

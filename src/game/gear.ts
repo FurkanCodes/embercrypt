@@ -1,3 +1,5 @@
+import { MASTERY } from './balance';
+import { readPassives } from './passives';
 import { readSkills, readSockets } from './skills';
 import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
 import { WEAPONS } from './weapons';
@@ -61,6 +63,8 @@ export interface Gear {
   gems: string[][];
   /** Ranks above the first, over everything worn. */
   power: number;
+  /** Passive node ids from `passives.ts`. */
+  passives?: string[];
 }
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armour', 'charm'];
@@ -238,6 +242,7 @@ export function readGear(value: unknown, hero: WeaponId): Gear {
     }
   }
   gear.power = Math.min(most, Math.max(0, Math.floor(Number(raw.power)) || 0));
+  gear.passives = readPassives(raw.passives, hero, MASTERY.maxLevel);
   return gear;
 }
 

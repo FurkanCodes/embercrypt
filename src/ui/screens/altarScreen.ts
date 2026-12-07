@@ -2,7 +2,8 @@ import { auraHeat, gemFits, getSkill, heatFactor, heatNeeded, skillsFor, SLOT_KE
 import { getGem, GEMS, SOCKETS } from '../../game/skills/gems';
 import { gemIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
-import { gearFor, gemCounts } from '../../game/stash';
+import { PASSIVES } from '../../game/passives';
+import { gearFor, gemCounts, masteryFor } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
 import { appendSectionHeader, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
@@ -18,13 +19,16 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
   const panel = createEmberPanel({ className: 'overlay--altar' });
   let picked = { slot: 0, socket: 0 };
   let about = HINT;
+  let tab: 'skills' | 'passives' = 'skills';
 
   const draw = (focusId?: string): void => {
     const hero = engine.selectedWeapon;
     const gear = gearFor(hero);
     const counts = gemCounts(hero);
     panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((el) => el.remove());
-    appendSectionHeader(panel, 'Ember Altar', { kicker: WEAPONS[hero].heroName });
+    const mastery = masteryFor(hero);
+    const toNext = mastery.next ? ` · ${mastery.into}/${mastery.next} XP` : ' · Mastered';
+    appendSectionHeader(panel, 'Ember Altar', { kicker: `${WEAPONS[hero].heroName} · Mastery ${mastery.level}${toNext}` });
 
     const info = document.createElement('p');
     info.className = 'altar-info';
@@ -169,15 +173,91 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       return tray;
     };
 
+    const tabs = document.createElement('div');
+    tabs.className = 'altar-tabs';
+    const free = mastery.points - mastery.taken.length;
+    for (const [id, label] of [['skills', mastery.choices.length ? 'Skills · Unlock!' : 'Skills'], ['passives', free > 0 ? `Passives · ${free} to spend` : 'Passives']] as const) {
+      const btn = button(`altar-tab-${id}`, `altar-tab${tab === id ? ' is-picked' : ''}`, label, id === 'skills' ? HINT : 'Take a branch from the top down. Click a taken one to give it back, free.', () => {
+        tab = id;
+        about = id === 'skills' ? HINT : 'Take a branch from the top down. Click a taken one to give it back, free.';
+        draw(`altar-tab-${id}`);
+      });
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', String(tab === id));
+      tabs.appendChild(btn);
+    }
+    panel.appendChild(tabs);
+    const done = () => panel.appendChild(createScreenButton(sound, { id: 'btn-hub-done', label: 'Done (Esc)', variant: 'primary', isBack: true, onClick: onClose }));
+    const focus = () =>
+      queueMicrotask(() => {
+        document.getElementById(focusId ?? 'btn-hub-done')?.focus({ preventScroll: true });
+        say(about);
+      });
+
+    if (tab === 'passives') {
+      const tree = document.createElement('div');
+      tree.className = 'altar-tree';
+      for (const branch of PASSIVES[hero]) {
+        const column = document.createElement('div');
+        column.className = 'altar-branch';
+        const heading = document.createElement('h3');
+        heading.className = 'gear-slot-title';
+        heading.textContent = branch.name;
+        column.appendChild(heading);
+        branch.nodes.forEach((node, i) => {
+          const has = mastery.taken.includes(node.id);
+          const open = !has && free > 0 && (i === 0 || mastery.taken.includes(branch.nodes[i - 1].id));
+          const last = i === branch.nodes.length - 1;
+          const btn = button(
+            `altar-node-${node.id}`,
+            `altar-node${has ? ' is-taken' : open ? ' is-open' : ''}${last ? ' is-last' : ''}`,
+            `${node.name}${has ? ', taken' : ''}`,
+            `${node.name}: ${node.desc}`,
+            () => {
+              if (engine.togglePassive(node.id)) about = has ? `${node.name} given back.` : `${node.name}: ${node.desc}`;
+              else {
+                about = free > 0 ? 'Take the one above it first.' : 'No points to spend. Each mastery level gives one.';
+                sound.uiBack();
+              }
+              draw(`altar-node-${node.id}`);
+            }
+          );
+          btn.textContent = node.name;
+          btn.setAttribute('aria-pressed', String(has));
+          column.appendChild(btn);
+        });
+        tree.appendChild(column);
+      }
+      panel.append(tree, info);
+      done();
+      focus();
+      return;
+    }
+
     panel.append(slots, info);
     const skillTray = section('Skills');
     for (const skill of skillsFor(hero)) {
       const at = gear.skills.indexOf(skill.id);
-      const tile = button(`altar-skill-${skill.id}`, `altar-tile${at >= 0 ? ' is-used' : ''}`, skill.name, `${skill.name}: ${skill.desc}`, () => putSkill(picked.slot, skill.id));
+      const open = mastery.isUnlocked(skill.id);
+      const choice = mastery.choices.includes(skill.id);
+      const note = open ? '' : choice ? ' Click to unlock it.' : ' Locked: mastery levels unlock skills.';
+      const tile = button(
+        `altar-skill-${skill.id}`,
+        `altar-tile${at >= 0 ? ' is-used' : open ? '' : choice ? ' is-choice' : ' is-missing'}`,
+        `${skill.name}${open ? '' : ', locked'}`,
+        `${skill.name}: ${skill.desc}${note}`,
+        () => {
+          if (open) return putSkill(picked.slot, skill.id);
+          if (!engine.unlockSkill(skill.id)) return sound.uiBack();
+          about = `${skill.name} unlocked.`;
+          draw(`altar-skill-${skill.id}`);
+        }
+      );
       tile.appendChild(createPixelIcon(skillIcon(skill), 'altar-icon'));
       tile.appendChild(tileName(skill.name));
       if (at >= 0) tile.append(badge(SLOT_KEYS[at]));
-      draggable(tile, 'skill', skill.id);
+      else if (!open) tile.append(badge(choice ? 'NEW' : 'LOCK'));
+      if (open) draggable(tile, 'skill', skill.id);
       skillTray.appendChild(tile);
     }
     const gemTray = section('Gems');
@@ -197,11 +277,8 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       gemTray.appendChild(tile);
     }
 
-    panel.appendChild(createScreenButton(sound, { id: 'btn-hub-done', label: 'Done (Esc)', variant: 'primary', isBack: true, onClick: onClose }));
-    queueMicrotask(() => {
-      document.getElementById(focusId ?? 'btn-hub-done')?.focus({ preventScroll: true });
-      say(about);
-    });
+    done();
+    focus();
   };
   draw();
   return panel;

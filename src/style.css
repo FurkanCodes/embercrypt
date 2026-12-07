@@ -1649,3 +1649,69 @@ body {
 .hub-station-actions {
   margin-top: 8px;
 }
+
+/* Ember Altar: tabs and passive trees */
+.altar-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
+.altar-tab,
+.altar-node {
+  border: 2px solid var(--ec-iron-800);
+  background: rgba(11, 9, 19, 0.85);
+  color: var(--muted);
+  font-family: var(--ec-font-body);
+  font-size: 12px;
+  padding: 5px 4px;
+  cursor: pointer;
+}
+
+.altar-tab.is-picked {
+  border-color: var(--ec-gold-300);
+  color: var(--ec-gold-300);
+}
+
+.altar-tab:focus-visible,
+.altar-node:focus-visible {
+  outline: 2px solid var(--ec-gold-300);
+  outline-offset: 2px;
+}
+
+.altar-tree {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.altar-branch {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+
+.altar-node.is-open {
+  border-color: var(--ec-gold-300);
+  border-style: dashed;
+  color: #f2ead8;
+}
+
+.altar-node.is-taken {
+  border-color: var(--ec-gold-300);
+  background: rgba(122, 76, 20, 0.7);
+  color: #fff6d8;
+}
+
+.altar-node.is-last {
+  padding: 9px 4px;
+  text-transform: uppercase;
+}
+
+.altar-tile.is-choice {
+  border-image-source: var(--ec-px-card-hover);
+}
