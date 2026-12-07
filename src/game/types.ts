@@ -259,6 +259,11 @@ export type ProjectileStyle =
   | 'enemy_seraph'
   | 'enemy_warden';
 
+/** An effect with no recipe: a shot struck a wall or column, which the renderer marks. */
+export const WALL_HIT = 'wall_hit';
+/** Likewise: shots have half broken a piece of scenery. */
+export const SCENERY_CRACK = 'scenery_crack';
+
 export interface VfxSpawnEvent {
   id: string;
   x: number;
@@ -515,11 +520,14 @@ export type SceneryKind =
   | 'cult_banner'
   | 'furnace_grate';
 
-/** Furniture that never changes during a fight, unlike a Prop. */
+/** Furniture. Unlike a Prop it is part of the room's mesh, and all it can do is break. */
 export interface Scenery {
   kind: SceneryKind;
   x: number;
   y: number;
+  /** Damage so far. Only the host counts it. */
+  hits?: number;
+  broken?: boolean;
 }
 
 export interface Decal {

@@ -173,6 +173,8 @@ export class GameEngine implements EngineHost {
   public bannerText = '';
   public bannerTimer = 0;
   public roomVersion = 1;
+  /** Goes up on entering a room, but not when a boss reshapes the current one. */
+  public roomsEntered = 0;
   public endlessVictoryTriggered = false;
 
   private snapshotTimer = 0;
@@ -529,6 +531,7 @@ export class GameEngine implements EngineHost {
 
   /** Effects belong to the room they happened in. */
   private clearTransients(): void {
+    this.roomsEntered++;
     this.particles = [];
     this.ambientParticles = [];
     this.muzzleFlashes = [];

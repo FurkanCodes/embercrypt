@@ -19,11 +19,12 @@ export function syncAimCoords(host: {
   }
 }
 import { Player, Prop } from '../types';
+import { damageSceneryNear } from './breakables';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer, firePlayerVolley, triggerDashNova, tryTriggerFlareNova } from './combat';
 import type { EngineHost } from './EngineContext';
 import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
-import { destroyProp, kindleNearbyTorches } from './hazards';
+import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 import { syncLocalModalToScreenMode } from './progression';
 import { tryTriggerHeroSkill } from './skills';
@@ -467,13 +468,10 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   }
 
   if (p.dashTimer > 0) {
-    for (let i = host.props.length - 1; i >= 0; i--) {
-      const prop = host.props[i];
-      if (!prop.destructible) continue;
-      if (Math.hypot(prop.x - p.x, prop.y - p.y) < prop.radius + p.radius + 4) {
-        destroyProp(host, i, p);
-      }
-    }
+    const reach = p.radius + 4;
+    destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - p.x, prop.y - p.y) < prop.radius + reach, p);
+    // Too quick to fell a tree, but bones and candles scatter.
+    damageSceneryNear(host, p.x, p.y, reach, 1, 1);
   }
 
   if (p.input.firing && p.fireTimer <= 0) {

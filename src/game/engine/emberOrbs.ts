@@ -4,6 +4,7 @@ import { allocId } from '../rooms';
 import { Enemy, Player } from '../types';
 import { findNearestEnemy } from './ai';
 import { damageEnemy } from './combat';
+import { damageSceneryNear } from './breakables';
 import type { EngineHost } from './EngineContext';
 
 const SEEK_RADIUS = 110;
@@ -83,6 +84,7 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
     host.emitSfx('orbImpact');
     host.emitVfx('ember_orb_impact', orb.toX, orb.toY, 0, orb.empowered ? 1.2 : 1);
     host.addShake(0.07, 1.2);
+    damageSceneryNear(host, orb.toX, orb.toY, HIT_RADIUS, 1);
     const victim = findNearestEnemy(host, orb.toX, orb.toY, HIT_RADIUS, NOBODY);
     if (victim) {
       const ang = Math.atan2(orb.toY - orb.fromY, orb.toX - orb.fromX);

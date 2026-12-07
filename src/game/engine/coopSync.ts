@@ -1,5 +1,6 @@
 import { NetClient, PlayerSnapshot, RoomSnapshot, WorldSnapshot } from '../net';
 import { PALETTE } from '../palette';
+import { markBroken } from '../scenery';
 import { decodeTileRows, encodeTileRows, WORLD_H, WORLD_W } from '../rooms';
 import { ScreenMode, UpgradeDef } from '../types';
 import { getUpgradeById } from '../upgrades';
@@ -238,6 +239,7 @@ export function buildSnapshotFromHost(host: EngineHost): WorldSnapshot {
       lit: pr.lit,
       used: pr.used,
     })),
+    broken: host.room.scenery.flatMap((item, i) => (item.broken ? [i] : [])),
     pickups: host.pickups.map((pk) => ({
       id: pk.id,
       kind: pk.kind,
@@ -399,6 +401,8 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     lit: pr.lit,
     used: pr.used,
   }));
+
+  for (const i of snap.broken) markBroken(host.room, i);
 
   host.pickups = snap.pickups.map((pk) => ({
     id: pk.id,

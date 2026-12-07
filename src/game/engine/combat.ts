@@ -1,11 +1,12 @@
 import { PALETTE } from '../palette';
 import { allocId, createEnemy, WORLD_H, WORLD_W } from '../rooms';
-import { Enemy, Player } from '../types';
+import { Enemy, Player, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
 import { findNearestEnemy } from './ai';
+import { damageSceneryNear, shootScenery } from './breakables';
 import { findHitObstacle, moveCircleWithCollisions } from './collision';
 import type { EngineHost } from './EngineContext';
-import { destroyProp, kindleNearbyTorches } from './hazards';
+import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { detonateRollingKeg } from './skills';
 
@@ -95,12 +96,8 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
     }
   }
 
-  for (let i = host.props.length - 1; i >= 0; i--) {
-    const prop = host.props[i];
-    if (prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius + prop.radius) {
-      destroyProp(host, i, p);
-    }
-  }
+  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius + prop.radius, p);
+  damageSceneryNear(host, p.x, p.y, radius);
 
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const enemy = host.enemies[i];
@@ -129,12 +126,8 @@ export function triggerDashNova(host: EngineHost, p: Player): void {
         : 'wand_flare_nova';
   host.emitVfx(dashNovaId, p.x, p.y, p.aimAngle, 0.72);
 
-  for (let i = host.props.length - 1; i >= 0; i--) {
-    const prop = host.props[i];
-    if (prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= novaRadius + prop.radius) {
-      destroyProp(host, i, p);
-    }
-  }
+  destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= novaRadius + prop.radius, p);
+  damageSceneryNear(host, p.x, p.y, novaRadius);
 
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const enemy = host.enemies[i];
@@ -293,6 +286,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
     const hitRectY = findHitObstacle(host.room, proj.x, nextY, proj.radius);
 
     if (hitRectX || hitRectY) {
+      host.emitVfx(WALL_HIT, proj.x, proj.y, Math.atan2(proj.vy, proj.vx));
       if (proj.bouncesLeft > 0) {
         proj.bouncesLeft -= 1;
         if (hitRectX) proj.vx = -proj.vx;
@@ -325,6 +319,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
     }
 
     if (proj.owner === 'player') {
+      shootScenery(host, proj);
       let consumed = false;
       for (let k = host.rollingKegs.length - 1; k >= 0; k--) {
         const keg = host.rollingKegs[k];

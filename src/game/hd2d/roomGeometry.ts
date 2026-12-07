@@ -11,6 +11,8 @@ export interface Pillar3DRef {
   x: number;
   z: number;
   material: THREE.MeshStandardMaterial;
+  /** Width of the shaft, if it is a whole column. */
+  shaft?: number;
 }
 
 export interface Gate3DRef {
@@ -36,6 +38,7 @@ export interface Room3DHandle {
   hazards: Hazard3DRef[];
   floorTexture: THREE.CanvasTexture;
   normalTexture: THREE.CanvasTexture;
+  breakScenery: (index: number) => void;
   updateDynamicState: (gateLocked: boolean, time: number, dt: number) => void;
   updatePillarCutaway: (playerX: number, playerZ: number, dt: number) => void;
   dispose: () => void;
@@ -375,6 +378,10 @@ export function buildRoom3D(
     hazards,
     floorTexture,
     normalTexture,
+    breakScenery(index: number) {
+      const spot = themed?.breakScenery(index);
+      if (spot) lightSpots.splice(lightSpots.indexOf(spot), 1);
+    },
     updateDynamicState(gateLocked: boolean, time: number, dt: number) {
       themed?.update(time);
       const targetBarY = gateLocked ? 11 : -16;
