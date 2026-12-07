@@ -3,7 +3,7 @@
 Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-op (PeerJS). Read this first, then open only the files your task needs.
 
 ## Commands
-- `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`).
+- `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
 - A push to `main` deploys to https://furkancodes.github.io/embercrypt/. Push only when the owner says so.
 - If `rooms.json` changes don't show up, restart the dev server.
@@ -23,6 +23,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
 | Level Designer | `src/studio/level/` |
+| Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 
 The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`, `roomEdits.ts` and `roomMap.ts` free of Embercrypt details; those go in `embercryptKit.ts` and `embercryptView.ts`.
 

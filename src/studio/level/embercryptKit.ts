@@ -31,7 +31,7 @@ const TILES: TileDef[] = [
   { code: '^', label: 'Floor trap', color: '#5c2a1e', accent: '#dde5f0', pattern: 'spikes', holds: 'nothing' },
 ];
 
-const SCENERY_LABELS: Record<SceneryKind, string> = {
+export const SCENERY_LABELS: Record<SceneryKind, string> = {
   sarcophagus: 'Tomb',
   sarcophagus_open: 'Open tomb',
   altar: 'Altar',

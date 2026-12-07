@@ -646,3 +646,69 @@ button:disabled {
   background: var(--obsidian);
   border-left: 4px solid var(--wave);
 }
+
+.prop-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.prop-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.prop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prop-row {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--parchment);
+  text-align: left;
+  cursor: pointer;
+}
+
+.prop-row:hover {
+  background: var(--slate-panel);
+}
+
+.prop-row.active {
+  background: var(--slate-panel);
+  border-color: var(--ember);
+}
+
+.prop-thumb {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.prop-thumb canvas {
+  max-width: 40px;
+  max-height: 40px;
+  image-rendering: pixelated;
+}
+
+.prop-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.prop-text small {
+  color: var(--ash);
+}

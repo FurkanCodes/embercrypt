@@ -20,6 +20,7 @@
           <button id="tab-anim" class="tab-btn active" data-tab="anim">Rig Animator</button>
           <button id="tab-vfx" class="tab-btn" data-tab="vfx">VFX Forge</button>
           <button id="tab-level" class="tab-btn" data-tab="level">Level Designer</button>
+          <button id="tab-props" class="tab-btn" data-tab="props">Prop Viewer</button>
         </nav>
 
         <div class="forge-toolbar-group" data-preview-only>
@@ -56,6 +57,7 @@
             <div id="stage-hud" class="stage-hud mono"></div>
           </div>
           <div id="level-stage" class="level-stage hidden"></div>
+          <div id="props-stage" class="level-stage hidden"></div>
 
           <footer class="transport-bar" data-preview-only>
             <div class="transport-controls">
@@ -83,6 +85,7 @@
 
         <aside id="inspector-panel" class="inspector-panel" data-preview-only></aside>
         <aside id="level-panel" class="inspector-panel hidden"></aside>
+        <aside id="props-panel" class="inspector-panel hidden"></aside>
       </div>
     </div>
     <script type="module" src="/src/studio/main.ts"></script>
