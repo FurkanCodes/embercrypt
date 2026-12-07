@@ -56,16 +56,21 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
   },
 };
 
-const POINT_LIGHT_CALL = 'RE_Direct( directLight,';
+const LIGHT_INFO = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+const LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+const IN_REACH = 'if ( dot( lightGap, lightGap ) < pointLight.distance * pointLight.distance )';
 const lightsChunk = THREE.ShaderChunk.lights_fragment_begin;
-if (!lightsChunk.includes(`if ( directLight.visible ) ${POINT_LIGHT_CALL}`)) {
-  // three.js shades every pixel with every point light, even ones that are off or
-  // out of range. Skip those. The first match is the point light loop.
-  THREE.ShaderChunk.lights_fragment_begin = lightsChunk.replace(
-    POINT_LIGHT_CALL,
-    `if ( directLight.visible ) ${POINT_LIGHT_CALL}`
-  );
+if (!lightsChunk.includes(IN_REACH)) {
+  // three.js works out every point light for every pixel, even ones far out of reach.
+  // Measuring the distance first skips most of that. The first matches are the point light loop.
+  THREE.ShaderChunk.lights_fragment_begin = lightsChunk
+    .replace('PointLight pointLight;', 'PointLight pointLight;\n\tvec3 lightGap;')
+    .replace(LIGHT_INFO, `lightGap = pointLight.position - geometryPosition;\n\t\t${IN_REACH} {\n\t\t${LIGHT_INFO}`)
+    .replace(LIGHT_CALL, `${LIGHT_CALL}\n\t\t}`);
 }
+
+/** A light this short reaches nothing, so every pixel skips it. Zero would mean endless. */
+const OFF = 0.001;
 
 const MAX_POINT_LIGHTS = 12;
 const BOOST_POINT_LIGHTS = 8;
@@ -240,6 +245,7 @@ export class LightingRig {
 
     for (; idx < this.pointLimit; idx++) {
       this.pointPool[idx].intensity = 0;
+      this.pointPool[idx].distance = OFF;
     }
   }
 }
