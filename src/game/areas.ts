@@ -23,6 +23,7 @@ interface AreaPiece {
   start?: [col: number, row: number];
   /** Left tile of the boss door. */
   door?: [col: number, row: number];
+  merchant?: [col: number, row: number];
   reward?: [kind: 'tomb' | 'shrine', col: number, row: number];
 }
 
@@ -49,11 +50,6 @@ export interface AreaPlan {
   map: string[];
   /** The main path from start to gate, then the side pieces. */
   placed: Placed[];
-}
-
-export interface AreaTest {
-  /** Always builds the same area. Without one, every run differs. */
-  seed?: number;
 }
 
 const PIECES = rawPieces.pieces as unknown as AreaPiece[];
@@ -112,6 +108,7 @@ function buildMirror(piece: AreaPiece): AreaPiece {
     props: piece.props.map(([kind, c, r]) => [kind, last - c, r]),
     start: piece.start && [last - piece.start[0], piece.start[1]],
     door: piece.door && [last - 1 - piece.door[0], piece.door[1]],
+    merchant: piece.merchant && [last - piece.merchant[0], piece.merchant[1]],
     reward: piece.reward && [piece.reward[0], last + 1 - piece.reward[1] - (piece.reward[0] === 'tomb' ? 2 : 1), piece.reward[2]],
   };
 }
@@ -290,6 +287,7 @@ export function findUnreachable(plan: AreaPlan): string[] {
     };
     piece.packs.forEach(([c, r], i) => need(`pack ${i + 1}`, c, r));
     if (piece.door) need('door', piece.door[0], piece.door[1] + 1);
+    if (piece.merchant) need('merchant', piece.merchant[0], piece.merchant[1]);
     // Rewards are used from the tile in front.
     if (piece.reward) need(piece.reward[0], piece.reward[1], piece.reward[2] + 1);
   }
@@ -346,13 +344,13 @@ function layPacks(plan: AreaPlan, tiles: TileKind[][], props: Prop[], ascension:
 }
 
 function makeProp(kind: Prop['kind'], col: number, row: number): Prop {
-  const fixed = kind === 'torch' || kind === 'shrine';
+  const fixed = kind === 'torch' || kind === 'shrine' || kind === 'merchant';
   return {
     id: allocId(),
     kind,
     x: col * TILE_SIZE + 8,
     y: row * TILE_SIZE + 8,
-    radius: kind === 'shrine' ? 10 : kind === 'barrel' ? 7 : 6,
+    radius: kind === 'shrine' || kind === 'merchant' ? 10 : kind === 'barrel' ? 7 : 6,
     hp: fixed ? 999 : 1,
     destructible: !fixed,
   };
@@ -393,6 +391,7 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
       const rect = { x: (col + piece.door[0]) * TILE_SIZE, y: (row + piece.door[1]) * TILE_SIZE, w: TILE_SIZE * 2, h: TILE_SIZE };
       doors.push({ rect, roomType: 'boss', label: 'BOSS', accent: PALETTE.EMBER_BRIGHT });
     }
+    if (piece.merchant) props.push(makeProp('merchant', col + piece.merchant[0], row + piece.merchant[1]));
     if (piece.reward) {
       const [kind, c, r] = piece.reward;
       const wide = kind === 'tomb' ? 2 : 1;
@@ -443,10 +442,8 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
   return { room, props, enemies: layPacks(plan, tiles, props, ascension) };
 }
 
-/** `?area=crypt` opens solo runs in the area; `&seed=7` always builds the same one. */
-export function readAreaTest(): AreaTest | null {
-  const params = new URLSearchParams(location.search);
-  if (params.get('area') !== 'crypt') return null;
-  const seed = params.get('seed');
-  return seed !== null && Number.isFinite(Number(seed)) ? { seed: Number(seed) } : {};
+/** `?seed=7` in the address makes every solo run build the same Crypt. */
+export function readAreaSeed(): number | undefined {
+  const seed = new URLSearchParams(location.search).get('seed');
+  return seed && Number.isFinite(Number(seed)) ? Number(seed) : undefined;
 }

@@ -74,6 +74,7 @@ export class AreaMap {
       const taken = reward.kind === 'shrine' ? room.shrineUsed : room.scenery.some((s) => s.reward && s.broken);
       if (!taken && known(reward.x, reward.y)) dot(reward.x, reward.y, reward.kind === 'shrine' ? PALETTE.CYAN : PALETTE.GOLD, 3);
     }
+    for (const prop of engine.props) if (prop.kind === 'merchant' && known(prop.x, prop.y)) dot(prop.x, prop.y, '#7ee08a', 3);
     for (const { rect } of room.doors) {
       if (known(rect.x, rect.y + rect.h)) dot(rect.x + rect.w / 2, rect.y + rect.h / 2, PALETTE.EMBER_BRIGHT, 3);
     }

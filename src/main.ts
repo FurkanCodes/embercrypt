@@ -5,7 +5,7 @@ import './ui/tokens.css';
 import './ui/components.css';
 import './style.css';
 import { assetUrl } from './game/assetUrl';
-import { readAreaTest } from './game/areas';
+import { readAreaSeed } from './game/areas';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
@@ -363,7 +363,7 @@ async function boot(): Promise<void> {
   resizeCanvas();
   renderer.warmUp(engine);
   renderOverlay(engine.mode);
-  engine.areaTest = readAreaTest();
+  engine.areaSeed = readAreaSeed();
   engine.playtest = readPlaytest();
   if (engine.playtest) {
     setTestRoom(engine.playtest.room);

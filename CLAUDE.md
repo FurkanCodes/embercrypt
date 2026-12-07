@@ -25,7 +25,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
-| Big areas (test, `?area=crypt`, solo) | `areas.ts` (joins pieces), `data/cryptPieces.json`, `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
+| Big areas (solo Crypt; `?seed=7` fixes the layout) | `areas.ts` (joins pieces), `data/cryptPieces.json`, `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
 | Level Designer | `src/studio/level/` |
 | Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 
