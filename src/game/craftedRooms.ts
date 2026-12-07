@@ -1,9 +1,10 @@
 import rawRooms from './data/rooms.json';
 import { BROKEN, CARPET, MOSAIC, SOIL } from './floorKinds';
 import { SCENERY, SceneryPlacement } from './scenery';
-import type { EnemyKind, PropKind, TileKind } from './types';
+import type { BiomeId, EnemyKind, PropKind, TileKind } from './types';
 
-export type CraftedProp = [kind: Extract<PropKind, 'torch' | 'barrel' | 'urn' | 'crate'>, col: number, row: number];
+export type CraftedPropKind = Extract<PropKind, 'torch' | 'barrel' | 'urn' | 'crate'>;
+export type CraftedProp = [kind: CraftedPropKind, col: number, row: number];
 
 export interface CraftedWave {
   /** Preferred enemies; kinds the floor hasn't unlocked yet are skipped. */
@@ -11,8 +12,16 @@ export interface CraftedWave {
   spots: [col: number, row: number][];
 }
 
+/** Safe rooms are the market and the shrine. The title room is the one behind the main menu. */
+export type RoomUse = 'fight' | 'boss' | 'safe' | 'title';
+
+/** Made in the studio's Level Designer and stored in data/rooms.json. */
 export interface CraftedRoom {
   name: string;
+  theme: BiomeId;
+  use: RoomUse;
+  /** Drafts stay out of the game. */
+  draft?: boolean;
   /** One character per tile: the codes in CHAR_TILE_MAP, plus those in FLOOR_CHARS. */
   rows: string[];
   scenery: SceneryPlacement[];
@@ -20,17 +29,12 @@ export interface CraftedRoom {
   waves: CraftedWave[];
 }
 
-const { rooms, dressing } = rawRooms as unknown as {
-  rooms: CraftedRoom[];
-  dressing: Record<string, SceneryPlacement[]>;
-};
+export const CRAFTED_ROOMS = rawRooms.rooms as unknown as CraftedRoom[];
 
-const FLOOR_CHARS: Record<string, number> = { ':': SOIL, '*': MOSAIC, '%': BROKEN, ',': CARPET };
+/** Fights before each boss. */
+const FIGHTS_PER_FLOOR = 3;
 
-/** Scenery for the crypt's generated rooms, such as the shop and the boss arena. */
-export function getDressing(templateName: string): SceneryPlacement[] {
-  return dressing[templateName] ?? [];
-}
+export const FLOOR_CHARS: Record<string, number> = { ':': SOIL, '*': MOSAIC, '%': BROKEN, ',': CARPET };
 
 function mirror(room: CraftedRoom): CraftedRoom {
   const cols = room.rows[0].length;
@@ -43,13 +47,31 @@ function mirror(room: CraftedRoom): CraftedRoom {
   };
 }
 
-let firstRoom = 0;
+let testRoom: CraftedRoom | null = null;
 
-/** Every room of a floor is a different one, and each may come up mirrored. */
-export function pickCraftedRoom(roomIndex: number): CraftedRoom {
-  if (roomIndex === 0) firstRoom = Math.floor(Math.random() * rooms.length);
-  const room = rooms[(firstRoom + roomIndex) % rooms.length];
-  return Math.random() < 0.5 ? room : mirror(room);
+/** While set, this room replaces every other room of its theme and use. */
+export function setTestRoom(room: CraftedRoom): void {
+  testRoom = room;
+}
+
+let firstFight = 0;
+
+/**
+ * Picks a hand-made room, or null to use a generated one. A floor never repeats
+ * a fight, so a theme with too few of them fills the gaps with generated rooms.
+ */
+export function pickCraftedRoom(theme: BiomeId, use: RoomUse, roomIndex: number): CraftedRoom | null {
+  if (testRoom?.theme === theme && testRoom.use === use) return testRoom;
+  const rooms = CRAFTED_ROOMS.filter((room) => room.theme === theme && room.use === use && !room.draft);
+  let pick = Math.floor(Math.random() * rooms.length);
+  if (use === 'fight') {
+    const slots = Math.max(FIGHTS_PER_FLOOR, rooms.length);
+    if (roomIndex === 0) firstFight = Math.floor(Math.random() * slots);
+    pick = (firstFight + roomIndex) % slots;
+  }
+  const room = rooms[pick];
+  if (!room) return null;
+  return use === 'title' || Math.random() < 0.5 ? room : mirror(room);
 }
 
 /** Copies the room's floor plan into `tiles` and `floorVariants`. */

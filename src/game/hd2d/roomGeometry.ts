@@ -3,8 +3,9 @@ import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { FloorHazard, RoomState, TileKind } from '../types';
-import { buildCryptRoom } from './cryptRoom';
 import { BiomeLightSpot, bakeHD2DRoomSurfaces, ThreeTextureCache } from './textures';
+import { getThemeArt } from './themeArt';
+import { buildThemedRoom } from './themedRoom';
 
 export interface Pillar3DRef {
   x: number;
@@ -140,9 +141,9 @@ export function buildRoom3D(
     materials.push(cliffMat);
   }
 
-  const crypt =
-    room.biome === 'crypt' ? buildCryptRoom(room, cache, group, geometries, materials) : null;
-  if (crypt) lightSpots.push(...crypt.lightSpots);
+  const art = getThemeArt(room.biome);
+  const themed = art && buildThemedRoom(room, art, cache, group, geometries, materials);
+  if (themed) lightSpots.push(...themed.lightSpots);
 
   // 3. Crisp Pixel-Art 3D Masonry Walls (open-front diorama)
   const tallWallCells: Array<{ r: number; c: number }> = [];
@@ -153,10 +154,10 @@ export function buildRoom3D(
     for (let c = 0; c < room.cols; c++) {
       const t = room.tiles[r][c];
       if (t === 'wall') {
-        if (crypt) continue;
+        if (themed) continue;
         if (r === room.rows - 1) lowWallCells.push({ r, c });
         else tallWallCells.push({ r, c });
-      } else if (t === 'pillar' && !crypt) {
+      } else if (t === 'pillar' && !themed) {
         pillarCells.push({ r, c });
       }
     }
@@ -214,7 +215,7 @@ export function buildRoom3D(
   }
 
   // 4. Crisp Pixel-Textured Masonry Pillars + cutaway fade
-  const pillars: Pillar3DRef[] = crypt?.pillars ?? [];
+  const pillars: Pillar3DRef[] = themed?.pillars ?? [];
   const pillarGeo = new THREE.BoxGeometry(TILE_SIZE, 28, TILE_SIZE);
   const pillarTopTex = cache.get(sprites.biomePillarTile[room.biome]);
   const pillarTopNorm = cache.getNormal(sprites.biomePillarNormal[room.biome]);
@@ -375,7 +376,7 @@ export function buildRoom3D(
     floorTexture,
     normalTexture,
     updateDynamicState(gateLocked: boolean, time: number, dt: number) {
-      crypt?.update(time);
+      themed?.update(time);
       const targetBarY = gateLocked ? 11 : -16;
       gateBarLift.y += (targetBarY - gateBarLift.y) * Math.min(1, dt * 10);
       for (const gate of gates) {

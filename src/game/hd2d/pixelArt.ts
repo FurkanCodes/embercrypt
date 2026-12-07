@@ -1,0 +1,247 @@
+import { generateNormalMap } from '../normalMap';
+import { PALETTE } from '../palette';
+import type { SceneryKind } from '../types';
+import { hash } from './emberStamps';
+
+/** Stone, darkest to lightest. */
+export const S = ['#1d1929', '#322c44', '#4a4360', '#676081', '#8b84a4', '#b4adc6'];
+export const BONE = ['#5b5148', '#93876f', '#c9bd9c', '#f0e8cc'];
+export const WOOD = ['#26150f', '#452818', '#6b4126', '#8f5c36'];
+export const IRON = ['#171722', '#2f3346', '#4c5268', '#7c86a2'];
+export const RED = ['#3a0f1e', '#6b1a2e', '#9c2a3c', '#c94552'];
+export const MOSS = ['#1c3a30', '#2c5a42', '#478059'];
+export const GOLD = [PALETTE.GOLD_DARK, PALETTE.GOLD];
+/** Painted in these colours, a pixel glows by itself. */
+export const FLAME = ['#ff7b29', '#ffd166', '#fff3c4'];
+export const DARK = '#0c0914';
+
+/** A small pixel canvas. Everything here is drawn at two pixels per world unit. */
+export class Px {
+  public readonly canvas = document.createElement('canvas');
+  private readonly ctx: CanvasRenderingContext2D;
+
+  constructor(
+    public readonly w: number,
+    public readonly h: number
+  ) {
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  public rect(x: number, y: number, w: number, h: number, color: string): this {
+    this.ctx.fillStyle = color;
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    return this;
+  }
+
+  public clear(x: number, y: number, w: number, h: number): void {
+    this.ctx.clearRect(x, y, w, h);
+  }
+
+  public disc(cx: number, cy: number, rx: number, ry: number, color: string): this {
+    for (let y = -Math.ceil(ry); y <= ry; y++) {
+      const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y + 0.5) / ry) ** 2)));
+      if (half > 0) this.rect(cx - half, cy + y, half * 2, 1, color);
+    }
+    return this;
+  }
+
+  /** A tapering stroke, lit from the left. */
+  public limb(x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, ramp: string[]): void {
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const w = Math.max(1, Math.round(w0 + (w1 - w0) * t));
+      const x = Math.round(x0 + (x1 - x0) * t - w / 2);
+      const y = Math.round(y0 + (y1 - y0) * t);
+      this.rect(x, y, w, 2, ramp[1]);
+      this.rect(x, y, Math.ceil(w / 3), 2, ramp[2]);
+      if (w > 2) this.rect(x + w - 1, y, 1, 2, ramp[0]);
+    }
+  }
+
+  /** A stone block seen from above and in front: a lit top, then a shaded face. */
+  public block(x: number, y: number, w: number, top: number, face: number, ramp = S): void {
+    this.rect(x, y, w, top, ramp[4] ?? ramp[3]);
+    this.rect(x, y, w, 1, ramp[5] ?? ramp[3]);
+    this.rect(x, y + top, w, face, ramp[2]);
+    this.rect(x, y + top, w, 1, ramp[3]);
+    this.rect(x, y + top, 1, face, ramp[3]);
+    this.rect(x + w - 2, y + top, 2, face, ramp[1]);
+    this.rect(x, y + top + face - 2, w, 2, ramp[1]);
+  }
+
+  public skull(x: number, y: number): void {
+    this.rect(x + 1, y, 6, 6, BONE[2]).rect(x, y + 1, 8, 4, BONE[2]);
+    this.rect(x + 1, y, 4, 1, BONE[3]).rect(x, y + 1, 2, 2, BONE[3]);
+    this.rect(x + 1, y + 3, 2, 2, DARK).rect(x + 5, y + 3, 2, 2, DARK);
+    this.rect(x + 2, y + 6, 4, 2, BONE[1]).rect(x + 3, y + 6, 1, 2, DARK).rect(x + 7, y + 2, 1, 3, BONE[1]);
+  }
+
+  public candle(x: number, base: number, height: number): void {
+    this.rect(x, base - height, 3, height, BONE[2]).rect(x + 2, base - height, 1, height, BONE[1]);
+    this.rect(x, base - height - 4, 3, 4, FLAME[0]);
+    this.rect(x + 1, base - height - 6, 1, 3, FLAME[1]).rect(x + 1, base - height - 3, 1, 2, FLAME[2]);
+  }
+
+  /** Chips and stains on whatever is already painted. */
+  public wear(seed: number, count: number, color: string): void {
+    this.ctx.globalCompositeOperation = 'source-atop';
+    for (let i = 0; i < count; i++) {
+      const at = seed * 97 + i * 7;
+      this.rect(hash(at) * this.w, hash(at + 1) * this.h, 1 + hash(at + 2) * 3, 1 + hash(at + 3) * 2, color);
+    }
+    this.ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Adds the one-pixel ink line every sprite in the game has. */
+  public outline(): this {
+    const { w, h } = this;
+    const src = this.ctx.getImageData(0, 0, w, h).data;
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] > 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (solid(x, y)) continue;
+        if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
+          this.rect(x, y, 1, 1, PALETTE.OUTLINE);
+        }
+      }
+    }
+    return this;
+  }
+}
+/** Size in pixels, then the painter. */
+export type Drawing = [w: number, h: number, draw: (p: Px) => void];
+export type SceneryDrawings = Partial<Record<SceneryKind, Drawing>>;
+
+export interface AtlasRect {
+  /** Texture coordinates: left, bottom, right, top. */
+  uv: [number, number, number, number];
+  /** World size. */
+  w: number;
+  h: number;
+}
+
+export interface SceneryAtlas {
+  color: HTMLCanvasElement;
+  normal: HTMLCanvasElement;
+  glow: HTMLCanvasElement;
+  rects: Partial<Record<SceneryKind, AtlasRect>>;
+}
+
+export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return [canvas, canvas.getContext('2d', { willReadFrequently: true })!];
+}
+
+/** A copy holding only the flame pixels. */
+function flamesOnly(src: HTMLCanvasElement): HTMLCanvasElement {
+  const [out, ctx] = makeCanvas(src.width, src.height);
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, out.width, out.height);
+  const flames = new Set(FLAME.map((hex) => parseInt(hex.slice(1), 16)));
+  for (let i = 0; i < img.data.length; i += 4) {
+    const [r, g, b] = img.data.subarray(i, i + 3);
+    if (!flames.has((r << 16) | (g << 8) | b)) img.data.fill(0, i, i + 3);
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+export function buildSceneryAtlas(drawings: SceneryDrawings): SceneryAtlas {
+  const size = 512;
+  const [color, cctx] = makeCanvas(size, size);
+  const [normal, nctx] = makeCanvas(size, size);
+  nctx.fillStyle = 'rgb(128, 128, 255)';
+  nctx.fillRect(0, 0, size, size);
+  const rects: SceneryAtlas['rects'] = {};
+  let x = 0;
+  let y = 0;
+  let rowH = 0;
+  for (const [kind, [w, h, draw]] of Object.entries(drawings) as [SceneryKind, Drawing][]) {
+    const px = new Px(w, h);
+    draw(px);
+    px.outline();
+    if (x + w > size) {
+      x = 0;
+      y += rowH + 2;
+      rowH = 0;
+    }
+    cctx.drawImage(px.canvas, x, y);
+    nctx.drawImage(generateNormalMap(px.canvas, 'prop', 2.2), x, y);
+    rects[kind] = { uv: [x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size], w: w / 2, h: h / 2 };
+    x += w + 2;
+    rowH = Math.max(rowH, h);
+  }
+  return { color, normal, glow: flamesOnly(color), rects };
+}
+export type MasonryPart =
+  | 'brickA'
+  | 'brickB'
+  | 'cracked'
+  | 'niche'
+  | 'pilaster'
+  | 'top'
+  | 'cornice'
+  | 'shaft'
+  | 'cap';
+
+export interface MasonryAtlas {
+  color: HTMLCanvasElement;
+  normal: HTMLCanvasElement;
+  uv: Record<MasonryPart, AtlasRect['uv']>;
+}
+
+/** Pixel height of a wall face, which covers 28 world units. */
+export const FACE_H = 56;
+/** Every part is 32 pixels wide. */
+export type MasonryDrawings = Record<MasonryPart, [h: number, draw: (p: Px) => void]>;
+
+/** Stepped light in chunky pixels: a pool on the left half, a falling shaft on the right. */
+export function buildLightAtlas(): LightAtlas {
+  const size = 32;
+  const [canvas, ctx] = makeCanvas(size * 2, size);
+  const steps = 6;
+  const plot = (x: number, y: number, level: number) => {
+    const shown = Math.floor(level * steps + ((x + y) % 2) * 0.5) / steps;
+    if (shown <= 0) return;
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, shown)})`;
+    ctx.fillRect(x, y, 1, 1);
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const across = Math.abs(x + 0.5 - size / 2) / (size / 2);
+      const down = Math.abs(y + 0.5 - size / 2) / (size / 2);
+      plot(x, y, Math.max(0, 1 - Math.hypot(across, down)));
+      plot(x + size, y, Math.max(0, 1 - across) * Math.min(1, ((y + 0.5) / size) * 1.4, ((size - y) / size) * 5));
+    }
+  }
+  return { canvas, pool: [0, 0, 0.5, 1], shaft: [0.5, 0, 1, 1] };
+}
+
+export interface LightAtlas {
+  canvas: HTMLCanvasElement;
+  pool: AtlasRect['uv'];
+  shaft: AtlasRect['uv'];
+}
+export function buildMasonryAtlas(drawings: MasonryDrawings): MasonryAtlas {
+  const parts = Object.keys(drawings) as MasonryPart[];
+  const [color, cctx] = makeCanvas(parts.length * 32, 64);
+  const [normal, nctx] = makeCanvas(color.width, color.height);
+  const uv = {} as MasonryAtlas['uv'];
+  parts.forEach((part, i) => {
+    const [h, draw] = drawings[part];
+    const px = new Px(32, h);
+    draw(px);
+    cctx.drawImage(px.canvas, i * 32, 0);
+    nctx.drawImage(generateNormalMap(px.canvas, 'floor', 2.2), i * 32, 0);
+    // Pull the edges in a hair so neighbouring parts never bleed through.
+    const e = 0.02;
+    uv[part] = [(i * 32 + e) / color.width, 1 - (h - e) / 64, (i * 32 + 32 - e) / color.width, 1 - e / 64];
+  });
+  return { color, normal, uv };
+}

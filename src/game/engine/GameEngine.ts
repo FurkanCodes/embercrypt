@@ -1,6 +1,7 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { PALETTE } from '../palette';
+import type { Playtest } from '../playtest';
 import {
   allocId,
   CANVAS_H,
@@ -96,6 +97,8 @@ export class GameEngine implements EngineHost {
   public localPlayerId = 'p1';
   public selectedWeapon: WeaponId = 'wand';
   public selectedAscension = 0;
+  /** Set when the Level Designer is testing a room. Records aren't saved then. */
+  public playtest: Playtest | null = null;
 
   public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
   public room!: RoomState;
@@ -256,7 +259,7 @@ export class GameEngine implements EngineHost {
   }
 
   public saveRecords(wonRun = false): void {
-    if (this.role === 'guest') return;
+    if (this.role === 'guest' || this.playtest) return;
     const prev = this.records;
     const winsByWeapon = { ...prev.winsByWeapon };
     let fastest = prev.fastestClearSec;
@@ -364,8 +367,9 @@ export class GameEngine implements EngineHost {
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
     ];
     this.resetRunState();
-    this.loadRoom(1, 0, 'combat', false);
-    this.showBanner(`FLOOR 1 · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    const { floor, roomIndex, roomType } = this.playtest ?? { floor: 1, roomIndex: 0, roomType: 'combat' };
+    this.loadRoom(floor, roomIndex, roomType, false);
+    this.showBanner(`FLOOR ${floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
     this.setMode('playing');
   }
 

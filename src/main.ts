@@ -8,7 +8,9 @@ import { assetUrl } from './game/assetUrl';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
 import { NetClient } from './game/net';
+import { setTestRoom } from './game/craftedRooms';
 import { perf } from './game/perf';
+import { readPlaytest } from './game/playtest';
 import { GameRenderer } from './game/renderer';
 import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from './game/rooms';
 import { getSettings } from './game/settings';
@@ -359,6 +361,11 @@ async function boot(): Promise<void> {
   resizeCanvas();
   renderer.warmUp(engine);
   renderOverlay(engine.mode);
+  engine.playtest = readPlaytest();
+  if (engine.playtest) {
+    setTestRoom(engine.playtest.room);
+    engine.startNewRun();
+  }
 
   perf.info = () => renderer.describePerf(engine);
   const MAX_FRAME_DT = 0.05;

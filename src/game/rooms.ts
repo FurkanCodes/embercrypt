@@ -1,5 +1,4 @@
-import { CraftedRoom, getDressing, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
-import { BROKEN, CARPET, MOSAIC } from './floorKinds';
+import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
 import { BIOMES, PALETTE } from './palette';
 import { placeScenery } from './scenery';
 import {
@@ -28,6 +27,9 @@ export const WORLD_H = ROOM_ROWS * TILE_SIZE; // 544
 export const PLAYER_SPAWN_X = WORLD_W / 2; // 432
 export const PLAYER_SPAWN_Y = WORLD_H - 64; // 480
 
+/** In a run's first room, torches this close to the start are already lit. */
+const LIT_TORCH_ROW = 28;
+
 const LEFT_GATE_COL = 18;
 const RIGHT_GATE_COL = 34;
 const LEFT_GATE_RECT: Rect = { x: LEFT_GATE_COL * TILE_SIZE, y: 0, w: 2 * TILE_SIZE, h: TILE_SIZE };
@@ -44,7 +46,7 @@ const TILE_CHAR_MAP: Record<TileKind, string> = {
   block: 'B',
 };
 
-const CHAR_TILE_MAP: Record<string, TileKind> = {
+export const CHAR_TILE_MAP: Record<string, TileKind> = {
   '.': 'floor',
   '#': 'wall',
   'P': 'pillar',
@@ -280,8 +282,8 @@ export function generateRoom(
     floorVariants.push(row);
   }
 
-  const crafted: CraftedRoom | null =
-    biome === 'crypt' && !isTitlePreview && !isSafeRoom && !isBossRoom ? pickCraftedRoom(roomIndex) : null;
+  const use = isTitlePreview ? 'title' : isSafeRoom ? 'safe' : isBossRoom ? 'boss' : 'fight';
+  const crafted = pickCraftedRoom(biome, use, roomIndex);
 
   let templateName = 'Sanctuary';
   const hazardSpots: { col: number; row: number }[] = [];
@@ -444,13 +446,6 @@ export function generateRoom(
     fillRectTiles(tiles, RIGHT_GATE_COL, 1, 2, 4, 'floor');
     // Ensure bottom spawn plaza is always clear walkable stone
     fillRectTiles(tiles, 22, ROOM_ROWS - 6, 10, 5, 'floor');
-    if (biome === 'crypt') {
-      for (let i = 0; i < 40; i++) {
-        floorVariants[Math.floor(Math.random() * ROOM_ROWS)][Math.floor(Math.random() * ROOM_COLS)] = BROKEN;
-      }
-      for (let r = 2; r < ROOM_ROWS - 2; r++) floorVariants[r][26] = floorVariants[r][27] = CARPET;
-      for (let r = 14; r < 20; r++) floorVariants[r].fill(MOSAIC, 24, 30);
-    }
   }
 
   const hazards: FloorHazard[] = [];
@@ -471,7 +466,7 @@ export function generateRoom(
     }
   });
 
-  const scenery = biome === 'crypt' ? placeScenery(tiles, crafted?.scenery ?? getDressing(templateName)) : [];
+  const scenery = placeScenery(tiles, crafted?.scenery ?? []);
 
   // Merge contiguous wall/pillar tiles horizontally into obstacle rects for debug/legacy metadata
   const obstacles: Rect[] = [];
@@ -527,7 +522,7 @@ export function generateRoom(
         radius: 6,
         hp: 999,
         destructible: false,
-        lit: isTitlePreview || isSafeRoom || (roomIndex === 0 && floor === 1 && tr === 29),
+        lit: isTitlePreview || isSafeRoom || (roomIndex === 0 && floor === 1 && tr >= LIT_TORCH_ROW),
         turretTimer: 0.4 + Math.random() * 0.8,
       });
     }
@@ -732,7 +727,7 @@ function buildWaves(
   const first = Math.ceil(count * FIRST_WAVE_SHARE);
   const later = room.waves.length - 1;
   return room.waves.map((wave, w) => {
-    const size = w === 0 ? first : Math.floor((count - first + w - 1) / later);
+    const size = later === 0 ? count : w === 0 ? first : Math.floor((count - first + w - 1) / later);
     const allowed = wave.kinds.filter((k) => pool.includes(k));
     const kinds = allowed.length > 0 ? allowed : pool;
     const group: Enemy[] = [];
