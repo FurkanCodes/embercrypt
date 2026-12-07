@@ -1,3 +1,4 @@
+import { themedTile } from './levelKit';
 import type { Cell, LevelKit, LevelRoom, LevelView, PieceDef, Problem } from './levelKit';
 import { cloneRoom, Found, RoomEdits } from './roomEdits';
 import { drawTileSwatch, RoomMap, WAVE_COLORS } from './roomMap';
@@ -799,6 +800,7 @@ export class LevelEditor {
     const theme = this.kit.themes.find((t) => t.id === room.theme);
     const tiles = this.kit.tiles
       .filter((t) => theme?.tiles.includes(t.code))
+      .map((t) => themedTile(t, theme))
       .map((t) => {
         const icon = el('canvas', { width: '32', height: '32' });
         drawTileSwatch(icon.getContext('2d')!, t, 0, 0, 32);

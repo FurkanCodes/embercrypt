@@ -6,7 +6,7 @@ import { SCENERY } from '../../game/scenery';
 import { getSprites } from '../../game/sprites';
 import type { BiomeId, RoomType, SceneryKind } from '../../game/types';
 import { EmbercryptView, FLOOR_OF_THEME } from './embercryptView';
-import type { Cell, LevelKit, LevelRoom, Marker, PieceDef, Problem, TileDef } from './levelKit';
+import type { Cell, LevelKit, LevelRoom, Marker, PieceDef, Problem, ThemeDef, TileDef } from './levelKit';
 
 const LAST_COL = ROOM_COLS - 1;
 const LAST_ROW = ROOM_ROWS - 1;
@@ -22,6 +22,7 @@ const TILES: TileDef[] = [
   { code: '*', label: 'Mosaic', color: '#49425c', accent: '#8a6a3a', pattern: 'diamond', holds: 'floor' },
   { code: '%', label: 'Broken floor', color: '#3a3549', accent: '#1b1724', pattern: 'dots', holds: 'floor' },
   { code: ':', label: 'Soil', color: '#37342f', accent: '#2c5a42', pattern: 'dots', holds: 'floor' },
+  { code: 'w', label: 'Shallow water', color: '#15545f', accent: '#7fd0c4', pattern: 'dots', holds: 'floor' },
   { code: '#', label: 'Wall', color: '#8b84a4', accent: '#676081', pattern: 'bricks', holds: 'wall' },
   { code: 'P', label: 'Column', color: '#676081', accent: '#b4adc6', pattern: 'cross', stamp: 2, holds: 'nothing' },
   { code: '~', label: 'Pit', color: '#07060c', holds: 'nothing' },
@@ -50,6 +51,33 @@ const SCENERY_LABELS: Record<SceneryKind, string> = {
   banner: 'Banner',
   chains: 'Chains',
   moonbeam: 'Light beam',
+  glowcaps: 'Glowing mushrooms',
+  giant_cap: 'Giant mushroom',
+  wall_caps: 'Wall mushrooms',
+  minecart: 'Mine cart',
+  mine_post: 'Mine props',
+  crystals: 'Crystals',
+  lantern: 'Lantern',
+  ribcage: 'Giant ribs',
+  coffin: 'Coffin',
+  tools: 'Miner’s tools',
+  waterfall: 'Waterfall',
+  roots: 'Hanging roots',
+  root_knot: 'Tangled roots',
+  saint: 'Hooded statue',
+  boat: 'Old boat',
+  boulders: 'Boulders',
+  stalagmite: 'Stalagmites',
+};
+
+const CATACOMB_TILES: ThemeDef['tileLooks'] = {
+  '.': { color: '#2c4146' },
+  ',': { label: 'Mine track', color: '#4a3222', accent: '#a9bac0', pattern: 'bars' },
+  '*': { label: 'Mossy tiles', color: '#3f7774', accent: '#78998d' },
+  '%': { color: '#2c4146', accent: '#182729' },
+  ':': { label: 'Mud', color: '#3b3a34', accent: '#65695c' },
+  '#': { color: '#739b94', accent: '#4d7474' },
+  P: { label: 'Rock column', color: '#4d7474', accent: '#57965a' },
 };
 
 const THEME_LABELS: Record<BiomeId, string> = { crypt: 'Crypt', catacombs: 'Catacombs', sanctum: 'Sanctum' };
@@ -66,13 +94,14 @@ function beamIcon(): HTMLCanvasElement {
 }
 
 function buildPieces(): PieceDef[] {
-  const atlas = getThemeArt('crypt')!.scenery;
+  const atlases = (Object.keys(THEME_LABELS) as BiomeId[]).flatMap((id) => getThemeArt(id)?.scenery ?? []);
   const sprites = getSprites();
   const scenery = (Object.keys(SCENERY) as SceneryKind[]).map((id): PieceDef => {
     const { tiles, wall } = SCENERY[id];
-    const rect = atlas.rects[id];
+    const atlas = atlases.find((a) => a.rects[id]);
+    const rect = atlas?.rects[id];
     let icon = beamIcon();
-    if (rect) {
+    if (atlas && rect) {
       icon = document.createElement('canvas');
       icon.width = rect.w * 2;
       icon.height = rect.h * 2;
@@ -211,7 +240,8 @@ export function createEmbercryptKit(): LevelKit {
       return {
         id,
         label: `${THEME_LABELS[id]} (floor ${FLOOR_OF_THEME[id]})`,
-        tiles: art ? TILES.map((t) => t.code) : common,
+        tiles: art ? TILES.map((t) => t.code).filter((code) => code !== 'w' || id === 'catacombs') : common,
+        tileLooks: id === 'catacombs' ? CATACOMB_TILES : undefined,
         pieces: art ? [...Object.keys(art.scenery.rects), 'moonbeam', ...props] : props,
         note: art ? undefined : `${THEME_LABELS[id]} scenery isn’t drawn yet. You can still lay out rooms and waves.`,
       };

@@ -504,8 +504,6 @@ export interface SpriteBank {
   merchantNpc: HTMLCanvasElement;
   shrineAltar: HTMLCanvasElement;
   bonePile: HTMLCanvasElement;
-  mossPatch: HTMLCanvasElement;
-  mushroomCluster: HTMLCanvasElement;
   lavaCrack: HTMLCanvasElement;
   wallChain: HTMLCanvasElement;
   spikeIdle: HTMLCanvasElement;
@@ -1390,24 +1388,6 @@ export function getSprites(): SpriteBank {
     '.###....###...',
   ]);
 
-  const mossPatch = bakeMatrix([
-    '..####....###..',
-    '.#MMMM#..#MMM#.',
-    '#MMmMMM##MMmMM#',
-    '.#mMMMMMMMMm#..',
-    '..#mmMMMMmm#...',
-    '...########....',
-  ]);
-
-  const mushroomCluster = bakeMatrix([
-    '..####........',
-    '.#XXXX#..###..',
-    '#XWWWWX##XXX#.',
-    '.#xXXx#.#XWWX#',
-    '..#BB#...#BB#.',
-    '..#bb#...#bb#.',
-  ]);
-
   const lavaCrack = bakeMatrix([
     '##............',
     '.#ee#.........',
@@ -1861,8 +1841,6 @@ export function getSprites(): SpriteBank {
     merchantNpc,
     shrineAltar,
     bonePile,
-    mossPatch,
-    mushroomCluster,
     lavaCrack,
     wallChain,
     spikeIdle,
