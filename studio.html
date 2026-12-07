@@ -19,9 +19,10 @@
         <nav class="forge-tabs" role="tablist">
           <button id="tab-anim" class="tab-btn active" data-tab="anim">Rig Animator</button>
           <button id="tab-vfx" class="tab-btn" data-tab="vfx">VFX Forge</button>
+          <button id="tab-level" class="tab-btn" data-tab="level">Level Designer</button>
         </nav>
 
-        <div class="forge-toolbar-group">
+        <div class="forge-toolbar-group" data-preview-only>
           <label class="ctrl-inline">
             <span>Biome</span>
             <select id="sel-biome">
@@ -40,7 +41,7 @@
         </div>
 
         <div class="forge-actions">
-          <button id="btn-filmstrip" class="toggle-btn" title="Deterministic Contact Sheet view">Filmstrip 6f</button>
+          <button id="btn-filmstrip" data-preview-only class="toggle-btn" title="Deterministic Contact Sheet view">Filmstrip 6f</button>
           <button id="btn-save" class="save-btn">Save to Repo</button>
           <a href="./" class="link-btn" target="_blank" rel="noopener">Play Game ↗</a>
         </div>
@@ -48,14 +49,15 @@
 
       <div class="forge-workspace">
         <section class="stage-column">
-          <div class="stage-viewport">
+          <div id="save-toast" class="save-toast hidden" role="status"></div>
+          <div class="stage-viewport" data-preview-only>
             <canvas id="studio-webgl"></canvas>
             <canvas id="studio-filmstrip" class="filmstrip-canvas hidden"></canvas>
             <div id="stage-hud" class="stage-hud mono"></div>
-            <div id="save-toast" class="save-toast hidden"></div>
           </div>
+          <div id="level-stage" class="level-stage hidden"></div>
 
-          <footer class="transport-bar">
+          <footer class="transport-bar" data-preview-only>
             <div class="transport-controls">
               <button id="btn-play" class="icon-btn" title="Play / Pause (Space)">▶ Play</button>
               <button id="btn-step-back" class="icon-btn" title="Step -0.05s">−0.05s</button>
@@ -79,7 +81,8 @@
           </footer>
         </section>
 
-        <aside id="inspector-panel" class="inspector-panel"></aside>
+        <aside id="inspector-panel" class="inspector-panel" data-preview-only></aside>
+        <aside id="level-panel" class="inspector-panel hidden"></aside>
       </div>
     </div>
     <script type="module" src="/src/studio/main.ts"></script>

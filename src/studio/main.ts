@@ -9,6 +9,8 @@ import {
 import { getVfxLibrary, getVfxRecipe, setVfxLibrary, VfxLibrary } from '../game/hd2d/vfxRecipes';
 import { BiomeId } from '../game/types';
 import { InspectorHostState, renderInspectorPanel } from './inspector';
+import type { LevelEditor } from './level/levelEditor';
+import type { LevelRoom } from './level/levelKit';
 import { StudioPreviewState, StudioStage } from './studioStage';
 
 interface StudioAppState extends InspectorHostState {
@@ -132,12 +134,14 @@ async function boot(): Promise<void> {
   });
   syncStageSize();
 
+  let toastTimer = 0;
   const showToast = (msg: string, isErr = false) => {
     saveToast.textContent = msg;
     saveToast.style.borderColor = isErr ? '#e83b4a' : '#4deeea';
     saveToast.style.color = isErr ? '#ff949e' : '#4deeea';
     saveToast.classList.remove('hidden');
-    window.setTimeout(() => saveToast.classList.add('hidden'), 2400);
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => saveToast.classList.add('hidden'), isErr ? 5000 : 3200);
   };
 
   const renderMarkers = () => {
@@ -205,9 +209,13 @@ async function boot(): Promise<void> {
     }
   };
 
+  let levelOpen = false;
+  let levelEditor: LevelEditor | null = null;
+
   // Rebuilding the panel replaces the slider under the cursor, which would end the drag.
   let sliderHeld = false;
   const refreshAll = () => {
+    if (levelOpen) return;
     renderTransportLabels();
     renderMarkers();
     if (!sliderHeld) renderInspector();
@@ -239,29 +247,68 @@ async function boot(): Promise<void> {
     });
   };
 
-  const saveToRepo = async (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') => {
-    const data = target === 'animations' ? getAnimationsLibrary() : getVfxLibrary();
+  const postSave = async (target: 'animations' | 'vfx' | 'rooms', data: unknown) => {
+    const fail = (reason: string): never => {
+      showToast(`Not saved: ${reason}`, true);
+      throw new Error(reason);
+    };
     const res = await fetch('/__studio/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target, data }),
-    });
+    }).catch(() => fail('the studio server isn’t running'));
+    // Only the dev server can write files; anywhere else this address has no such page.
+    if (!res.headers.get('Content-Type')?.includes('json')) fail('saving only works when you run the studio with npm run dev');
     const body = (await res.json()) as { ok: boolean; error?: string };
-    if (!res.ok || !body.ok) {
-      showToast(`Save failed: ${body.error ?? res.statusText}`, true);
-      throw new Error(body.error ?? 'Save failed');
-    }
+    if (!res.ok || !body.ok) fail(body.error ?? res.statusText);
     showToast(`Saved src/game/data/${target}.json`);
     return body;
   };
 
+  const saveToRepo = (target: 'animations' | 'vfx' = state.tab === 'anim' ? 'animations' : 'vfx') =>
+    postSave(target, target === 'animations' ? getAnimationsLibrary() : getVfxLibrary());
+
+  const levelStage = document.getElementById('level-stage') as HTMLDivElement;
+  const levelPanel = document.getElementById('level-panel') as HTMLElement;
+  const btnLevel = document.getElementById('tab-level') as HTMLButtonElement;
+
+  const setLevelOpen = async (open: boolean) => {
+    levelOpen = open;
+    for (const node of document.querySelectorAll('[data-preview-only]')) node.classList.toggle('hidden', open);
+    levelStage.classList.toggle('hidden', !open);
+    levelPanel.classList.toggle('hidden', !open);
+    btnLevel.classList.toggle('active', open);
+    if (open) {
+      btnAnim.classList.remove('active');
+      btnVfx.classList.remove('active');
+      if (!levelEditor) {
+        const [{ LevelEditor }, { createEmbercryptKit }] = await Promise.all([
+          import('./level/levelEditor'),
+          import('./level/embercryptKit'),
+        ]);
+        levelEditor ??= new LevelEditor(createEmbercryptKit(), {
+          stage: levelStage,
+          panel: levelPanel,
+          save: async (rooms: LevelRoom[]) => void (await postSave('rooms', { rooms })),
+          toast: showToast,
+        });
+      }
+    } else {
+      syncStageSize();
+    }
+    levelEditor?.setVisible(levelOpen);
+  };
+
   // Wire toolbar & transport
+  btnLevel.addEventListener('click', () => void setLevelOpen(true));
   btnAnim.addEventListener('click', () => {
+    void setLevelOpen(false);
     state.tab = 'anim';
     state.timeSec = 0;
     refreshAll();
   });
   btnVfx.addEventListener('click', () => {
+    void setLevelOpen(false);
     state.tab = 'vfx';
     state.timeSec = 0;
     refreshAll();
@@ -289,7 +336,8 @@ async function boot(): Promise<void> {
     refreshAll();
   });
   btnSave.addEventListener('click', () => {
-    void saveToRepo();
+    // A failed save has already shown its message.
+    void (levelOpen ? levelEditor?.save() : saveToRepo())?.catch(() => {});
   });
 
   btnPlay.addEventListener('click', () => {
@@ -329,7 +377,7 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !levelOpen) {
       e.preventDefault();
       state.playing = !state.playing;
       if (state.playing && state.mode === 'filmstrip') state.mode = 'live';
@@ -368,12 +416,13 @@ async function boot(): Promise<void> {
   };
 
   refreshAll();
+  if (new URLSearchParams(window.location.search).get('tab') === 'level') void setLevelOpen(true);
 
   let lastTs = performance.now();
   const loop = (now: number) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    if (state.playing && state.mode === 'live') {
+    if (state.playing && state.mode === 'live' && !levelOpen) {
       const dur = currentDuration();
       state.timeSec += dt * state.speed;
       if (state.timeSec >= dur) {

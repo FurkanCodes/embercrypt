@@ -283,7 +283,7 @@ export class ThreeHD2DRenderer {
     this.lineBatch.addSegment(x, 1, z, x + 10, 1, z, '#ffffff');
     this.endEntityFrame();
 
-    // The crypt is built differently from the other floors, so keep one room of each sort.
+    // Themed floors are built differently from the plain ones, so keep one room of each sort.
     if (this.shaderKeeperRooms.length === 0) {
       this.shaderKeeperRooms = (['crypt', 'catacombs'] as const).map((biome) =>
         buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache)

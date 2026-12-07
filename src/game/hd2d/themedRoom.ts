@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../rooms';
 import { SCENERY } from '../scenery';
 import type { RoomState } from '../types';
-import { AtlasRect, buildLightAtlas, buildMasonryAtlas, buildSceneryAtlas, LightAtlas, MasonryAtlas, MasonryPart, SceneryAtlas } from './cryptArt';
 import { hash } from './emberStamps';
+import type { AtlasRect, MasonryAtlas, MasonryPart } from './pixelArt';
 import type { Pillar3DRef } from './roomGeometry';
+import type { ThemeArt } from './themeArt';
 import type { BiomeLightSpot, ThreeTextureCache } from './textures';
 
 const WALL_H = 28;
@@ -14,12 +15,6 @@ const NEAR_WALL_H = 7;
 const CORNICE_H = 3;
 /** Matches the lean of characters and props, so all sprites sort the same way. */
 const LEAN = 0.42;
-const MOONLIGHT = new THREE.Color('#7f9dff');
-
-let art: { masonry: MasonryAtlas; scenery: SceneryAtlas; light: LightAtlas } | null = null;
-function getArt() {
-  return (art ??= { masonry: buildMasonryAtlas(), scenery: buildSceneryAtlas(), light: buildLightAtlas() });
-}
 
 type Vec3 = [number, number, number];
 
@@ -128,21 +123,24 @@ function buildWalls(room: RoomState, uv: MasonryAtlas['uv']): QuadBatch {
   return batch;
 }
 
-export interface CryptRoomParts {
+export interface ThemedRoomParts {
   pillars: Pillar3DRef[];
   lightSpots: BiomeLightSpot[];
   /** Makes the candles flicker. */
   update: (time: number) => void;
 }
 
-export function buildCryptRoom(
+/** Builds a room's walls, columns and scenery from its theme's drawings. */
+export function buildThemedRoom(
   room: RoomState,
+  art: ThemeArt,
   cache: ThreeTextureCache,
   group: THREE.Group,
   geometries: THREE.BufferGeometry[],
   materials: THREE.Material[]
-): CryptRoomParts {
-  const { masonry, scenery, light } = getArt();
+): ThemedRoomParts {
+  const { masonry, scenery, light } = art;
+  const skylight = new THREE.Color(art.skylight);
   const addMesh = (batch: QuadBatch, material: THREE.Material, shadows: boolean) => {
     const geo = batch.build();
     geometries.push(geo);
@@ -205,13 +203,15 @@ export function buildCryptRoom(
 
   for (const item of room.scenery) {
     if (item.kind === 'moonbeam') {
-      floorGlow(item.x, item.y, 40, 26, MOONLIGHT.clone().multiplyScalar(0.2));
-      glows.add([item.x - 24, 0.5, item.y], [48, 0, 0], [40, 110, -34], light.shaft, MOONLIGHT.clone().multiplyScalar(0.12));
-      lightSpots.push({ x: item.x, y: item.y, color: '#8ea6ff', r: 34 });
+      floorGlow(item.x, item.y, 40, 26, skylight.clone().multiplyScalar(0.2));
+      glows.add([item.x - 24, 0.5, item.y], [48, 0, 0], [40, 110, -34], light.shaft, skylight.clone().multiplyScalar(0.12));
+      lightSpots.push({ x: item.x, y: item.y, color: art.skylight, r: 34 });
       continue;
     }
     const def = SCENERY[item.kind];
-    const { uv, w, h } = scenery.rects[item.kind];
+    const rect = scenery.rects[item.kind];
+    if (!rect) continue;
+    const { uv, w, h } = rect;
     const y = def.wall ? (item.y === TILE_SIZE ? 10 : 2) : 0;
     const up: Vec3 = def.wall ? [0, h, 0] : [0, h * Math.cos(LEAN), -h * Math.sin(LEAN)];
     sprites.add([item.x - w / 2, y, item.y + (def.wall ? 0.4 : 0)], [w, 0, 0], up, uv);

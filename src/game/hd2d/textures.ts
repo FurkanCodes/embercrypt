@@ -4,7 +4,7 @@ import { CARPET } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { BiomeId, RoomState } from '../types';
-import { buildCryptFloorTiles, CryptFloorTile } from './cryptArt';
+import { getThemeFloor } from './themeArt';
 
 export interface BiomeLightSpot {
   x: number;
@@ -220,14 +220,9 @@ export class ThreeTextureCache {
   }
 }
 
-let cryptFloor: Record<number, CryptFloorTile> | null = null;
-function getCryptFloor(slab: HTMLCanvasElement): Record<number, CryptFloorTile> {
-  return (cryptFloor ??= buildCryptFloorTiles(slab));
-}
-
 /** Carpet tiles join up; a gold hem runs along every open edge. */
 function drawCarpet(ctx: CanvasRenderingContext2D, room: RoomState, r: number, c: number): void {
-  const { carpetA, carpetB } = BIOMES.crypt;
+  const { carpetA, carpetB } = BIOMES[room.biome];
   const x = c * 32;
   const y = r * 32;
   const joins = (dr: number, dc: number) => room.floorVariants[r + dr]?.[c + dc] === CARPET;
@@ -294,7 +289,7 @@ export function bakeHD2DRoomSurfaces(
   nctx.fillRect(0, 0, texW, texH);
   mctx.clearRect(0, 0, room.cols, room.rows);
 
-  const cryptTiles = room.biome === 'crypt' ? getCryptFloor(floorSet[0]) : null;
+  const themeTiles = getThemeFloor(room.biome, floorSet[0]);
   const tilePx = 32;
   for (let r = 0; r < room.rows; r++) {
     for (let c = 0; c < room.cols; c++) {
@@ -317,11 +312,11 @@ export function bakeHD2DRoomSurfaces(
         mctx.fillRect(c, r, 1, 1);
       } else {
         const variant = room.floorVariants[r]?.[c] ?? 0;
-        const special = cryptTiles?.[variant];
+        const special = themeTiles?.[variant];
         const v = variant % floorSet.length;
         actx.drawImage(special?.color ?? floorSet[v], px, py);
         nctx.drawImage(special?.normal ?? floorNormSet[v], px, py);
-        if (cryptTiles && variant === CARPET) drawCarpet(actx, room, r, c);
+        if (themeTiles && variant === CARPET) drawCarpet(actx, room, r, c);
         mctx.fillStyle = '#241f36';
         mctx.fillRect(c, r, 1, 1);
       }
