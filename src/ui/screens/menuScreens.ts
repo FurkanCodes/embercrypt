@@ -3,7 +3,9 @@ import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
-import { TECHNIQUES, WEAPON_LIST, WEAPONS } from '../../game/weapons';
+import { gearFor } from '../../game/stash';
+import { getSkill, SLOT_KEYS } from '../../game/skills';
+import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
 import {
   createEmberHeroPill,
   createEmberPanel,
@@ -113,8 +115,8 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   controls.innerHTML = `
     <span><kbd>WASD</kbd>Move</span>
     <span><kbd>LMB</kbd>Cast</span>
-    <span><kbd>RMB / Q</kbd>Hero Skill</span>
-    <span><kbd>E</kbd>Flare Nova</span>
+    <span><kbd>RMB Q E F</kbd>Skills</span>
+    <span><kbd>G</kbd>Use</span>
     <span><kbd>Space</kbd>Dash</span>
   `;
   footer.appendChild(controls);
@@ -236,10 +238,8 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
   loadout.className = 'hero-loadout-strip';
   loadout.innerHTML = `
     <div class="loadout-box skill-box">
-      <div class="skill-label">Signature Skill [RMB / Q] · ${selected.skillName} (${selected.skillCooldown.toFixed(1)}s)</div>
-      <div>${selected.skillDesc}</div>
-      <div class="skill-label">[F] · ${TECHNIQUES[selected.id].name} (${TECHNIQUES[selected.id].cooldown}s)</div>
-      <div>${TECHNIQUES[selected.id].desc} Cast F on another class’s rune within 1.5s to combine.</div>
+      <div class="skill-label">Skills · change them under Gear or at the hub's Stash</div>
+      <div>${gearFor(selected.id).skills.map((id, slot) => `<b>${SLOT_KEYS[slot]}</b> ${getSkill(id)?.name ?? ''}`).join(' · ')}</div>
     </div>
     <div class="loadout-box passive-box">
       <div class="passive-label">Passive · ${selected.passiveName}</div>

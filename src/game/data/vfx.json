@@ -1,6 +1,26 @@
 {
   "version": 2,
   "recipes": {
+    "fireball_blast": {
+      "duration": 0.8,
+      "layers": [
+        {"kind": "spriteSheet", "sheet": "ember_explosion", "orientation": "upright", "duration": 0.6, "offsetY": 24, "size": 84, "alpha": 1, "tint": "#ffffff"},
+        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.36, "radiusStart": 8, "radiusEnd": 58, "colorOuter": "#ff7b29", "colorCore": "#fff3c6", "ease": "easeOut", "alpha": 0.9},
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.03, "duration": 0.77, "radiusStart": 26, "radiusEnd": 52, "colorOuter": "#ff5a1a", "colorCore": "#ffb347", "alpha": 0.95, "ease": "easeOut"},
+        {"kind": "particles", "count": 30, "duration": 0.6, "liftY": 10, "speedMin": 50, "speedMax": 165, "spreadAngle": 6.28, "sizeStart": 3.6, "sizeEnd": 0.7, "gravity": -40, "colorStart": "#fff0c6", "colorEnd": "#c43d24", "additive": true},
+        {"kind": "light", "duration": 0.4, "color": "#ff832d", "intensity": 100, "distance": 150, "offsetY": 22},
+        {"kind": "shake", "intensity": 3.4, "duration": 0.22}
+      ]
+    },
+    "war_cry": {
+      "duration": 0.6,
+      "layers": [
+        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.34, "radiusStart": 6, "radiusEnd": 60, "colorOuter": "#ffd166", "colorCore": "#fff7dc", "ease": "easeOut", "alpha": 0.9},
+        {"kind": "shader", "shader": "shockwaveRing", "delay": 0.12, "duration": 0.4, "radiusStart": 4, "radiusEnd": 52, "colorOuter": "#e83b5b", "colorCore": "#ffd166", "ease": "easeOut", "alpha": 0.7},
+        {"kind": "particles", "count": 18, "duration": 0.45, "liftY": 6, "speedMin": 60, "speedMax": 140, "spreadAngle": 6.28, "sizeStart": 3, "sizeEnd": 0.6, "gravity": -30, "colorStart": "#fff7dc", "colorEnd": "#e0972a", "additive": true},
+        {"kind": "light", "duration": 0.3, "color": "#ffd166", "intensity": 70, "distance": 110, "offsetY": 16}
+      ]
+    },
     "cinder_well_stream": {
       "duration": 0.34,
       "layers": [

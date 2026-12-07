@@ -1,4 +1,5 @@
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
+import { readSkills } from './skills';
 import type { WeaponId } from './types';
 
 /**
@@ -10,6 +11,8 @@ interface Stash {
   /** Item id to rank, from 1 to MAX_RANK. */
   items: Record<string, number>;
   worn: Partial<Record<WeaponId, Partial<Record<GearSlot, string>>>>;
+  /** Skill ids by slot, for each hero. */
+  skills: Partial<Record<WeaponId, string[]>>;
   gold: number;
   shards: number;
   /** Persisted Hub Merchant stock of item ids. */
@@ -26,7 +29,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 2;
+const VERSION = 3;
 
 /** Blacksmith rank-up costs indexed by current rank (1..4). */
 export const UPGRADE_COSTS: Record<number, { gold: number; shards: number }> = {
@@ -48,7 +51,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, gold: 0, shards: 0, stock: [] };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gold: 0, shards: 0, stock: [] };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -62,15 +65,19 @@ function read(): Stash {
       if (typeof rank === 'number' && rank >= 1) items[id] = Math.min(MAX_RANK, Math.floor(rank));
     }
     const worn: Stash['worn'] = {};
+    const skills: Stash['skills'] = {};
     for (const hero of ['wand', 'scattergun', 'lance'] as const) {
       const set = isRecord(saved.worn) ? saved.worn[hero] : undefined;
       if (isRecord(set)) worn[hero] = set;
+      const chosen = isRecord(saved.skills) ? saved.skills[hero] : undefined;
+      if (Array.isArray(chosen)) skills[hero] = chosen.filter((id): id is string => typeof id === 'string');
     }
     const stock = Array.isArray(saved.stock) ? saved.stock.filter((s): s is string => typeof s === 'string') : [];
     return {
       version: typeof saved.version === 'number' ? saved.version : VERSION,
       items,
       worn,
+      skills,
       gold: nonNegInt(saved.gold),
       shards: nonNegInt(saved.shards),
       stock,
@@ -134,8 +141,8 @@ function grantToStash(stash: Stash, item: ItemDef, hero: WeaponId): number {
 }
 
 export function gearFor(hero: WeaponId): Gear {
-  const { items, worn } = read();
-  const gear: Gear = { power: 0 };
+  const { items, worn, skills } = read();
+  const gear: Gear = { power: 0, skills: readSkills(skills[hero], hero) };
   for (const slot of GEAR_SLOTS) {
     const id = worn[hero]?.[slot];
     if (id === undefined || !items[id] || !canWear(getItem(id), slot, hero)) continue;
@@ -150,6 +157,17 @@ export function wear(hero: WeaponId, slot: GearSlot, id: string | undefined): vo
   const stash = read();
   if (id !== undefined && (!stash.items[id] || !canWear(getItem(id), slot, hero))) return;
   stash.worn[hero] = { ...stash.worn[hero], [slot]: id };
+  write(stash);
+}
+
+/** Puts a skill in a slot. If it was in another one, the two swap. */
+export function equipSkill(hero: WeaponId, slot: number, id: string): void {
+  const stash = read();
+  const skills = readSkills(stash.skills[hero], hero);
+  const from = skills.indexOf(id);
+  if (from >= 0) skills[from] = skills[slot];
+  skills[slot] = id;
+  stash.skills[hero] = readSkills(skills, hero);
   write(stash);
 }
 

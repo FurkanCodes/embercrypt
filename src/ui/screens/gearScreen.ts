@@ -1,4 +1,6 @@
 import { GearSlot, GEAR_SLOTS, ITEMS, MAX_RANK, RANK_DAMAGE } from '../../game/gear';
+import { getSkill, skillsFor, SLOT_KEYS } from '../../game/skills';
+import { skillIcon } from '../../game/skills/icons';
 import { gearFor, itemRank } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -13,6 +15,8 @@ interface Card {
   desc: string;
   /** 0 until found. The hero's own weapon has none. */
   rank?: number;
+  /** Shown beside the icon. */
+  note?: string;
   worn: boolean;
   onPick: () => void;
 }
@@ -32,7 +36,7 @@ function buildCard({ sound }: ScreenContext, card: Card): HTMLButtonElement {
   const status = document.createElement('span');
   status.className = 'gear-card-status';
   const rank = card.rank === undefined ? '' : `Rank ${card.rank}/${MAX_RANK}`;
-  status.textContent = missing ? 'Not found yet' : [card.worn ? 'Equipped' : '', rank].filter(Boolean).join(' · ');
+  status.textContent = missing ? 'Not found yet' : [card.note ?? (card.worn ? 'Equipped' : ''), rank].filter(Boolean).join(' · ');
   head.appendChild(status);
   btn.appendChild(head);
 
@@ -53,6 +57,7 @@ export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLE
   const inHub = engine.room?.roomType === 'hub';
   const panel = createEmberPanel({ className: 'overlay--gear' });
 
+  let slotPicked = 0;
   const draw = (focusId?: string): void => {
     const hero = engine.selectedWeapon;
     panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((el) => el.remove());
@@ -73,6 +78,46 @@ export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLE
       engine.wearItem(slot, id);
       draw(`gear-${cardId}`);
     };
+
+    const skillTitle = document.createElement('h3');
+    skillTitle.className = 'gear-slot-title';
+    skillTitle.textContent = 'Skills: pick a key, then what it casts';
+    const keys = document.createElement('div');
+    keys.className = 'skill-keys';
+    gear.skills.forEach((id, slot) => {
+      const key = document.createElement('button');
+      key.type = 'button';
+      key.id = `skill-key-${slot}`;
+      key.className = `asc-btn${slot === slotPicked ? ' is-active' : ''}`;
+      key.setAttribute('aria-pressed', String(slot === slotPicked));
+      key.textContent = `${SLOT_KEYS[slot]} · ${getSkill(id)?.name ?? ''}`;
+      wireMenuSound(sound, key);
+      key.addEventListener('click', () => {
+        slotPicked = slot;
+        draw(key.id);
+      });
+      keys.appendChild(key);
+    });
+    const skillGrid = document.createElement('div');
+    skillGrid.className = 'gear-grid';
+    for (const skill of skillsFor(hero)) {
+      const at = gear.skills.indexOf(skill.id);
+      skillGrid.appendChild(
+        buildCard(ctx, {
+          id: skill.id,
+          icon: skillIcon(skill),
+          name: skill.name,
+          desc: skill.desc,
+          note: at >= 0 ? SLOT_KEYS[at] : skill.kind === 'aura' ? 'Aura' : skill.kind === 'buff' ? 'Buff' : '',
+          worn: at === slotPicked,
+          onPick: () => {
+            engine.equipSkill(slotPicked, skill.id);
+            draw(`gear-${skill.id}`);
+          },
+        })
+      );
+    }
+    panel.append(skillTitle, keys, skillGrid);
 
     for (const slot of GEAR_SLOTS) {
       const title = document.createElement('h3');

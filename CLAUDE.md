@@ -14,7 +14,8 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Area | Files |
 |---|---|
 | Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
-| Hero skills | `engine/skills.ts`, `skillRegistry.ts`, `emberOrbs.ts`, `cinderTide.ts` |
+| Hero skills | `skills/` (one file each, listed in `skills/index.ts`; `parts.ts` is what they are built from), `engine/casting.ts` (keys, Heat, auras), `combos.ts`, `skills.ts` (pillars, kegs, parries in flight), `emberOrbs.ts`, `cinderTide.ts` |
+| HUD | `hd2d/hudOverlay.ts`, `skillBar.ts` (orbs and slots), `areaMap.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
 | Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays) |
@@ -72,6 +73,12 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - A mission gives each player 3-6. The host only counts drops (`Player.finds`); each player's own game picks the item, because only it knows what they own.
 - Never rename an item's id, and raise `VERSION` in `stash.ts` if the saved shape changes: players' saves depend on both.
 - Special weapons change how a hero attacks, through `ShotTraits`. Ranks add only 1.5% damage each, and in co-op everyone gets the best in the party.
+
+## Skills
+- New skill: copy a file in `skills/`, list it in `index.ts`. The HUD, gear screen, saves and co-op pick it up. Build it from `parts.ts`, which guests already see; call `landSkill` where an area skill lands.
+- Never rename a skill's id, and import skills only through `index.ts`.
+- Skills travel as `gear.skills`. Below Overdrive a skill adds Heat; in Overdrive it is empowered and spends 20. Each aura that is on brings Burnout 15 Heat closer (`heatLimit`).
+- Damage that comes often, like an aura's, must be `quiet` in `damageEnemy`.
 
 ## Hordes
 - An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.

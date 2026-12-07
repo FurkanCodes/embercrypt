@@ -1,0 +1,29 @@
+import { PALETTE } from '../palette';
+import { ahead } from './parts';
+import type { CastSkill } from './types';
+
+export const aegisParry: CastSkill = {
+  id: 'aegis_parry',
+  name: 'Aegis Parry',
+  desc: 'A moment of shield that throws enemy shots back as crits. Overdrive: each comes back as three.',
+  kind: 'attack',
+  hero: 'lance',
+  cooldown: 4.5,
+  heat: 6,
+  icon: (pen) =>
+    [12, 12, 12, 12, 12, 12, 12, 10, 10, 8, 8, 6, 4, 2].forEach((w, i) => {
+      pen(9 - w / 2, 2 + i, w, 1, PALETTE.CYAN_DARK);
+      if (w > 2) pen(10 - w / 2, 2 + i, w - 2, 1, i === 0 ? PALETTE.CYAN_DARK : i < 7 && i > 4 ? PALETTE.GOLD : PALETTE.CYAN);
+      if (w > 4) pen(8, 2 + i, 2, 1, PALETTE.GOLD);
+    }),
+  cast: ({ host, p, empowered }) => {
+    p.aegisTimer = empowered ? 0.62 : 0.46;
+    p.aegisAngle = p.aimAngle;
+    p.aegisEmpowered = empowered;
+    p.aegisReflectCount = 0;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.25);
+    host.emitSfx('skillParry', p);
+    const { x, y } = ahead(host, p, 10);
+    host.spawnBurst(x, y, 10, empowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN, 70);
+  },
+};

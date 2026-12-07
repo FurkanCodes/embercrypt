@@ -13,6 +13,7 @@ import { LEAN } from './themedRoom';
 const BLASTS: Record<string, { reach: number; power: number }> = {
   barrel_explosion: { reach: 68, power: 1 },
   keg_detonation: { reach: 62, power: 1 },
+  fireball_blast: { reach: 56, power: 1 },
   pyre_eruption: { reach: 44, power: 1 },
   cinder_finale: { reach: 62, power: 1.5 },
   wand_flare_nova: { reach: 62, power: 1 },

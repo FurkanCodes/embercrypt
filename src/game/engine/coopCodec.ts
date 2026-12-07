@@ -287,9 +287,8 @@ const HERO_NUMBERS = {
   dashEndSquash: 100,
   hurtVignetteTimer: 50,
   burnoutFlashTimer: 50,
-  skillCooldown: 20,
-  skillMaxCooldown: 20,
-  techniqueCooldown: 20,
+  aurasOn: 1,
+  warCries: 1,
   tideCharge: 1,
   aegisTimer: 100,
   aegisAngle: 100,
@@ -298,12 +297,13 @@ const HERO_KEYS = Object.keys(HERO_NUMBERS) as (keyof typeof HERO_NUMBERS)[];
 
 export function packHero(p: Player): Numbers {
   const flags = bits(p.facing < 0, p.moving, p.inLightPool, p.inOverdrive, p.downed, p.aegisEmpowered);
-  return [p.slot, flags + MODALS.indexOf(p.localModal) * 64, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key]))];
+  return [p.slot, flags + MODALS.indexOf(p.localModal) * 64, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key])), ...p.cooldowns.map((sec) => Math.ceil(sec * 20))];
 }
 
 export function unpackHero([, code, ...nums]: Numbers, p: Player, instant: boolean): void {
   const { x, y } = p;
   HERO_KEYS.forEach((key, i) => (p[key] = (nums[i] ?? 0) / HERO_NUMBERS[key]));
+  p.cooldowns = p.cooldowns.map((_, slot) => (nums[HERO_KEYS.length + slot] ?? 0) / 20);
   const to = { x: p.x, y: p.y };
   p.x = x;
   p.y = y;

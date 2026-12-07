@@ -70,9 +70,6 @@ export interface HeroDef extends WeaponDef {
   heroTitle: string;
   passiveName: string;
   passiveDesc: string;
-  skillName: string;
-  skillDesc: string;
-  skillCooldown: number;
   capeColor: string;
   capeTrim: string;
   statBars: {
@@ -202,17 +199,23 @@ export interface Player {
   hurtVignetteTimer: number;
   burnoutFlashTimer: number;
   dashBufferTimer: number;
-  skillBufferTimer: number;
-  techniqueCooldown: number;
-  comboRune?: Vec2 & { expires: number };
-  flareBufferTimer: number;
+  /** Seconds left for each skill slot. */
+  cooldowns: number[];
+  /** Recent presses waiting for a skill to be ready, by slot. */
+  castBuffer: number[];
+  /** One bit for each slot whose aura is on. */
+  aurasOn: number;
+  /** Attack skills that will be empowered for free. */
+  warCries: number;
+  /** Where this hero's last area skill landed, for a friend's to join. */
+  comboRune?: Vec2 & { radius: number; expires: number };
+  /** When this hero can next combine with each friend. */
+  comboWait: Record<string, number>;
   prevMoveDirX: number;
   prevMoveDirY: number;
   wasInOverdrive: boolean;
   overdriveWarnTimer: number;
   dashEndSquash: number;
-  skillCooldown: number;
-  skillMaxCooldown: number;
   /** Pillars cast since the last Cinder Tide. */
   tideCharge: number;
   aegisTimer: number;
@@ -683,9 +686,8 @@ export interface InputState {
   right: boolean;
   firing: boolean;
   dashPressed: boolean;
-  flarePressed: boolean;
-  skillPressed: boolean;
-  techniquePressed: boolean;
+  /** One bit for each skill slot just pressed. */
+  casts: number;
   interactPressed: boolean;
   mouseX: number;
   mouseY: number;

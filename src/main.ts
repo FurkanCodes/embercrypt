@@ -274,6 +274,9 @@ function setMoveKey(code: string, pressed: boolean): boolean {
   }
 }
 
+/** Keys for the skill slots. The first slot is the right mouse button. */
+const SKILL_KEYS = ['', 'KeyQ', 'KeyE', 'KeyF'];
+
 /** Solo stops to pick a relic; in co-op the choice waits in the corner while you play. */
 function canPickRelic(): boolean {
   return engine.mode === 'draft' || (engine.mode === 'playing' && engine.role !== 'solo' && engine.draftChoices.length > 0);
@@ -316,7 +319,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.code === 'KeyE' && !e.repeat) {
+  if (e.code === 'KeyG' && !e.repeat) {
     if (engine.mode === 'playing') {
       if (engine.room?.roomType === 'hub' && engine.nearbyInteractable && isHubStation(engine.nearbyInteractable.kind)) {
         openHubStation(engine.nearbyInteractable.kind);
@@ -327,15 +330,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.code === 'KeyF' && !e.repeat && engine.mode === 'playing') {
-    engine.input.techniquePressed = true;
-    return;
-  }
-
-  if (e.code === 'KeyQ' && !e.repeat) {
-    if (engine.mode === 'playing') {
-      engine.input.skillPressed = true;
-    }
+  const slot = SKILL_KEYS.indexOf(e.code);
+  if (slot >= 0) {
+    if (engine.mode === 'playing' && !e.repeat) engine.input.casts |= 1 << slot;
     return;
   }
 
@@ -390,7 +387,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 0) {
     engine.input.firing = true;
   } else if (e.button === 2 && engine.mode === 'playing') {
-    engine.input.skillPressed = true;
+    engine.input.casts |= 1;
   }
 });
 window.addEventListener('mouseup', (e) => {

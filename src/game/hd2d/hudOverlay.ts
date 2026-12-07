@@ -1,8 +1,9 @@
 import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
-import { TIDE_EVERY } from '../engine/cinderTide';
 import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
+import { heatLimit } from '../skills';
+import { SkillBar } from './skillBar';
 import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
@@ -11,7 +12,6 @@ import { getUpgradeById } from '../upgrades';
 import { isNearView } from '../engine/helpers';
 import { AreaMap } from './areaMap';
 import { WeaponId } from '../types';
-import { WEAPONS } from '../weapons';
 
 /** What a mission still asks for, for the top bar. */
 function describeGoal({ room, player }: GameEngine): string | null {
@@ -67,12 +67,16 @@ function drawChamferPlate(
   ctx.stroke();
 }
 
+/** Size of a small room's map, in HUD units for each tile. */
+const MAP_SCALE = 0.75;
+
 export class HudOverlay3D {
   private readonly uiCanvas: HTMLCanvasElement;
   private readonly uctx: CanvasRenderingContext2D;
   private readonly monumentCanvas: HTMLCanvasElement;
   private readonly mctx: CanvasRenderingContext2D;
   private readonly areaMap = new AreaMap();
+  private readonly skillBar = new SkillBar();
   private readonly projVec = new THREE.Vector3();
   private readonly paintedPortraits: Partial<Record<WeaponId, HTMLImageElement>> = {};
   private monumentKey = '';
@@ -216,13 +220,13 @@ export class HudOverlay3D {
       const lift = pr.kind === 'mission_gate' ? 24 : pr.kind === 'blacksmith' || pr.kind === 'hub_merchant' ? 28 : 24;
       const pos = this.projectToLogical(pr.x, lift, pr.y, camera);
       const promptMap: Partial<Record<string, string>> = {
-        merchant: '[E] TRADE',
-        hub_merchant: '[E] MERCHANT',
-        blacksmith: '[E] BLACKSMITH',
-        chest: '[E] STASH & GEAR',
-        mission_gate: '[E] MISSION GATE',
+        merchant: '[G] TRADE',
+        hub_merchant: '[G] MERCHANT',
+        blacksmith: '[G] BLACKSMITH',
+        chest: '[G] STASH & GEAR',
+        mission_gate: '[G] MISSION GATE',
       };
-      const prompt = promptMap[pr.kind] ?? '[E] COMMUNE';
+      const prompt = promptMap[pr.kind] ?? '[G] COMMUNE';
       const w = Math.max(56, prompt.length * 4.4 + 12);
       drawChamferPlate(ctx, pos.x - w / 2, pos.y - 7, w, 13, 3, PALETTE.EMBER_BRIGHT);
       this.drawOutlinedText(ctx, prompt, pos.x, pos.y, 6.5, PALETTE.EMBER_BRIGHT);
@@ -255,20 +259,18 @@ export class HudOverlay3D {
 
       for (const pl of engine.players) {
         const pos = this.projectToLogical(pl.x, 26, pl.y, camera);
-        const bw = 30;
-        const bx = pos.x - bw / 2;
         const by = pos.y - 5;
-        ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 7.5);
-        ctx.fillStyle = '#15241e';
-        ctx.fillRect(bx, by, bw, 3.8);
-        ctx.fillStyle = pl.downed ? PALETTE.CYAN : '#3de085';
-        ctx.fillRect(bx, by, Math.max(0, (pl.hp / pl.maxHp) * bw), 3.8);
-        // Heat bar slim below HP
-        ctx.fillStyle = '#1d1626';
-        ctx.fillRect(bx, by + 4.3, bw, 2);
-        ctx.fillStyle = pl.burnoutTimer > 0 ? PALETTE.CRIMSON : pl.inOverdrive ? PALETTE.GOLD : PALETTE.EMBER;
-        ctx.fillRect(bx, by + 4.3, (pl.heat / 100) * bw, 2);
+        // Whole again, it would only hide the fight.
+        if (pl.hp < pl.maxHp || pl.downed) {
+          const bw = 30;
+          const bx = pos.x - bw / 2;
+          ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
+          ctx.fillRect(bx - 1, by - 1, bw + 2, 5.8);
+          ctx.fillStyle = '#15241e';
+          ctx.fillRect(bx, by, bw, 3.8);
+          ctx.fillStyle = pl.downed ? PALETTE.CYAN : '#3de085';
+          ctx.fillRect(bx, by, Math.max(0, (pl.downed ? pl.reviveProgress : pl.hp / pl.maxHp) * bw), 3.8);
+        }
 
         if (pl.downed || engine.players.length > 1) {
           this.drawOutlinedText(ctx, pl.downed ? 'REVIVE' : pl.name, pos.x, by - 5, 5.5, pl.downed ? PALETTE.CYAN : pl.accentColor);
@@ -308,125 +310,24 @@ export class HudOverlay3D {
       const mins = Math.floor(p.runTime / 60);
       const secs = Math.floor(p.runTime % 60);
       const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-      const roomTag = engine.role !== 'solo' && engine.roomCode ? `${engine.roomCode} · ` : '';
-
-      // Top-center chamfered encounter header (Guildrun Image 1/5 bar)
       const inHub = engine.room.roomType === 'hub';
-      const hdrW = inHub ? 236 : 244;
-      const hdrH = 18;
-      const hdrX = (this.viewW - hdrW) / 2;
-      const hdrY = 4;
-      drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
-      const hdrText = inHub
-        ? (() => {
-            const wallet = getWallet();
-            return `${roomTag}SANCTUARY HUB   ·   ${wallet.gold}G   ·   ${wallet.shards} SHARDS`;
-          })()
-        : `${roomTag}${p.gold}G · ${p.shards}✦   ·   ${describeGoal(engine) ?? (engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`)}   ·   ${p.score} PTS   ·   ${timeStr}`;
-      this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
-
-      // Bottom-center Guildrun party/champion strip
-      const barW = 268;
-      const barH = 26;
-      const barX = (this.viewW - barW) / 2;
-      const barY = this.viewH - barH - 5;
-      drawChamferPlate(ctx, barX, barY, barW, barH, 6, p.inOverdrive ? PALETTE.GOLD : 'rgba(130, 122, 168, 0.55)');
-
-      // Portrait medallion
-      const portX = barX + 5;
-      const portY = barY + 3;
-      const painted = this.paintedPortraits[p.weaponId];
-      ctx.save();
-      traceChamferPath(ctx, portX, portY, 20, 20, 3);
-      ctx.clip();
-      ctx.drawImage(painted ?? sprites.heroPortraits[p.weaponId], portX, portY, 20, 20);
-      ctx.restore();
-      traceChamferPath(ctx, portX, portY, 20, 20, 3);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = PALETTE.GOLD;
-      ctx.stroke();
-
-      // Name + Level + HP pill
-      const hDef = WEAPONS[p.weaponId];
-      this.drawOutlinedText(
-        ctx,
-        `${hDef.heroName.toUpperCase()}  LV${p.level}`,
-        portX + 25,
-        barY + 7.5,
-        6.2,
-        PALETTE.GOLD,
-        'left'
-      );
-
-      // Dash diamond charges + HP fill
-      const hpBarX = portX + 25;
-      const hpBarY = barY + 13;
-      const hpBarW = 68;
-      ctx.fillStyle = '#201826';
-      ctx.fillRect(hpBarX, hpBarY, hpBarW, 5);
-      ctx.fillStyle = '#3de085';
-      ctx.fillRect(hpBarX, hpBarY, Math.max(0, (p.hp / p.maxHp) * hpBarW), 5);
-      this.drawOutlinedText(ctx, `${p.hp}/${p.maxHp}`, hpBarX + hpBarW / 2, hpBarY + 2.8, 5, '#ffffff', 'center', 'Crimson Pro');
-
-      // XP thin bar
-      ctx.fillStyle = '#182430';
-      ctx.fillRect(hpBarX, hpBarY + 6.5, hpBarW, 2);
-      ctx.fillStyle = PALETTE.CYAN;
-      ctx.fillRect(hpBarX, hpBarY + 6.5, (p.xp / p.xpToNext) * hpBarW, 2);
-
-      // Skill & Flare chamfered badges
-      const skX = barX + 104;
-      const skReady = p.skillCooldown <= 0;
-      const tideReady = p.weaponId === 'wand' && p.tideCharge >= TIDE_EVERY - 1;
-      drawChamferPlate(
-        ctx,
-        skX,
-        barY + 4,
-        52,
-        18,
-        3,
-        skReady ? (p.inOverdrive ? PALETTE.GOLD : PALETTE.EMBER) : '#46405c',
-        skReady ? 'rgba(64, 30, 18, 0.85)' : 'rgba(18, 16, 28, 0.85)'
-      );
-      this.drawOutlinedText(
-        ctx,
-        skReady ? `[Q] ${tideReady ? 'TIDE' : 'SKILL'}${p.inOverdrive ? '*' : ''}` : `[Q] ${p.skillCooldown.toFixed(1)}s`,
-        skX + 26,
-        barY + 13.5,
-        5.8,
-        skReady ? PALETTE.EMBER_BRIGHT : '#8c83a8'
-      );
-
-      if (p.weaponId === 'wand') {
-        // One pip per cast towards Cinder Tide; all lit means the next Q is the wave.
-        for (let i = 0; i < TIDE_EVERY - 1; i++) {
-          ctx.fillStyle = i < p.tideCharge ? PALETTE.GOLD : '#46405c';
-          ctx.fillRect(skX + 26 - (TIDE_EVERY - 1) * 4 + i * 8 + 1, barY + 18.5, 6, 1.5);
-        }
+      const place = engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`;
+      const goal = inHub ? 'SANCTUARY HUB' : (describeGoal(engine) ?? place);
+      this.drawOutlinedText(ctx, goal, this.viewW / 2, 8, 7, '#f4e8d1');
+      if (engine.role !== 'solo' && engine.roomCode) {
+        this.drawOutlinedText(ctx, `ROOM ${engine.roomCode}`, this.viewW / 2, 16, 5, '#b9b0d6');
       }
+      this.drawFriends(engine);
 
-      const techX = skX + 56;
-      const techReady = p.techniqueCooldown <= 0;
-      drawChamferPlate(ctx, techX, barY + 4, 40, 18, 3, techReady ? PALETTE.CYAN : '#46405c', 'rgba(18, 24, 38, 0.85)');
-      this.drawOutlinedText(ctx, techReady ? '[F] RUNE' : `[F] ${p.techniqueCooldown.toFixed(1)}s`, techX + 20, barY + 13.5, 5.6, techReady ? PALETTE.CYAN : '#8c83a8');
-
-      const flX = techX + 44;
-      const flareReady = p.burnoutTimer <= 0 && p.heat >= 25;
-      drawChamferPlate(
+      const barH = this.skillBar.draw(
         ctx,
-        flX,
-        barY + 4,
-        56,
-        18,
-        3,
-        p.burnoutTimer > 0 ? PALETTE.CRIMSON : p.inOverdrive ? PALETTE.GOLD : flareReady ? PALETTE.EMBER : '#46405c',
-        flareReady ? 'rgba(72, 18, 28, 0.88)' : 'rgba(18, 16, 28, 0.85)'
+        engine,
+        sprites.itemIcons[p.gear.weapon ?? ''] ?? sprites.weaponIcons[p.weaponId],
+        { w: this.viewW, h: this.viewH, unit: sx },
+        (text, x, y, size, color) => this.drawOutlinedText(ctx, text, x, y, size, color)
       );
-      const flLabel = p.burnoutTimer > 0 ? 'BURNOUT' : p.inOverdrive ? '[E] OVERDRIVE' : flareReady ? '[E] FLARE' : `HEAT ${Math.round(p.heat)}%`;
-      this.drawOutlinedText(ctx, flLabel, flX + 28, barY + 13.5, 5.4, p.inOverdrive ? PALETTE.GOLD : flareReady ? '#ff8b94' : '#968db5');
-
       if (engine.players.length === 1 && p.selfRevives > 0) {
-        this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, barY - 5, 5, PALETTE.CYAN);
+        this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, this.viewH - barH - 1, 5, PALETTE.CYAN);
       }
       if (engine.mode === 'playing' && engine.findCards.length > 0) this.drawFindCard(engine, sprites);
       if (engine.role !== 'solo' && engine.mode === 'playing' && p.draftChoices.length > 0) this.drawRelicOffer(engine, sprites);
@@ -455,13 +356,17 @@ export class HudOverlay3D {
 
       // Top-right Chamfered Minimap
       const room = engine.room;
+      let mapBottom: number;
       if (room.area) {
-        this.areaMap.draw(ctx, engine, minimapCanvas, this.viewW, (x, y, w, h) =>
+        mapBottom = this.areaMap.draw(ctx, engine, minimapCanvas, this.viewW, (x, y, w, h) =>
           drawChamferPlate(ctx, x, y, w, h, 4, 'rgba(130, 122, 168, 0.55)', 'rgba(13, 12, 22, 0.62)')
         );
       } else {
-        const mx = this.viewW - room.cols - 10;
-        const my = 6;
+        const mx = 0;
+        const my = 0;
+        ctx.save();
+        ctx.translate(this.viewW - room.cols * MAP_SCALE - 9, 8);
+        ctx.scale(MAP_SCALE, MAP_SCALE);
         drawChamferPlate(ctx, mx - 3, my - 3, room.cols + 6, room.rows + 6, 4, 'rgba(130, 122, 168, 0.55)');
         ctx.save();
         ctx.globalAlpha = 0.88;
@@ -484,7 +389,14 @@ export class HudOverlay3D {
           ctx.fillStyle = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
           ctx.fillRect(mx + Math.floor(pl.x / TILE_SIZE), my + Math.floor(pl.y / TILE_SIZE), 2, 2);
         }
+        ctx.restore();
+        mapBottom = 8 + room.rows * MAP_SCALE + 3;
       }
+      const purse = inHub ? getWallet() : p;
+      const right = this.viewW - 8;
+      this.drawOutlinedText(ctx, `${purse.gold} GOLD`, right, mapBottom + 6, 5.4, PALETTE.GOLD, 'right');
+      this.drawOutlinedText(ctx, `${purse.shards} SHARDS`, right, mapBottom + 13, 5.4, PALETTE.CYAN, 'right');
+      if (!inHub) this.drawOutlinedText(ctx, timeStr, right, mapBottom + 20, 5, '#b9b0d6', 'right');
 
       // Top-of-screen Boss Health Plate
       const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
@@ -509,8 +421,10 @@ export class HudOverlay3D {
         if (p.heat > 4 || p.burnoutTimer > 0) {
           const arcR = 9.5;
           const startAng = -Math.PI / 2;
-          const frac = Math.min(1, Math.max(0.02, p.heat / 100));
-          const warnPulse = p.heat >= 90 && Math.floor(engine.time * 14) % 2 === 0;
+          // A full ring is where Burnout starts, which auras bring closer.
+          const limit = heatLimit(p);
+          const frac = Math.min(1, Math.max(0.02, p.heat / limit));
+          const warnPulse = p.heat >= limit - 10 && Math.floor(engine.time * 14) % 2 === 0;
           ctx.lineWidth = 1.6;
           ctx.strokeStyle = 'rgba(10, 8, 16, 0.72)';
           ctx.beginPath();
@@ -558,6 +472,28 @@ export class HudOverlay3D {
 
     ctx.restore();
     this.renderMonumentOverlay(engine, showHud);
+  }
+
+  /** The rest of the party, small in the corner. */
+  private drawFriends(engine: GameEngine): void {
+    const ctx = this.uctx;
+    const friends = engine.players.filter((pl) => pl.id !== engine.localPlayerId);
+    friends.forEach((pl, i) => {
+      const x = 7;
+      const y = 7 + i * 14;
+      ctx.fillStyle = '#090710';
+      ctx.fillRect(x, y, 11, 11);
+      const face = this.paintedPortraits[pl.weaponId];
+      if (face) ctx.drawImage(face, x + 1, y + 1, 9, 9);
+      ctx.strokeStyle = pl.accentColor;
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x + 0.5, y + 0.5, 10, 10);
+      this.drawOutlinedText(ctx, pl.downed ? `${pl.name} IS DOWN` : pl.name, x + 14, y + 3, 5, pl.downed ? PALETTE.CYAN : '#f4e8d1', 'left');
+      ctx.fillStyle = '#090710';
+      ctx.fillRect(x + 14, y + 7, 34, 3.4);
+      ctx.fillStyle = pl.hp <= pl.maxHp * 0.35 ? PALETTE.CRIMSON : '#3de085';
+      ctx.fillRect(x + 14.6, y + 7.6, pl.downed ? 0 : Math.max(0, pl.hp / pl.maxHp) * 32.8, 2.2);
+    });
   }
 
   /** The item just found, above the hero bar. */
