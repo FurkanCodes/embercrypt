@@ -17,52 +17,53 @@ import {
 
 export function renderDraftScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sprites, sound } = ctx;
-  const panel = createEmberPanel();
+  const panel = createEmberPanel({ className: 'overlay--draft' });
   const local = engine.player;
 
   appendSectionHeader(panel, engine.bannerText || 'Choose a Relic', {
-    sub: 'Click a relic or press 1, 2, or 3',
+    sub: 'Click a card or press 1, 2, or 3',
   });
 
   const list = document.createElement('div');
-  list.className = 'draft-list';
+  list.className = 'draft-tarot-list';
 
   engine.draftChoices.forEach((choice, idx) => {
+    const isSkill = choice.id.startsWith('gem:') || choice.tag.toLowerCase().includes('skill');
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `relic-option${choice.cursed ? ' is-cursed' : ''}`;
+    btn.id = `draft-card-${idx + 1}`;
+    btn.className = `relic-tarot${choice.cursed ? ' is-cursed' : isSkill ? ' is-skill' : ''}`;
 
-    const head = document.createElement('div');
-    head.className = 'relic-head';
-
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'relic-icon-wrap';
-    iconWrap.appendChild(createPixelIcon(sprites.relicIcons[choice.icon]));
+    const topBar = document.createElement('div');
+    topBar.className = 'relic-tarot__top';
 
     const tag = document.createElement('span');
-    tag.className = `relic-tag${choice.cursed ? ' relic-tag--cursed' : ''}`;
+    tag.className = `relic-tag${choice.cursed ? ' relic-tag--cursed' : isSkill ? ' relic-tag--skill' : ''}`;
     tag.textContent = choice.tag;
-    iconWrap.appendChild(tag);
 
     const key = document.createElement('span');
     key.className = 'relic-key';
     key.textContent = String(idx + 1);
 
-    head.appendChild(iconWrap);
-    head.appendChild(key);
+    topBar.append(tag, key);
+
+    const medallion = document.createElement('div');
+    medallion.className = 'relic-tarot__medallion';
+    medallion.appendChild(createPixelIcon(sprites.relicIcons[choice.icon], 'relic-canvas relic-canvas--lg'));
 
     const name = document.createElement('div');
     name.className = 'relic-name';
     const stacks = local.relics[choice.id] ?? 0;
     name.textContent = stacks > 0 ? `${choice.name} +${stacks + 1}` : choice.name;
 
+    const rule = document.createElement('div');
+    rule.className = 'relic-tarot__rule';
+
     const desc = document.createElement('div');
     desc.className = 'relic-desc';
     desc.textContent = choice.desc;
 
-    btn.appendChild(head);
-    btn.appendChild(name);
-    btn.appendChild(desc);
+    btn.append(topBar, medallion, name, rule, desc);
 
     wireMenuSound(sound, btn);
     btn.addEventListener('click', () => engine.pickUpgrade(idx));
@@ -75,9 +76,10 @@ export function renderDraftScreen(ctx: ScreenContext): HTMLElement {
   const canAfford = hasFree || local.gold >= 15;
   footer.appendChild(
     createScreenButton(sound, {
+      id: 'btn-draft-reroll',
       label: hasFree
         ? `Reroll (${local.rerolls} Free) [R]`
-        : `Reroll (15G · You have ${local.gold}G) [R]`,
+        : `Reroll (15G · ${local.gold}G) [R]`,
       variant: 'secondary',
       size: 'sm',
       disabled: !canAfford,

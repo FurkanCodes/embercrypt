@@ -18,6 +18,7 @@ import {
 import { PLAYER_ACCENTS } from '../../game/types';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
+import { clonePixelIcon } from '../pixelChrome';
 import {
   appendSectionHeader,
   buildMissionPicker,
@@ -34,10 +35,10 @@ function buildWalletBar(): HTMLElement {
   bar.className = 'wallet-bar';
   const gold = document.createElement('span');
   gold.className = 'wallet-pill wallet-pill--gold';
-  gold.textContent = `Gold: ${wallet.gold}G`;
+  gold.append(clonePixelIcon('coin'), document.createTextNode(`Gold: ${wallet.gold}G`));
   const shards = document.createElement('span');
   shards.className = 'wallet-pill wallet-pill--shard';
-  shards.textContent = `Ember Shards: ${wallet.shards}`;
+  shards.append(clonePixelIcon('shard'), document.createTextNode(`Ember Shards: ${wallet.shards}`));
   bar.append(gold, shards);
   return bar;
 }

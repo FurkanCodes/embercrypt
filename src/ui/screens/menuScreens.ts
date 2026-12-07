@@ -1,4 +1,3 @@
-import { assetUrl } from '../../game/assetUrl';
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { PLAYER_ACCENTS } from '../../game/types';
@@ -11,6 +10,7 @@ import {
   createEmberPanel,
   createEmberTitleEmblem,
 } from '../components';
+import { getPixelHeroFullArt } from '../pixelPortraits';
 import { createGearButton } from './gearScreen';
 import {
   appendSectionHeader,
@@ -28,11 +28,14 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
   const panel = createEmberPanel({ title: true });
 
+  const top = document.createElement('div');
+  top.className = 'title-top';
+
   const kicker = document.createElement('div');
   kicker.className = 'kicker';
-  kicker.textContent = 'Dark-Fantasy Light & Heat Roguelike';
+  kicker.textContent = 'Light & Heat Action Roguelike';
 
-  const emblem = createEmberTitleEmblem();
+  const emblem = createEmberTitleEmblem(ctx.onCleanup);
 
   const sub = document.createElement('p');
   sub.className = 'brand-sub';
@@ -86,18 +89,34 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
     })
   );
 
+  top.append(kicker, emblem, sub, menu);
+
   const footer = document.createElement('div');
   footer.className = 'title-footer';
 
+  const heroRow = document.createElement('div');
+  heroRow.className = 'title-hero-row';
+
   const h = WEAPONS[engine.selectedWeapon];
   const ascSuffix = engine.selectedAscension > 0 ? ` · Heat +${engine.selectedAscension}` : '';
-  footer.appendChild(
+  heroRow.appendChild(
     createEmberHeroPill({
       portraitEl: createHeroPortrait(h.id, 'portrait-mini'),
       heroName: h.heroName,
       detail: `${h.name}${ascSuffix}`,
     })
   );
+  heroRow.appendChild(
+    createScreenButton(sound, {
+      id: 'btn-gear',
+      label: 'Gear',
+      variant: 'ghost',
+      size: 'sm',
+      showRunes: false,
+      onClick: ctx.openGear,
+    })
+  );
+  footer.appendChild(heroRow);
 
   if (engine.records.bestScore > 0) {
     const best = document.createElement('div');
@@ -114,17 +133,14 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   controls.className = 'controls-line';
   controls.innerHTML = `
     <span><kbd>WASD</kbd>Move</span>
-    <span><kbd>LMB</kbd>Cast</span>
+    <span><kbd>LMB</kbd>Attack</span>
     <span><kbd>RMB Q E F</kbd>Skills</span>
     <span><kbd>G</kbd>Use</span>
     <span><kbd>Space</kbd>Dash</span>
   `;
   footer.appendChild(controls);
 
-  panel.appendChild(kicker);
-  panel.appendChild(emblem);
-  panel.appendChild(sub);
-  panel.appendChild(menu);
+  panel.appendChild(top);
   panel.appendChild(footer);
 
   queueMicrotask(() => btnPlay.focus());
@@ -194,12 +210,7 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
 
     const artWrap = document.createElement('div');
     artWrap.className = 'guild-hero-art-wrap';
-    const artImg = document.createElement('img');
-    artImg.src = assetUrl(`assets/art/hero-full-${h.id}.png`);
-    artImg.alt = h.heroName;
-    artImg.className = 'guild-hero-full-img';
-    artImg.decoding = 'async';
-    artWrap.appendChild(artImg);
+    artWrap.appendChild(getPixelHeroFullArt(h.id, 'guild-hero-full-img'));
 
     const plateWrap = document.createElement('div');
     plateWrap.className = 'guild-hero-diamond-wrap';
@@ -229,7 +240,10 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
     slot.appendChild(frame);
 
     wireMenuSound(sound, slot);
-    slot.addEventListener('click', () => engine.setSelectedWeapon(h.id));
+    slot.addEventListener('click', () => {
+      engine.setSelectedWeapon(h.id);
+      ctx.onHeroPreview?.();
+    });
     showcase.appendChild(slot);
   });
 
@@ -417,7 +431,9 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
 
   panel.appendChild(stats);
   panel.appendChild(grid);
-  panel.appendChild(
+  const footer = document.createElement('div');
+  footer.className = 'sticky-panel-footer';
+  footer.appendChild(
     createScreenButton(sound, {
       label: 'Back (Esc)',
       variant: 'ghost',
@@ -425,6 +441,7 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
       onClick: () => engine.returnToTitle(),
     })
   );
+  panel.appendChild(footer);
   return panel;
 }
 

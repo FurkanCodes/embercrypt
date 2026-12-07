@@ -1,10 +1,9 @@
-import '@fontsource/crimson-pro/400.css';
-import '@fontsource/crimson-pro/600.css';
-import '@fontsource/crimson-pro/700.css';
 import './ui/tokens.css';
 import './ui/components.css';
 import './style.css';
 import { assetUrl } from './game/assetUrl';
+import { initPixelChrome } from './ui/pixelChrome';
+import { TitleDiorama } from './ui/titleDiorama';
 import { readAreaSeed } from './game/areas';
 import { SoundEngine } from './game/audio';
 import { GameEngine } from './game/engine';
@@ -50,7 +49,17 @@ const renderer = new GameRenderer();
 const sprites = getSprites();
 const net = new NetClient();
 
-document.documentElement.style.setProperty('--title-bg-image', `url("${assetUrl('assets/art/title-bg.png')}")`);
+initPixelChrome();
+const diorama = new TitleDiorama(stage);
+const PRE_GAME_MODES = new Set<ScreenMode>(['title', 'heroes', 'missions', 'coop', 'lobby', 'records']);
+
+function syncDiorama(mode: ScreenMode): void {
+  diorama.setHero(engine.selectedWeapon);
+  const show = PRE_GAME_MODES.has(mode);
+  const dimmed = mode !== 'title' || settingsOver !== null;
+  diorama.setVisible(show, dimmed);
+}
+
 if ('FontFace' in window) {
   const displayFont = new FontFace(
     'EmbercryptDisplay',
@@ -58,6 +67,16 @@ if ('FontFace' in window) {
     { weight: '400 900', style: 'normal', display: 'swap' }
   );
   displayFont
+    .load()
+    .then((loaded) => document.fonts.add(loaded))
+    .catch(() => {});
+
+  const pixelFont = new FontFace(
+    'EmbercryptPixel',
+    `url("${assetUrl('assets/fonts/EmbercryptPixel.otf')}") format("opentype")`,
+    { weight: '400 900', style: 'normal', display: 'swap' }
+  );
+  pixelFont
     .load()
     .then((loaded) => document.fonts.add(loaded))
     .catch(() => {});
@@ -93,6 +112,7 @@ const screenCtx: ScreenContext = {
   rerender: (mode) => renderOverlay(mode),
   openSettings: () => openSettings(),
   openGear: () => openGear(),
+  onHeroPreview: () => diorama.setHero(engine.selectedWeapon),
   onCleanup: (fn) => activeCleanups.push(fn),
 };
 
@@ -145,6 +165,7 @@ function openSettings(): void {
   setHubStation(null);
   settingsOver = engine.mode;
   layerButton = 'btn-settings';
+  syncDiorama(engine.mode);
   let boost = getSettings().performanceBoost;
   clearOverlay();
   uiLayer.appendChild(
@@ -168,6 +189,7 @@ function openGear(): void {
   setHubStation(null);
   settingsOver = engine.mode;
   layerButton = 'btn-gear';
+  syncDiorama(engine.mode);
   clearOverlay();
   uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
 }
@@ -208,6 +230,7 @@ function renderOverlay(mode: ScreenMode): void {
   setHubStation(null);
   settingsOver = null;
   clearOverlay();
+  syncDiorama(mode);
 
   if (mode === 'playing') return;
   uiLayer.appendChild(SCREEN_RENDERERS[mode](screenCtx));

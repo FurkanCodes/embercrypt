@@ -123,7 +123,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
         const here = slot === picked.slot && socket === picked.socket;
         const hole = button(
           `altar-socket-${slot}-${socket}`,
-          `altar-socket${here ? ' is-picked' : ''}`,
+          `altar-socket${gem ? ' is-filled' : ''}${here ? ' is-picked' : ''}`,
           gem ? `${gem.name}: take out of ${skill.name}` : `Empty socket in ${skill.name}`,
           gem ? `${gem.name}: ${gem.desc} Click to take it out.` : 'An empty socket. Pick a gem below.',
           () => {
@@ -150,11 +150,12 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       slots.appendChild(row);
     });
 
-    /** Heat for a cast with its gems. */
+    /** Heat & cooldown for a cast with its gems. */
     function costOf(skill: SkillDef, slot: number): string {
       if (skill.kind === 'aura') return `Burnout ${auraHeat({ gear }, slot)} Heat sooner`;
       const need = heatNeeded({ gear }, slot);
-      return need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor({ gear }, slot))} Heat`;
+      const heatTxt = need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor({ gear }, slot))} Heat`;
+      return skill.cooldown > 0 ? `${heatTxt} · ${skill.cooldown}s CD` : heatTxt;
     }
 
     const current = getSkill(gear.skills[picked.slot])!;

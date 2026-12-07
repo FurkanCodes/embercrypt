@@ -1,11 +1,11 @@
-import { assetUrl } from '../../game/assetUrl';
 import { SoundEngine } from '../../game/audio';
 import { GameEngine } from '../../game/engine';
 import { MISSION_KINDS, PLACES } from '../../game/missions';
 import { SpriteBank } from '../../game/sprites';
 import { ScreenMode, WeaponId } from '../../game/types';
-import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
+import { WEAPON_LIST } from '../../game/weapons';
 import { createEmberButton, EmberButtonOptions } from '../components';
+import { getPixelHeroPortrait } from '../pixelPortraits';
 
 export interface ScreenContext {
   readonly engine: GameEngine;
@@ -14,16 +14,12 @@ export interface ScreenContext {
   readonly rerender: (mode: ScreenMode) => void;
   readonly openSettings: () => void;
   readonly openGear: () => void;
+  readonly onHeroPreview?: () => void;
   readonly onCleanup: (fn: () => void) => void;
 }
 
-export function createHeroPortrait(weaponId: WeaponId, cls: string): HTMLImageElement {
-  const img = document.createElement('img');
-  img.src = assetUrl(`assets/art/hero-${weaponId}.png`);
-  img.alt = WEAPONS[weaponId].heroName;
-  img.className = cls;
-  img.decoding = 'async';
-  return img;
+export function createHeroPortrait(weaponId: WeaponId, cls: string): HTMLCanvasElement {
+  return getPixelHeroPortrait(weaponId, cls);
 }
 
 export function createPixelIcon(
@@ -169,7 +165,10 @@ export function buildCompactHeroSwitcher(ctx: ScreenContext): HTMLElement {
     btn.appendChild(meta);
 
     wireMenuSound(ctx.sound, btn);
-    btn.addEventListener('click', () => ctx.engine.setSelectedWeapon(h.id));
+    btn.addEventListener('click', () => {
+      ctx.engine.setSelectedWeapon(h.id);
+      ctx.onHeroPreview?.();
+    });
     grid.appendChild(btn);
   });
 

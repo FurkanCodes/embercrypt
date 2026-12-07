@@ -1,71 +1,47 @@
-/* === EMBERCRYPT FORGED OBSIDIAN & MOLTEN-BRASS DESIGN SYSTEM === */
+/* === EMBERCRYPT CODED PIXEL-ART UI COMPONENT SYSTEM === */
 
-/* --- Monumental Title Emblem & Wrought-Iron Divider --- */
+/* --- Pixel-Art Title Emblem & Divider --- */
 .ec-title-emblem {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  align-items: flex-start;
   width: 100%;
+  margin-bottom: 4px;
 }
 
-.ec-title-crest {
-  width: 68px;
-  height: 30px;
-  filter: drop-shadow(0 0 12px rgba(255, 130, 46, 0.55));
-}
-
-.ec-title-wordmark {
-  font-family: var(--ec-font-display);
-  font-size: var(--ec-text-hero);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.14em;
-  text-indent: 0.14em;
-  color: var(--ec-gold-300);
-  background: linear-gradient(180deg, var(--ec-gold-100) 0%, var(--ec-gold-300) 46%, var(--ec-ember-500) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter:
-    drop-shadow(0 2px 0 var(--ec-obsidian-950))
-    drop-shadow(0 4px 0 rgba(7, 5, 12, 0.9))
-    drop-shadow(0 0 24px rgba(255, 123, 41, 0.38));
-  user-select: none;
+.ec-title-pixel-logo {
+  width: min(100%, 420px);
+  height: auto;
+  aspect-ratio: 148 / 44;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 4px 0 #07050c) drop-shadow(0 0 18px rgba(255, 123, 41, 0.35));
 }
 
 .ec-divider {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  width: min(100%, 340px);
-  margin: 4px auto 6px;
+  gap: 8px;
+  width: min(100%, 360px);
+  margin: 6px auto 8px;
 }
 
 .ec-divider__line {
   flex: 1;
   height: 2px;
-  background: linear-gradient(90deg, transparent 0%, var(--ec-iron-600) 35%, var(--ec-gold-500) 100%);
-  opacity: 0.72;
-}
-
-.ec-divider__line--right {
-  background: linear-gradient(270deg, transparent 0%, var(--ec-iron-600) 35%, var(--ec-gold-500) 100%);
+  background: var(--ec-iron-600);
 }
 
 .ec-divider__gem {
   font-family: var(--ec-font-display);
-  font-size: 0.72rem;
+  font-size: 10px;
   line-height: 1;
   color: var(--ec-gold-300);
-  text-shadow: 0 0 10px rgba(255, 175, 64, 0.65);
 }
 
-/* --- Forged Obsidian & Molten-Brass Button System --- */
+/* --- 9-Slice Pixel-Art Button System --- */
 .ec-btn {
-  --c: var(--ec-btn-chamfer);
   position: relative;
   appearance: none;
   border: none;
@@ -78,306 +54,248 @@
   color: var(--ec-bone-100);
   font-family: var(--ec-font-display);
   font-size: var(--ec-text-btn);
-  letter-spacing: 0.14em;
-  text-indent: 0.08em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  filter: drop-shadow(0 5px 0 var(--ec-obsidian-950)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.58));
-  transition: transform 95ms ease, filter 160ms var(--ec-ease-forge);
   outline: none;
-}
-
-.ec-btn--menu {
-  width: 100%;
-}
-
-.ec-btn--sm {
-  --c: var(--ec-btn-sm-chamfer);
-  font-size: var(--ec-text-btn-sm);
-  letter-spacing: 0.11em;
+  image-rendering: pixelated;
 }
 
 .ec-btn__plate {
   position: relative;
-  overflow: hidden;
   width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 12px 24px;
-  clip-path: polygon(
-    var(--c) 0%,
-    calc(100% - var(--c)) 0%,
-    100% var(--c),
-    100% calc(100% - var(--c)),
-    calc(100% - var(--c)) 100%,
-    var(--c) 100%,
-    0% calc(100% - var(--c)),
-    0% var(--c)
-  );
-  transition: background 160ms ease, box-shadow 160ms ease, color 140ms ease;
+  gap: 8px;
+  padding: 2px 10px;
+  border-style: solid;
+  border-width: 12px;
+  border-image-slice: 6 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: inherit;
+}
+
+.ec-btn--sm {
+  font-size: var(--ec-text-btn-sm);
+  letter-spacing: 0.06em;
 }
 
 .ec-btn--sm .ec-btn__plate {
-  padding: 8px 16px;
-  gap: 7px;
+  border-width: 9px;
+  padding: 2px 8px;
+  gap: 6px;
 }
-
-.ec-btn--menu .ec-btn__plate {
-  padding: 13px 22px;
-}
-
-.ec-btn__sheen {
-  position: absolute;
-  inset: -40% auto -40% -65%;
-  width: 44%;
-  background: linear-gradient(
-    112deg,
-    transparent 0%,
-    rgba(255, 240, 198, 0.24) 48%,
-    rgba(255, 255, 255, 0.08) 56%,
-    transparent 100%
-  );
-  transform: translateX(-20%) skewX(-18deg);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ec-btn:hover:not(:disabled) .ec-btn__sheen,
-.ec-btn:focus-visible:not(:disabled) .ec-btn__sheen {
-  opacity: 1;
-  animation: ec-sheen-sweep 380ms var(--ec-ease-forge) forwards;
-}
-
-@keyframes ec-sheen-sweep {
-  from {
-    transform: translateX(-30%) skewX(-18deg);
-  }
-  to {
-    transform: translateX(340%) skewX(-18deg);
-  }
-}
-
-.ec-btn__frame {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.ec-btn__corner {
-  position: absolute;
-  display: block;
-}
-
-.ec-btn__corner--tl { top: 0; left: 0; }
-.ec-btn__corner--tr { top: 0; right: 0; }
-.ec-btn__corner--br { bottom: 0; right: 0; }
-.ec-btn__corner--bl { bottom: 0; left: 0; }
 
 .ec-btn__rune {
-  position: relative;
-  z-index: 2;
-  font-size: 0.62em;
+  font-size: 10px;
   line-height: 1;
-  opacity: 0.42;
+  opacity: 0.55;
   color: var(--ec-gold-300);
-  transition: transform 150ms var(--ec-ease-forge), opacity 150ms ease, color 150ms ease;
 }
 
 .ec-btn__label {
-  position: relative;
-  z-index: 2;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .ec-btn:hover:not(:disabled) .ec-btn__rune--left,
 .ec-btn:focus-visible:not(:disabled) .ec-btn__rune--left {
   opacity: 1;
-  transform: translateX(-4px) scale(1.18);
+  transform: translateX(-2px);
 }
 
 .ec-btn:hover:not(:disabled) .ec-btn__rune--right,
 .ec-btn:focus-visible:not(:disabled) .ec-btn__rune--right {
   opacity: 1;
-  transform: translateX(4px) scale(1.18);
+  transform: translateX(2px);
 }
 
-/* Primary Forged Molten Brass & Ember Plaque */
+/* Primary Molten-Brass Pixel Plaque */
 .ec-btn--primary .ec-btn__plate {
-  background: linear-gradient(180deg, #ffba52 0%, #f07d24 54%, #a83c0c 100%);
+  border-image-source: var(--ec-px-btn-primary);
   color: #160904;
-  text-shadow: 0 1px 0 rgba(255, 242, 198, 0.38);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 245, 212, 0.65),
-    inset 0 -3px 0 rgba(88, 25, 4, 0.72),
-    inset 0 0 0 1.5px rgba(255, 219, 132, 0.78);
+  text-shadow: 0 1px 0 rgba(255, 242, 198, 0.35);
 }
 
 .ec-btn--primary .ec-btn__rune {
   color: #2c1005;
-  opacity: 0.78;
-}
-
-.ec-btn--primary:hover:not(:disabled),
-.ec-btn--primary:focus-visible:not(:disabled) {
-  transform: translateY(-2px);
-  filter:
-    drop-shadow(0 6px 0 var(--ec-obsidian-950))
-    drop-shadow(0 0 20px rgba(255, 165, 58, 0.52));
+  opacity: 0.85;
 }
 
 .ec-btn--primary:hover:not(:disabled) .ec-btn__plate,
 .ec-btn--primary:focus-visible:not(:disabled) .ec-btn__plate {
-  background: linear-gradient(180deg, #ffdf82 0%, #ff9738 56%, #c64b13 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 252, 232, 0.85),
-    inset 0 -3px 0 rgba(102, 30, 5, 0.75),
-    inset 0 0 0 2px rgba(255, 240, 185, 0.92);
-}
-
-/* Secondary Carved Obsidian Stone Plaque */
-.ec-btn--secondary .ec-btn__plate {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(116, 98, 168, 0.18) 0%, transparent 70%),
-    linear-gradient(180deg, #27203c 0%, #191429 58%, #110d1d 100%);
-  color: var(--ec-bone-100);
-  text-shadow: 0 2px 2px rgba(5, 4, 10, 0.95);
-  box-shadow:
-    inset 0 1px 0 rgba(178, 162, 224, 0.24),
-    inset 0 -3px 0 rgba(7, 5, 12, 0.88),
-    inset 0 0 0 1.5px rgba(96, 82, 134, 0.75);
-}
-
-.ec-btn--secondary:hover:not(:disabled),
-.ec-btn--secondary:focus-visible:not(:disabled) {
+  border-image-source: var(--ec-px-btn-primary-hover);
   transform: translateY(-2px);
-  filter:
-    drop-shadow(0 6px 0 var(--ec-obsidian-950))
-    drop-shadow(0 0 16px rgba(255, 152, 54, 0.34));
+}
+
+.ec-btn--primary:active:not(:disabled) .ec-btn__plate {
+  border-image-source: var(--ec-px-btn-primary-active);
+  transform: translateY(2px);
+}
+
+/* Secondary Carved Iron Pixel Plaque */
+.ec-btn--secondary .ec-btn__plate {
+  border-image-source: var(--ec-px-btn-secondary);
+  color: var(--ec-bone-100);
+  text-shadow: 0 2px 0 #07050c;
 }
 
 .ec-btn--secondary:hover:not(:disabled) .ec-btn__plate,
 .ec-btn--secondary:focus-visible:not(:disabled) .ec-btn__plate {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(255, 158, 66, 0.2) 0%, transparent 72%),
-    linear-gradient(180deg, #3c2734 0%, #241827 58%, #160f1c 100%);
+  border-image-source: var(--ec-px-btn-secondary-hover);
   color: var(--ec-gold-300);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 214, 122, 0.42),
-    inset 0 -3px 0 rgba(9, 6, 14, 0.9),
-    inset 0 0 0 1.5px rgba(255, 189, 89, 0.88);
+  transform: translateY(-2px);
 }
 
-/* Ghost Recessed Iron Plate */
+.ec-btn--secondary:active:not(:disabled) .ec-btn__plate {
+  border-image-source: var(--ec-px-btn-secondary-active);
+  transform: translateY(2px);
+}
+
+/* Ghost Recessed Slate Plaque */
 .ec-btn--ghost .ec-btn__plate {
-  background: linear-gradient(180deg, #211b33 0%, #141022 100%);
+  border-image-source: var(--ec-px-btn-ghost);
   color: var(--ec-bone-300);
-  text-shadow: 0 1px 2px rgba(5, 4, 10, 0.9);
-  box-shadow:
-    inset 0 1px 0 rgba(154, 140, 198, 0.16),
-    inset 0 -2px 0 rgba(7, 5, 12, 0.85),
-    inset 0 0 0 1px rgba(84, 72, 118, 0.75);
+  text-shadow: 0 2px 0 #07050c;
 }
 
 .ec-btn--ghost .ec-btn__rune {
   color: var(--ec-bone-500);
-  opacity: 0.35;
-}
-
-.ec-btn--ghost:hover:not(:disabled),
-.ec-btn--ghost:focus-visible:not(:disabled) {
-  transform: translateY(-1px);
-  filter:
-    drop-shadow(0 5px 0 var(--ec-obsidian-950))
-    drop-shadow(0 0 12px rgba(255, 209, 102, 0.24));
 }
 
 .ec-btn--ghost:hover:not(:disabled) .ec-btn__plate,
 .ec-btn--ghost:focus-visible:not(:disabled) .ec-btn__plate {
-  background: linear-gradient(180deg, #322436 0%, #1d1526 100%);
+  border-image-source: var(--ec-px-btn-secondary-hover);
   color: var(--ec-gold-300);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 209, 102, 0.32),
-    inset 0 -2px 0 rgba(7, 5, 12, 0.9),
-    inset 0 0 0 1.5px rgba(255, 209, 102, 0.78);
+  transform: translateY(-1px);
 }
 
-.ec-btn--ghost:hover:not(:disabled) .ec-btn__rune,
-.ec-btn--ghost:focus-visible:not(:disabled) .ec-btn__rune {
-  color: var(--ec-gold-300);
-}
-
-/* Danger Crimson Iron Plate */
+/* Danger Crimson Iron Plaque */
 .ec-btn--danger .ec-btn__plate {
-  background: linear-gradient(180deg, #521d2f 0%, #2d101b 100%);
+  border-image-source: var(--ec-px-btn-danger);
   color: #ffd7df;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 130, 155, 0.28),
-    inset 0 -2px 0 rgba(12, 4, 8, 0.9),
-    inset 0 0 0 1.5px rgba(232, 59, 91, 0.68);
+  text-shadow: 0 2px 0 #07050c;
 }
 
-.ec-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  filter: drop-shadow(0 2px 0 var(--ec-obsidian-950));
+.ec-btn--danger:hover:not(:disabled) .ec-btn__plate,
+.ec-btn--danger:focus-visible:not(:disabled) .ec-btn__plate {
+  transform: translateY(-1px);
+  filter: brightness(1.15);
 }
 
 .ec-btn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
-  filter: drop-shadow(0 3px 0 var(--ec-obsidian-950));
 }
 
-/* --- Carved Active Hero Pill --- */
+/* --- Open & Atmospheric Left-Aligned Main Menu Items --- */
+.ec-btn--menu {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+.ec-btn--menu .ec-btn__plate {
+  border: none;
+  border-image: none;
+  background: transparent;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 7px 10px 7px 4px;
+  color: var(--ec-bone-300);
+  text-shadow: 2px 2px 0 #07050c, 0 0 10px rgba(7, 5, 12, 0.9);
+  transition: transform 80ms steps(2), color 80ms steps(2);
+}
+
+.ec-btn--menu.ec-btn--primary .ec-btn__plate {
+  color: var(--ec-gold-300);
+  text-shadow: 2px 2px 0 #07050c, 0 0 12px rgba(255, 123, 41, 0.45);
+}
+
+.ec-btn__cursor {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 80ms steps(2), transform 80ms steps(2);
+  flex-shrink: 0;
+}
+
+.ec-btn--menu:hover:not(:disabled) .ec-btn__plate,
+.ec-btn--menu:focus-visible:not(:disabled) .ec-btn__plate {
+  color: var(--ec-gold-100);
+  background: linear-gradient(90deg, rgba(255, 123, 41, 0.16) 0%, rgba(255, 123, 41, 0) 90%);
+  transform: translateX(6px);
+}
+
+.ec-btn--menu:hover:not(:disabled) .ec-btn__cursor,
+.ec-btn--menu:focus-visible:not(:disabled) .ec-btn__cursor {
+  opacity: 1;
+  transform: translateX(0);
+  animation: ec-flame-bob 360ms steps(2) infinite alternate;
+}
+
+.ec-btn--menu:active:not(:disabled) .ec-btn__plate {
+  transform: translateX(8px) translateY(1px);
+}
+
+@keyframes ec-flame-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
+/* --- Carved Pixel Hero Plate --- */
 .ec-hero-pill {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 16px 7px 9px;
-  background: linear-gradient(180deg, rgba(28, 22, 42, 0.92) 0%, rgba(14, 11, 22, 0.96) 100%);
-  border: 1px solid rgba(217, 155, 50, 0.45);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 214, 120, 0.16),
-    inset 0 0 0 1px rgba(7, 5, 12, 0.8),
-    0 6px 16px rgba(0, 0, 0, 0.55);
+  gap: 9px;
+  padding: 2px 6px 2px 3px;
+  border-style: solid;
+  border-width: 9px;
+  border-image-source: var(--ec-px-card);
+  border-image-slice: 6 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
 }
 
 .ec-hero-pill__text {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .ec-hero-pill__hero {
   font-family: var(--ec-font-display);
-  font-size: 0.86rem;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  letter-spacing: 0.06em;
   color: var(--ec-gold-300);
+  text-shadow: 1px 1px 0 #07050c;
 }
 
 .ec-hero-pill__sep {
-  color: var(--ec-iron-400);
-  font-size: 0.75rem;
+  display: none;
 }
 
 .ec-hero-pill__weapon {
   font-family: var(--ec-font-body);
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: var(--ec-bone-100);
+  font-size: 12px;
+  color: var(--ec-bone-300);
 }
 
-/* --- Ornate Panel Corner Metalwork --- */
+/* --- Panel Base --- */
 .ec-panel {
   position: relative;
 }
 
-.ec-panel__corners {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 5;
+.px-ui-icon {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex-shrink: 0;
 }

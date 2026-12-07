@@ -156,8 +156,11 @@ export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLE
       panel.append(title, grid);
     }
 
+    const footer = document.createElement('div');
+    footer.className = 'sticky-panel-footer';
     const done = createScreenButton(sound, { id: 'btn-gear-done', label: 'Done (Esc)', variant: 'primary', isBack: true, onClick: onClose });
-    panel.appendChild(done);
+    footer.appendChild(done);
+    panel.appendChild(footer);
     queueMicrotask(() => document.getElementById(focusId ?? 'btn-gear-done')?.focus({ preventScroll: true }));
   };
   draw();
