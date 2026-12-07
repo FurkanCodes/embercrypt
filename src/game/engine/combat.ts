@@ -1,11 +1,12 @@
 import { PALETTE } from '../palette';
-import { allocId, createEnemy, WORLD_H, WORLD_W } from '../rooms';
+import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
 import { findNearestEnemy } from './ai';
 import { damageSceneryNear, shootScenery } from './breakables';
 import { findHitObstacle, moveCircleWithCollisions } from './collision';
 import type { EngineHost } from './EngineContext';
+import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { detonateRollingKeg } from './skills';
@@ -425,6 +426,7 @@ export function damageEnemy(
 ): void {
   const dmg = Math.max(1, Math.round(amount));
   enemy.hp -= dmg;
+  if (enemy.asleep) wakePack(host, enemy);
   enemy.flashTimer = 0.08;
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;
   enemy.vx += kbX * kbScale;
@@ -490,7 +492,7 @@ export function onEnemyKilled(
     }
     host.slowMoTimer = 0.32;
     host.slowMoScale = 0.24;
-  } else if (!host.room.cleared && host.room.waves.length === 0 && host.enemies.every((e) => e.isDecoy)) {
+  } else if (!host.room.cleared && host.room.waves.length === 0 && !host.room.area && host.enemies.every((e) => e.isDecoy)) {
     host.slowMoTimer = 0.16;
     host.slowMoScale = 0.32;
     host.emitShockwave(enemy.x, enemy.y, 76, 0.05, 0.38, PALETTE.EMBER_BRIGHT);
@@ -552,8 +554,8 @@ export function onEnemyKilled(
         host.room.tiles,
         host.enemies,
         {
-          x: clamp(enemy.x + offsetX, 26, WORLD_W - 26),
-          y: clamp(enemy.y, 28, WORLD_H - 28),
+          x: clamp(enemy.x + offsetX, 26, host.room.worldW - 26),
+          y: clamp(enemy.y, 28, host.room.worldH - 28),
         },
         killer.ascensionLevel
       );

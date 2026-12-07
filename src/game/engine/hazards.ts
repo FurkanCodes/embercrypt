@@ -5,7 +5,10 @@ import { findNearestEnemy } from './ai';
 import { damageSceneryNear } from './breakables';
 import { damageEnemy, damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
+import { isNearView } from './helpers';
 import { dropLoot } from './loot';
+
+const TRAP_HEARD = 260;
 
 export function kindleNearbyTorches(host: EngineHost, x: number, y: number, radius: number): void {
   for (const prop of host.props) {
@@ -27,7 +30,8 @@ export function updateHazards(host: EngineHost, dt: number): void {
     } else if (h.state === 'telegraph' && h.timer <= 0) {
       h.state = 'active';
       h.timer = 0.65;
-      host.emitSfx('trapTrigger');
+      // In a big area, traps too far away to see stay quiet.
+      if (!host.room.area || host.players.some((pl) => Math.hypot(pl.x - h.x, pl.y - h.y) < TRAP_HEARD)) host.emitSfx('trapTrigger');
     } else if (h.state === 'active' && h.timer <= 0) {
       h.state = 'idle';
       h.timer = 2.4;
@@ -45,7 +49,7 @@ export function updateHazards(host: EngineHost, dt: number): void {
 
     for (let i = host.enemies.length - 1; i >= 0; i--) {
       const e = host.enemies[i];
-      if (e.state === 'spawning' || e.hazardCooldown > 0) continue;
+      if (e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
       if (e.kind === 'imp' || e.kind === 'shade') continue;
       if (Math.hypot(e.x - h.x, e.y - h.y) < e.radius + 7) {
         e.hazardCooldown = 0.6;
@@ -61,7 +65,7 @@ export function updateTorches(host: EngineHost, dt: number): void {
   for (const prop of host.props) {
     if (prop.kind !== 'torch' || !prop.lit) continue;
 
-    if (Math.random() < dt * 4) {
+    if (Math.random() < dt * 4 && isNearView(host, prop.x, prop.y)) {
       host.particles.push({
         x: prop.x + (Math.random() - 0.5) * 4,
         y: prop.y - 3,

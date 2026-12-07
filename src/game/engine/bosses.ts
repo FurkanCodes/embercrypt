@@ -1,5 +1,5 @@
 import { PALETTE } from '../palette';
-import { allocId, createEnemy, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
+import { allocId, createEnemy, TILE_SIZE } from '../rooms';
 import { Enemy, Player, ProjectileStyle } from '../types';
 import { extractShadowOccluders, moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
@@ -60,8 +60,8 @@ function triggerWardenPhase2(host: EngineHost, boss: Enemy): void {
   // Drop 3 fresh explosive barrels around the arena
   let dropped = 0;
   for (let attempt = 0; attempt < 36 && dropped < 3; attempt++) {
-    const px = 72 + Math.random() * (WORLD_W - 144);
-    const py = 72 + Math.random() * (WORLD_H - 144);
+    const px = 72 + Math.random() * (host.room.worldW - 144);
+    const py = 72 + Math.random() * (host.room.worldH - 144);
     const col = Math.floor(px / TILE_SIZE);
     const row = Math.floor(py / TILE_SIZE);
     if (host.room.tiles[row]?.[col] !== 'floor') continue;
@@ -97,8 +97,8 @@ function triggerShadePhase2(host: EngineHost, boss: Enemy, target: Player): void
 
   // Spawn 2 Mirror-Clone Decoys
   for (const side of [-1, 1]) {
-    const dx = clamp(target.x + side * 76, 42, WORLD_W - 42);
-    const dy = clamp(boss.y + 42, 42, WORLD_H - 42);
+    const dx = clamp(target.x + side * 76, 42, host.room.worldW - 42);
+    const dy = clamp(boss.y + 42, 42, host.room.worldH - 42);
     host.enemies.push({
       id: allocId(),
       kind: 'boss',
@@ -313,13 +313,13 @@ export function updateBossEntity(
           host.spawnBurst(boss.x, boss.y, 12, PALETTE.VIOLET, 80);
           const litTorch = host.props.find((pr) => pr.kind === 'torch' && pr.lit);
           if (litTorch) {
-            boss.x = clamp(litTorch.x, 42, WORLD_W - 42);
-            boss.y = clamp(litTorch.y + 18, 42, WORLD_H - 42);
+            boss.x = clamp(litTorch.x, 42, host.room.worldW - 42);
+            boss.y = clamp(litTorch.y + 18, 42, host.room.worldH - 42);
             litTorch.lit = false;
             host.emitSfx('torchSnuff');
           } else {
-            boss.x = clamp(target.x + (Math.random() < 0.5 ? -68 : 68), 44, WORLD_W - 44);
-            boss.y = clamp(target.y - 45, 44, WORLD_H - 44);
+            boss.x = clamp(target.x + (Math.random() < 0.5 ? -68 : 68), 44, host.room.worldW - 44);
+            boss.y = clamp(target.y - 45, 44, host.room.worldH - 44);
           }
           host.emitSfx('shadeBlink');
           host.emitShockwave(boss.x, boss.y, 75, 0.03, 0.3, PALETTE.VIOLET);
@@ -341,8 +341,8 @@ export function updateBossEntity(
               host.room.tiles,
               host.enemies,
               {
-                x: clamp(boss.x + (Math.random() < 0.5 ? -26 : 26), 34, WORLD_W - 34),
-                y: clamp(boss.y + 14, 34, WORLD_H - 34),
+                x: clamp(boss.x + (Math.random() < 0.5 ? -26 : 26), 34, host.room.worldW - 34),
+                y: clamp(boss.y + 14, 34, host.room.worldH - 34),
               },
               target.ascensionLevel
             );

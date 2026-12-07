@@ -43,6 +43,8 @@ export interface EngineHost {
   floatingTexts: FloatingText[];
   lightningArcs: LightningArc[];
   flareRings: FlareRing[];
+  camX: number;
+  camY: number;
   shockwaves: ShockwaveEvent[];
   pyrePillars: PyrePillar[];
   emberOrbs: EmberOrb[];

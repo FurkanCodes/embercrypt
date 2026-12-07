@@ -1,4 +1,4 @@
-import { ROOM_COLS, ROOM_ROWS, TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../rooms';
 import type { RoomState } from '../types';
 import { blocksGroundPath } from './groundDamage';
 
@@ -14,14 +14,25 @@ const HALF = TILE_SIZE / 2;
 
 /** Steps to a target from every tile, kept for one frame and shared by everyone chasing it. */
 const fields = new Map<string, Int16Array>();
+/** Last frame's fields, to use again: an area's are too big to throw away sixty times a second. */
+const spare: Int16Array[] = [];
+/** How far a field reaches in a big area. Ordinary rooms are searched whole. */
+const AREA_STEPS = 56;
 
 export function resetPaths(): void {
+  for (const field of fields.values()) if (spare.length < 8) spare.push(field);
   fields.clear();
+}
+
+/** A walker's distance in tiles to a point, or -1 if there is no way there or it is too far. */
+export function stepsTo(room: RoomState, from: { x: number; y: number }, x: number, y: number): number {
+  const field = getField(room, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), false, false);
+  return field[Math.floor(from.y / TILE_SIZE) * room.cols + Math.floor(from.x / TILE_SIZE)] ?? -1;
 }
 
 function isSolid(room: RoomState, c: number, r: number, flies: boolean): boolean {
   // Row 0 holds the doors, which enemies can't use.
-  if (r < 1 || c < 1 || r >= ROOM_ROWS - 1 || c >= ROOM_COLS - 1) return true;
+  if (r < 1 || c < 1 || r >= room.rows - 1 || c >= room.cols - 1) return true;
   const t = room.tiles[r][c];
   return t === 'wall' || t === 'pillar' || t === 'block' || (!flies && (t === 'chasm' || blocksGroundPath(room, c, r)));
 }
@@ -48,7 +59,11 @@ function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide:
   const known = fields.get(key);
   if (known) return known;
 
-  const steps = new Int16Array(ROOM_COLS * ROOM_ROWS).fill(-1);
+  const size = room.cols * room.rows;
+  let steps = spare.pop();
+  if (steps?.length !== size) steps = new Int16Array(size);
+  steps.fill(-1);
+  const limit = room.area ? AREA_STEPS : Infinity;
   const queue: number[] = [];
   const fits = (c: number, r: number) =>
     !isSolid(room, c, r, flies) &&
@@ -59,10 +74,11 @@ function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide:
         isSolid(room, c, r - 1, flies) ||
         isSolid(room, c, r + 1, flies))
     );
+  const found = steps;
   const visit = (c: number, r: number, n: number) => {
-    const i = r * ROOM_COLS + c;
-    if (steps[i] >= 0) return;
-    steps[i] = n;
+    const i = r * room.cols + c;
+    if (found[i] >= 0) return;
+    found[i] = n;
     queue.push(i);
   };
   visit(tc, tr, 0);
@@ -71,9 +87,10 @@ function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide:
     for (let c = tc - 1; c <= tc + 1; c++) if (!isSolid(room, c, r, flies)) visit(c, r, 1);
   }
   for (let head = 0; head < queue.length; head++) {
-    const c = queue[head] % ROOM_COLS;
-    const r = Math.floor(queue[head] / ROOM_COLS);
+    const c = queue[head] % room.cols;
+    const r = Math.floor(queue[head] / room.cols);
     const n = steps[queue[head]] + 1;
+    if (n > limit) break;
     if (fits(c + 1, r)) visit(c + 1, r, n);
     if (fits(c - 1, r)) visit(c - 1, r, n);
     if (fits(c, r + 1)) visit(c, r + 1, n);
@@ -92,13 +109,13 @@ export function headToward(room: RoomState, walker: Walker, x: number, y: number
     let c = Math.floor(walker.x / TILE_SIZE);
     let r = Math.floor(walker.y / TILE_SIZE);
     for (let i = 0; i < LOOK_AHEAD; i++) {
-      const here = steps[r * ROOM_COLS + c];
+      const here = steps[r * room.cols + c];
       let best = here < 0 ? Infinity : here;
       let nextC = c;
       let nextR = r;
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
-          const n = steps[(r + dr) * ROOM_COLS + c + dc];
+          const n = steps[(r + dr) * room.cols + c + dc];
           if (n === undefined || n < 0 || n >= best) continue;
           // No squeezing diagonally past a corner.
           if (dr && dc && (isSolid(room, c + dc, r, flies) || isSolid(room, c, r + dr, flies))) continue;

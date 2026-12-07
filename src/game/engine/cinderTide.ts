@@ -1,5 +1,5 @@
 import { getTideLayer } from '../hd2d/vfxRecipes';
-import { allocId, WORLD_H, WORLD_W } from '../rooms';
+import { allocId } from '../rooms';
 import { TideFlight, tideStages, waveFront } from '../tideFlight';
 import { CinderTide, Enemy, Player } from '../types';
 import { damageSceneryNear } from './breakables';
@@ -25,8 +25,8 @@ export function castCinderTide(host: EngineHost, p: Player, empowered: boolean):
   const dx = p.input.mouseX - p.x;
   const dy = p.input.mouseY - p.y;
   const reach = clamp(Math.hypot(dx, dy), MIN_REACH, MAX_REACH);
-  const toX = clamp(p.x + Math.cos(p.aimAngle) * reach, WALL_MARGIN, WORLD_W - WALL_MARGIN);
-  const toY = clamp(p.y + Math.sin(p.aimAngle) * reach, WALL_MARGIN, WORLD_H - WALL_MARGIN);
+  const toX = clamp(p.x + Math.cos(p.aimAngle) * reach, WALL_MARGIN, host.room.worldW - WALL_MARGIN);
+  const toY = clamp(p.y + Math.sin(p.aimAngle) * reach, WALL_MARGIN, host.room.worldH - WALL_MARGIN);
   host.cinderTides.push({
     id: allocId(),
     ownerId: p.id,

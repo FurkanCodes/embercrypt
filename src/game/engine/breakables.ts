@@ -4,7 +4,7 @@ import { markBroken, SCENERY } from '../scenery';
 import { Projectile, Scenery, SCENERY_CRACK } from '../types';
 import type { EngineHost } from './EngineContext';
 import { clamp } from './helpers';
-import { dropLoot } from './loot';
+import { dropLoot, plunderTomb } from './loot';
 
 /** How many shots one blast is worth. */
 export const BLAST_HITS = 4;
@@ -27,7 +27,8 @@ function hitScenery(host: EngineHost, index: number, hits: number): boolean {
     return false;
   }
   markBroken(host.room, index);
-  dropLoot(host, loot, item.x, item.y);
+  if (item.reward) plunderTomb(host, item);
+  else dropLoot(host, loot, item.x, item.y);
   return true;
 }
 

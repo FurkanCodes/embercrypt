@@ -5,7 +5,11 @@ import { updateBossEntity } from './bosses';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
+import { shouldWake, wakePack } from './packs';
 import { headToward, resetPaths } from './pathing';
+
+/** In a big area, shades ignore torches further off than this. */
+const TORCH_HUNT = 200;
 
 export function findNearestLivingPlayer(host: EngineHost, x: number, y: number): Player {
   let best: Player | null = null;
@@ -83,6 +87,11 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
     if (e.hazardCooldown > 0) e.hazardCooldown = Math.max(0, e.hazardCooldown - dt);
 
+    if (e.asleep) {
+      if (!shouldWake(host, e)) continue;
+      wakePack(host, e);
+    }
+
     if (e.state === 'spawning') {
       e.stateTimer -= dt;
       if (e.stateTimer <= 0) {
@@ -152,7 +161,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         if (pr.kind !== 'torch' || !pr.lit) continue;
         const d = Math.hypot(pr.x - e.x, pr.y - e.y);
         if (d < 44) inLight = true;
-        if (d < bestD) {
+        if (d < bestD && (!host.room.area || d < TORCH_HUNT)) {
           bestD = d;
           huntingTorch = pr;
         }
@@ -262,7 +271,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
 
     for (let j = i - 1; j >= 0; j--) {
       const other = host.enemies[j];
-      if (other.state === 'spawning') continue;
+      if (other.state === 'spawning' || other.asleep) continue;
       const sdx = e.x - other.x;
       const sdy = e.y - other.y;
       const minSep = e.radius + other.radius;

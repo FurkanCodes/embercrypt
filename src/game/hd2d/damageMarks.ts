@@ -5,6 +5,7 @@ import type { Debris } from './debris';
 import { hash } from './emberStamps';
 import { DARK, makeCanvas, Px, S } from './pixelArt';
 import type { Pillar3DRef } from './roomGeometry';
+import { areaWallHeight } from './areaShape';
 import { getThemeArt } from './themeArt';
 import { LEAN } from './themedRoom';
 
@@ -286,19 +287,39 @@ export class DamageMarks {
     if (!crossed(CRACKED_AT) && !crossed(BADLY_CRACKED_AT)) return;
     const art = state.hits >= BADLY_CRACKED_AT ? BIG_CRACKS : CRACKS;
     target.surfaces.forEach((surface, i) => {
-      state.slots[i] ??= this.marks.indexOf(null, MAX_SHOTS);
+      state.slots[i] ??= this.freeCrack(target);
       if (state.slots[i] >= 0) this.put(state.slots[i], surface, pick(art));
     });
     const [mx, my, mz] = target.surfaces[0].mid;
     this.debris.fling('chip', 6, mx, my, mz + 1, 40, 0, 0.5);
   }
 
+  /** A big area holds more stone than there are cracks, so the farthest damage makes way for new. */
+  private freeCrack(near: Target): number {
+    const free = this.marks.indexOf(null, MAX_SHOTS);
+    if (free >= 0 || !this.room?.area) return free;
+    let farthest: Target | null = null;
+    let farthestDist = 0;
+    for (const t of this.targets) {
+      const d = Math.hypot(t.x - near.x, t.z - near.z);
+      if (d > farthestDist && this.damage.get(keyOf(t))?.slots.length) [farthest, farthestDist] = [t, d];
+    }
+    if (!farthest) return -1;
+    this.clearCracks(farthest);
+    return this.marks.indexOf(null, MAX_SHOTS);
+  }
+
+  private clearCracks(at: { x: number; z: number }): void {
+    const key = keyOf(at);
+    for (const slot of this.damage.get(key)?.slots ?? []) if (slot >= 0) this.erase(slot);
+    this.damage.delete(key);
+  }
+
   /** Clears the cracks of something that has been smashed. */
   public remove(x: number, z: number): void {
     const key = keyOf({ x, z });
     this.targets = this.targets.filter((t) => keyOf(t) !== key);
-    for (const slot of this.damage.get(key)?.slots ?? []) if (slot >= 0) this.erase(slot);
-    this.damage.delete(key);
+    this.clearCracks({ x, z });
   }
 
   /** The stone a shot would strike, or null if there is none or it faces away from the camera. */
@@ -329,9 +350,11 @@ export class DamageMarks {
       }
       // As much wall as runs on either side of the point, up to a tile each way.
       const open = (k: number) => (side === 0 ? solid(r, c + k) && !solid(r + 1, c + k) : solid(r + k, c) && !solid(r + k, c + side));
+      // An area's walls slant at every corner and many are low, so only mark the middle of a straight, tall run.
+      if (room.area && (!open(-1) || !open(1) || areaWallHeight(room, c, r) < 20)) return null;
       const start = (side === 0 ? c : r) * TILE_SIZE;
-      const lo = start - (open(-1) ? TILE_SIZE : 0);
-      const hi = start + TILE_SIZE + (open(1) ? TILE_SIZE : 0);
+      const lo = start - (open(-1) && !room.area ? TILE_SIZE : 0);
+      const hi = start + TILE_SIZE + (open(1) && !room.area ? TILE_SIZE : 0);
       const along = clamp(side === 0 ? px : pz, lo + 8, hi - 8);
       return side === 0
         ? upright(along, 10, (r + 1) * TILE_SIZE, 0, 16, 18)

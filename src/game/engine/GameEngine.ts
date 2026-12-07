@@ -1,11 +1,13 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
+import { AreaTest, generateArea } from '../areas';
 import { PALETTE } from '../palette';
 import type { Playtest } from '../playtest';
 import {
   allocId,
   CANVAS_H,
   CANVAS_W,
+  GeneratedRoom,
   generateRoom,
   getSpawnPosForSlot,
   WORLD_H,
@@ -100,6 +102,8 @@ export class GameEngine implements EngineHost {
   public selectedAscension = 0;
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
+  /** Set by `?area=crypt`: solo runs open in a big area in place of the first floor's rooms. Records aren't saved then. */
+  public areaTest: AreaTest | null = null;
 
   public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
   public room!: RoomState;
@@ -262,7 +266,7 @@ export class GameEngine implements EngineHost {
   }
 
   public saveRecords(wonRun = false): void {
-    if (this.role === 'guest' || this.playtest) return;
+    if (this.role === 'guest' || this.playtest || this.areaTest) return;
     const prev = this.records;
     const winsByWeapon = { ...prev.winsByWeapon };
     let fastest = prev.fastestClearSec;
@@ -371,7 +375,8 @@ export class GameEngine implements EngineHost {
     ];
     this.resetRunState();
     const { floor, roomIndex, roomType } = this.playtest ?? { floor: 1, roomIndex: 0, roomType: 'combat' };
-    this.loadRoom(floor, roomIndex, roomType, false);
+    if (this.areaTest) this.enterRoom(generateArea(this.player.ascensionLevel, this.areaTest.seed), 1, false);
+    else this.loadRoom(floor, roomIndex, roomType, false);
     this.showBanner(`FLOOR ${floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
     this.setMode('playing');
   }
@@ -564,6 +569,10 @@ export class GameEngine implements EngineHost {
       this.players.length,
       isTitlePreview
     );
+    this.enterRoom(generated, floor, isTitlePreview);
+  }
+
+  private enterRoom(generated: GeneratedRoom, floor: number, isTitlePreview: boolean): void {
     this.room = generated.room;
     this.shadowOccluders = extractShadowOccluders(this.room);
     this.props = generated.props;
@@ -596,7 +605,7 @@ export class GameEngine implements EngineHost {
     this.players.forEach((p, idx) => {
       const sp = isTitlePreview
         ? { x: WORLD_W / 2, y: WORLD_H / 2 + 44 }
-        : getSpawnPosForSlot(idx, count);
+        : getSpawnPosForSlot(idx, count, this.room.area?.start);
       p.x = sp.x;
       p.y = sp.y;
       p.lastSafeX = sp.x;
@@ -799,11 +808,11 @@ export class GameEngine implements EngineHost {
 
   private clampCamX(x: number): number {
     const { side } = this.camMargin;
-    return clamp(x, side - CANVAS_W / 2, WORLD_W - side - CANVAS_W / 2);
+    return clamp(x, side - CANVAS_W / 2, this.room.worldW - side - CANVAS_W / 2);
   }
 
   private clampCamY(y: number): number {
-    return clamp(y, 0, WORLD_H - this.camMargin.south - CANVAS_H / 2);
+    return clamp(y, 0, this.room.worldH - this.camMargin.south - CANVAS_H / 2);
   }
 
   private updateCameraSway(dt: number): void {
@@ -919,7 +928,8 @@ export class GameEngine implements EngineHost {
 
   private checkRoomClearAndDoors(dt: number): void {
     this.callNextWave();
-    if (!this.room.cleared && this.enemies.length === 0) {
+    // An area has no waves to beat: the way ahead is open from the start.
+    if (!this.room.area && !this.room.cleared && this.enemies.length === 0) {
       this.room.cleared = true;
       this.room.gateLocked = false;
       this.emitSfx('doorOpen');
