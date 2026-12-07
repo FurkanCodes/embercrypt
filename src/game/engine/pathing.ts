@@ -1,5 +1,6 @@
 import { TILE_SIZE } from '../rooms';
 import type { RoomState } from '../types';
+import { bodyRadius } from './collision';
 import { blocksGroundPath } from './groundDamage';
 
 interface Walker {
@@ -48,17 +49,19 @@ function isSolid(room: RoomState, c: number, r: number, flies: boolean): boolean
   return t === 'wall' || t === 'pillar' || t === 'block' || (!flies && (t === 'chasm' || blocksGroundPath(room, c, r)));
 }
 
-function isClear(room: RoomState, from: Walker, x: number, y: number, flies: boolean): boolean {
+/** Whether a walker could go straight to a point. */
+export function isClear(room: RoomState, from: Walker, x: number, y: number, flies: boolean): boolean {
   const dx = x - from.x;
   const dy = y - from.y;
   const dist = Math.hypot(dx, dy);
-  const reach = from.radius - 1;
+  const reach = bodyRadius(room, from.radius) - 1;
   for (let d = HALF; d < dist; d += HALF) {
     const px = from.x + (dx / dist) * d;
     const py = from.y + (dy / dist) * d;
-    for (let i = 0; i < 4; i++) {
-      const cx = px + (i & 1 ? reach : -reach);
-      const cy = py + (i & 2 ? reach : -reach);
+    // Its corners, and its middle: a big one's corners can straddle a tile.
+    for (let i = 0; i < 5; i++) {
+      const cx = i === 4 ? px : px + (i & 1 ? reach : -reach);
+      const cy = i === 4 ? py : py + (i & 2 ? reach : -reach);
       if (isSolid(room, Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE), flies)) return false;
     }
   }
@@ -116,9 +119,11 @@ export function headToward(room: RoomState, walker: Walker, x: number, y: number
   let goalX = x;
   let goalY = y;
   if (!isClear(room, walker, x, y, flies)) {
-    const steps = getField(room, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), flies, walker.radius > HALF);
+    const tc = Math.floor(x / TILE_SIZE);
+    const tr = Math.floor(y / TILE_SIZE);
     let c = Math.floor(walker.x / TILE_SIZE);
     let r = Math.floor(walker.y / TILE_SIZE);
+    const steps = getField(room, tc, tr, flies, bodyRadius(room, walker.radius) > HALF);
     for (let i = 0; i < LOOK_AHEAD; i++) {
       const here = steps[r * room.cols + c];
       let best = here < 0 ? Infinity : here;

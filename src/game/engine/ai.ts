@@ -5,8 +5,8 @@ import { updateBossEntity } from './bosses';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
-import { shouldWake, wakePack } from './packs';
-import { headToward, resetPaths } from './pathing';
+import { callPacks, roamSpeed, shouldWake, wakePack } from './packs';
+import { headToward, isClear, resetPaths } from './pathing';
 
 /** In a big area, shades ignore torches further off than this. */
 const TORCH_HUNT = 200;
@@ -78,10 +78,18 @@ export function spawnEnemyProjectile(
   });
 }
 
+/** Whether the way is open almost up to the hero. Someone with their back to a wall is fair game. */
+function canCharge(host: EngineHost, e: Enemy, target: Player): boolean {
+  const near = Math.max(0, 1 - 20 / Math.max(1, Math.hypot(target.x - e.x, target.y - e.y)));
+  return isClear(host.room, { x: e.x, y: e.y, radius: 9 }, e.x + (target.x - e.x) * near, e.y + (target.y - e.y) * near, false);
+}
+
 export function updateEnemies(host: EngineHost, dt: number): void {
   resetPaths(host.room);
+  callPacks(host, dt);
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
+    if (!e) continue;
     e.animTime += dt;
     if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
@@ -114,7 +122,12 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     e.vx *= Math.pow(0.002, dt);
     e.vy *= Math.pow(0.002, dt);
 
-    if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
+    const roam = e.roaming ? roamSpeed(host, e) : 0;
+    if (roam > 0) {
+      const flies = e.kind === 'imp' || e.kind === 'shade';
+      const [hx, hy] = headToward(host.room, e, target.x, target.y, flies);
+      moveCircleWithCollisions(host.room, e, (hx * e.speed * roam + e.vx) * dt, (hy * e.speed * roam + e.vy) * dt, false, flies);
+    } else if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const flies = e.kind === 'imp' || e.kind === 'shade';
       let hopBoost = isSlime ? (Math.sin(e.animTime * 7) > 0.2 ? 1.25 : 0.72) : 1;
@@ -236,7 +249,8 @@ export function updateEnemies(host: EngineHost, dt: number): void {
           (hy * e.speed * slowMult + e.vy) * dt,
           false
         );
-        if (e.stateTimer <= 0 && dist < 170) {
+        // No charging at walls: it would never get around them.
+        if (e.stateTimer <= 0 && dist < 170 && canCharge(host, e, target)) {
           e.state = 'windup';
           e.stateTimer = e.telegraphDuration;
           e.chargeDirX = nx;

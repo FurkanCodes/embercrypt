@@ -607,12 +607,14 @@ export function generateRoom(
   const waves: Enemy[][] = [];
   const ascHpScale = 1 + ascensionLevel * 0.22;
   const coopHpScale = 1 + Math.max(0, playerCount - 1) * 0.45;
+  // A lone target takes everyone's fire at once.
+  const coopBossScale = 1 + Math.max(0, playerCount - 1) * 0.8;
   const coopCountScale = 1 + Math.max(0, playerCount - 1) * 0.25;
 
   if (!isTitlePreview) {
     if (isBossRoom) {
-      const baseHp = bossInfo.variant === 'warden' ? 230 : bossInfo.variant === 'shade' ? 290 : 360;
-      const bossHp = Math.round((baseHp + Math.max(0, floor - 3) * 120) * ascHpScale * coopHpScale);
+      const baseHp = bossInfo.variant === 'warden' ? 1150 : bossInfo.variant === 'shade' ? 1650 : 2500;
+      const bossHp = Math.round((baseHp + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale);
       enemies.push({
         id: allocId(),
         kind: 'boss',

@@ -77,9 +77,11 @@ const ENEMY_SHADOW_SCALE = 3.2;
 const SLIME_SHADOW_SCALE = 4.5;
 /** Pack leaders stand taller than the crowd. */
 const ELITE_SCALE = 1.35;
+const SOLDIER_SCALE = 1.16;
 
 function isRunning(e: Enemy): boolean {
   if (e.asleep) return false;
+  if (e.roaming) return true;
   if (e.rushes) return e.stateTimer <= 0;
   if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade')) return true;
   return Math.hypot(e.vx, e.vy) > 6;
@@ -933,7 +935,7 @@ export class ThreeHD2DRenderer {
           : e.kind;
       const rig = this.rigBank.getRig(rigId);
 
-      let pop = e.elite ? ELITE_SCALE : 1;
+      let pop = e.elite ? ELITE_SCALE : e.soldier ? SOLDIER_SCALE : 1;
       if (e.animTime < 0.18) {
         const t = e.animTime / 0.18;
         pop *= t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;

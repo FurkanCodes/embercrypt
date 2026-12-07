@@ -192,11 +192,14 @@ export class HudOverlay3D {
     // 2. Guildrun-style Overhead Health & Heat Bars on Fighters
     if (showHud) {
       for (const e of engine.enemies) {
-        if (e.state === 'spawning' || e.kind === 'boss' || e.minor || e.asleep || !isNearView(engine, e.x, e.y)) continue;
+        if (e.state === 'spawning' || e.kind === 'boss' || e.asleep || !isNearView(engine, e.x, e.y)) continue;
+        // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
+        const small = e.minor || e.soldier;
+        if (small && e.hp >= e.maxHp) continue;
         const lift = (e.kind === 'brute' ? 32 : 24) * (e.elite ? 1.35 : 1);
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
-        const bw = e.kind === 'brute' ? 32 : 24;
-        const bh = 4;
+        const bw = small ? 18 : e.kind === 'brute' ? 32 : 24;
+        const bh = small ? 3 : 4;
         const bx = pos.x - bw / 2;
         const by = pos.y - 4;
         ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
@@ -208,7 +211,7 @@ export class HudOverlay3D {
         ctx.fillRect(bx, by, fill, bh);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.fillRect(bx, by, fill, 1);
-        this.drawOutlinedText(ctx, `${Math.ceil(e.hp)}`, pos.x, by - 4.5, 5.5, '#ffffff', 'center', 'Crimson Pro');
+        if (!small) this.drawOutlinedText(ctx, `${Math.ceil(e.hp)}`, pos.x, by - 4.5, 5.5, '#ffffff', 'center', 'Crimson Pro');
       }
 
       for (const pl of engine.players) {

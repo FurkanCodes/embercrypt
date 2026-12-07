@@ -4,6 +4,7 @@ import { Player, ShrineOption, UpgradeDef } from '../types';
 import { getUpgradeById, rollUpgradeChoices } from '../upgrades';
 import { findNearestLivingPlayer } from './ai';
 import { revivePlayer } from './combat';
+import { TILE_SIZE } from '../rooms';
 import type { EngineHost } from './EngineContext';
 import { clamp, xpForLevel } from './helpers';
 
@@ -255,7 +256,9 @@ export function updatePickups(host: EngineHost, dt: number): void {
     const dy = picker.y - item.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist < picker.stats.magnetRadius || host.room.cleared) {
+    // Nobody can walk to what fell over a drop, so it comes from further away.
+    const overDrop = host.room.tiles[Math.floor(item.y / TILE_SIZE)]?.[Math.floor(item.x / TILE_SIZE)] === 'chasm';
+    if (dist < (overDrop ? Math.max(200, picker.stats.magnetRadius) : picker.stats.magnetRadius) || host.room.cleared) {
       const pullSpeed = host.room.cleared ? 295 : 155;
       if (dist > 0.01) {
         item.vx = (dx / dist) * pullSpeed;

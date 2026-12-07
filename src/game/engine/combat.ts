@@ -101,9 +101,8 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius + prop.radius, p);
   damageSceneryNear(host, p.x, p.y, radius);
 
-  for (let i = host.enemies.length - 1; i >= 0; i--) {
-    const enemy = host.enemies[i];
-    if (enemy.state === 'spawning') continue;
+  for (const enemy of [...host.enemies]) {
+    if (enemy.hp <= 0 || enemy.state === 'spawning') continue;
     if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= radius + enemy.radius) {
       if (p.stats.flareFreeze) {
         enemy.slowTimer = 3.0;
@@ -131,9 +130,8 @@ export function triggerDashNova(host: EngineHost, p: Player): void {
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= novaRadius + prop.radius, p);
   damageSceneryNear(host, p.x, p.y, novaRadius);
 
-  for (let i = host.enemies.length - 1; i >= 0; i--) {
-    const enemy = host.enemies[i];
-    if (enemy.state === 'spawning') continue;
+  for (const enemy of [...host.enemies]) {
+    if (enemy.hp <= 0 || enemy.state === 'spawning') continue;
     const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
     if (dist <= novaRadius + enemy.radius) {
       const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
@@ -151,6 +149,10 @@ const SWEEP_HALF_ANGLE = Math.PI / 3;
 const SWEEP_DAMAGE = 0.6;
 
 function sweepLance(host: EngineHost, p: Player, hitIds: Set<number>, damage: number): void {
+  const tipX = p.x + Math.cos(p.aimAngle) * 20;
+  const tipY = p.y + Math.sin(p.aimAngle) * 20;
+  damageSceneryNear(host, tipX, tipY, 18, 1);
+  destroyProps(host, (prop) => prop.destructible && prop.kind !== 'barrel' && Math.hypot(prop.x - tipX, prop.y - tipY) <= 20, p);
   for (const enemy of [...host.enemies]) {
     if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
     const dx = enemy.x - p.x;
@@ -167,6 +169,8 @@ function sweepLance(host: EngineHost, p: Player, hitIds: Set<number>, damage: nu
 
 function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Player): void {
   host.emitVfx('ember_orb_impact', struck.x, struck.y, 0, 0.8);
+  damageSceneryNear(host, struck.x, struck.y, proj.blast!, 1);
+  destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - struck.x, prop.y - struck.y) <= proj.blast!, owner);
   for (const enemy of [...host.enemies]) {
     if (enemy === struck || enemy.state === 'spawning' || enemy.hp <= 0 || proj.hitIds.has(enemy.id)) continue;
     const dx = enemy.x - struck.x;
@@ -472,9 +476,11 @@ export function damageEnemy(
   isCrit: boolean,
   attacker: Player
 ): void {
+  // One blast can set off another, which may have killed it already.
+  if (enemy.hp <= 0) return;
   const dmg = Math.max(1, Math.round(amount));
   enemy.hp -= dmg;
-  if (enemy.asleep) wakePack(host, enemy);
+  if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
   enemy.flashTimer = 0.08;
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;
   enemy.vx += kbX * kbScale;
@@ -530,7 +536,7 @@ export function onEnemyKilled(
   }
 
   host.emitSfx('enemyKill', enemy);
-  if (!enemy.minor) {
+  if (!enemy.minor && !enemy.soldier) {
     host.hitStopTimer = enemy.kind === 'boss' ? 0.09 : wasCrit ? 0.035 : 0.02;
     host.addShake(enemy.kind === 'boss' ? 0.35 : 0.08, enemy.kind === 'boss' ? 4 : 1.5, enemy);
   }
@@ -540,6 +546,7 @@ export function onEnemyKilled(
     for (let j = host.enemies.length - 1; j >= 0; j--) {
       if (host.enemies[j].isDecoy) {
         host.spawnBurst(host.enemies[j].x, host.enemies[j].y, 10, PALETTE.VIOLET, 70);
+        host.enemies[j].hp = 0;
         host.enemies.splice(j, 1);
       }
     }
@@ -597,7 +604,7 @@ export function onEnemyKilled(
     enemy.kind === 'boss' ? 140 : 95
   );
 
-  if (enemy.kind === 'slime' && !enemy.minor && (enemy.elite || host.room.floor >= 2)) {
+  if (enemy.kind === 'slime' && !enemy.minor && !enemy.soldier && (enemy.elite || host.room.floor >= 2)) {
     for (const offsetX of [-8, 8]) {
       const mini = createEnemy(
         'mini_slime',
@@ -617,18 +624,40 @@ export function onEnemyKilled(
   host.spawnPickup('xp', enemy.x, enemy.y, enemy.xpValue);
   // Coins go to everyone and bigger parties kill more, so each kill drops less.
   const share = hordeTotal(1) / hordeTotal(host.players.length);
-  const goldChance = enemy.minor ? 0.08 * share : enemy.elite ? 0.8 * share : 0.58;
+  const goldChance = enemy.minor ? 0.05 * share : enemy.soldier ? 0.12 * share : enemy.elite ? 0.8 * share : 0.58;
   if (enemy.kind === 'boss' || Math.random() < goldChance) {
     const goldAmt = enemy.kind === 'boss' ? 15 : enemy.minor ? 1 : 1 + Math.floor(Math.random() * 2);
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
-  const heartChance = enemy.minor ? 0.025 : enemy.elite ? 0.3 : 0.12;
+  const heartChance = enemy.minor ? 0.015 : enemy.soldier ? 0.035 : enemy.elite ? 0.3 : 0.12;
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
-    host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor ? 1 : 2);
+    host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }
 
   // Saving is slow, so not for every one of a horde.
-  if (!enemy.minor) host.saveRecords(false);
+  if (!enemy.minor && !enemy.soldier) host.saveRecords(false);
+  if (enemy.elite) burstLeader(host, enemy, killer);
+}
+
+/** A fallen leader blows up and takes its own crowd along. Heroes are safe from it. */
+const LEADER_BLAST = 62;
+
+function burstLeader(host: EngineHost, leader: Enemy, killer: Player): void {
+  const { x, y } = leader;
+  host.emitSfx('barrelExplode', leader);
+  host.emitVfx('barrel_explosion', x, y, 0, 0.9);
+  host.addShake(0.2, 3, leader);
+  host.emitShockwave(x, y, LEADER_BLAST * 1.2, 0.04, 0.34, PALETTE.EMBER_BRIGHT);
+  for (const e of [...host.enemies]) {
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const dist = Math.hypot(dx, dy);
+    if (e.state === 'spawning' || e.hp <= 0 || dist > LEADER_BLAST + e.radius) continue;
+    const push = 190 / Math.max(1, dist);
+    damageEnemy(host, e, 24 + host.room.floor * 10, dx * push, dy * push, false, killer);
+  }
+  destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - x, prop.y - y) <= LEADER_BLAST, killer);
+  damageSceneryNear(host, x, y, LEADER_BLAST);
 }
 
 /** A hit in a crowd buys a moment's peace and some room. */
