@@ -3,6 +3,11 @@ import { CORNERS, CUT } from '../hd2d/areaShape';
 import { Rect, RoomState } from '../types';
 import { clamp } from './helpers';
 
+/** Big areas have gaps one tile wide, and everyone fits through them. */
+export function bodyRadius(room: RoomState, radius: number): number {
+  return room.area ? Math.min(radius, 7) : radius;
+}
+
 export function moveCircleWithCollisions(
   room: RoomState,
   entity: { x: number; y: number; radius: number },
@@ -11,10 +16,13 @@ export function moveCircleWithCollisions(
   allowNorthDoors: boolean,
   allowChasm = false
 ): void {
+  const { radius } = entity;
+  entity.radius = bodyRadius(room, radius);
   entity.x += dx;
   resolveObstacles(room, entity, allowNorthDoors, allowChasm);
   entity.y += dy;
   resolveObstacles(room, entity, allowNorthDoors, allowChasm);
+  entity.radius = radius;
 }
 
 export function resolveObstacles(

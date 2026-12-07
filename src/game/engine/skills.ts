@@ -126,9 +126,8 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
     host.decals.push({ x: bx, y: by, radius: 16, color: PALETTE.OUTLINE, alpha: 0.5 });
     kindleNearbyTorches(host, bx, by, rad + 16);
 
-    for (let i = host.enemies.length - 1; i >= 0; i--) {
-      const e = host.enemies[i];
-      if (e.state === 'spawning') continue;
+    for (const e of [...host.enemies]) {
+      if (e.hp <= 0 || e.state === 'spawning') continue;
       if (Math.hypot(e.x - bx, e.y - by) <= rad + e.radius) {
         const ang = Math.atan2(e.y - by, e.x - bx);
         damageEnemy(host, e, hitDmg, Math.cos(ang) * 200, Math.sin(ang) * 200, true, owner);
@@ -183,9 +182,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - pillar.x, prop.y - pillar.y) <= pillar.radius + prop.radius, owner);
         damageSceneryNear(host, pillar.x, pillar.y, pillar.radius);
 
-        for (let k = host.enemies.length - 1; k >= 0; k--) {
-          const e = host.enemies[k];
-          if (e.state === 'spawning') continue;
+        for (const e of [...host.enemies]) {
+          if (e.hp <= 0 || e.state === 'spawning') continue;
           if (Math.hypot(e.x - pillar.x, e.y - pillar.y) <= pillar.radius + e.radius) {
             const ang = Math.atan2(e.y - pillar.y, e.x - pillar.x);
             damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner);

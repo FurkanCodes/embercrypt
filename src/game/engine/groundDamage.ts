@@ -87,9 +87,8 @@ export function updateGroundDamage(host: EngineHost): void {
     host.spawnBurst(pl.x, pl.y, 10, hazard.particleColor, 75);
   }
 
-  for (let i = host.enemies.length - 1; i >= 0; i--) {
-    const e = host.enemies[i];
-    if (e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
+  for (const e of [...host.enemies]) {
+    if (e.hp <= 0 || e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
     if (e.kind === 'imp' || e.kind === 'shade') continue;
     if (e.kind === 'boss' && e.bossVariant === 'seraph') continue;
     const [col, row] = tileCoordsAt(host.room, e.x, e.y);

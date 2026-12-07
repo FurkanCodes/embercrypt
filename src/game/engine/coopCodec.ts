@@ -55,10 +55,11 @@ export function packMobs(mobs: Enemy[]): Numbers {
   let lastId = 0;
   for (const e of mobs) {
     const waking = e.rushes && e.stateTimer > 0;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0);
+    const hurt = e.hp < e.maxHp;
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt);
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 8 + flags * 64, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
-    if (!e.minor) out.push(Math.ceil(e.hp), e.maxHp);
+    if (hurt || e.elite) out.push(Math.ceil(e.hp), e.maxHp);
     if (e.state !== 'chase') {
       const whole = e.state === 'spawning' ? e.spawnDuration : e.telegraphDuration;
       out.push(Math.round(e.stateTimer * 100), Math.round(whole * 100), Math.round(e.telegraphX), Math.round(e.telegraphY));
@@ -124,10 +125,11 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     e.stateTimer = on(5) ? 1 : 0;
     e.flashTimer = on(6) ? 0.08 : 0;
     e.slowTimer = on(7) ? 1 : 0;
-    if (!e.minor) {
-      e.hp = read.next();
-      e.maxHp = read.next();
-    }
+    e.soldier = on(8);
+    e.roaming = on(9);
+    const told = on(10) || e.elite;
+    e.hp = told ? read.next() : 1;
+    e.maxHp = told ? read.next() : 1;
     if (e.state !== 'chase') {
       e.stateTimer = read.next() / 100;
       e.spawnDuration = e.telegraphDuration = read.next() / 100;

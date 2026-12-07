@@ -3,12 +3,14 @@ import { createEnemy, TILE_SIZE } from './rooms';
 import type { BiomeId, Enemy, EnemyKind, Prop, TileKind } from './types';
 
 /** Monsters in one area, for 1 to 4 players. */
-const TOTALS = [150, 200, 250, 300];
-const PACK_SIZE = 13.5;
+const TOTALS = [220, 280, 340, 400];
+const PACK_SIZE = 16;
 const MIN_PACK = 8;
-const MAX_PACK = 20;
+const MAX_PACK = 24;
 /** From this size on a pack has two leaders. */
 const TWO_LEADERS = 13;
+/** This share of a pack takes a few hits. */
+const SOLDIER_SHARE = 0.32;
 /** How far a pack spreads from its spot, in tiles. */
 const PACK_REACH = 7;
 /** Kept clear around the start, the door and the merchant, in tiles. */
@@ -72,7 +74,11 @@ export function layHordes(
 ): Enemy[] {
   const { weak, leaders } = HORDES[theme];
   const coopHpScale = 1 + (players - 1) * 0.45;
-  const weakHp = 6 + Math.max(0, floor - 3) * 3 + (ascension > 0 ? 1 : 0);
+  // Relics make heroes stronger all run long, so health climbs to keep up.
+  const ascHp = 1 + ascension * 0.15;
+  const weakHp = Math.round((6 + (floor - 1) * 4.5) * ascHp);
+  const soldierHp = Math.round((30 + (floor - 1) * 26) * ascHp * (1 + (players - 1) * 0.15));
+  const leaderHp = 1 + (floor - 1) * 0.3;
 
   const keepClear: [col: number, row: number, tiles: number][] = [];
   for (const { piece, col, row } of plan.placed) {
@@ -123,6 +129,7 @@ export function layHordes(
       taken.add(at(c, r));
       const leads = n < leaderCount;
       const casts = !leads && n < leaderCount + casters;
+      const soldier = !leads && !casts && rnd() < SOLDIER_SHARE;
       const kind = leads ? leaders[(spot.stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
       const pos = { x: c * TILE_SIZE + 8 + (rnd() - 0.5) * 4, y: r * TILE_SIZE + 8 + (rnd() - 0.5) * 4 };
       const enemy = createEnemy(kind, floor, tiles, enemies, pos, ascension, coopHpScale);
@@ -130,15 +137,16 @@ export function layHordes(
       Object.assign(enemy, { state: 'chase', asleep: true, pack: i + 1, facing: rnd() < 0.5 ? 1 : -1 });
       if (leads) {
         enemy.elite = true;
-        enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 1.6 : 2.2));
+        enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp);
         enemy.xpValue = 14 + floor;
         enemy.scoreValue *= 2;
       } else {
-        enemy.minor = true;
+        if (soldier) enemy.soldier = true;
+        else enemy.minor = true;
         enemy.rushes = !casts;
-        enemy.hp = enemy.maxHp = weakHp;
-        enemy.xpValue = casts ? 4 : 2;
-        enemy.scoreValue = casts ? 25 : 12;
+        enemy.hp = enemy.maxHp = soldier ? soldierHp : weakHp;
+        enemy.xpValue = casts || soldier ? 4 : 2;
+        enemy.scoreValue = casts || soldier ? 25 : 12;
         if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36);
       }
       enemies.push(enemy);

@@ -47,9 +47,8 @@ export function updateHazards(host: EngineHost, dt: number): void {
       }
     }
 
-    for (let i = host.enemies.length - 1; i >= 0; i--) {
-      const e = host.enemies[i];
-      if (e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
+    for (const e of [...host.enemies]) {
+      if (e.hp <= 0 || e.state === 'spawning' || e.asleep || e.hazardCooldown > 0) continue;
       if (e.kind === 'imp' || e.kind === 'shade') continue;
       if (Math.hypot(e.x - h.x, e.y - h.y) < e.radius + 7) {
         e.hazardCooldown = 0.6;
@@ -172,9 +171,8 @@ export function detonateBarrel(host: EngineHost, barrel: Prop, attacker: Player)
 
   kindleNearbyTorches(host, barrel.x, barrel.y, blastRadius + 16);
 
-  for (let i = host.enemies.length - 1; i >= 0; i--) {
-    const e = host.enemies[i];
-    if (e.state === 'spawning') continue;
+  for (const e of [...host.enemies]) {
+    if (e.hp <= 0 || e.state === 'spawning') continue;
     if (Math.hypot(e.x - barrel.x, e.y - barrel.y) <= blastRadius + e.radius) {
       const ang = Math.atan2(e.y - barrel.y, e.x - barrel.x);
       damageEnemy(host, e, dmg, Math.cos(ang) * 210, Math.sin(ang) * 210, true, attacker);

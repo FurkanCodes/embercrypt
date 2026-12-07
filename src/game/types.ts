@@ -256,6 +256,10 @@ export interface Enemy {
   pack?: number;
   /** One of a horde's many: dies in a hit or two, with little fuss. */
   minor?: boolean;
+  /** A step up from those: takes a few hits. */
+  soldier?: boolean;
+  /** Walking in from afar; fights once it gets close. */
+  roaming?: boolean;
   /** Leads a pack. */
   elite?: boolean;
   /** Runs at heroes instead of doing what its kind does. */
