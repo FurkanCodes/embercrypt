@@ -102,7 +102,7 @@ export class GameEngine implements EngineHost {
   public selectedAscension = 0;
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
-  /** Builds the same solo Crypt every run, for testing. Such runs aren't recorded. */
+  /** Builds the same areas every solo run, for testing. Such runs aren't recorded. */
   public areaSeed: number | undefined;
 
   public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
@@ -374,9 +374,8 @@ export class GameEngine implements EngineHost {
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
     ];
     this.resetRunState();
-    // Solo runs explore one big Crypt; co-op still plays it room by room.
-    if (this.playtest) this.loadRoom(this.playtest.floor, this.playtest.roomIndex, this.playtest.roomType, false);
-    else this.enterRoom(generateArea(this.player.ascensionLevel, this.areaSeed), 1, false);
+    const { floor, roomIndex, roomType } = this.playtest ?? { floor: 1, roomIndex: 0, roomType: 'combat' };
+    this.loadRoom(floor, roomIndex, roomType, false);
     this.showBanner(`FLOOR ${this.room.floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
     this.setMode('playing');
   }
@@ -560,6 +559,11 @@ export class GameEngine implements EngineHost {
     isTitlePreview: boolean
   ): void {
     const lead = this.players[0];
+    // Solo floors are one big area and then the boss; co-op still plays them room by room.
+    if (this.role === 'solo' && roomIndex === 0 && !isTitlePreview && !this.playtest) {
+      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.areaSeed), floor, false);
+      return;
+    }
     const generated = generateRoom(
       floor,
       roomIndex,
@@ -883,7 +887,7 @@ export class GameEngine implements EngineHost {
     this.saveRecords(false);
     if (!this.room.isBossRoom && nextType === 'combat') {
       this.showBanner(
-        `FLOOR ${nextFloor} · ${this.room.biomeName.toUpperCase()} (${nextIndex + 1}/4)`,
+        `FLOOR ${nextFloor} · ${this.room.biomeName.toUpperCase()}${this.room.area ? '' : ` (${nextIndex + 1}/4)`}`,
         1.6
       );
     }
@@ -977,7 +981,7 @@ export class GameEngine implements EngineHost {
       this.room.doors.forEach((door, idx) => {
         const g = door.rect;
         const inDoor = living.filter(
-          (pl) => pl.x >= g.x + 2 && pl.x <= g.x + g.w - 2 && pl.y <= g.y + g.h + 7
+          (pl) => pl.x >= g.x + 2 && pl.x <= g.x + g.w - 2 && pl.y >= g.y && pl.y <= g.y + g.h + 7
         );
         this.doorVoteCounts[idx] = inDoor.length;
         if (inDoor.length > 0) {

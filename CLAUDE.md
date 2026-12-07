@@ -5,7 +5,8 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 ## Commands
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
-- `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas can be reached. Run it after changing area pieces or the joiner.
+- `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas per theme can be reached. Run it after changing area pieces or the joiner.
+- `node scripts/area-pieces/build.mjs [theme or piece name]`: writes `areaPieces.json` from the drawings beside it and reports anything cut off or that doesn't fit. Never edit the JSON by hand.
 - A push to `main` deploys to https://furkancodes.github.io/embercrypt/. Push only when the owner says so.
 - If `rooms.json` changes don't show up, restart the dev server.
 
@@ -25,7 +26,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
 | Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
 | Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
-| Big areas (solo Crypt; `?seed=7` fixes the layout) | `areas.ts` (joins pieces), `data/cryptPieces.json`, `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
+| Big areas (every solo floor; `?seed=7` fixes the layouts) | `areas.ts` (joins pieces), `scripts/area-pieces/` (draws `data/areaPieces.json`), `engine/packs.ts` (sleeping packs), `hd2d/areaShape.ts`, `areaGround.ts`, `areaMap.ts` |
 | Level Designer | `src/studio/level/` |
 | Prop Viewer | `src/studio/props/` (`propViewer.ts` and `propKit.ts` stay game-free) |
 

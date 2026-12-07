@@ -274,7 +274,7 @@ export class HudOverlay3D {
       const hdrX = (this.viewW - hdrW) / 2;
       const hdrY = 4;
       drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
-      const hdrText = `${roomTag}${p.gold}G   ·   ${engine.room.area ? 'CRYPT DEPTHS' : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`}   ·   ${p.score} PTS   ·   ${timeStr}`;
+      const hdrText = `${roomTag}${p.gold}G   ·   ${engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`}   ·   ${p.score} PTS   ·   ${timeStr}`;
       this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip

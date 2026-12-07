@@ -516,6 +516,7 @@ export type SceneryKind =
   | 'pyre_brazier'
   | 'obelisk'
   | 'fire_altar'
+  | 'strongbox'
   | 'obsidian_spire'
   | 'iron_cage'
   | 'chain_post'

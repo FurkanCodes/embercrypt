@@ -354,7 +354,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
       const chainCount = Math.max(...host.players.map((pl) => pl.stats.chainTargets));
       for (let k = host.enemies.length - 1; k >= 0; k--) {
         const enemy = host.enemies[k];
-        if (enemy.state === 'spawning' || proj.hitIds.has(enemy.id)) continue;
+        if (!enemy || enemy.state === 'spawning' || proj.hitIds.has(enemy.id)) continue;
         if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < enemy.radius + proj.radius) {
           proj.hitIds.add(enemy.id);
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));

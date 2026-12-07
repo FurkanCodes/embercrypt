@@ -214,6 +214,16 @@ const SCENERY_ART: SceneryDrawings = {
       p.rect(cx - 3, 17, 6, 4, BRASS[2]).rect(cx - 2, 13, 4, 4, FLAME[0]).rect(cx - 1, 12, 2, 3, FLAME[2]);
     }
   }],
+  strongbox: [56, 34, (p) => {
+    // Iron-bound lid over a plated chest, held shut by a brass lock.
+    p.rect(2, 2, 52, 11, F_IRON[2]).rect(2, 2, 52, 2, F_IRON[4]).rect(2, 11, 52, 2, F_IRON[0]);
+    p.rect(4, 13, 48, 20, WOOD[2]).rect(4, 13, 48, 2, WOOD[0]).rect(4, 22, 48, 1, WOOD[0]).rect(4, 23, 48, 1, WOOD[3]).rect(4, 31, 48, 2, WOOD[0]);
+    for (const x of [6, 18, 33, 45]) {
+      p.rect(x, 2, 5, 31, BRASS[1]).rect(x, 2, 1, 31, BRASS[3]).rect(x + 4, 2, 1, 31, BRASS[0]);
+      for (const y of [5, 16, 28]) p.rect(x + 2, y, 1, 1, BRASS[3]);
+    }
+    p.rect(24, 9, 8, 11, BRASS[2]).rect(24, 9, 8, 1, BRASS[3]).rect(24, 9, 1, 11, BRASS[3]).rect(27, 13, 2, 4, DARK);
+  }],
   obsidian_spire: [38, 60, (p) => {
     const drawShard = (cx: number, base: number, h: number, w: number, lean: number) => {
       for (let i = 0; i < h; i++) {
@@ -505,6 +515,13 @@ const SOLIDS: SolidDrawings = {
     { ...obsidian(64, 31, 24, 410), front: cut(SCENERY_ART.forge!, 6, 21) },
     { ...obsidian(48, 3, 20, 412), lift: 31, back: 2, front: cut(SCENERY_ART.forge!, 14, 13) },
     { ...obsidian(40, 12, 14, 414), lift: 34, back: 6, front: cut(SCENERY_ART.forge!, 18, 2) },
+  ],
+  strongbox: [
+    { w: 48, h: 20, d: 24, front: cut(SCENERY_ART.strongbox!, 4, 13), side: boxFace(430, WOOD, 1), top: () => {} },
+    { w: 52, h: 11, d: 28, lift: 20, front: cut(SCENERY_ART.strongbox!, 2, 2), side: boxFace(432, F_IRON), top: (p) => {
+      boxTop(433, F_IRON, 3)(p);
+      for (const x of [4, 16, 31, 43]) p.rect(x, 0, 5, p.h, BRASS[2]).rect(x, 0, 1, p.h, BRASS[3]);
+    } },
   ],
   fire_altar: [
     { ...obsidian(56, 8, 28, 420), front: cut(SCENERY_ART.fire_altar!, 4, 42) },

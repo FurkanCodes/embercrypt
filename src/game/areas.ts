@@ -1,15 +1,16 @@
 import type { CraftedProp } from './craftedRooms';
 import { FLOOR_CHARS } from './craftedRooms';
-import rawPieces from './data/cryptPieces.json';
+import rawPieces from './data/areaPieces.json';
 import { BIOMES, PALETTE } from './palette';
-import { allocId, CHAR_TILE_MAP, createEnemy, GeneratedRoom, TILE_SIZE } from './rooms';
+import { allocId, CHAR_TILE_MAP, createEnemy, GeneratedRoom, getBiomeForFloor, TILE_SIZE } from './rooms';
 import { placeScenery, SCENERY, SceneryPlacement } from './scenery';
-import type { AreaInfo, Enemy, EnemyKind, FloorHazard, Prop, RoomState, TileKind } from './types';
+import type { AreaInfo, BiomeId, Enemy, EnemyKind, FloorHazard, Prop, RoomState, TileKind } from './types';
 
 type Side = 'n' | 's' | 'e' | 'w';
 
 /** A hand-made part of an area. `~` is the drop all around it. */
 interface AreaPiece {
+  theme: BiomeId;
   name: string;
   /** Side pieces are dead ends with a reward. */
   role: 'start' | 'path' | 'side' | 'gate';
@@ -24,6 +25,7 @@ interface AreaPiece {
   /** Left tile of the boss door. */
   door?: [col: number, row: number];
   merchant?: [col: number, row: number];
+  /** A tomb is a piece of scenery to smash open; it also stands in the piece's scenery. */
   reward?: [kind: 'tomb' | 'shrine', col: number, row: number];
 }
 
@@ -97,6 +99,13 @@ function mirror(piece: AreaPiece): AreaPiece {
   return flipped;
 }
 
+/** How many tiles across a reward is. */
+function rewardWidth(piece: AreaPiece): number {
+  const [, col, row] = piece.reward!;
+  const tomb = piece.scenery.find(([kind, c, r]) => c === col && r === row && kind !== 'moonbeam');
+  return tomb ? SCENERY[tomb[0]].tiles : 1;
+}
+
 function buildMirror(piece: AreaPiece): AreaPiece {
   const last = piece.rows[0].length - 1;
   return {
@@ -109,7 +118,7 @@ function buildMirror(piece: AreaPiece): AreaPiece {
     start: piece.start && [last - piece.start[0], piece.start[1]],
     door: piece.door && [last - 1 - piece.door[0], piece.door[1]],
     merchant: piece.merchant && [last - piece.merchant[0], piece.merchant[1]],
-    reward: piece.reward && [piece.reward[0], last + 1 - piece.reward[1] - (piece.reward[0] === 'tomb' ? 2 : 1), piece.reward[2]],
+    reward: piece.reward && [piece.reward[0], last + 1 - piece.reward[1] - rewardWidth(piece), piece.reward[2]],
   };
 }
 
@@ -217,8 +226,8 @@ function attach(sheet: Sheet, placed: Placed[], from: number, next: AreaPiece, l
   return false;
 }
 
-function tryPlan(seed: number, rnd: () => number): AreaPlan | null {
-  const pick = (role: AreaPiece['role']) => shuffle(PIECES.filter((p) => p.role === role), rnd);
+function tryPlan(seed: number, theme: BiomeId, rnd: () => number): AreaPlan | null {
+  const pick = (role: AreaPiece['role']) => shuffle(PIECES.filter((p) => p.theme === theme && p.role === role), rnd);
   const paths = pick('path');
   const middle = paths.slice(0, rnd() < 0.45 ? paths.length : paths.length - 1);
   // Seven pieces at most: a longer way there has only one side path.
@@ -268,7 +277,8 @@ function placeAll(plan: AreaPlan): { tiles: TileKind[][]; scenery: RoomState['sc
 /** Everything a run needs to get to, in tiles: every pack and reward, and the door. */
 export function findUnreachable(plan: AreaPlan): string[] {
   const { tiles } = placeAll(plan);
-  const open = (c: number, r: number) => tiles[r]?.[c] === 'floor' || tiles[r]?.[c] === 'bridge' || tiles[r]?.[c] === 'spike';
+  // Lava burns, so no way may need it.
+  const open = (c: number, r: number) => plan.map[r]?.[c] !== 'l' && (tiles[r]?.[c] === 'floor' || tiles[r]?.[c] === 'bridge' || tiles[r]?.[c] === 'spike');
   const { piece: start, col, row } = plan.placed[0];
   const queue: Tile[] = [[col + start.start![0], row + start.start![1]]];
   const seen = new Set(queue.map(String));
@@ -295,15 +305,15 @@ export function findUnreachable(plan: AreaPlan): string[] {
 }
 
 /** Joins pieces into an area where everything can be reached. */
-export function planArea(seed: number): AreaPlan {
+export function planArea(seed: number, theme: BiomeId = 'crypt'): AreaPlan {
   const rnd = seededRandom(seed);
   for (let attempt = 0; attempt < 500; attempt++) {
-    const plan = tryPlan(seed, rnd);
+    const plan = tryPlan(seed, theme, rnd);
     if (!plan) continue;
     const floor = plan.map.join('').split('').filter((ch) => WALKED.test(ch)).length;
     if (floor >= MIN_FLOOR && findUnreachable(plan).length === 0) return plan;
   }
-  throw new Error(`No area fits seed ${seed}`);
+  throw new Error(`No ${theme} area fits seed ${seed}`);
 }
 
 /** Enemies get nastier along the way. */
@@ -315,15 +325,26 @@ const KINDS_BY_STAGE: EnemyKind[][] = [
   ['skeleton', 'imp', 'brute', 'slime'],
   ['brute', 'skeleton', 'imp'],
 ];
+/** From the second floor on. */
+const DEEP_KINDS_BY_STAGE: EnemyKind[][] = [
+  ['slime', 'skeleton', 'imp'],
+  ['skeleton', 'slime', 'shade'],
+  ['imp', 'skeleton', 'brute', 'slime'],
+  ['shade', 'skeleton', 'brute', 'imp'],
+  ['brute', 'imp', 'shade', 'skeleton'],
+];
 const GUARDS: EnemyKind[] = ['skeleton', 'brute', 'skeleton', 'imp'];
+
+const AREA_NAMES: Record<BiomeId, string> = { crypt: 'Crypt Depths', catacombs: 'Drowned Depths', sanctum: 'Burning Depths' };
 
 const PACK_SPOTS: Tile[] = [[0, 0], [2, 1], [-2, 1], [1, -2], [-1, 2], [3, -1], [-3, -1], [0, 3], [2, 3], [-2, -2]];
 
-function layPacks(plan: AreaPlan, tiles: TileKind[][], props: Prop[], ascension: number): Enemy[] {
+function layPacks(plan: AreaPlan, tiles: TileKind[][], props: Prop[], floor: number, ascension: number): Enemy[] {
+  const byStage = floor > 1 ? DEEP_KINDS_BY_STAGE : KINDS_BY_STAGE;
   const enemies: Enemy[] = [];
   let pack = 0;
   plan.placed.forEach(({ piece, col, row }, stage) => {
-    const kinds = piece.role === 'side' ? GUARDS : KINDS_BY_STAGE[Math.min(stage, KINDS_BY_STAGE.length - 1)];
+    const kinds = piece.role === 'side' ? GUARDS : byStage[Math.min(stage, byStage.length - 1)];
     for (const [c, r, count] of piece.packs) {
       pack++;
       let left = count;
@@ -331,9 +352,9 @@ function layPacks(plan: AreaPlan, tiles: TileKind[][], props: Prop[], ascension:
         if (left === 0) break;
         const x = (col + c + dc) * TILE_SIZE + 8;
         const y = (row + r + dr) * TILE_SIZE + 8;
-        if (tiles[row + r + dr]?.[col + c + dc] !== 'floor') continue;
+        if (tiles[row + r + dr]?.[col + c + dc] !== 'floor' || plan.map[row + r + dr][col + c + dc] === 'l') continue;
         if (props.some((p) => Math.hypot(p.x - x, p.y - y) < 14)) continue;
-        const enemy = createEnemy(kinds[(pack + left) % kinds.length], 1, tiles, enemies, { x, y }, ascension);
+        const enemy = createEnemy(kinds[(pack + left) % kinds.length], floor, tiles, enemies, { x, y }, ascension);
         if (!enemy) continue;
         left--;
         enemies.push({ ...enemy, state: 'chase', asleep: true, pack, facing: (pack + left) % 2 ? 1 : -1 });
@@ -356,9 +377,10 @@ function makeProp(kind: Prop['kind'], col: number, row: number): Prop {
   };
 }
 
-/** A whole floor's worth of Crypt to explore, ending at the boss door. */
-export function generateArea(ascension: number, seed = Math.floor(Math.random() * 1e6)): GeneratedRoom {
-  const plan = planArea(seed);
+/** A whole floor to explore in one go, ending at the boss door. */
+export function generateArea(floor: number, ascension: number, seed = Math.floor(Math.random() * 1e6)): GeneratedRoom {
+  const biome = getBiomeForFloor(floor);
+  const plan = planArea(seed, biome);
   const rnd = seededRandom(seed + 1);
   const { tiles, scenery } = placeAll(plan);
   const floorVariants = plan.map.map((row) =>
@@ -372,6 +394,7 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
   tiles.forEach((row, r) =>
     row.forEach((t, c) => {
       if (t !== 'spike') return;
+      row[c] = 'floor';
       hazards.push({ id: allocId(), col: c, row: r, x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8, kind: 'spike', state: 'idle', timer: 1.2 + (hazards.length % 3) * 0.75 });
     })
   );
@@ -394,8 +417,7 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
     if (piece.merchant) props.push(makeProp('merchant', col + piece.merchant[0], row + piece.merchant[1]));
     if (piece.reward) {
       const [kind, c, r] = piece.reward;
-      const wide = kind === 'tomb' ? 2 : 1;
-      const x = (col + c + wide / 2) * TILE_SIZE;
+      const x = (col + c + rewardWidth(piece) / 2) * TILE_SIZE;
       rewards.push({ kind, x, y: (row + r) * TILE_SIZE + 8 });
       if (kind === 'shrine') props.push({ ...makeProp('shrine', col + c, row + r), used: false });
       const tomb = scenery.find((s) => s.x === x && Math.floor(s.y / TILE_SIZE) === row + r);
@@ -410,14 +432,14 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
     rewards,
   };
   const room: RoomState = {
-    floor: 1,
+    floor,
     // The boss comes next, as it does after a floor's third room.
     roomIndex: 2,
-    biome: 'crypt',
-    biomeName: BIOMES.crypt.name,
+    biome,
+    biomeName: BIOMES[biome].name,
     roomType: 'combat',
     isBossRoom: false,
-    templateName: 'Crypt Depths',
+    templateName: AREA_NAMES[biome],
     cols: plan.cols,
     rows: plan.rows,
     tileSize: TILE_SIZE,
@@ -439,10 +461,10 @@ export function generateArea(ascension: number, seed = Math.floor(Math.random() 
     cursedRewardPending: false,
     area,
   };
-  return { room, props, enemies: layPacks(plan, tiles, props, ascension) };
+  return { room, props, enemies: layPacks(plan, tiles, props, floor, ascension) };
 }
 
-/** `?seed=7` in the address makes every solo run build the same Crypt. */
+/** `?seed=7` in the address makes every solo run build the same areas. */
 export function readAreaSeed(): number | undefined {
   const seed = new URLSearchParams(location.search).get('seed');
   return seed && Number.isFinite(Number(seed)) ? Number(seed) : undefined;
