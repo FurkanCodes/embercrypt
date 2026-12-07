@@ -383,7 +383,8 @@ export class ThreeHD2DRenderer {
     const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000));
     this.lastRenderTime = now;
     engine.camMargin = this.camMargin;
-    if (this.governor.sample(frameMs)) this.applySceneResolution();
+    // Menus run at 30 fps on purpose, which says nothing about the GPU.
+    if (engine.mode === 'playing' && this.governor.sample(frameMs)) this.applySceneResolution();
 
     if (this.cachedRoomVersion !== engine.roomVersion) {
       perf.begin('bake');

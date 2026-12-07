@@ -3,7 +3,12 @@ export interface GameSettings {
   performanceBoost: boolean;
   /** Vertical camera field of view, in degrees. */
   fov: number;
+  /** Most frames drawn per second; 0 is unlimited. */
+  frameLimit: number;
 }
+
+export const FRAME_LIMITS = [60, 120, 0];
+const FRAME_LIMIT_DEFAULT = 120;
 
 export const FOV_MIN = 34;
 export const FOV_MAX = 50;
@@ -16,12 +21,20 @@ function normalizeFov(value: unknown): number {
   return Math.round(Math.min(FOV_MAX, Math.max(FOV_MIN, value)));
 }
 
+function normalizeFrameLimit(value: unknown): number {
+  return FRAME_LIMITS.find((limit) => limit === value) ?? FRAME_LIMIT_DEFAULT;
+}
+
 function loadSettings(): GameSettings {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}') as Partial<GameSettings>;
-    return { performanceBoost: parsed.performanceBoost === true, fov: normalizeFov(parsed.fov) };
+    return {
+      performanceBoost: parsed.performanceBoost === true,
+      fov: normalizeFov(parsed.fov),
+      frameLimit: normalizeFrameLimit(parsed.frameLimit),
+    };
   } catch {
-    return { performanceBoost: false, fov: FOV_DEFAULT };
+    return { performanceBoost: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
   }
 }
 
@@ -33,7 +46,7 @@ export function getSettings(): Readonly<GameSettings> {
 
 export function updateSettings(patch: Partial<GameSettings>): void {
   const next = { ...current, ...patch };
-  current = { ...next, fov: normalizeFov(next.fov) };
+  current = { ...next, fov: normalizeFov(next.fov), frameLimit: normalizeFrameLimit(next.frameLimit) };
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(current));
   } catch {

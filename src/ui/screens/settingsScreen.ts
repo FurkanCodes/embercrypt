@@ -1,4 +1,12 @@
-import { FOV_DEFAULT, FOV_MAX, FOV_MIN, GameSettings, getSettings, updateSettings } from '../../game/settings';
+import {
+  FOV_DEFAULT,
+  FOV_MAX,
+  FOV_MIN,
+  FRAME_LIMITS,
+  GameSettings,
+  getSettings,
+  updateSettings,
+} from '../../game/settings';
 import { createEmberPanel } from '../components';
 import { appendSectionHeader, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
 
@@ -52,6 +60,15 @@ export function renderSettingsScreen(
     syncBoost();
   });
 
+  const frameLimit = document.createElement('select');
+  frameLimit.id = 'setting-frame-limit';
+  frameLimit.className = 'setting-select';
+  frameLimit.setAttribute('aria-describedby', 'setting-frame-limit-desc');
+  for (const fps of FRAME_LIMITS) frameLimit.append(new Option(fps > 0 ? `${fps} FPS` : 'Unlimited', String(fps)));
+  frameLimit.value = String(getSettings().frameLimit);
+  wireMenuSound(sound, frameLimit);
+  frameLimit.addEventListener('change', () => apply({ frameLimit: Number(frameLimit.value) }));
+
   const fovControl = document.createElement('div');
   fovControl.className = 'setting-slider';
   const fov = document.createElement('input');
@@ -84,6 +101,12 @@ export function renderSettingsScreen(
       'Performance Boost',
       'Smoother play with lower resolution, no shadows or bloom, and fewer lights.',
       boost
+    ),
+    createSettingRow(
+      frameLimit.id,
+      'Frame Limit',
+      'Lower keeps your computer cooler and quieter. Higher looks smoother on a fast monitor.',
+      frameLimit
     ),
     createSettingRow(
       fov.id,
