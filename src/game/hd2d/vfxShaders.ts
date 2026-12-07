@@ -563,34 +563,90 @@ export function createGroundScorchMaterial(): THREE.ShaderMaterial {
       uColorOuter: { value: new THREE.Color('#ff551a') },
       uColorCore: { value: new THREE.Color('#ffd166') },
     },
-    vertexShader: COMMON_VERT,
+    vertexShader: /* glsl */ `
+      varying vec2 vGround;
+      varying vec2 vCentre;
+      varying float vRadius;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vGround = world.xz;
+        vCentre = modelMatrix[3].xz;
+        vRadius = length(modelMatrix[0].xyz) * 0.5;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      uniform float uTime;
+      varying vec2 vGround;
+      varying vec2 vCentre;
+      varying float vRadius;
       uniform float uProgress;
       uniform float uAlpha;
       uniform vec3 uColorOuter;
       uniform vec3 uColorCore;
       ${PIXEL_VFX_GLSL}
+      // As big as the fire's pixels at any blast size, and longer away from the camera so they look square.
+      const vec2 PX = vec2(0.8, 1.1);
+
+      // How far a point is from the nearest edge between stones.
+      float splitAt(vec2 p) {
+        vec2 cell = floor(p);
+        float near = 9.0;
+        float next = 9.0;
+        for (int y = -1; y <= 1; y++) {
+          for (int x = -1; x <= 1; x++) {
+            vec2 c = cell + vec2(float(x), float(y));
+            float d = distance(p, c + 0.15 + 0.7 * vec2(hash21(c), hash21(c + 37.0)));
+            if (d < near) { next = near; near = d; } else next = min(next, d);
+          }
+        }
+        return next - near;
+      }
 
       void main() {
-        float px = 48.0;
-        vec2 pxCoord = floor(vUv * px);
-        float fade = clamp(uAlpha * (1.0 - smoothstep(0.68, 1.05, uProgress)), 0.0, 1.0);
-        if (fade < bayer4(pxCoord)) discard;
-        vec2 suv = snapUv(vUv, px);
-        vec2 p = suv * 2.0 - 1.0;
-        float r = length(p);
-        // fbm stays within 0..0.97, so nothing past this radius can pass the crater test.
-        if (r > 1.04) discard;
-        float n = fbm(p * 4.0);
-        float crater = step(r + (n - 0.5) * 0.34, 0.86);
-        if (crater < 0.5) discard;
+        vec2 at = (floor(vGround / PX) + 0.5) * PX - vCentre;
+        float dist = length(at);
+        float r = dist / vRadius;
+        if (r > 1.0) discard;
+        // Every burn is torn differently, but doesn't change as it spreads.
+        vec2 seed = floor(vCentre * 0.37);
+        float rough = fbm(at * 0.07 + seed);
+        float fine = valueNoise(at * 0.35 + seed);
+        float rim = 0.95 - (rough - 0.3) * 0.5 - fine * 0.1 - r;
+        // It wears away in patches, from the rim inwards.
+        float worn = smoothstep(0.6, 1.0, uProgress);
+        rim = min(rim, 1.25 - worn * 1.5 - rough * 0.55 * step(0.001, worn) - r * 0.45);
+        if (rim < 0.0) discard;
 
-        float crack = step(abs(n - 0.52), 0.085) * step(r, 0.82);
-        float hot = step(abs(n - 0.52), 0.032) * step(r, 0.62);
-        vec3 col = hot > 0.5 ? uColorCore : crack > 0.5 ? uColorOuter : vec3(0.055, 0.035, 0.075);
-        gl_FragColor = vec4(col, crack > 0.5 ? 1.0 : 0.78);
+        // Long cracks run out from the middle, with short ones between the stones beside them.
+        float turn = atan(at.y, at.x) + (valueNoise(vec2(dist * 0.11, 3.0) + seed) - 0.5) * 0.9;
+        float ray = turn * 7.0 / 6.2832;
+        float id = mod(floor(ray + 0.5), 7.0) + seed.x;
+        float reach = 0.55 + 0.4 * hash21(vec2(id, 5.0));
+        float off = abs(ray - floor(ray + 0.5) + (hash21(vec2(id, 9.0)) - 0.5) * 0.35) * 6.2832 / 7.0 * dist;
+        float crack = max(0.0, 1.0 - r / reach) * 1.5 + 0.45 - off;
+        if (r > reach) crack = -1.0;
+        float small = 0.15 - r * 0.17 - splitAt(at * 0.11 + seed + (fine - 0.5) * 0.25);
+        bool split = crack > 0.0 || small > 0.0;
+
+        // The rim cools first, the middle last.
+        float heat = 1.2 - uProgress * 1.3 - r * 0.5 + (fine - 0.5) * 0.25;
+        if (crack < 0.0) heat -= 0.25;
+        vec3 soot = rim < 0.09 ? vec3(0.03, 0.018, 0.036) : r > 0.5 + rough * 0.3 ? vec3(0.026, 0.016, 0.032) : vec3(0.012, 0.008, 0.017);
+        float cover = rim < 0.09 ? 0.6 : 0.88;
+        vec3 col = soot;
+        if (split) {
+          cover = 1.0;
+          col = heat > 0.8 && crack > 0.5 ? mix(uColorCore, vec3(1.0), 0.45)
+            : heat > 0.6 && crack > 0.0 ? uColorCore
+            : heat > 0.32 ? uColorOuter
+            : heat > 0.08 ? uColorOuter * vec3(0.4, 0.28, 0.4)
+            : vec3(0.008, 0.005, 0.012);
+        } else if (rim < 0.035 && heat > 0.12 && fine > 0.45) {
+          // Embers still eating at the edge.
+          cover = 1.0;
+          col = uColorOuter * (heat > 0.35 ? 1.0 : 0.45);
+        }
+        gl_FragColor = vec4(col, cover * min(1.0, uAlpha + 0.2));
       }
     `,
     transparent: true,
