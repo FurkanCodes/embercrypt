@@ -1,6 +1,6 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
-import { AreaTest, generateArea } from '../areas';
+import { generateArea } from '../areas';
 import { PALETTE } from '../palette';
 import type { Playtest } from '../playtest';
 import {
@@ -102,8 +102,8 @@ export class GameEngine implements EngineHost {
   public selectedAscension = 0;
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
-  /** Set by `?area=crypt`: solo runs open in a big area in place of the first floor's rooms. Records aren't saved then. */
-  public areaTest: AreaTest | null = null;
+  /** Builds the same solo Crypt every run, for testing. Such runs aren't recorded. */
+  public areaSeed: number | undefined;
 
   public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
   public room!: RoomState;
@@ -266,7 +266,7 @@ export class GameEngine implements EngineHost {
   }
 
   public saveRecords(wonRun = false): void {
-    if (this.role === 'guest' || this.playtest || this.areaTest) return;
+    if (this.role === 'guest' || this.playtest || this.areaSeed !== undefined) return;
     const prev = this.records;
     const winsByWeapon = { ...prev.winsByWeapon };
     let fastest = prev.fastestClearSec;
@@ -374,10 +374,10 @@ export class GameEngine implements EngineHost {
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
     ];
     this.resetRunState();
-    const { floor, roomIndex, roomType } = this.playtest ?? { floor: 1, roomIndex: 0, roomType: 'combat' };
-    if (this.areaTest) this.enterRoom(generateArea(this.player.ascensionLevel, this.areaTest.seed), 1, false);
-    else this.loadRoom(floor, roomIndex, roomType, false);
-    this.showBanner(`FLOOR ${floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
+    // Solo runs explore one big Crypt; co-op still plays it room by room.
+    if (this.playtest) this.loadRoom(this.playtest.floor, this.playtest.roomIndex, this.playtest.roomType, false);
+    else this.enterRoom(generateArea(this.player.ascensionLevel, this.areaSeed), 1, false);
+    this.showBanner(`FLOOR ${this.room.floor} · ${this.room.biomeName.toUpperCase()}`, 2.0);
     this.setMode('playing');
   }
 
@@ -628,7 +628,7 @@ export class GameEngine implements EngineHost {
       p.localModal = 'none';
       p.shrineUsed = false;
       p.merchantItems =
-        this.room.roomType === 'merchant' ? rollMerchantInventory(p, floor) : [];
+        this.props.some((prop) => prop.kind === 'merchant') ? rollMerchantInventory(p, floor) : [];
       if (p.downed) {
         p.downed = false;
         p.reviveProgress = 0;
