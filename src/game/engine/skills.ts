@@ -8,7 +8,76 @@ import { damageEnemy } from './combat';
 import { castEmberOrbs, updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
 import { destroyProp, kindleNearbyTorches } from './hazards';
+import { getHeroSkill, registerHeroSkill } from './skillRegistry';
 import { clamp } from './helpers';
+
+registerHeroSkill('wand', ({ host, player: p, empowered }) => {
+  if (p.tideCharge >= TIDE_EVERY - 1) {
+    p.tideCharge = 0;
+    castCinderTide(host, p, empowered);
+    return;
+  }
+  p.tideCharge += 1;
+  const dx = p.input.mouseX - p.x;
+  const dy = p.input.mouseY - p.y;
+  const dist = Math.hypot(dx, dy);
+  const maxDist = 195;
+  const factor = dist > maxDist && dist > 0.01 ? maxDist / dist : 1;
+  const tx = clamp(p.x + dx * factor, 28, WORLD_W - 28);
+  const ty = clamp(p.y + dy * factor, 28, WORLD_H - 28);
+
+  host.pyrePillars.push({
+    id: allocId(),
+    ownerId: p.id,
+    x: Math.round(tx),
+    y: Math.round(ty),
+    radius: empowered ? 44 : 32,
+    fuse: 0.34,
+    maxFuse: 0.34,
+    erupted: false,
+    life: 5.0,
+    maxLife: 5.0,
+    empowered,
+  });
+  castEmberOrbs(host, p, tx, ty, empowered);
+  host.emitSfx('skillPyre');
+  host.spawnBurst(tx, ty, 8, PALETTE.EMBER, 65);
+});
+
+registerHeroSkill('scattergun', ({ host, player: p, empowered }) => {
+  const speed = empowered ? 215 : 188;
+  const cos = Math.cos(p.aimAngle);
+  const sin = Math.sin(p.aimAngle);
+  host.rollingKegs.push({
+    id: allocId(),
+    ownerId: p.id,
+    x: p.x + cos * 11,
+    y: p.y + sin * 11,
+    vx: cos * speed,
+    vy: sin * speed,
+    radius: 7,
+    life: 1.15,
+    empowered,
+  });
+  host.emitSfx('skillKeg');
+  host.spawnBurst(p.x + cos * 11, p.y + sin * 11, 6, PALETTE.EMBER_BRIGHT, 55);
+});
+
+registerHeroSkill('lance', ({ host, player: p, empowered }) => {
+  p.aegisTimer = empowered ? 0.62 : 0.46;
+  p.aegisAngle = p.aimAngle;
+  p.aegisEmpowered = empowered;
+  p.aegisReflectCount = 0;
+  p.invulnTimer = Math.max(p.invulnTimer, 0.25);
+  host.emitSfx('skillParry');
+  host.spawnBurst(
+    p.x + Math.cos(p.aimAngle) * 10,
+    p.y + Math.sin(p.aimAngle) * 10,
+    10,
+    empowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN,
+    70
+  );
+});
 
 export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
   if (p.downed || p.localModal !== 'none') return;
@@ -30,67 +99,7 @@ export function tryTriggerHeroSkill(host: EngineHost, p: Player): void {
   p.castDuration = 0.38;
   p.castTimer = 0.38;
 
-  if (p.weaponId === 'wand' && p.tideCharge >= TIDE_EVERY - 1) {
-    p.tideCharge = 0;
-    castCinderTide(host, p, empowered);
-  } else if (p.weaponId === 'wand') {
-    p.tideCharge += 1;
-    const dx = p.input.mouseX - p.x;
-    const dy = p.input.mouseY - p.y;
-    const dist = Math.hypot(dx, dy);
-    const maxDist = 195;
-    const factor = dist > maxDist && dist > 0.01 ? maxDist / dist : 1;
-    const tx = clamp(p.x + dx * factor, 28, WORLD_W - 28);
-    const ty = clamp(p.y + dy * factor, 28, WORLD_H - 28);
-
-    host.pyrePillars.push({
-      id: allocId(),
-      ownerId: p.id,
-      x: Math.round(tx),
-      y: Math.round(ty),
-      radius: empowered ? 44 : 32,
-      fuse: 0.34,
-      maxFuse: 0.34,
-      erupted: false,
-      life: 5.0,
-      maxLife: 5.0,
-      empowered,
-    });
-    castEmberOrbs(host, p, tx, ty, empowered);
-    host.emitSfx('skillPyre');
-    host.spawnBurst(tx, ty, 8, PALETTE.EMBER, 65);
-  } else if (p.weaponId === 'scattergun') {
-    const speed = empowered ? 215 : 188;
-    const cos = Math.cos(p.aimAngle);
-    const sin = Math.sin(p.aimAngle);
-    host.rollingKegs.push({
-      id: allocId(),
-      ownerId: p.id,
-      x: p.x + cos * 11,
-      y: p.y + sin * 11,
-      vx: cos * speed,
-      vy: sin * speed,
-      radius: 7,
-      life: 1.15,
-      empowered,
-    });
-    host.emitSfx('skillKeg');
-    host.spawnBurst(p.x + cos * 11, p.y + sin * 11, 6, PALETTE.EMBER_BRIGHT, 55);
-  } else {
-    p.aegisTimer = empowered ? 0.62 : 0.46;
-    p.aegisAngle = p.aimAngle;
-    p.aegisEmpowered = empowered;
-    p.aegisReflectCount = 0;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.25);
-    host.emitSfx('skillParry');
-    host.spawnBurst(
-      p.x + Math.cos(p.aimAngle) * 10,
-      p.y + Math.sin(p.aimAngle) * 10,
-      10,
-      empowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN,
-      70
-    );
-  }
+  getHeroSkill(p.weaponId)?.({ host, player: p, empowered });
 }
 
 export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {

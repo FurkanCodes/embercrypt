@@ -5,6 +5,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GameEngine } from './engine';
 import { AnimClipName, collectClipEvents, resolveClip } from './hd2d/animClips';
+import { Actor3DPool, renderPlayer3D } from './hd2d/actor3dPool';
+import { FxOverlayPass, PixelActorPass } from './hd2d/pixelActorPass';
 import { UnlitFxPool, UprightBillboardPool } from './hd2d/billboardPool';
 import { HeroSheetBank, HeroSpriteSheetPool, renderPlayerSpriteOrRig } from './hd2d/heroSheetPool';
 import { HudOverlay3D } from './hd2d/hudOverlay';
@@ -91,6 +93,7 @@ export class ThreeHD2DRenderer {
   private billboardPool!: UprightBillboardPool;
   private rigPool!: RigPool;
   private heroSheetPool!: HeroSpriteSheetPool;
+  private actor3dPool!: Actor3DPool;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
   private lineBatch!: FloorLineBatch;
@@ -98,6 +101,7 @@ export class ThreeHD2DRenderer {
 
   private readonly worldGroup = new THREE.Group();
   private readonly entityGroup = new THREE.Group();
+  private readonly actor3dGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
 
   private readonly floorCanvas: HTMLCanvasElement;
@@ -144,7 +148,7 @@ export class ThreeHD2DRenderer {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.scene.add(this.worldGroup, this.entityGroup, this.fxGroup);
+    this.scene.add(this.worldGroup, this.entityGroup, this.actor3dGroup, this.fxGroup);
 
     this.camera = new THREE.PerspectiveCamera(getSettings().fov, cssW / cssH, 20, 1200);
     this.updateProjection();
@@ -154,6 +158,7 @@ export class ThreeHD2DRenderer {
     this.billboardPool = new UprightBillboardPool(this.entityGroup, 72);
     this.rigPool = new RigPool(this.entityGroup, 40);
     this.heroSheetPool = new HeroSpriteSheetPool(this.entityGroup, this.heroSheetBank, 14);
+    this.actor3dPool = new Actor3DPool(this.actor3dGroup);
     this.fxPool = new UnlitFxPool(this.fxGroup, 260);
     this.vfxPool = new ShaderVfxPool(this.fxGroup);
     this.lineBatch = new FloorLineBatch(this.fxGroup);
@@ -169,14 +174,36 @@ export class ThreeHD2DRenderer {
     try {
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
+      composer.addPass(
+        new PixelActorPass(
+          this.scene,
+          this.camera,
+          this.worldGroup,
+          this.entityGroup,
+          this.actor3dGroup,
+          this.fxGroup
+        )
+      );
+      composer.addPass(
+        new FxOverlayPass(
+          this.scene,
+          this.camera,
+          this.worldGroup,
+          this.entityGroup,
+          this.actor3dGroup,
+          this.fxGroup
+        )
+      );
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92);
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
       this.bloomPass = bloomPass;
       this.composer = composer;
+      this.actor3dPool.setMeshOutlinesEnabled(false);
     } catch {
       this.composer = null;
       this.bloomPass = null;
+      this.actor3dPool.setMeshOutlinesEnabled(true);
     }
     this.applyQuality();
     this.resize(cssW, cssH);
@@ -268,6 +295,7 @@ export class ThreeHD2DRenderer {
     for (const alpha of [1, 0.5]) {
       if (rig) this.rigPool.acquire({ rig, x, z, facing: 1, animTime: 0, moving: false, aimAngle: 0, alpha });
       this.heroSheetPool.acquire({ heroId, clipName: 'attack', clipTime: 0, x, z, facing: 1, alpha });
+      this.actor3dPool.acquire({ actorId: heroId, clipName: 'attack', clipTime: 0, time: 0, x, z, facing: 1, alpha });
     }
     this.drawProp('barrel', x, z, this.sprites.barrel);
     this.billboardPool.acquire({ tex: this.texCache.get(this.sprites.coin), x, z, w: 8, h: 8 });
@@ -417,14 +445,25 @@ export class ThreeHD2DRenderer {
   }
 
   private drawScene(): void {
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      // Hide low-res pixel actors & overlay FX during base RenderPass; PixelActorPass & FxOverlayPass render them.
+      this.actor3dGroup.visible = false;
+      this.fxGroup.visible = false;
+      this.composer.render();
+      this.actor3dGroup.visible = true;
+      this.fxGroup.visible = true;
+    } else {
+      this.actor3dGroup.visible = true;
+      this.fxGroup.visible = true;
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private beginEntityFrame(): void {
     this.billboardPool.beginFrame();
     this.rigPool.beginFrame();
     this.heroSheetPool.beginFrame();
+    this.actor3dPool.beginFrame();
     this.fxPool.beginFrame();
     this.vfxPool.beginFrame();
     this.lineBatch.beginFrame();
@@ -434,6 +473,7 @@ export class ThreeHD2DRenderer {
     this.billboardPool.endFrame();
     this.rigPool.endFrame();
     this.heroSheetPool.endFrame();
+    this.actor3dPool.endFrame();
     this.fxPool.endFrame();
     this.vfxPool.endFrame();
     this.lineBatch.endFrame();
@@ -681,10 +721,15 @@ export class ThreeHD2DRenderer {
     // Players (frame-by-frame baked pixel-art hero sprite sheets + hybrid 360° aimed weapons)
     for (const p of engine.players) {
       const rig = this.rigBank.getRig(p.weaponId);
-      const useSheet = this.heroSheetBank.hasHero(p.weaponId);
+      const use3D = this.actor3dPool.hasActor(p.weaponId);
+      const useSheet = use3D || this.heroSheetBank.hasHero(p.weaponId);
 
       if (p.downed) {
-        renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, 'hurt', undefined, 0.5, engine.time);
+        if (use3D) {
+          renderPlayer3D(this.actor3dPool, p, 'hurt', 0.5, engine.time);
+        } else {
+          renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, 'hurt', undefined, 0.5, engine.time);
+        }
         continue;
       }
 
@@ -716,7 +761,11 @@ export class ThreeHD2DRenderer {
         }
 
         this.fireClipEventsForActor(p.id, this.prevPlayerClips, p.weaponId, pClipName, pNormT, p.x, p.y, p.facing, p.aimAngle);
-        renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, pClipName, pClip, pNormT, engine.time);
+        if (use3D) {
+          renderPlayer3D(this.actor3dPool, p, pClipName, pNormT, engine.time);
+        } else {
+          renderPlayerSpriteOrRig(this.heroSheetBank, this.heroSheetPool, this.rigPool, rig, p, pClipName, pClip, pNormT, engine.time);
+        }
       } else {
         const heroSet = this.sprites.heroes[p.weaponId];
         const frameIdx = p.moving ? Math.floor(p.animTime * 8) % heroSet.run.length : Math.floor(p.animTime * 3) % heroSet.idle.length;
@@ -822,7 +871,25 @@ export class ThreeHD2DRenderer {
         e.kind === 'boss' ? 1.25 : 0.9
       );
 
-      if (rig) {
+      const enemyAim =
+        aimAngle ?? (moving ? Math.atan2(e.vy, e.vx) : Math.atan2(engine.player.y - e.y, engine.player.x - e.x));
+      if (this.actor3dPool.hasActor(rigId)) {
+        this.actor3dPool.acquire({
+          actorId: rigId,
+          clipName: eClipName,
+          clipTime: eNormT,
+          time: engine.time,
+          x: e.x,
+          z: e.y,
+          facing: e.facing,
+          aimAngle: enemyAim,
+          flash: e.flashTimer > 0,
+          windup: e.state === 'windup',
+          popScale: pop,
+          alpha: e.isDecoy ? 0.62 : 1,
+          tint: e.isDecoy ? PALETTE.VIOLET : undefined,
+        });
+      } else if (rig) {
         this.rigPool.acquire({
           rig,
           x: e.x,
@@ -840,7 +907,7 @@ export class ThreeHD2DRenderer {
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
           popScale: pop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : 0xffffff,
+          tint: e.isDecoy ? PALETTE.VIOLET : undefined,
         });
       }
 
@@ -895,7 +962,17 @@ export class ThreeHD2DRenderer {
       }
       const rig = this.rigBank.getRig(dg.rigId);
       const deathClip = resolveClip(dg.rigId, 'death');
-      if (rig) {
+      if (this.actor3dPool.hasActor(dg.rigId)) {
+        this.actor3dPool.acquire({
+          actorId: dg.rigId,
+          clipName: 'death',
+          clipTime: dg.age / Math.max(0.05, dg.duration),
+          time: engine.time,
+          x: dg.x,
+          z: dg.z,
+          facing: dg.facing,
+        });
+      } else if (rig) {
         this.rigPool.acquire({
           rig,
           x: dg.x,
@@ -1104,6 +1181,7 @@ export class ThreeHD2DRenderer {
     this.rigBank.dispose();
     this.heroSheetPool?.dispose();
     this.heroSheetBank.dispose();
+    this.actor3dPool?.dispose();
     this.fxPool?.dispose();
     this.vfxPool?.dispose();
     this.lineBatch?.dispose();
