@@ -70,6 +70,8 @@ const MAX_VERTICAL_FOV = 55;
 const MAX_SCENE_PIXELS = 1920 * 1200;
 const BOOST_SCENE_PIXELS = 1280 * 800;
 const MIN_SCENE_PIXELS = 854 * 480;
+/** Use even-sized scene pixels if that keeps at least this much of the scene's pixels. */
+const MIN_EVEN_SHARE = 0.8;
 const MAX_BLOOM_W = 960;
 const HERO_SHADOW_W = 23;
 /** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
@@ -221,27 +223,11 @@ export class ThreeHD2DRenderer {
 
     try {
       const composer = new EffectComposer(this.renderer);
-      composer.addPass(new RenderPass(this.scene, this.camera));
-      composer.addPass(
-        new PixelActorPass(
-          this.scene,
-          this.camera,
-          this.worldGroup,
-          this.entityGroup,
-          this.actor3dGroup,
-          this.fxGroup
-        )
-      );
-      composer.addPass(
-        new FxOverlayPass(
-          this.scene,
-          this.camera,
-          this.worldGroup,
-          this.entityGroup,
-          this.actor3dGroup,
-          this.fxGroup
-        )
-      );
+      const { scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup } = this;
+      const actors = new PixelActorPass(scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup);
+      composer.addPass(actors);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new FxOverlayPass(actors, scene, camera, worldGroup, entityGroup, actor3dGroup, fxGroup));
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92);
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -314,7 +300,11 @@ export class ThreeHD2DRenderer {
     const { cssW, cssH } = this;
     const boost = getSettings().performanceBoost;
     const dprForPixels = (pixels: number) => Math.sqrt(pixels / (cssW * cssH));
-    const full = Math.min(this.windowDpr(), dprForPixels(boost ? BOOST_SCENE_PIXELS : MAX_SCENE_PIXELS));
+    const screen = this.windowDpr();
+    let full = Math.min(screen, dprForPixels(boost ? BOOST_SCENE_PIXELS : MAX_SCENE_PIXELS));
+    // Scene pixels that cover a whole number of screen pixels look cleaner, and 4K needs a tenth fewer.
+    const even = screen / Math.ceil(screen / full);
+    if ((even / full) ** 2 >= MIN_EVEN_SHARE) full = even;
     const sceneDpr = Math.min(full, Math.max(full * this.governor.scale, dprForPixels(MIN_SCENE_PIXELS)));
     this.renderer.setPixelRatio(sceneDpr);
     this.renderer.setSize(cssW, cssH, false);

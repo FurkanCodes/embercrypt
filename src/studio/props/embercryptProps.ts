@@ -178,9 +178,10 @@ class EmbercryptPropStage implements PropStage {
     this.lighting = new LightingRig(this.scene);
     // The same passes as the game, so what you see here is what you get.
     this.composer = new EffectComposer(this.renderer);
+    const actors = new PixelActorPass(this.scene, this.camera, this.world, this.entities, this.actors, this.fx);
+    this.composer.addPass(actors);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(new PixelActorPass(this.scene, this.camera, this.world, this.entities, this.actors, this.fx));
-    this.composer.addPass(new FxOverlayPass(this.scene, this.camera, this.world, this.entities, this.actors, this.fx));
+    this.composer.addPass(new FxOverlayPass(actors, this.scene, this.camera, this.world, this.entities, this.actors, this.fx));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(CANVAS_W, CANVAS_H), 0.12, 0.18, 0.92));
     this.composer.addPass(new OutputPass());
     this.heroes.setMeshOutlinesEnabled(false);

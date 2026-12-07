@@ -52,7 +52,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 
 ## Rendering and speed
 - Target: steady 60 fps at 4K in heavy fights. The frame limit is 60, 120 or Unlimited.
-- Draw order: `worldGroup` + `entityGroup`, then the 3D characters (`PixelActorPass`), then `fxGroup`, then bloom. Anything under characters goes in `entityGroup` or `worldGroup`.
+- Draw order: the 3D characters into their own small picture (`PixelActorPass`), then `worldGroup` + `entityGroup`, that picture on top, `fxGroup`, then bloom. The middle three share one buffer; switching buffers is slow. Anything under characters goes in `entityGroup` or `worldGroup`.
 - No shader may compile during play. Reuse materials, and add anything new to `warmUp` in `threeRenderer.ts`.
 - Use instanced pools, and keep each room's walls and scenery in one mesh each. Big areas (`room.area`) are the exception: their floor, walls and scenery are split into 16x16-tile sections so the camera can skip the ones out of view.
 - At most 12 point lights (8 with Performance Boost); torches get them first.

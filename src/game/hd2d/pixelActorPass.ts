@@ -103,9 +103,9 @@ function renderWorldDepthOnly(
 
 /**
  * Renders 3D articulated actors (`actorGroup`) into a low-resolution `NearestFilter` target
- * matching Embercrypt's chunky 3x pixel density (occluded against solid `worldGroup` geometry),
- * then composites them onto the main buffer with crisp 1-pixel `#090710` silhouette outlines
- * and internal linear-depth crease separation.
+ * matching Embercrypt's chunky 3x pixel density (occluded against solid `worldGroup` geometry).
+ * It runs before the world is drawn, so the world, the actors (`composite`) and the effects can
+ * all go into one buffer without leaving it, which saves the GPU full-screen copies.
  */
 export class PixelActorPass extends Pass {
   private pixelRT: THREE.WebGLRenderTarget;
@@ -123,7 +123,7 @@ export class PixelActorPass extends Pass {
     private readonly fxGroup: THREE.Group
   ) {
     super();
-    this.needsSwap = true;
+    this.needsSwap = false;
 
     const depthTex = new THREE.DepthTexture(320, 180);
     depthTex.type = THREE.UnsignedIntType;
@@ -137,7 +137,6 @@ export class PixelActorPass extends Pass {
 
     this.compositeMat = new THREE.ShaderMaterial({
       uniforms: {
-        tBase: { value: null },
         tActors: { value: null },
         tActorDepth: { value: null },
         uPixelRes: { value: new THREE.Vector2(320, 180) },
@@ -153,7 +152,6 @@ export class PixelActorPass extends Pass {
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tBase;
         uniform sampler2D tActors;
         uniform sampler2D tActorDepth;
         uniform vec2 uPixelRes;
@@ -169,7 +167,6 @@ export class PixelActorPass extends Pass {
         }
 
         void main() {
-          vec4 baseCol = texture2D(tBase, vUv);
           vec2 texel = 1.0 / uPixelRes;
           vec2 pUv = (floor(vUv * uPixelRes) + 0.5) * texel;
 
@@ -188,11 +185,10 @@ export class PixelActorPass extends Pass {
             }
             // Faint translucent afterimage / downed ghost without heavy border
             if (actorCol.a > 0.03) {
-              gl_FragColor = vec4(mix(baseCol.rgb, actorCol.rgb, actorCol.a), 1.0);
+              gl_FragColor = actorCol;
               return;
             }
-            gl_FragColor = baseCol;
-            return;
+            discard;
           }
 
           // Inside actor silhouette -> detect overlapping limbs/weapon/head via linear depth jumps
@@ -209,11 +205,18 @@ export class PixelActorPass extends Pass {
             finalRgb = mix(finalRgb, uInkColor, 0.82);
           }
 
-          gl_FragColor = vec4(mix(baseCol.rgb, finalRgb, clamp(actorCol.a, 0.0, 1.0)), 1.0);
+          gl_FragColor = vec4(finalRgb, clamp(actorCol.a, 0.0, 1.0));
         }
       `,
       depthTest: false,
       depthWrite: false,
+      // Blend over the world, leaving the buffer's own alpha alone.
+      transparent: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
     });
 
     this.fsQuad = new FullScreenQuad(this.compositeMat);
@@ -232,7 +235,7 @@ export class PixelActorPass extends Pass {
 
   public override render(
     renderer: THREE.WebGLRenderer,
-    writeBuffer: THREE.WebGLRenderTarget,
+    _writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget
   ): void {
     this.ensureTargetSize(readBuffer.width, readBuffer.height);
@@ -265,7 +268,7 @@ export class PixelActorPass extends Pass {
     renderer.shadowMap.autoUpdate = false;
     renderWorldDepthOnly(renderer, this.scene, this.camera, this.worldGroup);
 
-    // 2. Render 3D actors at crisp low-res pixel resolution reusing RenderPass shadow map
+    // 2. Render 3D actors at crisp low-res pixel resolution with the last frame's shadow map
     this.worldGroup.visible = false;
     this.actorGroup.visible = true;
     renderer.render(this.scene, this.camera);
@@ -278,21 +281,20 @@ export class PixelActorPass extends Pass {
     this.fxGroup.visible = oldFxVis;
     this.scene.background = oldBackground;
 
-    // 3. Composite pixelated actors + 1px ink outline + limb creases onto writeBuffer
-    this.compositeMat.uniforms.tBase.value = readBuffer.texture;
-    this.compositeMat.uniforms.tActors.value = this.pixelRT.texture;
-    this.compositeMat.uniforms.tActorDepth.value = this.pixelRT.depthTexture;
-    this.compositeMat.uniforms.uPixelRes.value.set(this.pixelRT.width, this.pixelRT.height);
-    this.compositeMat.uniforms.uCameraNear.value = this.camera.near;
-    this.compositeMat.uniforms.uCameraFar.value = this.camera.far;
-
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    renderer.clear(false, false, false);
-    this.fsQuad.render(renderer);
-
     renderer.setClearColor(this.savedColor, oldClearAlpha);
     renderer.autoClear = oldAutoClear;
     renderer.setRenderTarget(oldTarget);
+  }
+
+  /** Draws the actors, their 1px ink outline and limb creases over the buffer being drawn to. */
+  public composite(renderer: THREE.WebGLRenderer): void {
+    const uniforms = this.compositeMat.uniforms;
+    uniforms.tActors.value = this.pixelRT.texture;
+    uniforms.tActorDepth.value = this.pixelRT.depthTexture;
+    uniforms.uPixelRes.value.set(this.pixelRT.width, this.pixelRT.height);
+    uniforms.uCameraNear.value = this.camera.near;
+    uniforms.uCameraFar.value = this.camera.far;
+    this.fsQuad.render(renderer);
   }
 
   public override dispose(): void {
@@ -304,11 +306,12 @@ export class PixelActorPass extends Pass {
 }
 
 /**
- * Renders glowing VFX/projectiles/particles (`fxGroup`) cleanly over the pixelated actor composite
- * while still occluding behind solid `worldGroup` walls & pillars.
+ * Puts the pixelated actors over the world, then renders glowing VFX/projectiles/particles (`fxGroup`)
+ * cleanly over them while still occluding behind solid `worldGroup` walls & pillars.
  */
 export class FxOverlayPass extends Pass {
   constructor(
+    private readonly actors: PixelActorPass,
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
     private readonly worldGroup: THREE.Group,
@@ -340,6 +343,7 @@ export class FxOverlayPass extends Pass {
 
     renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
     renderer.autoClear = false;
+    this.actors.composite(renderer);
     renderer.clearDepth();
 
     this.worldGroup.visible = true;
