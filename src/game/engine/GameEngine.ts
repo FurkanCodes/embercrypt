@@ -38,6 +38,7 @@ import {
   PyrePillar,
   Rect,
   EchoCast,
+  LaterAct,
   RollingKeg,
   Scorch,
   RoomState,
@@ -144,6 +145,7 @@ export class GameEngine implements EngineHost {
   public rollingKegs: RollingKeg[] = [];
   public scorches: Scorch[] = [];
   public echoes: EchoCast[] = [];
+  public later: LaterAct[] = [];
   public solarBeams: SolarBeam[] = [];
   public readonly vfxEvents: VfxSpawnEvent[] = [];
   public bossIntro: BossIntroState = {
@@ -808,6 +810,7 @@ export class GameEngine implements EngineHost {
     this.cinderTides = [];
     this.scorches = [];
     this.echoes = [];
+    this.later = [];
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);
@@ -894,6 +897,8 @@ export class GameEngine implements EngineHost {
       p.hazardCooldown = 0;
       p.aegisTimer = 0;
       p.cooldowns.fill(0);
+      p.ashSkin = 0;
+      p.zeal = undefined;
       p.comboRune = undefined;
       p.comboWait = {};
       p.heat = Math.min(p.stats.cursedStartHeat, heatLimit(p) - 10);

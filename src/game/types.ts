@@ -208,6 +208,12 @@ export interface Player {
   aurasOn: number;
   /** Attack skills that will be empowered for free. */
   warCries: number;
+  /** Hits Ash Skin will still take. */
+  ashSkin: number;
+  ashSkinUntil: number;
+  ashSkinBoost?: Boost;
+  /** Attacks this many times as fast, until then. */
+  zeal?: { rate: number; until: number };
   /** Where this hero's last area skill landed, for a friend's to join. */
   comboRune?: Vec2 & { radius: number; expires: number };
   /** When this hero can next combine with each friend. */
@@ -292,6 +298,7 @@ export type ProjectileStyle =
   | 'scattergun'
   | 'lance'
   | 'orb'
+  | 'orb_blue'
   | 'storm'
   | 'moth'
   | 'slug'
@@ -483,6 +490,14 @@ export interface Scorch {
   radius: number;
   age: number;
   boost: Boost;
+}
+
+/** Something a skill does after a delay. Only the host has these. */
+export interface LaterAct {
+  /** In game time. */
+  at: number;
+  playerId: string;
+  act: () => void;
 }
 
 /** A cast an Echo gem will repeat. Only the host has these. */

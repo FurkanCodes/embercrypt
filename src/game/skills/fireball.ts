@@ -1,4 +1,4 @@
-import { PALETTE } from '../palette';
+import { BLUE_FIRE, PALETTE } from '../palette';
 import { throwShot } from './parts';
 import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
@@ -32,9 +32,9 @@ export const fireball: CastSkill = {
       speed: 165,
       reach: 230,
       damage: empowered ? 46 : 32,
-      traits: { style: 'orb', radius: empowered ? 9 : 7, reach: 3, endBlast: blast, blastVfx: 'fireball_blast', lands: true },
+      traits: { style: empowered ? 'orb_blue' : 'orb', radius: empowered ? 9 : 7, reach: 3, endBlast: blast, blastVfx: empowered ? `fireball_blast${BLUE_FIRE}` : 'fireball_blast', lands: true },
     });
-    host.emitVfx('pyre_cast_burst', p.x, p.y, p.aimAngle);
+    host.emitVfx(empowered ? `pyre_cast_burst${BLUE_FIRE}` : 'pyre_cast_burst', p.x, p.y, p.aimAngle);
     host.emitSfx('skillPyre', p);
   },
 };

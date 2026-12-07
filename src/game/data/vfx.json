@@ -1,110 +1,244 @@
 {
   "version": 2,
   "recipes": {
+    "dawn_banner_stand": {
+      "duration": 8,
+      "layers": [
+        {"kind": "ember", "shape": "pole", "duration": 8, "radius": 0, "height": 46, "count": 0, "size": 1.7, "upright": true, "colorEdge": "#7a4a12", "colorOuter": "#d99a2b", "colorCore": "#ffe9a0"},
+        {"kind": "ember", "shape": "cloth", "duration": 8, "radius": 10, "height": 46, "count": 22, "size": 1.25, "upright": true, "colorEdge": "#14506c", "colorOuter": "#2aa7b8", "colorCore": "#ffd766", "colorHot": "#fff4c0"},
+        {"kind": "ember", "shape": "crown", "delay": 0.14, "duration": 0.4, "radius": 20, "height": 8, "count": 0, "size": 2.2, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 8, "color": "#ffd766", "intensity": 60, "distance": 130, "offsetY": 30}
+      ]
+    },
+    "emberstep_trail": {
+      "duration": 0.45,
+      "layers": [
+        {"kind": "ember", "shape": "stream", "duration": 0.42, "radius": 110, "height": 9, "count": 3, "size": 3.4, "spin": 8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.3, "color": "#ff6a1f", "intensity": 60, "distance": 100, "offsetY": 20}
+      ]
+    },
     "fireball_blast": {
+      "duration": 1.2,
+      "layers": [
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.15, "radiusStart": 34, "radiusEnd": 52, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "smoke", "delay": 0.14, "duration": 1.0, "radius": 44, "height": 48, "count": 18, "size": 8, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"},
+        {"kind": "ember", "shape": "crown", "duration": 0.5, "radius": 54, "height": 15, "count": 0, "size": 3.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "blast", "duration": 0.58, "radius": 42, "height": 38, "count": 32, "size": 9.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.6, "radius": 62, "height": 30, "count": 10, "size": 2.8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.9, "radius": 56, "height": 36, "count": 18, "size": 1.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ff6a1f", "intensity": 170, "distance": 180, "offsetY": 22},
+        {"kind": "shake", "intensity": 3.4, "duration": 0.22}
+      ]
+    },
+    "emberstep": {
       "duration": 0.8,
       "layers": [
-        {"kind": "spriteSheet", "sheet": "ember_explosion", "orientation": "upright", "duration": 0.6, "offsetY": 24, "size": 84, "alpha": 1, "tint": "#ffffff"},
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.36, "radiusStart": 8, "radiusEnd": 58, "colorOuter": "#ff7b29", "colorCore": "#fff3c6", "ease": "easeOut", "alpha": 0.9},
-        {"kind": "shader", "shader": "groundScorch", "delay": 0.03, "duration": 0.77, "radiusStart": 26, "radiusEnd": 52, "colorOuter": "#ff5a1a", "colorCore": "#ffb347", "alpha": 0.95, "ease": "easeOut"},
-        {"kind": "particles", "count": 30, "duration": 0.6, "liftY": 10, "speedMin": 50, "speedMax": 165, "spreadAngle": 6.28, "sizeStart": 3.6, "sizeEnd": 0.7, "gravity": -40, "colorStart": "#fff0c6", "colorEnd": "#c43d24", "additive": true},
-        {"kind": "light", "duration": 0.4, "color": "#ff832d", "intensity": 100, "distance": 150, "offsetY": 22},
-        {"kind": "shake", "intensity": 3.4, "duration": 0.22}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 0.8, "radiusStart": 20, "radiusEnd": 34, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "column", "duration": 0.5, "radius": 7, "height": 44, "count": 3, "size": 3.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "crown", "duration": 0.45, "radius": 36, "height": 16, "count": 0, "size": 2.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.7, "radius": 34, "height": 26, "count": 16, "size": 1.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.35, "color": "#ff6a1f", "intensity": 110, "distance": 120, "offsetY": 20}
+      ]
+    },
+    "powder_fuse": {
+      "duration": 0.5,
+      "layers": [
+        {"kind": "ember", "shape": "stream", "duration": 0.42, "radius": 160, "height": 3, "count": 2, "size": 1.9, "spin": 22, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "stream", "delay": 0.05, "duration": 0.5, "radius": 150, "height": 4, "count": 1, "size": 3, "spin": 14, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"}
+      ]
+    },
+    "powder_pop": {
+      "duration": 0.9,
+      "layers": [
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 0.9, "radiusStart": 16, "radiusEnd": 27, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "shader", "shader": "shockwaveRing", "delay": 0, "duration": 0.28, "offsetY": 1.5, "radiusStart": 6, "radiusEnd": 30, "colorOuter": "#ff6a1f", "colorCore": "#fff1c4", "alpha": 0.9, "ease": "easeOut"},
+        {"kind": "ember", "shape": "smoke", "delay": 0.1, "duration": 0.75, "radius": 26, "height": 26, "count": 14, "size": 5.5, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"},
+        {"kind": "ember", "shape": "blast", "duration": 0.45, "radius": 26, "height": 20, "count": 22, "size": 6.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.5, "radius": 32, "height": 16, "count": 7, "size": 2.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.55, "radius": 36, "height": -22, "count": 10, "size": 1.3, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.28, "color": "#ff6a1f", "intensity": 120, "distance": 120, "offsetY": 20}
+      ]
+    },
+    "chain_hook": {
+      "duration": 0.5,
+      "layers": [
+        {"kind": "ember", "shape": "chain", "duration": 0.48, "radius": 130, "height": 13, "count": 0, "size": 3.2, "colorEdge": "#39415c", "colorOuter": "#7f8bab", "colorCore": "#cdd6ec", "colorHot": "#ffffff"},
+        {"kind": "ember", "shape": "stream", "duration": 0.3, "radius": 126, "height": 7, "count": 2, "size": 1.8, "spin": 12, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "delay": 0.12, "duration": 0.35, "radius": 14, "height": -14, "count": 8, "size": 1.1, "offsetForward": 126, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.25, "color": "#ffb347", "intensity": 50, "distance": 100, "offsetY": 20}
+      ]
+    },
+    "sunfall_mark": {
+      "duration": 0.9,
+      "layers": [
+        {"kind": "shader", "shader": "sigil", "duration": 0.86, "radiusStart": 56, "radiusEnd": 56, "rotSpeed": 1.5, "colorOuter": "#ffd166", "alpha": 0.6, "ease": "easeOut"},
+        {"kind": "ember", "shape": "gather", "duration": 0.8, "radius": 54, "height": 5, "count": 7, "size": 2.6, "spin": 4, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "comet", "duration": 0.89, "radius": 20, "height": 150, "count": 3, "size": 15, "upright": true, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.86, "color": "#ffb347", "intensity": 110, "distance": 160, "offsetY": 30}
+      ]
+    },
+    "sunfall": {
+      "duration": 1.4,
+      "layers": [
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.35, "radiusStart": 36, "radiusEnd": 54, "colorOuter": "#c8641d", "colorCore": "#ffe27a", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.62, "radius": 56, "height": 24, "count": 0, "size": 3.8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "blast", "duration": 0.62, "radius": 38, "height": 42, "count": 34, "size": 10, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.62, "radius": 66, "height": 38, "count": 11, "size": 3, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "sparks", "delay": 0.1, "duration": 1.1, "radius": 56, "height": 46, "count": 26, "size": 1.7, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.45, "color": "#ffc04a", "intensity": 240, "distance": 220, "offsetY": 26}
+      ]
+    },
+    "dawn_banner": {
+      "duration": 1.05,
+      "layers": [
+        {"kind": "shader", "shader": "sigil", "duration": 1.05, "radiusStart": 50, "radiusEnd": 50, "rotSpeed": 0.6, "colorOuter": "#ffd166", "alpha": 0.42, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.5, "radius": 50, "height": 12, "count": 0, "size": 2.2, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "orbit", "duration": 0.9, "radius": 15, "height": 34, "count": 3, "size": 1.8, "spin": 8, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.9, "radius": 48, "height": 24, "count": 12, "size": 1.3, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"}
+      ]
+    },
+    "ash_skin": {
+      "duration": 0.7,
+      "layers": [
+        {"kind": "ember", "shape": "gather", "duration": 0.5, "radius": 42, "height": 16, "count": 7, "size": 3, "spin": 5, "colorEdge": "#343a50", "colorOuter": "#727c9a", "colorCore": "#ffa53c", "colorHot": "#ffe9a0"},
+        {"kind": "ember", "shape": "sparks", "delay": 0.2, "duration": 0.5, "radius": 24, "height": 20, "count": 10, "size": 1.4, "colorEdge": "#343a50", "colorOuter": "#727c9a", "colorCore": "#ffa53c", "colorHot": "#ffe9a0"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ffa53c", "intensity": 60, "distance": 90, "offsetY": 20}
+      ]
+    },
+    "ash_burst": {
+      "duration": 0.8,
+      "layers": [
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 0.75, "radiusStart": 22, "radiusEnd": 42, "colorOuter": "#5d6580", "colorCore": "#ff7b29", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.55, "radius": 46, "height": 17, "count": 0, "size": 3.0, "colorEdge": "#343a50", "colorOuter": "#727c9a", "colorCore": "#b4bccf", "colorHot": "#e8ecf6"},
+        {"kind": "ember", "shape": "jets", "duration": 0.6, "radius": 48, "height": 22, "count": 10, "size": 3, "colorEdge": "#343a50", "colorOuter": "#727c9a", "colorCore": "#b4bccf", "colorHot": "#e8ecf6"},
+        {"kind": "ember", "shape": "crown", "delay": 0.06, "duration": 0.45, "radius": 34, "height": 13, "count": 0, "size": 2.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.7, "radius": 42, "height": 26, "count": 14, "size": 1.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.3, "color": "#ffa53c", "intensity": 100, "distance": 130, "offsetY": 20}
+      ]
+    },
+    "blood_pact": {
+      "duration": 0.95,
+      "layers": [
+        {"kind": "shader", "shader": "sigil", "duration": 0.8, "radiusStart": 34, "radiusEnd": 40, "rotSpeed": -1, "colorOuter": "#e83b5b", "alpha": 0.6, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.55, "radius": 50, "height": 17, "count": 0, "size": 3.2, "colorEdge": "#4a0a1e", "colorOuter": "#b3123a", "colorCore": "#ff5a6e", "colorHot": "#ffd0d4"},
+        {"kind": "ember", "shape": "column", "duration": 0.7, "radius": 6, "height": 40, "count": 4, "size": 3.2, "spin": 9, "colorEdge": "#4a0a1e", "colorOuter": "#b3123a", "colorCore": "#ff5a6e", "colorHot": "#ffd0d4"},
+        {"kind": "ember", "shape": "jets", "duration": 0.7, "radius": 54, "height": 30, "count": 11, "size": 2.8, "colorEdge": "#4a0a1e", "colorOuter": "#b3123a", "colorCore": "#ff5a6e", "colorHot": "#ffd0d4"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.8, "radius": 50, "height": -26, "count": 16, "size": 1.6, "colorEdge": "#4a0a1e", "colorOuter": "#b3123a", "colorCore": "#ff5a6e", "colorHot": "#ffd0d4"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#e83b5b", "intensity": 120, "distance": 150, "offsetY": 20}
       ]
     },
     "gem_scorch": {
       "duration": 3.1,
       "layers": [
-        {"kind": "shader", "shader": "groundScorch", "duration": 3.1, "radiusStart": 30, "radiusEnd": 40, "colorOuter": "#d8481a", "colorCore": "#ffb347", "alpha": 0.42, "ease": "easeOut"},
-        {"kind": "particles", "count": 10, "duration": 0.7, "liftY": 3, "speedMin": 12, "speedMax": 52, "spreadAngle": 6.28, "sizeStart": 2.6, "sizeEnd": 0.6, "gravity": -60, "colorStart": "#ffe9a0", "colorEnd": "#ff5a1a", "additive": true},
-        {"kind": "particles", "count": 9, "delay": 0.8, "duration": 0.8, "liftY": 3, "speedMin": 12, "speedMax": 48, "spreadAngle": 6.28, "sizeStart": 2.4, "sizeEnd": 0.6, "gravity": -60, "colorStart": "#ffd166", "colorEnd": "#ff5a1a", "additive": true},
-        {"kind": "particles", "count": 8, "delay": 1.6, "duration": 0.8, "liftY": 3, "speedMin": 10, "speedMax": 44, "spreadAngle": 6.28, "sizeStart": 2.2, "sizeEnd": 0.5, "gravity": -60, "colorStart": "#ffb347", "colorEnd": "#b83d14", "additive": true}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0, "duration": 3.1, "radiusStart": 30, "radiusEnd": 40, "colorOuter": "#d8481a", "colorCore": "#ffb347", "alpha": 0.42, "ease": "easeOut"},
+        {"kind": "ember", "shape": "licks", "duration": 3.05, "radius": 40, "height": 13, "count": 15, "size": 2.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 1.2, "radius": 36, "height": 24, "count": 8, "size": 1.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "delay": 1.2, "duration": 1.2, "radius": 36, "height": 24, "count": 8, "size": 1.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 3, "color": "#ff6a1f", "intensity": 45, "distance": 90, "offsetY": 20}
       ]
     },
     "gem_frost": {
-      "duration": 0.7,
+      "duration": 0.95,
       "layers": [
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.45, "radiusStart": 8, "radiusEnd": 40, "colorOuter": "#5fb4e8", "colorCore": "#e4f8ff", "ease": "easeOut", "alpha": 0.85},
-        {"kind": "particles", "count": 14, "duration": 0.6, "liftY": 5, "speedMin": 25, "speedMax": 80, "spreadAngle": 6.28, "sizeStart": 2.8, "sizeEnd": 0.8, "gravity": 50, "colorStart": "#f4fcff", "colorEnd": "#5fb4e8", "additive": true}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0, "duration": 0.9, "radiusStart": 24, "radiusEnd": 40, "colorOuter": "#2c5f9a", "colorCore": "#c4ecff", "alpha": 0.6, "ease": "easeOut"},
+        {"kind": "ember", "shape": "spikes", "duration": 0.8, "radius": 38, "height": 16, "count": 9, "size": 2.4, "colorEdge": "#1d4a88", "colorOuter": "#5fb4e8", "colorCore": "#c4ecff", "colorHot": "#ffffff"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.7, "radius": 44, "height": -16, "count": 12, "size": 1.2, "colorEdge": "#1d4a88", "colorOuter": "#5fb4e8", "colorCore": "#c4ecff", "colorHot": "#ffffff"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#5fb4e8", "intensity": 60, "distance": 100, "offsetY": 20}
       ]
     },
     "gem_vacuum": {
-      "duration": 0.45,
+      "duration": 0.5,
       "layers": [
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.4, "radiusStart": 72, "radiusEnd": 10, "colorOuter": "#a43fc4", "colorCore": "#f2c0ff", "ease": "easeIn", "alpha": 0.8},
-        {"kind": "shader", "shader": "vortex", "duration": 0.36, "radiusStart": 50, "radiusEnd": 10, "colorOuter": "#8a35b8", "colorCore": "#f2c0ff", "offsetY": 4, "alpha": 0.55, "ease": "easeIn"}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0, "duration": 0.45, "radiusStart": 44, "radiusEnd": 20, "colorOuter": "#5c1f80", "colorCore": "#f0a8ff", "alpha": 0.5, "ease": "easeOut"},
+        {"kind": "ember", "shape": "gather", "duration": 0.46, "radius": 70, "height": 8, "count": 9, "size": 2.7, "spin": 4.2, "colorEdge": "#3c1060", "colorOuter": "#9a35bd", "colorCore": "#f0a8ff"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#a43fc4", "intensity": 60, "distance": 120, "offsetY": 20}
       ]
     },
     "war_cry": {
-      "duration": 0.6,
+      "duration": 0.75,
       "layers": [
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.34, "radiusStart": 6, "radiusEnd": 60, "colorOuter": "#ffd166", "colorCore": "#fff7dc", "ease": "easeOut", "alpha": 0.9},
-        {"kind": "shader", "shader": "shockwaveRing", "delay": 0.12, "duration": 0.4, "radiusStart": 4, "radiusEnd": 52, "colorOuter": "#e83b5b", "colorCore": "#ffd166", "ease": "easeOut", "alpha": 0.7},
-        {"kind": "particles", "count": 18, "duration": 0.45, "liftY": 6, "speedMin": 60, "speedMax": 140, "spreadAngle": 6.28, "sizeStart": 3, "sizeEnd": 0.6, "gravity": -30, "colorStart": "#fff7dc", "colorEnd": "#e0972a", "additive": true},
-        {"kind": "light", "duration": 0.3, "color": "#ffd166", "intensity": 70, "distance": 110, "offsetY": 16}
+        {"kind": "ember", "shape": "crown", "duration": 0.5, "radius": 60, "height": 14, "count": 0, "size": 2.6, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "crown", "delay": 0.12, "duration": 0.5, "radius": 48, "height": 13, "count": 0, "size": 2.8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "orbit", "duration": 0.7, "radius": 13, "height": 38, "count": 4, "size": 2.3, "spin": 10, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.7, "radius": 50, "height": 30, "count": 14, "size": 1.4, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.35, "color": "#ffb347", "intensity": 110, "distance": 150, "offsetY": 20}
       ]
     },
     "cinder_well_stream": {
-      "duration": 0.34,
+      "duration": 0.4,
       "layers": [
-        {"kind": "shader", "shader": "beam", "duration": 0.27, "colorOuter": "#ed521d", "radiusEnd": 160, "width": 25, "colorCore": "#fff4c0", "alpha": 1},
-        {"kind": "shader", "shader": "spire", "duration": 0.19, "colorOuter": "#ff6b22", "height": 16, "width": 8, "colorCore": "#fff4c0", "alpha": 0.9},
-        {"kind": "particles", "count": 10, "duration": 0.29, "colorStart": "#fff4c0", "colorEnd": "#da491f", "spreadAngle": 6.28, "speedMin": 125, "speedMax": 275, "sizeStart": 3, "sizeEnd": 0.55, "liftY": 9, "gravity": -42}
+        {"kind": "ember", "shape": "stream", "duration": 0.36, "radius": 160, "height": 8, "count": 3, "size": 3.4, "spin": 11, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.3, "color": "#ff6a1f", "intensity": 70, "distance": 120, "offsetY": 20}
       ]
     },
     "cinder_well": {
       "duration": 1.5,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 1.5, "colorOuter": "#e87732", "radiusStart": 42, "radiusEnd": 42, "rotSpeed": -0.55, "alpha": 0.48},
-        {"kind": "shader", "shader": "vortex", "duration": 0.29, "colorOuter": "#e54720", "radiusStart": 38, "radiusEnd": 8, "colorCore": "#fff0c6", "offsetY": 5, "alpha": 0.73, "ease": "easeIn"},
-        {"kind": "shader", "shader": "spire", "duration": 0.24, "colorOuter": "#ff7429", "height": 34, "width": 14, "colorCore": "#fff3c6", "alpha": 0.9},
-        {"kind": "particles", "count": 16, "duration": 0.46, "colorStart": "#fff0c6", "colorEnd": "#c43d24", "spreadAngle": 6.28, "speedMin": 25, "speedMax": 112, "sizeStart": 3, "sizeEnd": 0.6, "liftY": 8, "gravity": -70},
-        {"kind": "light", "duration": 0.27, "color": "#ff832d", "intensity": 112, "distance": 114, "offsetY": 18}
+        {"kind": "shader", "shader": "sigil", "duration": 1.5, "radiusStart": 42, "radiusEnd": 42, "rotSpeed": -0.55, "colorOuter": "#e87732", "alpha": 0.45, "ease": "easeOut"},
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.4, "radiusStart": 26, "radiusEnd": 40, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "gather", "duration": 0.5, "radius": 46, "height": 12, "count": 9, "size": 3.2, "spin": 6.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "column", "delay": 0.2, "duration": 0.6, "radius": 7, "height": 38, "count": 3, "size": 3.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "licks", "delay": 0.2, "duration": 1.3, "radius": 36, "height": 10, "count": 9, "size": 2.1, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "delay": 0.25, "duration": 0.8, "radius": 36, "height": 30, "count": 14, "size": 1.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.6, "color": "#ff6a1f", "intensity": 120, "distance": 130, "offsetY": 20}
       ]
     },
     "breach_charge": {
       "duration": 1.5,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 1.5, "radiusStart": 31.200000000000003, "radiusEnd": 39, "rotSpeed": 0.7, "colorOuter": "#ff5342", "alpha": 0.88, "ease": "easeOut"},
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.4, "radiusStart": 4, "radiusEnd": 39, "colorOuter": "#ff5342", "colorCore": "#fff4dc", "ease": "easeOut", "alpha": 0.86},
-        {"kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "duration": 0.32, "offsetY": 0.7, "size": 50.7, "alpha": 0.8, "tint": "#ff5342"},
-        {"kind": "light", "duration": 0.23, "color": "#ff5342", "intensity": 50, "distance": 78, "offsetY": 10}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.4, "radiusStart": 24, "radiusEnd": 38, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "shader", "shader": "sigil", "duration": 1.5, "radiusStart": 31, "radiusEnd": 39, "rotSpeed": 0.7, "colorOuter": "#ff5342", "alpha": 0.4, "ease": "easeOut"},
+        {"kind": "shader", "shader": "shockwaveRing", "delay": 0, "duration": 0.24, "offsetY": 1.5, "radiusStart": 6, "radiusEnd": 42, "colorOuter": "#ff5342", "colorCore": "#fff1c4", "alpha": 0.9, "ease": "easeOut"},
+        {"kind": "ember", "shape": "smoke", "delay": 0.12, "duration": 0.9, "radius": 34, "height": 34, "count": 16, "size": 6.5, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"},
+        {"kind": "ember", "shape": "blast", "duration": 0.5, "radius": 32, "height": 26, "count": 26, "size": 7.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.6, "radius": 50, "height": 26, "count": 12, "size": 3, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.7, "radius": 50, "height": -26, "count": 16, "size": 1.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.35, "color": "#ff5342", "intensity": 150, "distance": 150, "offsetY": 20}
       ]
     },
     "oath_seal": {
       "duration": 1.5,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 1.5, "radiusStart": 38.400000000000006, "radiusEnd": 48, "rotSpeed": 0.7, "colorOuter": "#60f3df", "alpha": 0.88, "ease": "easeOut"},
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.4, "radiusStart": 4, "radiusEnd": 48, "colorOuter": "#60f3df", "colorCore": "#fff4dc", "ease": "easeOut", "alpha": 0.86},
-        {"kind": "spriteSheet", "sheet": "wand_rune_bolt", "orientation": "floor", "duration": 0.32, "offsetY": 0.7, "size": 62.400000000000006, "alpha": 0.8, "tint": "#60f3df"},
-        {"kind": "light", "duration": 0.23, "color": "#60f3df", "intensity": 50, "distance": 96, "offsetY": 10}
+        {"kind": "shader", "shader": "sigil", "duration": 1.5, "radiusStart": 40, "radiusEnd": 48, "rotSpeed": 0.7, "colorOuter": "#60f3df", "alpha": 0.75, "ease": "easeOut"},
+        {"kind": "ember", "shape": "spears", "duration": 1.4, "radius": 42, "height": 24, "count": 9, "size": 2.1, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "crown", "delay": 0.1, "duration": 0.5, "radius": 48, "height": 14, "count": 0, "size": 2.4, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "orbit", "delay": 0.1, "duration": 1.1, "radius": 24, "height": 20, "count": 3, "size": 1.7, "spin": 7, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "sparks", "duration": 1, "radius": 44, "height": 28, "count": 14, "size": 1.3, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "light", "delay": 0, "duration": 0.6, "color": "#60f3df", "intensity": 110, "distance": 150, "offsetY": 20}
       ]
     },
     "powder_sun": {
-      "duration": 0.65,
+      "duration": 1.2,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 0.65, "radiusStart": 51.2, "radiusEnd": 64, "rotSpeed": 0.7, "colorOuter": "#ff9e31", "alpha": 0.88, "ease": "easeOut"},
-        {"kind": "shader", "shader": "spire", "duration": 0.4, "radiusStart": 4, "radiusEnd": 64, "colorOuter": "#ff9e31", "colorCore": "#fff4dc", "ease": "easeOut", "alpha": 0.86, "width": 32, "height": 62},
-        {"kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "duration": 0.32, "offsetY": 0.7, "size": 83.2, "alpha": 0.8, "tint": "#ff9e31"},
-        {"kind": "light", "duration": 0.23, "color": "#ff9e31", "intensity": 50, "distance": 128, "offsetY": 10}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.1, "radiusStart": 40, "radiusEnd": 60, "colorOuter": "#c8641d", "colorCore": "#ffe27a", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "smoke", "delay": 0.15, "duration": 1.0, "radius": 50, "height": 50, "count": 18, "size": 9, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"},
+        {"kind": "ember", "shape": "crown", "duration": 0.55, "radius": 64, "height": 20, "count": 0, "size": 3.8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "column", "duration": 0.6, "radius": 12, "height": 66, "count": 4, "size": 5, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "blast", "duration": 0.55, "radius": 40, "height": 34, "count": 26, "size": 9, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.65, "radius": 72, "height": 36, "count": 12, "size": 3, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.45, "color": "#ff9e31", "intensity": 220, "distance": 210, "offsetY": 24}
       ]
     },
     "eclipse_seal": {
-      "duration": 0.65,
+      "duration": 0.95,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 0.65, "radiusStart": 44.0, "radiusEnd": 55, "rotSpeed": -1.5, "colorOuter": "#b294ff", "alpha": 0.88, "ease": "easeOut"},
-        {"kind": "shader", "shader": "vortex", "duration": 0.4, "radiusStart": 55, "radiusEnd": 6, "colorOuter": "#b294ff", "colorCore": "#fff4dc", "ease": "easeOut", "alpha": 0.86},
-        {"kind": "spriteSheet", "sheet": "wand_rune_bolt", "orientation": "floor", "duration": 0.32, "offsetY": 0.7, "size": 71.5, "alpha": 0.8, "tint": "#b294ff"},
-        {"kind": "light", "duration": 0.23, "color": "#b294ff", "intensity": 50, "distance": 110, "offsetY": 10}
+        {"kind": "shader", "shader": "sigil", "duration": 0.9, "radiusStart": 44, "radiusEnd": 55, "rotSpeed": -1.5, "colorOuter": "#b294ff", "alpha": 0.75, "ease": "easeOut"},
+        {"kind": "ember", "shape": "gather", "duration": 0.5, "radius": 62, "height": 22, "count": 11, "size": 3.4, "spin": 6, "colorEdge": "#3c1060", "colorOuter": "#9a35bd", "colorCore": "#f0a8ff"},
+        {"kind": "ember", "shape": "column", "delay": 0.32, "duration": 0.55, "radius": 8, "height": 48, "count": 3, "size": 3.8, "colorEdge": "#3c1060", "colorOuter": "#9a35bd", "colorCore": "#f0a8ff"},
+        {"kind": "ember", "shape": "crown", "delay": 0.34, "duration": 0.5, "radius": 55, "height": 13, "count": 0, "size": 3.0, "colorEdge": "#3c1060", "colorOuter": "#9a35bd", "colorCore": "#f0a8ff"},
+        {"kind": "ember", "shape": "sparks", "delay": 0.34, "duration": 0.6, "radius": 52, "height": 30, "count": 16, "size": 1.5, "colorEdge": "#3c1060", "colorOuter": "#9a35bd", "colorCore": "#f0a8ff"},
+        {"kind": "light", "delay": 0, "duration": 0.6, "color": "#b294ff", "intensity": 150, "distance": 170, "offsetY": 20}
       ]
     },
     "siege_bell": {
-      "duration": 0.65,
+      "duration": 1.1,
       "layers": [
-        {"kind": "shader", "shader": "sigil", "duration": 0.65, "radiusStart": 48.0, "radiusEnd": 60, "rotSpeed": 0.7, "colorOuter": "#ffdb78", "alpha": 0.88, "ease": "easeOut"},
-        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.4, "radiusStart": 4, "radiusEnd": 60, "colorOuter": "#ffdb78", "colorCore": "#fff4dc", "ease": "easeOut", "alpha": 0.86},
-        {"kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "duration": 0.32, "offsetY": 0.7, "size": 78.0, "alpha": 0.8, "tint": "#ffdb78"},
-        {"kind": "light", "duration": 0.23, "color": "#ffdb78", "intensity": 50, "distance": 120, "offsetY": 10}
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1, "radiusStart": 36, "radiusEnd": 58, "colorOuter": "#a8480e", "colorCore": "#ffe27a", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.5, "radius": 60, "height": 16, "count": 0, "size": 3.2, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "crown", "delay": 0.16, "duration": 0.5, "radius": 48, "height": 12, "count": 0, "size": 2.8, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "spears", "duration": 0.9, "radius": 44, "height": 28, "count": 8, "size": 2.4, "colorEdge": "#7a4a12", "colorOuter": "#d99a2b", "colorCore": "#ffe9a0"},
+        {"kind": "ember", "shape": "jets", "duration": 0.6, "radius": 62, "height": 28, "count": 10, "size": 2.6, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.45, "color": "#ffdb78", "intensity": 180, "distance": 190, "offsetY": 20}
       ]
     },
     "wand_bolt_cast": {
@@ -117,24 +251,22 @@
       ]
     },
     "pyre_cast_burst": {
-      "duration": 0.4,
+      "duration": 0.45,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "wand_rune_bolt", "orientation": "floor", "delay": 0, "duration": 0.32, "offsetForward": 8, "offsetY": 0.6, "size": 36, "alpha": 0.95, "tint": "#ffe066" },
-        { "kind": "shader", "shader": "sigil", "delay": 0, "duration": 0.38, "offsetForward": 8, "radiusStart": 10, "radiusEnd": 24, "rotSpeed": 3.2, "colorOuter": "#ffe066", "alpha": 0.92, "ease": "easeOut" },
-        { "kind": "shader", "shader": "spire", "delay": 0.04, "duration": 0.28, "offsetForward": 8, "height": 42, "width": 16, "colorOuter": "#ff942e", "colorCore": "#fffdf2", "alpha": 0.9 },
-        { "kind": "particles", "count": 14, "delay": 0.02, "duration": 0.34, "offsetForward": 8, "liftY": 8, "speedMin": 30, "speedMax": 86, "spreadAngle": 6.28, "sizeStart": 2.4, "sizeEnd": 0.7, "colorStart": "#fffdf2", "colorEnd": "#ff942e", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.24, "color": "#ff942e", "intensity": 52, "distance": 95, "offsetY": 16 }
+        {"kind": "ember", "shape": "orbit", "duration": 0.4, "radius": 12, "height": 22, "count": 3, "size": 2.1, "spin": 9, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.4, "radius": 18, "height": 20, "count": 8, "size": 1.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.3, "color": "#ff6a1f", "intensity": 70, "distance": 90, "offsetY": 20}
       ]
     },
     "pyre_eruption": {
-      "duration": 0.64,
+      "duration": 0.85,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "pyre_column", "orientation": "upright", "delay": 0, "duration": 0.46, "offsetForward": 0, "offsetY": 21, "size": 44, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "delay": 0.02, "duration": 0.3, "offsetForward": 0, "offsetY": 0.4, "size": 46, "alpha": 0.8, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "groundScorch", "delay": 0.02, "duration": 0.62, "radiusStart": 20, "radiusEnd": 34, "colorOuter": "#ff942e", "colorCore": "#fffdf2", "alpha": 0.85, "ease": "easeOut" },
-        { "kind": "particles", "count": 12, "delay": 0.02, "duration": 0.4, "liftY": 9, "speedMin": 42, "speedMax": 115, "spreadAngle": 6.28, "sizeStart": 3.0, "sizeEnd": 0.8, "gravity": 28, "colorStart": "#fffdf2", "colorEnd": "#e83845", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.34, "color": "#ff942e", "intensity": 68, "distance": 120, "offsetY": 20 },
-        { "kind": "shake", "delay": 0.02, "intensity": 2.8, "duration": 0.2 }
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 0.8, "radiusStart": 20, "radiusEnd": 34, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "column", "duration": 0.55, "radius": 10, "height": 56, "count": 4, "size": 4.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "crown", "duration": 0.45, "radius": 34, "height": 12, "count": 0, "size": 2.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.55, "radius": 36, "height": 24, "count": 8, "size": 2.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.8, "radius": 32, "height": 44, "count": 14, "size": 1.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ff6a1f", "intensity": 140, "distance": 150, "offsetY": 20}
       ]
     },
     "ember_orbs": {
@@ -180,14 +312,14 @@
       ]
     },
     "wand_flare_nova": {
-      "duration": 0.62,
+      "duration": 1.1,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "cinder_supernova", "orientation": "floor", "delay": 0, "duration": 0.56, "offsetForward": 0, "offsetY": 0.45, "size": 108, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "spriteSheet", "sheet": "pyre_column", "orientation": "upright", "delay": 0.02, "duration": 0.44, "offsetForward": 0, "offsetY": 22, "size": 48, "alpha": 0.92, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "groundScorch", "delay": 0.04, "duration": 0.58, "radiusStart": 30, "radiusEnd": 52, "colorOuter": "#e83845", "colorCore": "#fffdf2", "alpha": 0.88, "ease": "easeOut" },
-        { "kind": "particles", "count": 26, "delay": 0, "duration": 0.48, "liftY": 8, "speedMin": 58, "speedMax": 145, "spreadAngle": 6.28, "sizeStart": 3.4, "sizeEnd": 0.9, "gravity": 26, "colorStart": "#fffdf2", "colorEnd": "#e83845", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.34, "color": "#ff942e", "intensity": 72, "distance": 145, "offsetY": 22 },
-        { "kind": "shake", "delay": 0, "intensity": 3.6, "duration": 0.24 }
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.0, "radiusStart": 34, "radiusEnd": 54, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.6, "radius": 60, "height": 22, "count": 0, "size": 3.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "crown", "delay": 0.12, "duration": 0.5, "radius": 40, "height": 15, "count": 0, "size": 3.0, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "column", "duration": 0.6, "radius": 9, "height": 52, "count": 4, "size": 4.2, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ff6a1f", "intensity": 200, "distance": 190, "offsetY": 20},
+        {"kind": "ember", "shape": "sparks", "duration": 0.9, "radius": 56, "height": 36, "count": 20, "size": 1.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
       ]
     },
     "scatter_muzzle_blast": {
@@ -209,14 +341,15 @@
       ]
     },
     "keg_detonation": {
-      "duration": 0.62,
+      "duration": 1.2,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "ember_explosion", "orientation": "upright", "delay": 0, "duration": 0.56, "offsetForward": 0, "offsetY": 20, "size": 68, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "spriteSheet", "sheet": "shrapnel_nova", "orientation": "floor", "delay": 0.02, "duration": 0.44, "offsetForward": 0, "offsetY": 0.5, "size": 92, "alpha": 0.88, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "groundScorch", "delay": 0.04, "duration": 0.58, "radiusStart": 24, "radiusEnd": 48, "colorOuter": "#ff3847", "colorCore": "#ffb347", "alpha": 0.9, "ease": "easeOut" },
-        { "kind": "particles", "count": 24, "delay": 0, "duration": 0.46, "liftY": 8, "speedMin": 55, "speedMax": 150, "spreadAngle": 6.28, "sizeStart": 3.4, "sizeEnd": 0.8, "gravity": 35, "colorStart": "#fff6e0", "colorEnd": "#ff3847", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.34, "color": "#ff8c2b", "intensity": 66, "distance": 135, "offsetY": 20 },
-        { "kind": "shake", "delay": 0, "intensity": 3.8, "duration": 0.24 }
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.1, "radiusStart": 32, "radiusEnd": 50, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "smoke", "delay": 0.14, "duration": 1.0, "radius": 48, "height": 50, "count": 20, "size": 8.5, "colorEdge": "#241c27", "colorOuter": "#46363a", "colorCore": "#66544e", "colorHot": "#8a7468"},
+        {"kind": "ember", "shape": "crown", "duration": 0.5, "radius": 58, "height": 16, "count": 0, "size": 3.4, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "blast", "duration": 0.58, "radius": 44, "height": 38, "count": 34, "size": 10, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.62, "radius": 66, "height": 34, "count": 12, "size": 2.8, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.6, "radius": 66, "height": -30, "count": 12, "size": 1.4, "colorEdge": "#39415c", "colorOuter": "#7f8bab", "colorCore": "#cdd6ec", "colorHot": "#ffffff"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ff6a1f", "intensity": 200, "distance": 190, "offsetY": 20}
       ]
     },
     "barrel_explosion": {
@@ -239,14 +372,15 @@
       ]
     },
     "marauder_flare_nova": {
-      "duration": 0.64,
+      "duration": 1.1,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "shrapnel_nova", "orientation": "floor", "delay": 0, "duration": 0.56, "offsetForward": 0, "offsetY": 0.5, "size": 112, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "spriteSheet", "sheet": "ember_explosion", "orientation": "upright", "delay": 0.02, "duration": 0.48, "offsetForward": 0, "offsetY": 18, "size": 58, "alpha": 0.94, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "groundScorch", "delay": 0.04, "duration": 0.6, "radiusStart": 30, "radiusEnd": 56, "colorOuter": "#ff3847", "colorCore": "#ffb347", "alpha": 0.9, "ease": "easeOut" },
-        { "kind": "particles", "count": 28, "delay": 0, "duration": 0.48, "liftY": 8, "speedMin": 65, "speedMax": 165, "spreadAngle": 6.28, "sizeStart": 3.4, "sizeEnd": 0.9, "gravity": 34, "colorStart": "#fff6e0", "colorEnd": "#ff3847", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.34, "color": "#ff3847", "intensity": 72, "distance": 145, "offsetY": 22 },
-        { "kind": "shake", "delay": 0, "intensity": 4.0, "duration": 0.25 }
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.0, "radiusStart": 34, "radiusEnd": 54, "colorOuter": "#b83f1d", "colorCore": "#ffb654", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.6, "radius": 60, "height": 22, "count": 0, "size": 3.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "crown", "delay": 0.12, "duration": 0.5, "radius": 40, "height": 15, "count": 0, "size": 3.0, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "blast", "duration": 0.5, "radius": 30, "height": 30, "count": 24, "size": 7.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "ember", "shape": "jets", "duration": 0.62, "radius": 68, "height": 32, "count": 12, "size": 2.6, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#ff6a1f", "intensity": 200, "distance": 190, "offsetY": 20},
+        {"kind": "ember", "shape": "sparks", "duration": 0.9, "radius": 56, "height": 36, "count": 20, "size": 1.5, "colorEdge": "#b3202a", "colorOuter": "#ff6a1f", "colorCore": "#ffc04a"}
       ]
     },
     "lance_thrust_arc": {
@@ -268,13 +402,12 @@
       ]
     },
     "aegis_parry_counter": {
-      "duration": 0.38,
+      "duration": 0.6,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "aegis_parry_burst", "orientation": "upright", "delay": 0, "duration": 0.34, "offsetForward": 0, "offsetY": 14, "size": 48, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "shockwaveRing", "delay": 0, "duration": 0.24, "radiusStart": 6, "radiusEnd": 38, "colorOuter": "#4deeea", "colorCore": "#ffffff", "alpha": 0.95, "ease": "easeOut" },
-        { "kind": "particles", "count": 16, "delay": 0, "duration": 0.3, "liftY": 10, "speedMin": 50, "speedMax": 135, "spreadAngle": 6.28, "sizeStart": 2.8, "sizeEnd": 0.7, "colorStart": "#ffffff", "colorEnd": "#f4c542", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.22, "color": "#4deeea", "intensity": 64, "distance": 115, "offsetY": 16 },
-        { "kind": "shake", "delay": 0, "intensity": 2.6, "duration": 0.14 }
+        {"kind": "ember", "shape": "crown", "duration": 0.36, "radius": 36, "height": 9, "count": 0, "size": 2.3, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "jets", "duration": 0.45, "radius": 42, "height": 18, "count": 9, "size": 2, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "sparks", "duration": 0.5, "radius": 40, "height": 22, "count": 12, "size": 1.3, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "light", "delay": 0, "duration": 0.25, "color": "#4deeea", "intensity": 110, "distance": 120, "offsetY": 20}
       ]
     },
     "lance_solar_dash": {
@@ -287,14 +420,14 @@
       ]
     },
     "lance_flare_nova": {
-      "duration": 0.62,
+      "duration": 1.1,
       "layers": [
-        { "kind": "spriteSheet", "sheet": "solar_lance_nova", "orientation": "floor", "delay": 0, "duration": 0.56, "offsetForward": 0, "offsetY": 0.5, "size": 110, "alpha": 1, "tint": "#ffffff" },
-        { "kind": "spriteSheet", "sheet": "aegis_parry_burst", "orientation": "upright", "delay": 0.02, "duration": 0.42, "offsetForward": 0, "offsetY": 16, "size": 56, "alpha": 0.94, "tint": "#ffffff" },
-        { "kind": "shader", "shader": "groundScorch", "delay": 0.04, "duration": 0.56, "radiusStart": 28, "radiusEnd": 52, "colorOuter": "#4deeea", "colorCore": "#f4c542", "alpha": 0.85, "ease": "easeOut" },
-        { "kind": "particles", "count": 26, "delay": 0, "duration": 0.46, "liftY": 9, "speedMin": 60, "speedMax": 150, "spreadAngle": 6.28, "sizeStart": 3.2, "sizeEnd": 0.8, "colorStart": "#ffffff", "colorEnd": "#4deeea", "additive": true },
-        { "kind": "light", "delay": 0, "duration": 0.34, "color": "#4deeea", "intensity": 72, "distance": 145, "offsetY": 22 },
-        { "kind": "shake", "delay": 0, "intensity": 3.4, "duration": 0.22 }
+        {"kind": "shader", "shader": "groundScorch", "delay": 0.05, "duration": 1.0, "radiusStart": 34, "radiusEnd": 54, "colorOuter": "#16607e", "colorCore": "#c8fff4", "alpha": 0.7, "ease": "easeOut"},
+        {"kind": "ember", "shape": "crown", "duration": 0.6, "radius": 60, "height": 22, "count": 0, "size": 3.6, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"},
+        {"kind": "ember", "shape": "crown", "delay": 0.12, "duration": 0.5, "radius": 40, "height": 15, "count": 0, "size": 3.0, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "ember", "shape": "spears", "duration": 0.9, "radius": 30, "height": 26, "count": 7, "size": 2.2, "colorEdge": "#a8480e", "colorOuter": "#f59a1c", "colorCore": "#ffe27a"},
+        {"kind": "light", "delay": 0, "duration": 0.4, "color": "#4deeea", "intensity": 180, "distance": 190, "offsetY": 20},
+        {"kind": "ember", "shape": "sparks", "duration": 0.9, "radius": 56, "height": 36, "count": 20, "size": 1.5, "colorEdge": "#16607e", "colorOuter": "#35cfd6", "colorCore": "#c8fff4"}
       ]
     },
     "flare_nova": {

@@ -120,6 +120,8 @@ export function createInitialPlayer(
     castBuffer: Array(SLOTS).fill(0),
     aurasOn: startingAuras(gear.skills),
     warCries: 0,
+    ashSkin: 0,
+    ashSkinUntil: 0,
     comboWait: {},
     prevMoveDirX: 0,
     prevMoveDirY: 0,
@@ -189,6 +191,8 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   p.dashCharges = fresh.dashCharges;
   p.cooldowns = fresh.cooldowns;
   p.warCries = 0;
+  p.ashSkin = 0;
+  p.zeal = undefined;
   p.comboRune = undefined;
   p.stats = fresh.stats;
 }

@@ -118,3 +118,6 @@ export const BIOMES: Record<BiomeId, BiomePalette> = {
     duskTint: '14, 6, 4',
   },
 };
+
+/** Added to an effect's name, this plays it in Overdrive's blue fire. */
+export const BLUE_FIRE = '+';

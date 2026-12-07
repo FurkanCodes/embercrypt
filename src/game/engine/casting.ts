@@ -44,6 +44,14 @@ function release(host: EngineHost, p: Player, skill: CastSkill, empowered: boole
   }
 }
 
+/** Does what skills put off until now. */
+export function updateLater(host: EngineHost): void {
+  const due = host.later.filter((task) => task.at <= host.time);
+  if (due.length === 0) return;
+  host.later = host.later.filter((task) => task.at > host.time);
+  for (const { playerId, act } of due) if (host.players.some((p) => p.id === playerId)) act();
+}
+
 /** Repeats what Echo gems asked for. */
 export function updateEchoes(host: EngineHost): void {
   const due = host.echoes.filter((echo) => echo.at <= host.time);
@@ -114,8 +122,9 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     // There is nothing in the hub to build up Heat on.
     if (need > 0 && isNew && host.room.roomType === 'hub') p.heat = Math.max(p.heat, need);
     const reason = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
-    if (reason) {
-      if (isNew) host.spawnFloatingText(p.x, p.y - 12, reason, PALETTE.BONE_SHADE);
+    const why = reason || skill.blocked?.(p);
+    if (why) {
+      if (isNew) host.spawnFloatingText(p.x, p.y - 12, why, PALETTE.BONE_SHADE);
       continue;
     }
     p.castBuffer[slot] = 0;
@@ -135,7 +144,7 @@ export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
       const covered = out.get(skill) ?? [];
       out.set(skill, covered);
       for (const hero of standing) {
-        if (Math.hypot(hero.x - wearer.x, hero.y - wearer.y) > AURA_REACH || covered.some((c) => c.hero === hero)) continue;
+        if (Math.hypot(hero.x - wearer.x, hero.y - wearer.y) > AURA_REACH * boost.size || covered.some((c) => c.hero === hero)) continue;
         covered.push({ hero, wearer, boost });
       }
     }

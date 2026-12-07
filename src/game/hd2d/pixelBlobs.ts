@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import { createPixelBlobMaterial } from './vfxShaders';
 
-const MAX_BLOBS = 16384;
-const SCRATCH_COLOR = new THREE.Color();
+const MAX_BLOBS = 49152;
+/** Thousands of stamps a frame share a few colours, so each is only worked out once. */
+const COLORS = new Map<string, THREE.Color>();
+
+function colorOf(hex: string): THREE.Color {
+  let color = COLORS.get(hex);
+  if (!color) COLORS.set(hex, (color = new THREE.Color(hex)));
+  return color;
+}
 
 /**
  * Round stamps that all fill the same screen-facing pixel grid, in one draw
@@ -36,9 +43,9 @@ export class PixelBlobBatch {
   public add(x: number, y: number, z: number, radius: number, color: string, alpha = 1): void {
     if (this.count >= MAX_BLOBS) return;
     const i = this.count++;
-    SCRATCH_COLOR.set(color);
+    const { r, g, b } = colorOf(color);
     this.discs.setXYZW(i, x, y, z, radius);
-    this.tints.setXYZW(i, SCRATCH_COLOR.r, SCRATCH_COLOR.g, SCRATCH_COLOR.b, alpha);
+    this.tints.setXYZW(i, r, g, b, alpha);
   }
 
   public endFrame(): void {

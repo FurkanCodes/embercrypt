@@ -5,9 +5,11 @@ export interface EmberColors {
   colorEdge: string;
   colorOuter: string;
   colorCore: string;
+  /** The hottest dabs. Near white if left out. */
+  colorHot?: string;
 }
 
-export const EMPOWERED_COLORS: EmberColors = { colorEdge: '#1747c9', colorOuter: '#1fb4ff', colorCore: '#a8f6ff' };
+export const EMPOWERED_COLORS: EmberColors = { colorEdge: '#1747c9', colorOuter: '#1fb4ff', colorCore: '#a8f6ff', colorHot: '#f2feff' };
 
 /** One round dab of fire. */
 export interface Stamp extends OrbPoint {
@@ -36,5 +38,5 @@ export function paintStamps(pool: ShaderVfxPool, colors: EmberColors, stamps: re
   for (const s of stamps) pool.spawnBlob(s.x, s.y, s.z, s.r, colors.colorEdge, fade(s));
   for (const s of stamps) if (s.heat > 0.22) pool.spawnBlob(s.x, s.y, s.z, s.r * 0.78, colors.colorOuter);
   for (const s of stamps) if (s.heat > 0.5) pool.spawnBlob(s.x, s.y + s.r * 0.12, s.z, s.r * 0.52, colors.colorCore);
-  for (const s of stamps) if (s.heat > 0.8) pool.spawnBlob(s.x, s.y + s.r * 0.2, s.z, s.r * 0.3, HOT);
+  for (const s of stamps) if (s.heat > 0.8) pool.spawnBlob(s.x, s.y + s.r * 0.2, s.z, s.r * 0.3, colors.colorHot ?? HOT);
 }

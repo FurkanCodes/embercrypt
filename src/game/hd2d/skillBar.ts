@@ -196,7 +196,7 @@ export class SkillBar {
       this.cell(slot + 1, skillIcon(skill), {
         rim: on ? PALETTE.GOLD : empowered ? PALETTE.EMBER : IRON[2],
         back: on ? '#3a1a12' : undefined,
-        dim: aura ? !on : need > 0 && (p.burnoutTimer > 0 || p.heat < need),
+        dim: aura ? !on : Boolean((need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),
         wait: whole > 0 ? waitFor(p, slot) / whole : 0,
         pips: skill.kind === 'aura' ? undefined : skill.pips?.(p),
         charges: charges > 1 ? [charges - Math.ceil((p.cooldowns[slot] - 0.05) / whole), charges] : undefined,

@@ -20,6 +20,7 @@ import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { EMPOWERED_COLORS } from './hd2d/emberStamps';
+import { drawAshShell, drawAura, drawFireball, drawPillar, drawPillarFuse, fireColors } from './hd2d/emberLooks';
 import { drawOrbs } from './hd2d/orbRibbons';
 import { drawTide } from './hd2d/tideRender';
 import { RigPool } from './hd2d/rigAnimator';
@@ -117,11 +118,9 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
   );
 }
 
-const AURA_SPARKS = 18;
 
 /** How special weapons' shots look: a streak shape, and its size next to the shot's radius. */
 const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
-  orb: { style: 3, len: 3.4, width: 3.2, color: '#ff6a1f' },
   storm: { style: 2, len: 7, width: 1.8, color: '#7fd8ff' },
   moth: { style: 0, len: 4, width: 3, color: '#ffe9a0' },
   slug: { style: 1, len: 4, width: 2.6, color: '#efe3c4' },
@@ -384,19 +383,6 @@ export class ThreeHD2DRenderer {
 
     // Replace the warm-up picture before the browser shows it.
     this.render(engine);
-  }
-
-  /** Sparks rising inside an aura's edge. It is on all the time, so it stays faint. */
-  private drawAura({ x, y }: { x: number; y: number }, radius: number, color: string, time: number): void {
-    for (let i = 0; i < AURA_SPARKS; i++) {
-      const age = time * 0.8 + i * 0.618;
-      const t = age % 1;
-      // A new place each time round, scattered but the same on every screen.
-      const seed = i * 7.3 + Math.floor(age) * 2.4;
-      const angle = seed * 2.4;
-      const reach = radius * (0.72 + 0.28 * Math.abs(Math.sin(seed * 5.1)));
-      this.vfxPool.spawnBlob(x + Math.cos(angle) * reach, 1 + t * 10, y + Math.sin(angle) * reach, 1.5 * (1 - t * 0.6), color, 1 - t);
-    }
   }
 
   private updateCameraTransform(focusX: number, focusZ: number): void {
@@ -1101,6 +1087,7 @@ export class ThreeHD2DRenderer {
       if (p.inOverdrive) {
         this.vfxPool.spawnSigil(p.x, p.y, 22, PALETTE.GOLD, 0.42, engine.time);
       }
+      if (p.ashSkin > 0) drawAshShell(this.vfxPool, p.x, p.y, p.ashSkin, engine.time);
       if (p.aegisTimer > 0) {
         const shieldR = p.radius + 16;
         const aegisCol = p.aegisEmpowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN;
@@ -1109,12 +1096,14 @@ export class ThreeHD2DRenderer {
     }
 
     for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
-      for (const { hero, boost } of covered) this.drawAura(hero, skill.radius * boost.size, skill.color, engine.time);
+      const colors = { colorEdge: skill.tail, colorOuter: skill.color, colorCore: skill.head };
+      for (const { hero, boost } of covered) drawAura(this.vfxPool, colors, hero.x, hero.y, skill.radius * boost.size, engine.time);
     }
 
     // Rolling Kegs (spinning barrel billboard)
     for (const keg of engine.rollingKegs) {
       this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
+      drawFireball(this.vfxPool, fireColors(keg.empowered), keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 2.6, 40, engine.time);
     }
 
     // Enemies & Bosses (6-part articulated pixel rigs + death collapses)
@@ -1312,25 +1301,16 @@ export class ThreeHD2DRenderer {
       }
     }
 
-    // Pyre Pillars (Vibrant Electric Cyan / Amber GLSL Spire + Arcane Floor Sigil)
     for (const pil of engine.pyrePillars) {
+      const blue = pil.empowered;
       if (!pil.erupted) {
-        const prog = 1 - pil.fuse / pil.maxFuse;
-        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + prog * 0.55), PALETTE.CYAN, 0.65 + prog * 0.35, engine.time * 2.2);
+        const full = 1 - pil.fuse / pil.maxFuse;
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + full * 0.55), fireColors(blue).colorOuter, 0.45 + full * 0.3, engine.time * 2.2);
+        drawPillarFuse(this.vfxPool, pil.x, pil.y, pil.radius, full, blue, engine.time);
       } else {
-        const alpha = Math.min(1, pil.life / 0.8);
-        const col = pil.empowered ? '#00f6ff' : '#ffaa33';
-        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, col, alpha * 0.42, engine.time);
-        this.vfxPool.spawnVerticalSpire(
-          pil.x,
-          pil.y,
-          40 + Math.sin(engine.time * 22 + pil.id) * 3,
-          15,
-          pil.empowered ? '#00b4e0' : '#e8481a',
-          pil.empowered ? '#8cecff' : '#ffb347',
-          alpha * 0.95,
-          engine.time
-        );
+        const left = Math.min(1, pil.life / 0.8);
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, fireColors(blue).colorEdge, left * 0.3, engine.time);
+        drawPillar(this.vfxPool, pil.x, pil.y, left, blue, engine.time + pil.id);
       }
     }
 
@@ -1384,6 +1364,12 @@ export class ThreeHD2DRenderer {
     // Instanced Per-Character Projectile Streaks (1 draw call)
     for (const proj of engine.projectiles) {
       const ang = Math.atan2(proj.vy, proj.vx);
+      if (proj.style === 'orb' || proj.style === 'orb_blue') {
+        // Guests aren't told who threw it, so the nearest hero stands in.
+        const flown = Math.min(...engine.players.map((p) => Math.hypot(p.x - proj.x, p.y - proj.y)));
+        drawFireball(this.vfxPool, fireColors(proj.style === 'orb_blue'), proj.x, proj.y, ang, proj.radius * 0.95, flown, engine.time);
+        continue;
+      }
       let streakLen = proj.radius * 4.5;
       let streakW = proj.radius * 2.2;
       let col: string = proj.color;
@@ -1499,7 +1485,7 @@ export class ThreeHD2DRenderer {
       });
     }
 
-    this.vfxRecipes.render(this.vfxPool, this.fxPool, this.texCache, (l) => vfxLights.push(l));
+    this.vfxRecipes.render(this.vfxPool, this.fxPool, this.texCache, (l) => vfxLights.push(l), (x, z) => isNearView(engine, x, z));
 
     this.endEntityFrame();
     return vfxLights;

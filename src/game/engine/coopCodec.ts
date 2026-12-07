@@ -41,6 +41,7 @@ const STYLES: (ProjectileStyle | undefined)[] = [
   'flame',
   'spear',
   'quake',
+  'orb_blue',
 ];
 const MODALS: Player['localModal'][] = ['none', 'merchant', 'shrine'];
 
@@ -289,6 +290,7 @@ const HERO_NUMBERS = {
   burnoutFlashTimer: 50,
   aurasOn: 1,
   warCries: 1,
+  ashSkin: 1,
   tideCharge: 1,
   aegisTimer: 100,
   aegisAngle: 100,

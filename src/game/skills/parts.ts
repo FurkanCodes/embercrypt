@@ -8,8 +8,8 @@ import { clamp } from '../engine/helpers';
 import { allocId } from '../rooms';
 import type { Enemy, Player, Vec2 } from '../types';
 import type { ShotTraits } from '../gear';
-import { PALETTE } from '../palette';
-import type { SkillCast } from './types';
+import { BLUE_FIRE, PALETTE } from '../palette';
+import type { Covered, SkillCast } from './types';
 
 /**
  * What skills are built from. Guests see all of these already, so a skill made
@@ -69,7 +69,7 @@ const EMPOWERED = 1.4;
 export function slam({ host, p, empowered, boost }: SkillCast, at: Vec2, { vfx, joins = true, ...strike }: Strike & { vfx: string; joins?: boolean }): void {
   const grow = empowered ? EMPOWERED : 1;
   const radius = strike.radius * grow * boost.size;
-  host.emitVfx(vfx, at.x, at.y, p.aimAngle, grow * boost.size);
+  host.emitVfx(empowered ? vfx + BLUE_FIRE : vfx, at.x, at.y, p.aimAngle, grow * boost.size);
   const hit = strikeArea(host, p, at, {
     radius,
     damage: strike.damage * grow * boost.power,
@@ -78,6 +78,24 @@ export function slam({ host, p, empowered, boost }: SkillCast, at: Vec2, { vfx, 
   });
   landGems(host, p, boost, at, radius, hit);
   if (joins) landSkill(host, p, at, radius);
+}
+
+/** Does something in a while, if the hero is still in the room. */
+export function later({ host, p }: SkillCast, sec: number, act: () => void): void {
+  host.later.push({ at: host.time + sec, playerId: p.id, act });
+}
+
+/** What an aura does to enemies near the heroes it covers. */
+export function pulseNear(host: EngineHost, covered: Covered[], { radius, damage, slow = 0 }: { radius: number; damage: number; slow?: number }): void {
+  for (const enemy of [...host.enemies]) {
+    // Sleepers are left alone, so walking past a pack doesn't wake it.
+    if (enemy.hp <= 0 || enemy.state === 'spawning' || enemy.asleep) continue;
+    const near = covered.find(({ hero, boost }) => Math.hypot(enemy.x - hero.x, enemy.y - hero.y) <= radius * boost.size + enemy.radius);
+    if (!near) continue;
+    const { wearer, boost } = near;
+    enemy.slowTimer = Math.max(enemy.slowTimer, boost.gems.includes('frost') ? 0.7 : slow);
+    damageEnemy(host, enemy, damage * boost.power * wearer.stats.cursedDamageMult, 0, 0, false, wearer, true);
+  }
 }
 
 /** Throws a shot that flies to where the hero aims, or to the first thing it meets. */

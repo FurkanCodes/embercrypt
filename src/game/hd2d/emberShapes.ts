@@ -1,0 +1,394 @@
+import { EmberColors, FLICKER_FPS, hash, Stamp } from './emberStamps';
+
+/**
+ * Shapes painted from the same dabs of fire as the mage's orbs and wave. An
+ * effect is a few of these on top of each other, in any colours. Each is worked
+ * out from its age alone, so it needs no history and can be scrubbed.
+ */
+export interface EmberShape extends EmberColors {
+  shape: EmberShapeKind;
+  duration: number;
+  /** How far it reaches. */
+  radius: number;
+  height: number;
+  /** How many of whatever it is made of. */
+  count: number;
+  /** How thick its dabs are. */
+  size: number;
+  /** Turns, in radians, for shapes that spin. */
+  spin?: number;
+}
+
+/** Puts down one dab, measured forwards, sideways and up from the middle. */
+type Dab = (forward: number, across: number, y: number, r: number, heat: number, solid?: boolean) => void;
+type Collect = (s: EmberShape, u: number, age: number, dab: Dab) => void;
+
+const TAU = Math.PI * 2;
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+const easeOut = (n: number) => 1 - (1 - clamp01(n)) ** 3;
+const flicker = (age: number) => Math.floor(age * FLICKER_FPS);
+
+/** A fireball that swells, then curls up into flames as it cools and tears apart. */
+const blast: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const out = easeOut(u * 1.5);
+  const lumps = s.count * 3;
+  for (let i = 0; i < lumps; i++) {
+    const up = (i + 0.5) / lumps;
+    const turn = i * 2.4;
+    const far = Math.sqrt(1 - up * up) * s.radius * (0.3 + 0.7 * hash(i)) * out;
+    // Each lump burns out in its own time, so the ball breaks into holes instead of shrinking.
+    const left = clamp01((1 - u) * (1.5 + hash(i + 70)) - 0.15);
+    const r = s.size * (0.3 + 0.4 * hash(i + 50) ** 2) * Math.min(1.35, 0.9 + u * 3) * Math.sqrt(left) * (0.9 + 0.2 * hash(i + frame * 7));
+    const y = r * 0.5 + s.height * up * (0.25 + 0.75 * out) + u * u * s.height * (0.3 + hash(i + 12) * 0.5);
+    const heat = clamp01(1.25 - u * (1.4 + hash(i + 90) * 2) - hash(i * 3 + frame) * u * 0.4);
+    const x = Math.cos(turn) * far;
+    const z = Math.sin(turn) * far;
+    dab(x, z, y, r, heat, u < 0.4);
+    // A tongue licking up off every other lump.
+    if (i % 2 || u < 0.1) continue;
+    for (let k = 1; k < 5; k++) dab(x + Math.sin(age * 14 + i + k * 0.9) * k * r * 0.13, z, y + k * r * 0.5, r * (0.85 - k * 0.14), heat * (1.05 - k * 0.13));
+  }
+};
+
+/** Slow billows that thin out to nothing. */
+const smoke: Collect = (s, u, _age, dab) => {
+  const puffs = s.count * 3;
+  for (let i = 0; i < puffs; i++) {
+    const up = (i + 0.5) / puffs;
+    const turn = i * 2.4;
+    const far = Math.sqrt(1 - up * up * 0.7) * s.radius * (0.25 + 0.7 * hash(i)) * easeOut(0.35 + u * 0.8);
+    const swell = s.size * (0.4 + 0.45 * hash(i + 50)) * (0.55 + 0.45 * easeOut(u * 2));
+    const left = clamp01((1 - u) * (1.3 + hash(i + 70) * 0.7) - 0.2);
+    const y = 2 + s.height * up * 0.7 + s.height * u * (0.4 + hash(i + 12) * 0.6);
+    dab(Math.cos(turn) * far, Math.sin(turn) * far, y, swell * (0.4 + 0.6 * left), left * 0.16);
+    // The lit top of each billow.
+    if (left > 0.5) dab(Math.cos(turn) * far - swell * 0.25, Math.sin(turn) * far, y + swell * 0.35, swell * 0.5, 0.3);
+  }
+};
+
+/** Cinder Tide's breaking wave bent into a ring. It rolls outwards and breaks up into patches as it goes. */
+const crown: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const front = s.radius * (1 - (1 - u) ** 2.2);
+  const tall = s.height * Math.min(1, 0.4 + u * 4) * (1 - u * u * 0.6);
+  const thick = s.size * (1 - u * 0.25);
+  const columns = Math.max(16, Math.ceil((TAU * front) / (thick * 0.55)));
+  for (let c = 0; c < columns; c++) {
+    const turn = (c / columns) * TAU;
+    // How much still burns here. Neighbours go out together, which leaves ragged arcs.
+    const left = clamp01(2.3 - u * 2.4 + 0.45 * Math.sin(turn * 5 + 1) + 0.35 * Math.sin(turn * 11 + s.radius));
+    if (left < 0.08) continue;
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    // Peaks of different heights that run round the ring.
+    const peaks = 0.62 + 0.24 * Math.sin(turn * 9 + frame * 0.5) + 0.2 * Math.sin(turn * 16 - frame * 0.8) + 0.14 * Math.sin(turn * 31 + frame * 1.7);
+    const high = tall * peaks * (0.25 + 0.75 * left);
+    // t runs from the back foot over the crest to the lip, which leads.
+    const skin = (t: number, r: number, heat: number, back = 0, lift = 0) => {
+      const at = Math.max(0, front - high * 0.55 * (1 - t * t) - back);
+      dab(cos * at, sin * at, 1 + Math.sin(t * 2) * high + lift, r * (0.35 + 0.65 * left), heat, t > 0.3 && left > 0.7);
+    };
+    // The body needs fewer dabs than the crest, which has to look unbroken.
+    if (c % 3 === 0) {
+      for (let row = 0; row < 4; row++) skin(row / 3, thick * 1.25, 0.18);
+      // The hollow under the lip.
+      skin(0.95, thick, 0.2, 0, -high * 0.45);
+      for (let t = 0.35 + hash(Math.floor(c / 6) * 17 + frame * 3) * 0.4; t < 0.9; t += 0.2) skin(t, thick * 0.95, 0.42);
+    }
+    skin(0.85, thick * 0.85, 0.25 + 0.75 * left);
+    const lick = hash(c * 11 + frame * 5);
+    if (lick > 0.88) for (let k = 1; k < 5; k++) skin(0.85, thick * (0.8 - k * 0.15), 0.62 - k * 0.07, k * thick * 0.45, k * thick * 0.6);
+  }
+};
+
+/** Streams of fire thrown up and out, that fall back down. */
+const jets: Collect = (s, u, _age, dab) => {
+  for (let i = 0; i < s.count; i++) {
+    const turn = ((i + hash(i) * 0.6) / s.count) * TAU;
+    const reach = s.radius * (0.7 + hash(i + 9) * 0.45);
+    const peak = s.height * (0.5 + hash(i + 20) * 0.6);
+    for (let k = 0; k < 14; k++) {
+      const heat = k / 13;
+      const at = u * 1.25 - (1 - heat) * 0.28;
+      if (at < 0 || at > 1) continue;
+      const out = reach * (0.22 + 0.78 * (1 - (1 - at) ** 2));
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 1 + peak * 4 * at * (1 - at), s.size * (0.25 + 0.75 * heat) * (1 - at * 0.55), heat * (1 - at * 0.5));
+    }
+  }
+};
+
+/** Ribbons that spiral in from the edge and climb as they meet. */
+const gather: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 40; k++) {
+      const heat = k / 39;
+      const at = u * 1.35 - (1 - heat) * 0.4;
+      if (at < 0 || at > 1) continue;
+      const turn = (i / s.count) * TAU + at * at * (s.spin ?? 5);
+      const out = s.radius * (1 - at) ** 0.8;
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 2 + s.height * at ** 1.7, s.size * (0.2 + 0.8 * heat) * (0.85 + 0.3 * hash(k * 3 + frame * 7 + i)), heat * 0.95);
+    }
+  }
+};
+
+/** A standing pillar of fire with ribbons winding up it. It burns out from the foot. */
+const column: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const up = easeOut(u / 0.3);
+  const gone = clamp01((u - 0.6) / 0.4);
+  const rows = Math.ceil(s.height / (s.size * 0.8));
+  for (let row = 0; row < rows; row++) {
+    const t = row / (rows - 1);
+    if (t < gone * 1.1 - 0.1) continue;
+    const wide = s.radius * (1 - t * 0.75) * (0.8 + 0.2 * Math.sin(t * 11 - age * 26)) * (1 - gone * 0.6);
+    const sway = Math.sin(t * 5 - age * 17) * s.size * 0.7 * t;
+    const y = 1 + s.height * t * up;
+    const r = s.size * (1.1 - t * 0.6) * (1 - gone * 0.45);
+    for (let side = -2; side <= 2; side++) {
+      const edge = Math.abs(side) / 2;
+      const torn = hash(row * 7 + side + frame * 5);
+      dab(sway + (wide * side) / 2, (1 - edge) * 2, y + torn * s.size * 0.8, r * (1 - edge * 0.3), clamp01(1.05 - edge * 0.75 - t * 0.35 - gone * 0.5 - torn * 0.15), t < 0.75 && gone === 0);
+    }
+  }
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 22; k++) {
+      const heat = k / 21;
+      const t = u * 1.5 - (1 - heat) * 0.4 - (i / s.count) * 0.12;
+      if (t < 0 || t > 1.1) continue;
+      const turn = (i / s.count) * TAU + t * (s.spin ?? 7);
+      const out = s.radius * (1.9 - t * 0.9);
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 2 + s.height * t, s.size * (0.15 + 0.5 * heat), heat);
+    }
+  }
+};
+
+/** A ball of fire that falls on the spot, landing as the effect ends. `radius` is how wide its ribbons wind. */
+const comet: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const path = (t: number): [number, number] => [-s.height * 0.35 * (1 - t ** 1.8), s.size * 0.7 + s.height * (1 - t ** 1.8)];
+  const grow = Math.min(1, 0.3 + u * 1.4);
+  for (let k = 0; k < 34; k++) {
+    const heat = k / 33;
+    const [x, y] = path(Math.max(0, u - (1 - heat) * 0.34));
+    const loose = (1 - heat) * s.size;
+    dab(x + (hash(k * 3 + frame) - 0.5) * loose, 0, y + (1 - heat) * s.size * 1.6 + (hash(k * 5 + frame * 3) - 0.5) * loose, s.size * grow * (0.15 + 0.8 * heat), heat * 0.75);
+  }
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 20; k++) {
+      const heat = k / 19;
+      const t = u - (1 - heat) * 0.22;
+      if (t < 0) continue;
+      const [x, y] = path(t);
+      const turn = (i / s.count) * TAU + t * (s.spin ?? 14);
+      dab(x + Math.cos(turn) * s.radius * grow, Math.sin(turn) * s.radius * grow, y + Math.sin(turn) * s.radius * 0.35, s.size * (0.06 + 0.2 * heat), heat);
+    }
+  }
+  const [x, y] = path(u);
+  dab(x, 0, y, s.size * grow * (frame % 2 ? 1 : 1.08), 1, true);
+};
+
+/** Ribbons that twist round each other as they fly forwards. `height` is how far they swing. */
+const stream: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const stamps = Math.ceil(s.radius / (s.size * 0.55));
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < stamps; k++) {
+      const heat = k / (stamps - 1);
+      const t = u * 1.6 - (1 - heat) * 0.6;
+      if (t < 0 || t > 1) continue;
+      const turn = (i / s.count) * TAU + t * (s.spin ?? 9) - age * 8;
+      const swing = s.height * Math.sin(t * Math.PI) ** 0.6;
+      dab(s.radius * t, Math.sin(turn) * swing, 8 + Math.cos(turn) * swing * 0.6, s.size * (0.2 + 0.8 * heat) * (0.85 + 0.3 * hash(k * 3 + frame * 5 + i)), heat);
+    }
+  }
+};
+
+/** Clusters of crystal that burst out of the ground from the middle outwards. */
+const spikes: Collect = (s, u, _age, dab) => {
+  for (let i = 0; i < s.count; i++) {
+    const far = Math.sqrt((i + 0.6) / s.count);
+    const turn = i * 2.4 + hash(i) * 0.5;
+    const grow = easeOut((u - far * 0.2) / 0.16) * (1 - clamp01((u - 0.68 - hash(i + 5) * 0.12) / 0.2));
+    if (grow <= 0) continue;
+    const x = Math.cos(turn) * far * s.radius * 0.92;
+    const z = Math.sin(turn) * far * s.radius * 0.92;
+    // One tall crystal between two short ones.
+    for (const side of [-1, 1, 0]) {
+      const tall = s.height * (side ? 0.45 + hash(i * 2 + side) * 0.2 : 0.8 + hash(i + 30) * 0.5) * grow;
+      const lean = side * 0.5 + Math.cos(turn) * far * 0.3;
+      const wide = s.size * (side ? 0.7 : 1) * (0.4 + 0.6 * grow);
+      for (let k = 0; k < 14; k++) {
+        const t = k / 13;
+        // Straight sides, then a point. The left face catches the light.
+        const r = wide * (t < 0.55 ? 0.85 + t * 0.25 : (1 - t) * 2.2 + 0.1);
+        const at = x + side * wide * 1.1 + tall * t * lean;
+        dab(at, z, 0.5 + tall * t, r, 0.3, true);
+        if (t > 0.1 && t < 0.92) dab(at - r * 0.3, z, 0.8 + tall * t, r * 0.6, t > 0.45 ? 0.95 : 0.6, true);
+      }
+    }
+  }
+};
+
+/** Spears that drop out of the air in a ring and stand there. */
+const spears: Collect = (s, u, age, dab) => {
+  for (let i = 0; i < s.count; i++) {
+    const fall = (u - (i / s.count) * 0.16) / 0.14;
+    if (fall < 0) continue;
+    const turn = (i / s.count) * TAU + 0.3;
+    const drop = (1 - Math.min(1, fall) ** 2) * s.height * 2.2;
+    const gone = clamp01((u - 0.7) / 0.3);
+    const rows = Math.ceil(s.height / (s.size * 0.8));
+    for (let k = 0; k < rows; k++) {
+      const t = k / (rows - 1);
+      if (t < gone) continue;
+      // A long blade that widens from its point, then the shaft.
+      const wide = t < 0.55 ? 0.3 + Math.sin((t / 0.55) * 2.2) * 0.65 : 0.45;
+      const shine = (age * 1.8 + i * 0.17) % 1;
+      dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, drop + 1 + s.height * t + gone * 8, s.size * wide * (1 - gone * 0.6), Math.abs(t - shine) < 0.12 ? 1 : 0.6 - gone * 0.4, gone === 0);
+    }
+    // The guard above the blade.
+    for (let k = -3; k <= 3 && gone < 0.55; k++) {
+      dab(Math.cos(turn) * s.radius + k * s.size * 0.5, Math.sin(turn) * s.radius, drop + 1 + s.height * 0.58 + Math.abs(k) * s.size * 0.25 + gone * 8, s.size * 0.5, 0.75, true);
+    }
+    // Streaks behind it on the way down.
+    if (fall < 1.6) for (let k = 0; k < 8; k++) dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, drop + s.height * (1 + k * 0.12), s.size * 0.7 * (1 - k / 8), 0.7 - k * 0.08);
+  }
+};
+
+/** A chain with a hook that shoots out and is hauled back in. */
+const chain: Collect = (s, u, _age, dab) => {
+  const reach = s.radius * (u < 0.3 ? easeOut(u / 0.3) : 1 - clamp01((u - 0.4) / 0.6) ** 1.5 * 0.9);
+  const slack = Math.max(0, 0.3 - u) * 22;
+  const link = s.size * 2.9;
+  const sag = (at: number) => Math.sin((at / s.radius) * 14 - u * 20) * slack * (1 - at / Math.max(1, reach));
+  for (let n = 0; reach - n * link > 8; n++) {
+    const at = reach - n * link;
+    // Every other link is seen edge-on, as a bar through the open ones.
+    for (let k = 0; k < 16; k++) {
+      const turn = (k / 16) * TAU;
+      if (n % 2) dab(at + (k / 15 - 0.5) * link * 1.15, sag(at), 9, s.size * 0.42, 0.95, true);
+      else dab(at + Math.cos(turn) * link * 0.62, sag(at), 9 + Math.sin(turn) * s.size * 1.15, s.size * 0.36, Math.sin(turn) > 0 ? 0.9 : 0.3, true);
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 16; k++) {
+      const t = k / 15;
+      const turn = t * 2.7;
+      dab(reach + s.height * 0.55 * Math.sin(turn), side * s.height * 0.5 * (1 - Math.cos(turn)), 9, s.size * (1.25 - t * 0.85), t > 0.6 ? 1 : 0.6, true);
+    }
+  }
+};
+
+/** A banner's pole, dropped in at the start. Same `height` and `duration` as its cloth. */
+const pole: Collect = (s, u, age, dab) => {
+  const drop = (1 - clamp01(age / 0.16) ** 2) * 60;
+  const gone = clamp01((u - 0.95) / 0.05);
+  for (let k = 0; k < 34; k++) {
+    const t = k / 33;
+    if (t < gone) continue;
+    dab(0, 0, drop + 1 + s.height * t, s.size * (t > 0.96 ? 1.9 : 0.75), t > 0.96 ? 1 : 0.55 + 0.3 * (k % 4 === 0 ? 1 : 0), true);
+  }
+  for (let k = -6; k <= 6; k++) if (gone < 0.8) dab(k * s.size * 0.75, 0, drop + s.height * 0.9, s.size * 0.6, 0.6, true);
+};
+
+/** The cloth hanging from a banner's crossbar, rippling. `radius` is half its width. */
+const cloth: Collect = (s, u, age, dab) => {
+  const drop = (1 - clamp01(age / 0.16) ** 2) * 60;
+  const fall = easeOut((age - 0.1) / 0.3);
+  const gone = clamp01((u - 0.95) / 0.05);
+  const columns = Math.ceil((s.radius * 2) / (s.size * 0.8));
+  for (let row = 0; row < s.count; row++) {
+    const t = row / (s.count - 1);
+    for (let c = 0; c <= columns; c++) {
+      const side = (c / columns) * 2 - 1;
+      // Cut to a swallowtail.
+      if (t > 0.72 + Math.abs(side) * 0.28 || hash(row * 13 + c) < gone) continue;
+      const wave = Math.sin(t * 5 - age * 6 + side * 1.3);
+      const star = Math.abs(side) * s.radius + Math.abs(t - 0.36) * s.height * 0.42;
+      dab(side * s.radius + wave * t * 2.6, 1 + wave * t, drop + s.height * (0.9 - t * 0.62 * fall), s.size, star < s.radius * 0.5 ? 1 : wave < -0.5 ? 0.15 : t < 0.06 || Math.abs(side) > 0.9 ? 0.75 : 0.35, true);
+    }
+  }
+};
+
+/** Cracked plates circling a hero. They fly in over the first moments. */
+const shell: Collect = (s, _u, age, dab) => {
+  const shut = easeOut(age / 0.35);
+  for (let i = 0; i < s.count; i++) {
+    const turn = (i / s.count) * TAU + age * (s.spin ?? 1.6);
+    const out = s.radius * (1 + (1 - shut) * 2.4);
+    const y = s.height * (0.5 + 0.12 * Math.sin(age * 3 + i * 2)) * shut + 2;
+    for (let k = 0; k < 9; k++) {
+      const across = ((k % 3) - 1) * 0.16;
+      const row = Math.floor(k / 3) - 1;
+      const at = turn + across * (row === 1 ? 0.5 : 1);
+      const crack = k === 4 || (k === 7 && i % 2 === 0);
+      dab(Math.cos(at) * out, Math.sin(at) * out, y - row * s.size * 1.2, s.size * (k % 2 ? 0.85 : 1), crack ? 1 : row < 0 ? 0.6 : 0.3, true);
+    }
+  }
+};
+
+/** Small fires scattered over the ground that flicker until the effect ends. */
+const licks: Collect = (s, u, age, dab) => {
+  for (let i = 0; i < s.count; i++) {
+    const turn = i * 2.4;
+    const out = s.radius * 0.95 * Math.sqrt((i + 0.5) / s.count);
+    const life = clamp01(u * 12 - hash(i)) * clamp01((1 - u) * 4 - hash(i + 3)) * (0.5 + 0.7 * hash(i + 17));
+    if (life < 0.12) continue;
+    const beat = age * (5 + hash(i + 7) * 3) + i * 1.7;
+    // Three tongues to a fire, the middle one tallest.
+    for (let side = -1; side <= 1; side++) {
+      const tall = s.height * life * (side ? 0.5 : 1) * (0.7 + 0.3 * Math.sin(beat * 1.6 + side * 2));
+      for (let k = 0; k < 8; k++) {
+        const t = k / 7;
+        dab(Math.cos(turn) * out + side * s.size * life * 1.15 + Math.sin(beat - t * 3) * t * s.size * 0.6, Math.sin(turn) * out, s.size * 0.4 + tall * t, s.size * life * (side ? 0.7 : 1) * (1 - t) ** 0.7, 0.95 - t * 0.7, t < 0.7);
+      }
+    }
+  }
+};
+
+/** Ribbons chasing each other round a circle, climbing to `height`. */
+const orbit: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const fade = clamp01(u * 6) * clamp01((1 - u) * 4);
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < 24; k++) {
+      const heat = k / 23;
+      const t = u - (1 - heat) * 0.2;
+      if (t < 0) continue;
+      const turn = (i / s.count) * TAU + t * (s.spin ?? 6);
+      dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, 2 + s.height * t, s.size * fade * (0.2 + 0.8 * heat) * (0.85 + 0.3 * hash(k + frame * 7 + i)), heat * (0.4 + 0.6 * fade));
+    }
+  }
+};
+
+/** Sparks thrown out that drift and die. They rise if `height` is above 0 and fall if it is below. */
+const sparks: Collect = (s, u, _age, dab) => {
+  for (let i = 0; i < s.count; i++) {
+    const t = Math.floor(clamp01(u * (1 + hash(i + 4) * 0.6)) * 16) / 16;
+    if (t >= 1) continue;
+    const turn = i * 2.4 + hash(i);
+    const out = s.radius * (0.35 + 0.75 * hash(i + 60)) * easeOut(t);
+    const y = s.height > 0 ? 4 + s.height * t * (0.5 + hash(i + 8)) : Math.max(0.6, 6 - s.height * 4 * t * (0.75 - t) * (0.5 + hash(i + 8)));
+    dab(Math.cos(turn) * out, Math.sin(turn) * out, y, s.size * (0.6 + 0.6 * hash(i + 2)) * (1 - t * 0.7), 1 - t);
+  }
+};
+
+const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks };
+export type EmberShapeKind = keyof typeof SHAPES;
+export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
+
+/**
+ * Adds a shape's dabs, as it is `age` seconds in. Shapes of one colour join up if
+ * painted together. `clock` moves the flames, for a shape held at one age.
+ */
+export function collectEmberShape(stamps: Stamp[], s: EmberShape, x: number, z: number, age: number, angle = 0, scale = 1, clock = age): void {
+  if (age < 0 || age > s.duration) return;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  SHAPES[s.shape](s, age / s.duration, clock, (forward, across, y, r, heat, solid) => {
+    if (r < 0.25) return;
+    stamps.push({ x: x + (cos * forward - sin * across) * scale, y: y * scale, z: z + (sin * forward + cos * across) * scale, r: r * scale, heat, solid });
+  });
+}

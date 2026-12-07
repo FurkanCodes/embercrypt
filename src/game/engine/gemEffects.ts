@@ -10,7 +10,7 @@ const FROST_SEC = 2;
 const VACUUM_REACH = 1.8;
 const VACUUM_DRAG = 0.75;
 /** Enemies lose speed at this rate, so one thrown at speed v slides v / SLIDE. */
-const SLIDE = 6.2;
+export const SLIDE = 6.2;
 const STORM_BOLTS = 3;
 const STORM_LEAPS = 2;
 const STORM_DAMAGE = 9;

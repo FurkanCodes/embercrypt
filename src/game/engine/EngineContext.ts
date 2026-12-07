@@ -20,6 +20,7 @@ import type {
   PyrePillar,
   Rect,
   EchoCast,
+  LaterAct,
   RollingKeg,
   Scorch,
   RoomState,
@@ -57,6 +58,7 @@ export interface EngineHost {
   rollingKegs: RollingKeg[];
   scorches: Scorch[];
   echoes: EchoCast[];
+  later: LaterAct[];
   solarBeams: SolarBeam[];
   vfxEvents: VfxSpawnEvent[];
   bossIntro: BossIntroState;

@@ -37,7 +37,7 @@ export const GEMS: GemDef[] = [
   { id: 'storm', name: 'Storm', desc: 'Lightning leaps from enemies it hits to others nearby.', colors: ['#1c2f8a', '#4f78ff', '#d0deff'], heat: GEM_HEAT },
   { id: 'reserve', name: 'Reserve', desc: 'Holds a second charge.', colors: ['#3a4152', '#8e9ab4', '#f0f4ff'], heat: GEM_HEAT },
   { id: 'soulfeed', name: 'Soulfeed', desc: 'Every kill makes it ready sooner, up to half its wait.', colors: ['#0f5450', '#2fc0ac', '#c8fff4'], heat: GEM_HEAT },
-  { id: 'overburn', name: 'Overburn', desc: 'Hits 70% harder, but costs twice the Heat.', colors: ['#6a0f24', PALETTE.CRIMSON, '#ffc0c4'], heat: 2, power: 1.7 },
+  { id: 'overburn', name: 'Overburn', desc: '70% stronger, but costs twice the Heat.', colors: ['#6a0f24', PALETTE.CRIMSON, '#ffc0c4'], heat: 2, power: 1.7 },
 ];
 
 /** For skills that hit an area. */

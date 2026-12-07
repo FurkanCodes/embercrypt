@@ -282,6 +282,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   }
 
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
+  if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
   updateCasting(host, p, dt);
 
   if (p.localModal !== 'none') {
@@ -471,7 +472,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
 
   if (p.input.firing && p.fireTimer <= 0) {
     firePlayerVolley(host, p);
-    const cadenceMult = p.burnoutTimer > 0 ? 0.5 : 1;
+    const zeal = p.zeal && p.zeal.until > host.time ? p.zeal.rate : 1;
+    const cadenceMult = (p.burnoutTimer > 0 ? 0.5 : 1) * zeal;
     p.fireTimer = 1 / (p.stats.fireRate * cadenceMult);
   }
 }

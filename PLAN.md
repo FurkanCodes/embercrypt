@@ -89,7 +89,7 @@ Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allo
 3. Mastery and passive trees.
 4. The owner's video skills, then the loot table.
 
-Backup skill ideas: Emberstep, Powder Trail, Chain Hook, Sunfall, Dawn Banner, Rime aura, Zeal aura, Ash Skin, Blood Pact.
+Done before part 3: the nine backup skills (Emberstep, Powder Trail, Chain Hook, Sunfall, Dawn Banner, Rime Aura, Zeal Aura, Ash Skin, Blood Pact), and painted fire for every skill and gem.
 
 ### 5. Staying power
 - Tiers that add random twists ("monsters explode", "the lights are out", "two bosses"), replacing Ascension.

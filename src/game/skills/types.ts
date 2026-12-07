@@ -46,15 +46,19 @@ export interface CastSkill extends SkillBase {
   cast: (c: SkillCast) => void;
   /** It can't be cast with less Heat than this. Each gem asks for 10 more. */
   minHeat?: number;
+  /** Any other reason it can't be cast right now. */
+  blocked?: (p: Player) => string | undefined;
   /** Small lights on its slot: how many are lit, out of how many. */
   pips?: (p: Player) => [lit: number, of: number];
 }
 
 export interface AuraSkill extends SkillBase {
   kind: 'aura';
-  /** Sparks mark its edge around everyone it covers. */
+  /** Ribbons of `color` mark its edge around everyone it covers, dark at the tail and light at the head. */
   radius: number;
   color: string;
+  tail: string;
+  head: string;
   /** Twice a second, with everyone it covers listed once. */
   pulse: (host: EngineHost, covered: Covered[]) => void;
 }

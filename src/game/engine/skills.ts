@@ -1,8 +1,8 @@
-import { PALETTE } from '../palette';
+import { BLUE_FIRE, PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
-import { updateAuras, updateEchoes } from './casting';
+import { updateAuras, updateEchoes, updateLater } from './casting';
 import { damageSceneryNear } from './breakables';
 import { updateCinderTides } from './cinderTide';
 import { findHitObstacle } from './collision';
@@ -25,7 +25,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
     host.hitStopTimer = 0.04;
     host.addShake(0.24, 3.8, keg);
     host.emitShockwave(bx, by, rad * 1.15, 0.042, 0.34, PALETTE.EMBER_BRIGHT);
-    host.emitVfx('keg_detonation', bx, by, 0, Math.min(1.9, rad / 62));
+    host.emitVfx(keg.empowered ? `keg_detonation${BLUE_FIRE}` : 'keg_detonation', bx, by, 0, Math.min(1.9, rad / 62));
     host.flareRings.push({
       x: bx,
       y: by,
@@ -71,6 +71,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
   updateCinderTides(host, dt);
   updateAuras(host, dt);
   updateEchoes(host);
+  updateLater(host);
   updateScorches(host, dt);
 
   // 1. Update Cinder Mage Pyre Pillars
@@ -85,7 +86,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
         host.emitSfx('flareNova', pillar);
         host.addShake(0.18, 2.8, pillar);
-        host.emitVfx('pyre_eruption', pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
+        host.emitVfx(pillar.empowered ? `pyre_eruption${BLUE_FIRE}` : 'pyre_eruption', pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
         host.flareRings.push({
           x: pillar.x,
           y: pillar.y,
@@ -95,7 +96,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
           color: PALETTE.EMBER_BRIGHT,
         });
         host.spawnBurst(pillar.x, pillar.y, 10, PALETTE.EMBER_BRIGHT, 125);
-        host.decals.push({ x: pillar.x, y: pillar.y, radius: 15, color: PALETTE.EMBER_DARK, alpha: 0.4 });
+        host.decals.push({ x: pillar.x, y: pillar.y, radius: 15, color: PALETTE.BG_VOID, alpha: 0.4 });
         kindleNearbyTorches(host, pillar.x, pillar.y, pillar.radius + 18);
 
         destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - pillar.x, prop.y - pillar.y) <= pillar.radius + prop.radius, owner);

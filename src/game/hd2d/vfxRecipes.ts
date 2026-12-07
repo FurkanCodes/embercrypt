@@ -1,8 +1,10 @@
 import rawVfx from '../data/vfx.json';
+import { BLUE_FIRE } from '../palette';
 import { OrbFlight } from '../orbFlight';
 import { TideFlight, tideStages } from '../tideFlight';
 import { UnlitFxPool } from './billboardPool';
-import { EmberColors } from './emberStamps';
+import { collectEmberShape, EmberShape } from './emberShapes';
+import { EMPOWERED_COLORS, EmberColors, paintStamps, Stamp } from './emberStamps';
 import { drawOrbs } from './orbRibbons';
 import { drawTide } from './tideRender';
 import { ThreeTextureCache } from './textures';
@@ -109,7 +111,18 @@ export interface VfxTideLayer extends TideFlight, EmberColors {
   impact?: string;
 }
 
+/** One of the painted shapes in `emberShapes.ts`. */
+export interface VfxEmberLayer extends EmberShape {
+  kind: 'ember';
+  enabled?: boolean;
+  delay?: number;
+  offsetForward?: number;
+  /** Keeps facing the camera instead of turning with the cast. */
+  upright?: boolean;
+}
+
 export type VfxLayer =
+  | VfxEmberLayer
   | VfxTideLayer
   | VfxOrbLayer
   | VfxShaderLayer
@@ -147,6 +160,7 @@ export function getVfxLibrary(): VfxLibrary {
 
 export function setVfxLibrary(lib: VfxLibrary): void {
   currentVfxLib = lib;
+  empoweredRecipes.clear();
   for (const fn of vfxListeners) fn();
 }
 
@@ -155,8 +169,27 @@ export function subscribeVfx(fn: () => void): () => void {
   return () => vfxListeners.delete(fn);
 }
 
+const empoweredRecipes = new Map<string, VfxRecipe>();
+
+function empower(recipe: VfxRecipe): VfxRecipe {
+  const { colorEdge, colorOuter, colorCore } = EMPOWERED_COLORS;
+  return {
+    ...recipe,
+    layers: recipe.layers.map((layer): VfxLayer => {
+      if (layer.kind === 'ember') return layer.shape === 'smoke' ? layer : { ...layer, ...EMPOWERED_COLORS };
+      if (layer.kind === 'shader') return { ...layer, colorOuter, colorCore };
+      if (layer.kind === 'light') return { ...layer, color: colorOuter };
+      if (layer.kind === 'particles' && layer.additive !== false) return { ...layer, colorStart: colorCore, colorEnd: colorEdge };
+      return layer;
+    }),
+  };
+}
+
 export function getVfxRecipe(id: string): VfxRecipe | undefined {
-  return currentVfxLib.recipes[id];
+  if (!id.endsWith(BLUE_FIRE)) return currentVfxLib.recipes[id];
+  const plain = currentVfxLib.recipes[id.slice(0, -BLUE_FIRE.length)];
+  if (plain && !empoweredRecipes.has(id)) empoweredRecipes.set(id, empower(plain));
+  return empoweredRecipes.get(id);
 }
 
 /** The flight the mage's orbs use in play. */
@@ -227,6 +260,8 @@ export function renderRecipeAtTime(
 
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
+  // Fire of one colour is painted together, so its shapes merge into one outline.
+  const fires = new Map<string, { colors: EmberColors; stamps: Stamp[] }>();
 
   for (let li = 0; li < recipe.layers.length; li++) {
     const layer = recipe.layers[li];
@@ -393,6 +428,12 @@ export function renderRecipeAtTime(
         layer.alpha ?? 1,
         layer.tint ?? '#ffffff'
       );
+    } else if (layer.kind === 'ember') {
+      const fwd = (layer.offsetForward ?? 0) * scale;
+      const key = layer.colorOuter + layer.colorCore;
+      let fire = fires.get(key);
+      if (!fire) fires.set(key, (fire = { colors: layer, stamps: [] }));
+      collectEmberShape(fire.stamps, layer, x + cos * fwd, z + sin * fwd, localT, layer.upright ? 0 : angle, scale);
     } else if (layer.kind === 'orbs') {
       const toX = x + cos * targetDist;
       const toZ = z + sin * targetDist;
@@ -434,6 +475,7 @@ export function renderRecipeAtTime(
       }
     }
   }
+  for (const { colors, stamps } of fires.values()) paintStamps(vfxPool, colors, stamps);
 }
 
 export interface ActiveVfxInstance {
@@ -481,11 +523,12 @@ export class VfxRecipePlayer {
     vfxPool: ShaderVfxPool,
     fxPool: UnlitFxPool,
     texCache: ThreeTextureCache,
-    onLight?: (light: VfxDynamicLight) => void
+    onLight?: (light: VfxDynamicLight) => void,
+    inView: (x: number, z: number) => boolean = () => true
   ): void {
     for (const inst of this.active) {
       const recipe = getVfxRecipe(inst.recipeId);
-      if (!recipe) continue;
+      if (!recipe || !inView(inst.x, inst.z)) continue;
       renderRecipeAtTime(
         recipe,
         inst.age,

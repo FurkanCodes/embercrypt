@@ -1,16 +1,25 @@
 import type { Player, WeaponId } from '../types';
 import { aegisParry } from './aegisParry';
+import { ashSkin } from './ashSkin';
 import { blastKeg } from './blastKeg';
+import { bloodPact } from './bloodPact';
 import { breachCharge } from './breachCharge';
+import { chainHook } from './chainHook';
 import { cinderAura } from './cinderAura';
 import { cinderWell } from './cinderWell';
+import { dawnBanner } from './dawnBanner';
+import { emberstep } from './emberstep';
 import { fireball } from './fireball';
 import { flareNova } from './flareNova';
 import { oathSeal } from './oathSeal';
+import { powderTrail } from './powderTrail';
 import { pyrePillar } from './pyrePillar';
 import { Boost, getGem, GEMS, GemDef, GemId, SOCKETS } from './gems';
 import type { SkillDef } from './types';
+import { rimeAura } from './rimeAura';
+import { sunfall } from './sunfall';
 import { warCry } from './warCry';
+import { zealAura } from './zealAura';
 
 /**
  * Every skill in the game. To add one, write its file and list it here; the HUD,
@@ -21,13 +30,22 @@ export const SKILLS: SkillDef[] = [
   pyrePillar,
   cinderWell,
   fireball,
+  emberstep,
   blastKeg,
   breachCharge,
+  powderTrail,
+  chainHook,
   aegisParry,
   oathSeal,
+  sunfall,
+  dawnBanner,
   flareNova,
   cinderAura,
+  rimeAura,
+  zealAura,
   warCry,
+  ashSkin,
+  bloodPact,
 ];
 
 export const SLOT_KEYS = ['RMB', 'Q', 'E', 'F'];

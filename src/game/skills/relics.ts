@@ -18,15 +18,15 @@ const gemRelic = (gemId: string, skill: SkillDef): UpgradeDef | undefined => {
   if (!gem || !gemFits(gem, skill)) return undefined;
   const id = `gem:${gem.id}:${skill.id}`;
   // Overburn's own words are about Heat, which a relic doesn't cost.
-  const desc = gem.id === 'overburn' ? 'Hits 70% harder.' : gem.desc;
+  const desc = gem.id === 'overburn' ? '70% stronger.' : gem.desc;
   return { id, name: `${gem.name} ${skill.name}`, tag: 'Skill', desc, icon: id, maxStacks: 1, apply: () => {} };
 };
 
 const powerRelic = (skill: SkillDef): UpgradeDef | undefined => {
-  // A War Cry is not about its damage.
+  // Buffs are not about their damage.
   if (skill.kind === 'buff') return undefined;
   const id = `power:${skill.id}`;
-  return { id, name: `Fierce ${skill.name}`, tag: 'Skill', desc: `${skill.name} deals ${RELIC_POWER * 100}% more damage.`, icon: id, maxStacks: MAX_POWER, apply: () => {} };
+  return { id, name: `Fierce ${skill.name}`, tag: 'Skill', desc: `${skill.name} is ${RELIC_POWER * 100}% stronger.`, icon: id, maxStacks: MAX_POWER, apply: () => {} };
 };
 
 export function getSkillRelic(id: string): UpgradeDef | undefined {

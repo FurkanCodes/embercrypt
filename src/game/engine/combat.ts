@@ -4,6 +4,7 @@ import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { heatLimit } from '../skills';
 import type { Boost } from '../skills/gems';
+import { slam } from '../skills/parts';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
@@ -856,6 +857,15 @@ export function damagePlayer(
     return;
   }
 
+  if (p.ashSkin > 0 && p.ashSkinBoost) {
+    p.ashSkin -= 1;
+    p.invulnTimer = 0.72;
+    host.emitSfx('barrelExplode', p);
+    host.spawnFloatingText(p.x, p.y - 12, 'ASH SKIN', '#b8c0d8');
+    slam({ host, p, empowered: false, boost: p.ashSkinBoost }, p, { vfx: 'ash_burst', radius: 46, damage: 16, push: 190, joins: false });
+    return;
+  }
+
   p.hp = Math.max(0, p.hp - amount);
   p.invulnTimer = host.room.area ? CROWD_GRACE : 0.72;
   if (host.room.area) shoveEnemies(host, p.x, p.y, CROWD_SHOVE, 190);
@@ -885,6 +895,7 @@ export function damagePlayer(
     const hasLivingAlly = host.players.some((ally) => ally.id !== p.id && !ally.downed);
     if (hasLivingAlly) {
       p.downed = true;
+      p.ashSkin = 0;
       p.reviveProgress = 0;
       p.heat = 0;
       p.burnoutTimer = 0;

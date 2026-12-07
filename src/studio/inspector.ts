@@ -12,7 +12,7 @@ import {
   setAnimationsLibrary,
 } from '../game/hd2d/animClips';
 import { OrbFlight } from '../game/orbFlight';
-import { EmberColors } from '../game/hd2d/emberStamps';
+import { EMBER_SHAPES, EmberShapeKind } from '../game/hd2d/emberShapes';
 import { TideFlight } from '../game/tideFlight';
 import {
   getVfxLibrary,
@@ -21,6 +21,7 @@ import {
   VfxLayer,
   VfxOrbLayer,
   VfxTideLayer,
+  VfxEmberLayer,
   VfxRecipe,
   VfxShaderKind,
 } from '../game/hd2d/vfxRecipes';
@@ -139,7 +140,29 @@ const TIDE_SLIDERS: [label: string, key: keyof TideFlight, min: number, max: num
   ['Blast size', 'blast', 20, 110, 1],
 ];
 
-const EMBER_COLORS: [label: string, key: keyof EmberColors][] = [
+const NEW_EMBER_LAYER: VfxEmberLayer = {
+  kind: 'ember',
+  shape: 'blast',
+  duration: 0.6,
+  radius: 40,
+  height: 34,
+  count: 28,
+  size: 8,
+  colorEdge: '#b3202a',
+  colorOuter: '#ff6a1f',
+  colorCore: '#ffc04a',
+};
+
+const EMBER_SLIDERS: [label: string, key: 'duration' | 'radius' | 'height' | 'count' | 'size' | 'spin', min: number, max: number, step: number][] = [
+  ['Duration (s)', 'duration', 0.1, 3, 0.02],
+  ['Reach', 'radius', 2, 160, 1],
+  ['Height', 'height', -60, 150, 1],
+  ['Count', 'count', 0, 40, 1],
+  ['Thickness', 'size', 0.5, 16, 0.1],
+  ['Spin', 'spin', -24, 24, 0.5],
+];
+
+const EMBER_COLORS: [label: string, key: 'colorEdge' | 'colorOuter' | 'colorCore'][] = [
   ['Edge', 'colorEdge'],
   ['Body', 'colorOuter'],
   ['Core', 'colorCore'],
@@ -596,7 +619,9 @@ function renderVfxInspector(
             ? `particles ×${layer.count}`
             : layer.kind === 'orbs'
               ? `orbs ×${layer.count}`
-              : `${layer.kind}`;
+              : layer.kind === 'ember'
+                ? `fire · ${layer.shape}`
+                : `${layer.kind}`;
     const left = document.createElement('span');
     left.textContent = `${idx + 1}. ${label}`;
     const tog = document.createElement('input');
@@ -703,7 +728,18 @@ function renderVfxInspector(
     });
     cb.onChange();
   });
-  addRow.append(addShader, addPts, addSheet, addOrbs, addTide);
+  const addEmber = document.createElement('button');
+  addEmber.className = addTide.className;
+  addEmber.textContent = '+ Fire shape';
+  addEmber.addEventListener('click', () => {
+    mutateVfxRecipe(state, (r) => {
+      r.layers.push({ ...NEW_EMBER_LAYER });
+      r.duration = Math.max(r.duration, NEW_EMBER_LAYER.duration);
+      state.layerIndex = r.layers.length - 1;
+    });
+    cb.onChange();
+  });
+  addRow.append(addShader, addPts, addSheet, addOrbs, addTide, addEmber);
   listCard.appendChild(addRow);
   root.appendChild(listCard);
 
@@ -873,6 +909,22 @@ function renderVfxInspector(
           })
         );
       }
+    } else if (curLayer.kind === 'ember') {
+      const pick = document.createElement('select');
+      for (const shape of EMBER_SHAPES) pick.add(new Option(shape, shape, false, shape === curLayer.shape));
+      pick.addEventListener('change', () =>
+        updateLayer((l) => {
+          if (l.kind === 'ember') l.shape = pick.value as EmberShapeKind;
+        })
+      );
+      detCard.appendChild(pick);
+      for (const [label, key, min, max, step] of EMBER_SLIDERS) {
+        addSliderRow(detCard, label, curLayer[key] ?? 0, min, max, step, (v) =>
+          updateLayer((l) => {
+            if (l.kind === 'ember') l[key] = v;
+          })
+        );
+      }
     } else if (curLayer.kind === 'light') {
       addSliderRow(detCard, 'Intensity', curLayer.intensity, 10, 260, 5, (v) =>
         updateLayer((l) => {
@@ -891,11 +943,11 @@ function renderVfxInspector(
       );
     }
 
-    if (curLayer.kind === 'orbs' || curLayer.kind === 'tide') {
+    if (curLayer.kind === 'orbs' || curLayer.kind === 'tide' || curLayer.kind === 'ember') {
       for (const [label, key] of EMBER_COLORS) {
         addColorRow(detCard, label, curLayer[key], (hex) =>
           updateLayer((l) => {
-            if (l.kind === 'orbs' || l.kind === 'tide') l[key] = hex;
+            if (l.kind === 'orbs' || l.kind === 'tide' || l.kind === 'ember') l[key] = hex;
           })
         );
       }
