@@ -458,7 +458,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.y = p.lastSafeY;
       host.spawnBurst(p.x, p.y, 10, PALETTE.VIOLET, 70);
       damagePlayer(host, p, 1, p.x, p.y);
-    } else if (standingTile !== 'wall' && standingTile !== 'pillar') {
+    } else if (standingTile !== 'wall' && standingTile !== 'pillar' && standingTile !== 'block') {
       p.lastSafeX = p.x;
       p.lastSafeY = p.y;
     }

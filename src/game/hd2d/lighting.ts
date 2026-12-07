@@ -14,6 +14,8 @@ interface BiomeMood {
   hemiIntensity: number;
   dirColor: number;
   dirIntensity: number;
+  /** Where the sky light stands, from north (negative) to south. Southern light reaches the wall faces players see. */
+  dirZ: number;
   ambientIntensity: number;
 }
 
@@ -21,12 +23,13 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
   crypt: {
     fogColor: 0x090713,
     fogDensity: 0.00115,
-    hemiSky: 0x5c5385,
-    hemiGround: 0x120d1c,
-    hemiIntensity: 0.72,
-    dirColor: 0xd8c8ff,
-    dirIntensity: 0.48,
-    ambientIntensity: 0.34,
+    hemiSky: 0x8582a8,
+    hemiGround: 0x2c2436,
+    hemiIntensity: 1.95,
+    dirColor: 0xc6cdf2,
+    dirIntensity: 1.45,
+    dirZ: 90,
+    ambientIntensity: 0.65,
   },
   catacombs: {
     fogColor: 0x071318,
@@ -36,6 +39,7 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
     hemiIntensity: 0.72,
     dirColor: 0x9cf0f5,
     dirIntensity: 0.45,
+    dirZ: -65,
     ambientIntensity: 0.34,
   },
   sanctum: {
@@ -46,6 +50,7 @@ const BIOME_MOOD: Record<BiomeId, BiomeMood> = {
     hemiIntensity: 0.74,
     dirColor: 0xffc694,
     dirIntensity: 0.5,
+    dirZ: -65,
     ambientIntensity: 0.36,
   },
 };
@@ -131,7 +136,7 @@ export class LightingRig {
 
     // Keep shadow frustum tightly centered around the visible arena.
     this.dir.target.position.set(focusX, 0, focusZ);
-    this.dir.position.set(focusX - 85, 190, focusZ - 65);
+    this.dir.position.set(focusX - 85, 190, focusZ + BIOME_MOOD[engine.room.biome].dirZ);
     this.dir.target.updateMatrixWorld();
 
     let idx = 0;
@@ -211,7 +216,8 @@ export class LightingRig {
       pushPoint(torch.x, 18, torch.y, PALETTE.EMBER, 82 * flicker, 145);
     }
 
-    // Biome spots if light slots remain
+    // Candles and other fixed lights take the slots that remain, nearest first
+    biomeSpots.sort((a, b) => (a.x - cx) ** 2 + (a.y - cz) ** 2 - ((b.x - cx) ** 2 + (b.y - cz) ** 2));
     for (const spot of biomeSpots) {
       if (idx >= this.pointLimit) break;
       pushPoint(spot.x, 10, spot.y, spot.color, 48, spot.r * 3.2);

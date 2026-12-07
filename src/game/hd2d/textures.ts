@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BIOMES, PALETTE } from '../palette';
+import { CARPET } from '../floorKinds';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { BiomeId, RoomState } from '../types';
+import { buildCryptFloorTiles, CryptFloorTile } from './cryptArt';
 
 export interface BiomeLightSpot {
   x: number;
@@ -218,6 +220,37 @@ export class ThreeTextureCache {
   }
 }
 
+let cryptFloor: Record<number, CryptFloorTile> | null = null;
+function getCryptFloor(slab: HTMLCanvasElement): Record<number, CryptFloorTile> {
+  return (cryptFloor ??= buildCryptFloorTiles(slab));
+}
+
+/** Carpet tiles join up; a gold hem runs along every open edge. */
+function drawCarpet(ctx: CanvasRenderingContext2D, room: RoomState, r: number, c: number): void {
+  const { carpetA, carpetB } = BIOMES.crypt;
+  const x = c * 32;
+  const y = r * 32;
+  const joins = (dr: number, dc: number) => room.floorVariants[r + dr]?.[c + dc] === CARPET;
+  ctx.fillStyle = carpetB;
+  ctx.fillRect(x, y, 32, 32);
+  ctx.fillStyle = carpetA;
+  for (const [dx, dy] of [[8, 8], [24, 24]]) {
+    ctx.fillRect(x + dx - 1, y + dy - 3, 2, 6);
+    ctx.fillRect(x + dx - 3, y + dy - 1, 6, 2);
+  }
+  for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    if (joins(dr, dc)) continue;
+    const band = (from: number, size: number, color: string) => {
+      ctx.fillStyle = color;
+      const bx = dc === 1 ? 32 - from - size : dc ? from : 0;
+      const by = dr === 1 ? 32 - from - size : dr ? from : 0;
+      ctx.fillRect(x + bx, y + by, dc ? size : 32, dr ? size : 32);
+    };
+    band(0, 8, carpetA);
+    band(3, 2, PALETTE.GOLD_DARK);
+  }
+}
+
 export function bakeHD2DRoomSurfaces(
   room: RoomState,
   sprites: SpriteBank,
@@ -261,6 +294,7 @@ export function bakeHD2DRoomSurfaces(
   nctx.fillRect(0, 0, texW, texH);
   mctx.clearRect(0, 0, room.cols, room.rows);
 
+  const cryptTiles = room.biome === 'crypt' ? getCryptFloor(floorSet[0]) : null;
   const tilePx = 32;
   for (let r = 0; r < room.rows; r++) {
     for (let c = 0; c < room.cols; c++) {
@@ -282,9 +316,12 @@ export function bakeHD2DRoomSurfaces(
         mctx.fillStyle = tile === 'pillar' ? biome.wallHilite : biome.wallTrim;
         mctx.fillRect(c, r, 1, 1);
       } else {
-        const v = (room.floorVariants[r]?.[c] ?? 0) % floorSet.length;
-        actx.drawImage(floorSet[v], px, py);
-        nctx.drawImage(floorNormSet[v], px, py);
+        const variant = room.floorVariants[r]?.[c] ?? 0;
+        const special = cryptTiles?.[variant];
+        const v = variant % floorSet.length;
+        actx.drawImage(special?.color ?? floorSet[v], px, py);
+        nctx.drawImage(special?.normal ?? floorNormSet[v], px, py);
+        if (cryptTiles && variant === CARPET) drawCarpet(actx, room, r, c);
         mctx.fillStyle = '#241f36';
         mctx.fillRect(c, r, 1, 1);
       }
@@ -301,33 +338,7 @@ export function bakeHD2DRoomSurfaces(
     return false;
   };
 
-  if (room.biome === 'crypt') {
-    const runnerX = Math.round(room.worldW / 2 - 14);
-    for (let y = 32; y < room.worldH - 42; y += 4) {
-      const c = Math.floor(runnerX / TILE_SIZE);
-      const r = Math.floor(y / TILE_SIZE);
-      if (room.tiles[r]?.[c] !== 'floor' || room.tiles[r]?.[c + 1] !== 'floor') continue;
-      if ((y * 13) % 37 === 0) continue;
-      const rx = runnerX * 2;
-      const ry = y * 2;
-      actx.fillStyle = biome.carpetA;
-      actx.fillRect(rx, ry, 56, 8);
-      actx.fillStyle = biome.carpetB;
-      actx.fillRect(rx + 6, ry, 44, 4);
-      actx.fillStyle = PALETTE.GOLD_DARK;
-      actx.fillRect(rx + 2, ry, 2, 8);
-      actx.fillRect(rx + 52, ry, 2, 8);
-    }
-    for (const [bx, by] of [
-      [188, 112],
-      [640, 128],
-      [196, 404],
-      [636, 396],
-      [330, 268],
-    ]) {
-      drawIfFloor(sprites.bonePile, bx, by);
-    }
-  } else if (room.biome === 'catacombs') {
+  if (room.biome === 'catacombs') {
     for (const [px, py, pw, ph] of [
       [240, 148, 28, 12],
       [610, 380, 30, 14],
@@ -362,7 +373,7 @@ export function bakeHD2DRoomSurfaces(
         lightSpots.push({ x: sx + 6, y: sy + 3, color: PALETTE.CYAN, r: 24 });
       }
     }
-  } else {
+  } else if (room.biome === 'sanctum') {
     for (const [lx, ly] of [
       [216, 132],
       [612, 138],

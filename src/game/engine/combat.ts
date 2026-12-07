@@ -495,7 +495,7 @@ export function onEnemyKilled(
     }
     host.slowMoTimer = 0.32;
     host.slowMoScale = 0.24;
-  } else if (!host.room.cleared && host.enemies.every((e) => e.isDecoy)) {
+  } else if (!host.room.cleared && host.room.waves.length === 0 && host.enemies.every((e) => e.isDecoy)) {
     host.slowMoTimer = 0.16;
     host.slowMoScale = 0.32;
     host.emitShockwave(enemy.x, enemy.y, 76, 0.05, 0.38, PALETTE.EMBER_BRIGHT);
