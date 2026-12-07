@@ -1,4 +1,5 @@
 import { hordeTotal } from '../hordes';
+import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
@@ -623,13 +624,14 @@ export function onEnemyKilled(
 
   host.spawnPickup('xp', enemy.x, enemy.y, enemy.xpValue);
   // Coins go to everyone and bigger parties kill more, so each kill drops less.
-  const share = hordeTotal(1) / hordeTotal(host.players.length);
+  const fewer = lootShare(host.room.mission?.kind);
+  const share = (hordeTotal(1) / hordeTotal(host.players.length)) * fewer;
   const goldChance = enemy.minor ? 0.05 * share : enemy.soldier ? 0.12 * share : enemy.elite ? 0.8 * share : 0.58;
   if (enemy.kind === 'boss' || Math.random() < goldChance) {
     const goldAmt = enemy.kind === 'boss' ? 15 : enemy.minor ? 1 : 1 + Math.floor(Math.random() * 2);
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
-  const heartChance = enemy.minor ? 0.015 : enemy.soldier ? 0.035 : enemy.elite ? 0.3 : 0.12;
+  const heartChance = enemy.minor ? 0.015 * fewer : enemy.soldier ? 0.035 * fewer : enemy.elite ? 0.3 * fewer : 0.12;
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
     host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }

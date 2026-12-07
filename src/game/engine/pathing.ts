@@ -42,6 +42,14 @@ export function stepsTo(room: RoomState, from: { x: number; y: number }, x: numb
   return field[Math.floor(from.y / TILE_SIZE) * room.cols + Math.floor(from.x / TILE_SIZE)] ?? -1;
 }
 
+/** Every tile between two walking distances from a point. */
+export function tilesBySteps(room: RoomState, x: number, y: number, min: number, max: number): [col: number, row: number][] {
+  const field = getField(room, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), false, false);
+  const out: [number, number][] = [];
+  field.forEach((n, i) => n >= min && n <= max && out.push([i % room.cols, Math.floor(i / room.cols)]));
+  return out;
+}
+
 function isSolid(room: RoomState, c: number, r: number, flies: boolean): boolean {
   // Row 0 holds the doors, which enemies can't use.
   if (r < 1 || c < 1 || r >= room.rows - 1 || c >= room.cols - 1) return true;

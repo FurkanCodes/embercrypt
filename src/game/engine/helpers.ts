@@ -1,4 +1,5 @@
 import { hordeTotal } from '../hordes';
+import { MissionKind, xpCost } from '../missions';
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
 import { InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
@@ -10,8 +11,8 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 /** Experience from one level to the next. Bigger parties meet more monsters, so they need more. */
-export function xpForLevel(level: number, players: number): number {
-  return Math.round(((85 + (level - 1) * 26) * hordeTotal(players)) / hordeTotal(1));
+export function xpForLevel(level: number, players: number, kind?: MissionKind): number {
+  return Math.round(((85 + (level - 1) * 26) * xpCost(kind, level) * hordeTotal(players)) / hordeTotal(1));
 }
 
 export function defaultInput(): InputState {

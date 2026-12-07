@@ -1,3 +1,4 @@
+import type { Mission } from './missions';
 import type { DataConnection, Peer } from 'peerjs';
 import type {
   BossIntroState,
@@ -104,6 +105,8 @@ export interface WorldSnapshot {
   /** One digit for each hazard, in room order. */
   hazards: string;
   gateLocked: boolean;
+  /** Where the mission's champions are: x, y, x, y... */
+  marks: number[];
   cleared: boolean;
   party: [level: number, xp: number, xpToNext: number];
   banner: [text: string, timer: number] | null;
@@ -154,6 +157,7 @@ export type ClientAction =
 
 interface LobbyState {
   code: string;
+  mission: Mission;
   ascensionLevel: number;
   members: LobbyMember[];
 }
@@ -162,6 +166,7 @@ type HostMessage =
   | ({ type: 'room_joined'; playerId: string; slot: number } & LobbyState)
   | ({ type: 'lobby_update' } & LobbyState)
   | ({ type: 'run_started' } & LobbyState)
+  | ({ type: 'run_ended' } & LobbyState)
   | { type: 'refused' }
   | { type: 'room'; room: RoomSnapshot }
   | { type: 'party'; members: PartyMember[] }
@@ -191,7 +196,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v4-';
+const PEER_PREFIX = 'embercrypt-v5-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -248,7 +253,7 @@ function shortNumbers(_key: string, value: unknown): unknown {
 export class NetClient {
   private peer: Peer | null = null;
   private role: NetRole = 'solo';
-  private lobby: LobbyState = { code: '', ascensionLevel: 0, members: [] };
+  private lobby: LobbyState = { code: '', mission: { kind: 'hunt', place: 1 }, ascensionLevel: 0, members: [] };
   private started = false;
   /** Host: one per guest. Guest: just the host. */
   private links: Link[] = [];
@@ -259,6 +264,7 @@ export class NetClient {
   public onRoomJoined?: (data: LobbyState & { playerId: string; slot: number; isHost: boolean }) => void;
   public onLobbyUpdate?: (data: LobbyState) => void;
   public onRunStarted?: (data: LobbyState) => void;
+  public onRunEnded?: (data: LobbyState) => void;
   public onGuestInput?: (fromPlayerId: string, input: InputState) => void;
   public onGuestAction?: (fromPlayerId: string, action: ClientAction) => void;
   /** Someone joined a run that is already going. */
@@ -281,7 +287,7 @@ export class NetClient {
   }
 
   /** Resolves once the room is open, or quietly if disconnect() cancels it. */
-  public async hostRoom(weaponId: WeaponId, ascensionLevel: number): Promise<void> {
+  public async hostRoom(weaponId: WeaponId, ascensionLevel: number, mission: Mission): Promise<void> {
     this.disconnect();
     return this.attempt(async (isCurrent, settle) => {
       const { Peer } = await import('peerjs');
@@ -299,7 +305,7 @@ export class NetClient {
           this.role = 'host';
           this.started = false;
           const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, isHost: true };
-          this.lobby = { code, ascensionLevel, members: [self] };
+          this.lobby = { code, mission, ascensionLevel, members: [self] };
           this.startPings();
           settle();
           this.onRoomJoined?.({ ...this.lobby, playerId: 'p1', slot: 0, isHost: true });
@@ -374,6 +380,20 @@ export class NetClient {
     this.started = true;
     this.broadcast({ type: 'run_started', ...this.lobby });
     this.onRunStarted?.(this.lobby);
+  }
+
+  public updateMission(mission: Mission): void {
+    if (this.role !== 'host') return;
+    this.lobby.mission = mission;
+    this.publishLobby();
+  }
+
+  /** Host: takes everyone back to the lobby to pick another mission. */
+  public reopenLobbyScreen(): void {
+    if (this.role !== 'host') return;
+    this.started = false;
+    this.broadcast({ type: 'run_ended', ...this.lobby });
+    this.onRunEnded?.(this.lobby);
   }
 
   /** Held keys and aim may be lost and replaced; presses (reliable) must arrive. */
@@ -605,6 +625,9 @@ export class NetClient {
         break;
       case 'run_started':
         this.onRunStarted?.(msg);
+        break;
+      case 'run_ended':
+        this.onRunEnded?.(msg);
         break;
       case 'room':
         this.onHostRoom?.(msg.room);

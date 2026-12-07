@@ -1,5 +1,8 @@
+import type { RoomMission } from './missions';
+
 export type ScreenMode =
   | 'title'
+  | 'missions'
   | 'heroes'
   | 'coop'
   | 'records'
@@ -258,6 +261,8 @@ export interface Enemy {
   minor?: boolean;
   /** A step up from those: takes a few hits. */
   soldier?: boolean;
+  /** A leader worth hunting: a seal bearer, or one a last stand sends. */
+  champion?: boolean;
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */
@@ -623,6 +628,7 @@ export interface RoomState {
   cursedRewardPending: boolean;
   /** Set when this is a big explorable area, not a single room. */
   area?: AreaInfo;
+  mission?: RoomMission;
 }
 
 /** Plain JSON, like the rest of a room. */
@@ -632,6 +638,8 @@ export interface AreaInfo {
   /** In tiles. */
   pieces: { name: string; col: number; row: number; mirrored: boolean; side: boolean }[];
   rewards: { kind: 'tomb' | 'shrine'; x: number; y: number }[];
+  /** Where packs can sleep, in tiles. */
+  nests: [col: number, row: number][];
 }
 
 export interface UpgradeDef {

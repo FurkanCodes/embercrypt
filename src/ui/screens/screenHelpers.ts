@@ -1,6 +1,7 @@
 import { assetUrl } from '../../game/assetUrl';
 import { SoundEngine } from '../../game/audio';
 import { GameEngine } from '../../game/engine';
+import { MISSION_KINDS, PLACES } from '../../game/missions';
 import { SpriteBank } from '../../game/sprites';
 import { ScreenMode, WeaponId } from '../../game/types';
 import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
@@ -87,6 +88,61 @@ export function appendSectionHeader(
     sub.textContent = opts.sub;
     panel.appendChild(sub);
   }
+}
+
+/** Cards for the kind of mission, and a row for where. */
+export function buildMissionPicker(ctx: ScreenContext): HTMLElement {
+  const { engine, sound } = ctx;
+  const { kind, place } = engine.selectedMission;
+  const box = document.createElement('div');
+  box.className = 'mission-picker';
+  const grid = document.createElement('div');
+  grid.className = 'weapon-grid';
+  for (const m of MISSION_KINDS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = `mission-${m.kind}`;
+    btn.className = `hero-card mission-card${m.kind === kind ? ' is-selected' : ''}`;
+    btn.setAttribute('aria-pressed', String(m.kind === kind));
+    for (const [cls, text] of [['hero-card-name', m.name], ['hero-card-weapon', m.length], ['mission-desc', m.desc]]) {
+      const line = document.createElement('span');
+      line.className = cls;
+      line.textContent = text;
+      btn.appendChild(line);
+    }
+    wireMenuSound(sound, btn);
+    btn.addEventListener('click', () => {
+      engine.setMission({ kind: m.kind, place });
+      document.getElementById(btn.id)?.focus();
+    });
+    grid.appendChild(btn);
+  }
+  box.appendChild(grid);
+
+  const row = document.createElement('div');
+  row.className = 'ascension-row';
+  // Kept in the layout for the Descent, so nothing jumps.
+  if (kind === 'descent') row.style.visibility = 'hidden';
+  const label = document.createElement('span');
+  label.textContent = 'Where:';
+  row.appendChild(label);
+  PLACES.forEach((name, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = `place-${i + 1}`;
+    btn.className = `asc-btn${place === i + 1 ? ' is-active' : ''}`;
+    btn.setAttribute('aria-pressed', String(place === i + 1));
+    btn.disabled = kind === 'descent';
+    btn.textContent = name;
+    wireMenuSound(sound, btn);
+    btn.addEventListener('click', () => {
+      engine.setMission({ kind, place: i + 1 });
+      document.getElementById(btn.id)?.focus();
+    });
+    row.appendChild(btn);
+  });
+  box.appendChild(row);
+  return box;
 }
 
 export function buildCompactHeroSwitcher(ctx: ScreenContext): HTMLElement {

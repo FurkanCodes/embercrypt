@@ -229,6 +229,9 @@ function buildDoorsForRoom(floor: number, roomIndex: number): DoorOption[] {
   ];
 }
 
+/** Every hunt ends with heroes about as strong, whichever boss waits. */
+const HUNT_BOSS_HP = 2300;
+
 export interface GeneratedRoom {
   room: RoomState;
   props: Prop[];
@@ -242,7 +245,8 @@ export function generateRoom(
   player: Player,
   ascensionLevel: number,
   playerCount = 1,
-  isTitlePreview = false
+  isTitlePreview = false,
+  isHunt = false
 ): GeneratedRoom {
   const biome = getBiomeForFloor(floor);
   const biomeInfo = BIOMES[biome];
@@ -614,7 +618,7 @@ export function generateRoom(
   if (!isTitlePreview) {
     if (isBossRoom) {
       const baseHp = bossInfo.variant === 'warden' ? 1150 : bossInfo.variant === 'shade' ? 1650 : 2500;
-      const bossHp = Math.round((baseHp + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale);
+      const bossHp = Math.round(((isHunt ? HUNT_BOSS_HP : baseHp) + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale);
       enemies.push({
         id: allocId(),
         kind: 'boss',

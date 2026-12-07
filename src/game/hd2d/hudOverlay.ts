@@ -1,3 +1,4 @@
+import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
 import { TIDE_EVERY } from '../engine/cinderTide';
 import { assetUrl } from '../assetUrl';
@@ -11,10 +12,23 @@ import { AreaMap } from './areaMap';
 import { WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
 
+/** What a mission still asks for, for the top bar. */
+function describeGoal({ room, player }: GameEngine): string | null {
+  if (!room.mission) return null;
+  if (room.mission.kind === 'survive') {
+    const left = Math.max(0, Math.ceil(SURVIVE_SEC - player.runTime));
+    return `DAWN IN ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  }
+  if (!room.area) return 'SLAY THE BOSS';
+  const { length } = room.mission.marks;
+  return length > 0 ? `SEALS ${SEALS - length}/${SEALS}` : 'FIND THE BOSS GATE';
+}
+
 function isMenuMode(mode: GameEngine['mode']): boolean {
   return (
     mode === 'title' ||
     mode === 'heroes' ||
+    mode === 'missions' ||
     mode === 'coop' ||
     mode === 'records' ||
     mode === 'lobby'
@@ -277,7 +291,7 @@ export class HudOverlay3D {
       const hdrX = (this.viewW - hdrW) / 2;
       const hdrY = 4;
       drawChamferPlate(ctx, hdrX, hdrY, hdrW, hdrH, 6, 'rgba(217, 155, 50, 0.45)');
-      const hdrText = `${roomTag}${p.gold}G   ·   ${engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`}   ·   ${p.score} PTS   ·   ${timeStr}`;
+      const hdrText = `${roomTag}${p.gold}G   ·   ${describeGoal(engine) ?? (engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`)}   ·   ${p.score} PTS   ·   ${timeStr}`;
       this.drawOutlinedText(ctx, hdrText, this.viewW / 2, hdrY + hdrH / 2 + 0.5, 6.8, '#f4e8d1');
 
       // Bottom-center Guildrun party/champion strip

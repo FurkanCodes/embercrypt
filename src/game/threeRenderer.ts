@@ -78,6 +78,7 @@ const SLIME_SHADOW_SCALE = 4.5;
 /** Pack leaders stand taller than the crowd. */
 const ELITE_SCALE = 1.35;
 const SOLDIER_SCALE = 1.16;
+const CHAMPION_SCALE = 1.9;
 
 function isRunning(e: Enemy): boolean {
   if (e.asleep) return false;
@@ -106,6 +107,7 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
   return (
     mode === 'title' ||
     mode === 'heroes' ||
+    mode === 'missions' ||
     mode === 'coop' ||
     mode === 'records' ||
     mode === 'lobby'
@@ -362,7 +364,7 @@ export class ThreeHD2DRenderer {
 
     // One room of each floor, so reaching a new floor has no art left to draw or shaders to compile.
     if (this.shaderKeeperRooms.length === 0) {
-      const area = { seed: 0, start: { x: 0, y: 0 }, pieces: [], rewards: [] };
+      const area = { seed: 0, start: { x: 0, y: 0 }, pieces: [], rewards: [], nests: [] };
       this.shaderKeeperRooms = (['crypt', 'catacombs', 'sanctum'] as const).flatMap((biome) =>
         [undefined, area].map((kind) => buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache, kind))
       );
@@ -935,7 +937,7 @@ export class ThreeHD2DRenderer {
           : e.kind;
       const rig = this.rigBank.getRig(rigId);
 
-      let pop = e.elite ? ELITE_SCALE : e.soldier ? SOLDIER_SCALE : 1;
+      let pop = e.champion ? CHAMPION_SCALE : e.elite ? ELITE_SCALE : e.soldier ? SOLDIER_SCALE : 1;
       if (e.animTime < 0.18) {
         const t = e.animTime / 0.18;
         pop *= t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;

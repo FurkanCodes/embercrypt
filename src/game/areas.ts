@@ -1,7 +1,9 @@
 import type { CraftedProp } from './craftedRooms';
 import { FLOOR_CHARS } from './craftedRooms';
 import rawPieces from './data/areaPieces.json';
+import { pickSealBearers } from './engine/missionRun';
 import { layHordes } from './hordes';
+import type { MissionKind } from './missions';
 import { BIOMES, PALETTE } from './palette';
 import { allocId, CHAR_TILE_MAP, GeneratedRoom, getBiomeForFloor, TILE_SIZE } from './rooms';
 import { placeScenery, SCENERY, SceneryPlacement } from './scenery';
@@ -337,7 +339,8 @@ export function generateArea(
   floor: number,
   ascension: number,
   players = 1,
-  seed = Math.floor(Math.random() * 1e6)
+  seed = Math.floor(Math.random() * 1e6),
+  kind: MissionKind = 'descent'
 ): GeneratedRoom {
   const biome = getBiomeForFloor(floor);
   const plan = planArea(seed, biome);
@@ -372,7 +375,7 @@ export function generateArea(
     if (piece.start) start = { x: (col + piece.start[0]) * TILE_SIZE + 8, y: (row + piece.start[1]) * TILE_SIZE + 8 };
     if (piece.door) {
       const rect = { x: (col + piece.door[0]) * TILE_SIZE, y: (row + piece.door[1]) * TILE_SIZE, w: TILE_SIZE * 2, h: TILE_SIZE };
-      doors.push({ rect, roomType: 'boss', label: 'BOSS', accent: PALETTE.EMBER_BRIGHT });
+      doors.push({ rect, roomType: 'boss', label: kind === 'survive' ? 'SEALED' : 'BOSS', accent: PALETTE.EMBER_BRIGHT });
     }
     if (piece.merchant) props.push(makeProp('merchant', col + piece.merchant[0], row + piece.merchant[1]));
     if (piece.reward) {
@@ -390,6 +393,7 @@ export function generateArea(
     start,
     pieces: plan.placed.map(({ piece, col, row, mirrored }) => ({ name: piece.name, col, row, mirrored, side: piece.role === 'side' })),
     rewards,
+    nests: plan.placed.flatMap(({ piece, col, row }) => piece.packs.map(([c, r]): Tile => [col + c, row + r])),
   };
   const room: RoomState = {
     floor,
@@ -412,7 +416,7 @@ export function generateArea(
     scenery,
     waves: [],
     doors,
-    gateLocked: false,
+    gateLocked: kind !== 'descent',
     cleared: false,
     bossRewardGiven: false,
     bossName: '',
@@ -421,7 +425,16 @@ export function generateArea(
     cursedRewardPending: false,
     area,
   };
-  return { room, props, enemies: layHordes(plan, biome, tiles, props, rnd, floor, ascension, players) };
+  // In a last stand nobody sleeps here: they rise around the heroes instead.
+  if (kind === 'survive') return { room: { ...room, mission: { kind, marks: [] } }, props, enemies: [] };
+  // Missions start heroes from nothing wherever they are, so strength goes by how far in a pack is.
+  const last = plan.placed.length - 1;
+  const { enemies, stages } = layHordes(plan, biome, tiles, props, rnd, (stage) => (kind === 'hunt' ? 1 + (stage / last) * 0.8 : floor), ascension, players);
+  if (kind === 'hunt') {
+    pickSealBearers(enemies, stages);
+    room.mission = { kind, marks: enemies.filter((e) => e.champion).map(({ x, y }) => ({ x, y })) };
+  }
+  return { room, props, enemies };
 }
 
 /** `?seed=7` in the address makes every run build the same areas. */

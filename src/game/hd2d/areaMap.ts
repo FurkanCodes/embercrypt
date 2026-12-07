@@ -87,6 +87,9 @@ export class AreaMap {
       if (known(rect.x, rect.y + rect.h)) dot(rect.x + rect.w / 2, rect.y + rect.h / 2, PALETTE.EMBER_BRIGHT, 3);
     }
     for (const e of engine.enemies) if (!e.asleep && known(e.x, e.y)) dot(e.x, e.y, '#ff6b82', 1.2);
+    // Champions show even where nobody has been yet, so there is always somewhere to go.
+    const pulse = 3.4 + Math.sin(engine.time * 5) * 0.8;
+    for (const mark of room.mission?.marks ?? []) dot(mark.x, mark.y, PALETTE.CRIMSON, pulse);
     for (const pl of engine.players) {
       const color = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
       // A fallen friend blinks, so they can be found.
