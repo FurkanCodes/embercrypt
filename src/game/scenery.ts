@@ -22,6 +22,8 @@ export interface SceneryDef {
   /** Water pours down its front. */
   pours?: boolean;
   light?: SceneryLight;
+  /** Thickness in world units, when the one worked out from its width looks wrong. */
+  depth?: number;
 }
 
 export const SCENERY: Record<SceneryKind, SceneryDef> = {
@@ -33,15 +35,15 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   bookshelf: { tiles: 2, solid: true },
   stump: { tiles: 1, solid: true },
   dead_tree: { tiles: 1, solid: true },
-  fence: { tiles: 1, solid: true },
+  fence: { tiles: 1, solid: true, depth: 1.5 },
   tomb_round: { tiles: 1, solid: true },
   tomb_cross: { tiles: 1, solid: true },
   tomb_broken: { tiles: 1, solid: true },
-  candelabra: { tiles: 1, solid: true, light: { color: PALETTE.EMBER, r: 38 } },
-  candles: { tiles: 1, solid: false, light: { color: PALETTE.EMBER, r: 26 } },
-  bones: { tiles: 1, solid: false },
-  skulls: { tiles: 1, solid: false },
-  rubble: { tiles: 1, solid: false },
+  candelabra: { tiles: 1, solid: true, depth: 2, light: { color: PALETTE.EMBER, r: 38 } },
+  candles: { tiles: 1, solid: false, depth: 1.5, light: { color: PALETTE.EMBER, r: 26 } },
+  bones: { tiles: 1, solid: false, depth: 1 },
+  skulls: { tiles: 1, solid: false, depth: 2 },
+  rubble: { tiles: 1, solid: false, depth: 2 },
   banner: { tiles: 1, solid: false, wall: true },
   chains: { tiles: 1, solid: false, wall: true },
   moonbeam: { tiles: 1, solid: false },
@@ -54,7 +56,7 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   lantern: { tiles: 1, solid: true, light: { color: LAMP, r: 40 } },
   ribcage: { tiles: 2, solid: true },
   coffin: { tiles: 1, solid: true },
-  tools: { tiles: 1, solid: false },
+  tools: { tiles: 1, solid: false, depth: 1 },
   waterfall: { tiles: 1, solid: false, wall: true, pours: true },
   roots: { tiles: 1, solid: false, wall: true },
   root_knot: { tiles: 1, solid: true },
@@ -68,14 +70,14 @@ export const SCENERY: Record<SceneryKind, SceneryDef> = {
   bellows: { tiles: 1, solid: true },
   weapon_rack: { tiles: 2, solid: true },
   slag_heap: { tiles: 1, solid: true },
-  lava_cracks: { tiles: 1, solid: false, light: { color: '#b83c18', r: 20 } },
+  lava_cracks: { tiles: 1, solid: false, depth: 0.5, light: { color: '#b83c18', r: 20 } },
   idol: { tiles: 2, solid: true, light: { color: '#c9431e', r: 28 } },
   pyre_brazier: { tiles: 1, solid: true, light: { color: '#d95a22', r: 32 } },
   obelisk: { tiles: 1, solid: true, light: { color: '#c9431e', r: 24 } },
   fire_altar: { tiles: 2, solid: true, light: { color: '#c9431e', r: 30 } },
   obsidian_spire: { tiles: 1, solid: true },
   iron_cage: { tiles: 1, solid: true },
-  chain_post: { tiles: 1, solid: true },
+  chain_post: { tiles: 1, solid: true, depth: 2 },
   lava_fall: { tiles: 1, solid: false, wall: true, pours: true, light: { color: '#d95a22', r: 32 } },
   cult_banner: { tiles: 1, solid: false, wall: true },
   furnace_grate: { tiles: 1, solid: false, wall: true, light: { color: '#c9431e', r: 26 } },

@@ -2,6 +2,7 @@ import type { BiomeId } from '../types';
 import { CATACOMBS_ART } from './catacombsArt';
 import { CRYPT_ART } from './cryptArt';
 import { SANCTUM_ART } from './sanctumArt';
+import { SCENERY_MODELS } from './sceneryModels';
 import {
   buildLightAtlas,
   buildMasonryAtlas,
@@ -13,6 +14,7 @@ import {
   RippleAtlas,
   SceneryAtlas,
   SceneryDrawings,
+  SolidDrawings,
 } from './pixelArt';
 
 export interface FloorTileArt {
@@ -31,6 +33,7 @@ export type JoinedTile = (
 /** Everything that has to be drawn to give a floor its own look. */
 export interface ThemeDrawings {
   scenery: SceneryDrawings;
+  solids?: SolidDrawings;
   masonry: MasonryDrawings;
   /** Special floor tiles by floor kind, given the plain slab to draw on. */
   floorTiles: (slab: HTMLCanvasElement) => Record<number, FloorTileArt>;
@@ -66,7 +69,7 @@ export function getThemeArt(biome: BiomeId): ThemeArt | null {
   let art = built.get(biome);
   if (!art) {
     art = {
-      scenery: buildSceneryAtlas(drawings.scenery),
+      scenery: buildSceneryAtlas(drawings.scenery, drawings.solids, SCENERY_MODELS),
       masonry: buildMasonryAtlas(drawings.masonry),
       light: buildLightAtlas(),
       ripples: buildRippleAtlas(),

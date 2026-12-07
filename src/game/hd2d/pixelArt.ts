@@ -2,6 +2,7 @@ import { generateNormalMap } from '../normalMap';
 import { PALETTE } from '../palette';
 import type { SceneryKind } from '../types';
 import { hash } from './emberStamps';
+import type { ModelPart, ModelSet, Point } from './sceneryModels';
 
 /** Stone, darkest to lightest. */
 export const S = ['#1d1929', '#322c44', '#4a4360', '#676081', '#8b84a4', '#b4adc6'];
@@ -34,6 +35,12 @@ export class Px {
   public rect(x: number, y: number, w: number, h: number, color: string): this {
     this.ctx.fillStyle = color;
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    return this;
+  }
+
+  /** Copies another canvas on, with its pixel (x, y) at this one's top-left corner. */
+  public stamp(source: HTMLCanvasElement, x: number, y: number): this {
+    this.ctx.drawImage(source, -x, -y);
     return this;
   }
 
@@ -117,6 +124,80 @@ export class Px {
 export type Drawing = [w: number, h: number, draw: (p: Px) => void];
 export type SceneryDrawings = Partial<Record<SceneryKind, Drawing>>;
 
+/** A box face cut from a prop's flat drawing, so both always match. */
+export function cut([w, h, draw]: Drawing, x: number, y: number): (p: Px) => void {
+  return (p) => {
+    const whole = new Px(w, h);
+    draw(whole);
+    p.stamp(whole.canvas, x, y);
+  };
+}
+
+/** An upright box face: lit along the top and left, shaded to the right and along the foot. */
+export function boxFace(seed: number, ramp = S, base = 2): (p: Px) => void {
+  return (p) => {
+    const at = (i: number) => ramp[Math.max(0, Math.min(ramp.length - 1, i))];
+    p.rect(0, 0, p.w, p.h, at(base));
+    p.rect(0, 0, p.w, 1, at(base + 2)).rect(0, 0, 1, p.h, at(base + 1));
+    p.rect(p.w - 2, 0, 2, p.h, at(base - 1)).rect(0, p.h - 1, p.w, 1, at(base - 2));
+    p.wear(seed, Math.round((p.w * p.h) / 90), at(base - 1));
+  };
+}
+
+/** A box's top, seen from above, so lighter than any face. */
+export function boxTop(seed: number, ramp = S, base = 4): (p: Px) => void {
+  return (p) => {
+    const at = (i: number) => ramp[Math.max(0, Math.min(ramp.length - 1, i))];
+    p.rect(0, 0, p.w, p.h, at(base));
+    p.rect(0, p.h - 1, p.w, 1, at(base + 1)).rect(0, 0, 1, p.h, at(base + 1));
+    p.rect(0, 0, p.w, 1, at(base - 1)).rect(p.w - 1, 0, 1, p.h, at(base - 2));
+    p.wear(seed, Math.round((p.w * p.h) / 110), at(base - 1));
+  };
+}
+
+/**
+ * One box of a solid prop, in pixels. `lift` is its height off the floor, `back` how far
+ * its front sits behind the prop's front. `x` shifts it from the centre.
+ */
+export interface SolidBox {
+  w: number;
+  h: number;
+  d: number;
+  x?: number;
+  lift?: number;
+  back?: number;
+  front: (p: Px) => void;
+  top: (p: Px) => void;
+  side: (p: Px) => void;
+}
+
+/** Props listed here stand in the room as stacked boxes instead of a flat card. */
+export type SolidDrawings = Partial<Record<SceneryKind, SolidBox[]>>;
+
+/** A packed box: the same measures in world units, with each face's place in the atlas. */
+export interface AtlasBox {
+  w: number;
+  h: number;
+  d: number;
+  x: number;
+  lift: number;
+  back: number;
+  front: AtlasRect['uv'];
+  top: AtlasRect['uv'];
+  side: AtlasRect['uv'];
+}
+
+/** One straight run of a drawing's silhouette, from which its thickness is built. */
+export interface PropEdge {
+  side: 'top' | 'left' | 'right';
+  /** The border itself, in world units from the drawing's bottom-left corner. */
+  x: number;
+  y: number;
+  length: number;
+  /** The pixels just inside the ink line, which colour the face. */
+  uv: [number, number, number, number];
+}
+
 export interface AtlasRect {
   /** Texture coordinates: left, bottom, right, top. */
   uv: [number, number, number, number];
@@ -130,6 +211,10 @@ export interface SceneryAtlas {
   normal: HTMLCanvasElement;
   glow: HTMLCanvasElement;
   rects: Partial<Record<SceneryKind, AtlasRect>>;
+  solids: Partial<Record<SceneryKind, AtlasBox[]>>;
+  edges: Partial<Record<SceneryKind, PropEdge[]>>;
+  /** Props that are modelled outright, each part with its skin's place in the atlas. */
+  models: Partial<Record<SceneryKind, { uv: AtlasRect['uv']; sections: Point[][] }[]>>;
 }
 
 export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -154,32 +239,110 @@ function glowOnly(src: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-export function buildSceneryAtlas(drawings: SceneryDrawings): SceneryAtlas {
+/**
+ * Traces the top and sides of an outlined drawing. `x0` and `y0` are its place in a
+ * `size` square atlas. Glowing pixels get no thickness, so flames stay flat.
+ */
+function traceEdges(px: Px, x0: number, y0: number, size: number): PropEdge[] {
+  const { w, h } = px;
+  const data = px.canvas.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const glowing = new Set([...FLAME, ...GLOW].map((hex) => parseInt(hex.slice(1), 16)));
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] > 0;
+  const glows = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return glowing.has((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+  };
+  const edges: PropEdge[] = [];
+  const trace = (side: PropEdge['side'], dx: number, dy: number) => {
+    const across = side === 'top';
+    for (let line = 0; line < (across ? h : w); line++) {
+      let start = -1;
+      for (let at = 0; at <= (across ? w : h); at++) {
+        const x = across ? at : line;
+        const y = across ? line : at;
+        // A border pixel is solid, open on this side, and has a solid pixel behind it to take colour from.
+        const edge = solid(x, y) && !solid(x + dx, y + dy) && solid(x - dx, y - dy) && !glows(x - dx, y - dy);
+        if (edge && start < 0) start = at;
+        if (edge || start < 0) continue;
+        const length = at - start;
+        const left = x0 + (across ? start : line - dx);
+        const top = y0 + (across ? line - dy : start);
+        edges.push({
+          side,
+          x: (across ? start : line + (dx > 0 ? 1 : 0)) / 2,
+          y: (h - (across ? line : at)) / 2,
+          length: length / 2,
+          uv: [left / size, 1 - (top + (across ? 1 : length)) / size, (left + (across ? length : 1)) / size, 1 - top / size],
+        });
+        start = -1;
+      }
+    }
+  };
+  trace('top', 0, -1);
+  trace('left', -1, 0);
+  trace('right', 1, 0);
+  return edges;
+}
+
+export function buildSceneryAtlas(drawings: SceneryDrawings, solidDrawings: SolidDrawings = {},
+  modelSet?: ModelSet): SceneryAtlas {
   const size = 512;
   const [color, cctx] = makeCanvas(size, size);
   const [normal, nctx] = makeCanvas(size, size);
   nctx.fillStyle = 'rgb(128, 128, 255)';
   nctx.fillRect(0, 0, size, size);
   const rects: SceneryAtlas['rects'] = {};
+  const edges: SceneryAtlas['edges'] = {};
   let x = 0;
   let y = 0;
   let rowH = 0;
-  for (const [kind, [w, h, draw]] of Object.entries(drawings) as [SceneryKind, Drawing][]) {
+  const pack = (w: number, h: number, draw: (p: Px) => void, outline: boolean) => {
     const px = new Px(w, h);
     draw(px);
-    px.outline();
+    if (outline) px.outline();
     if (x + w > size) {
       x = 0;
       y += rowH + 2;
       rowH = 0;
     }
+    if (y + h > size) throw new Error('Scenery atlas is full');
     cctx.drawImage(px.canvas, x, y);
     nctx.drawImage(generateNormalMap(px.canvas, 'prop', 2.2), x, y);
-    rects[kind] = { uv: [x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size], w: w / 2, h: h / 2 };
+    const uv: AtlasRect['uv'] = [x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size];
+    const placed = { uv, px, x, y };
     x += w + 2;
     rowH = Math.max(rowH, h);
+    return placed;
+  };
+  for (const [kind, [w, h, draw]] of Object.entries(drawings) as [SceneryKind, Drawing][]) {
+    const placed = pack(w, h, draw, true);
+    rects[kind] = { uv: placed.uv, w: w / 2, h: h / 2 };
+    edges[kind] = traceEdges(placed.px, placed.x, placed.y, size);
   }
-  return { color, normal, glow: glowOnly(color), rects };
+  const solids: SceneryAtlas['solids'] = {};
+  for (const [kind, boxes] of Object.entries(solidDrawings) as [SceneryKind, SolidBox[]][]) {
+    solids[kind] = boxes.map((box) => ({
+      w: box.w / 2,
+      h: box.h / 2,
+      d: box.d / 2,
+      x: (box.x ?? 0) / 2,
+      lift: (box.lift ?? 0) / 2,
+      back: (box.back ?? 0) / 2,
+      front: pack(box.w, box.h, box.front, false).uv,
+      top: pack(box.w, box.d, box.top, false).uv,
+      side: pack(box.d, box.h, box.side, false).uv,
+    }));
+  }
+  const models: SceneryAtlas['models'] = {};
+  const skins = new Map<ModelPart['skin'], AtlasRect['uv']>();
+  for (const kind of Object.keys(drawings) as SceneryKind[]) {
+    models[kind] = modelSet?.parts[kind]?.map(({ skin, sections }: ModelPart) => {
+      let uv = skins.get(skin);
+      if (!uv) skins.set(skin, (uv = pack(16, 16, modelSet!.skins[skin], false).uv));
+      return { uv, sections };
+    });
+  }
+  return { color, normal, glow: glowOnly(color), rects, solids, edges, models };
 }
 export type MasonryPart =
   | 'brickA'
