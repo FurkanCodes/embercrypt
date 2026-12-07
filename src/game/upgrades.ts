@@ -53,7 +53,7 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'heavy_cinder',
     maxStacks: 4,
     apply: (p) => {
-      p.stats.damage = Math.max(1, Math.round(p.stats.damage * 1.3));
+      p.stats.damage = Math.max(1, p.stats.damage * 1.3);
       p.stats.knockback *= 1.2;
     },
   },

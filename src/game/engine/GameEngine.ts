@@ -1,6 +1,7 @@
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
+import type { GearSlot } from '../gear';
 import { Mission, missionName } from '../missions';
 import { updateMission } from './missionRun';
 import { PALETTE } from '../palette';
@@ -47,6 +48,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
+import { Find, findItem, gearFor, loseHalf, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -94,6 +96,8 @@ let nextShockwaveId = 1;
 
 const MAX_FLOATING_TEXTS = 24;
 const SNAPSHOT_SEC = 1 / 30;
+/** How long a found item is shown. */
+const FIND_CARD_SEC = 4.5;
 /** Enemies left standing when the next wave rises. */
 const NEXT_WAVE_AT = 2;
 /** Silence from the host before a guest is told why the screen has stopped. */
@@ -193,6 +197,15 @@ export class GameEngine implements EngineHost {
   public roomsEntered = 0;
   public endlessVictoryTriggered = false;
 
+  /** What this player found in this mission. */
+  public finds: Find[] = [];
+  /** Finds still to be shown during play, the current one first. */
+  public findCards: Find[] = [];
+  public findCardTimer = 0;
+  private findsTaken = 0;
+  /** False once the mission is won or lost, when nothing more can be lost. */
+  private findsAtRisk = false;
+
   private hitStopRest = 0;
   private inHitStop = false;
   private snapshotTimer = 0;
@@ -254,7 +267,19 @@ export class GameEngine implements EngineHost {
 
   public setMode(next: ScreenMode): void {
     if (this.mode === next) return;
+    if (next === 'victory') {
+      this.takeFinds();
+      this.findsAtRisk = false;
+    } else if (next === 'gameover') {
+      this.takeFinds();
+      this.forfeitFinds();
+    } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
+      // A new run, or on into the endless floors: what was won is safe.
+      this.startFinds();
+    }
     this.mode = next;
+    // What was found or lost may have changed our gear for the next run.
+    if (next === 'victory' || next === 'gameover') this.shareHero();
     this.syncMusicTrack();
     this.onModeChange?.(next);
   }
@@ -314,13 +339,78 @@ export class GameEngine implements EngineHost {
     saveRecordsToStorage(this.records);
   }
 
+  private startFinds(): void {
+    this.finds = [];
+    this.findCards = [];
+    this.findsAtRisk = true;
+  }
+
+  /** Losing a mission, or leaving it early, costs half of what was found. */
+  private forfeitFinds(): void {
+    if (this.findsAtRisk) loseHalf(this.finds);
+    this.findsAtRisk = false;
+  }
+
+  /** How many items leaving now would cost. */
+  public findsToLose(): number {
+    return this.findsAtRisk ? Math.floor(this.finds.length / 2) : 0;
+  }
+
+  /** The host only says that something dropped. What it is depends on what each player owns. */
+  private takeFinds(): void {
+    const { player } = this;
+    let changed = false;
+    // The host began a new run, which guests only notice by the count starting over.
+    if (player.finds < this.findsTaken) {
+      this.forfeitFinds();
+      this.startFinds();
+      this.findsTaken = 0;
+    }
+    while (this.findsTaken < player.finds) {
+      this.findsTaken++;
+      const find = this.playtest || this.areaSeed !== undefined ? null : findItem(player.weaponId, this.finds);
+      if (!find) continue;
+      changed = true;
+      this.finds.push(find);
+      this.findCards.push(find);
+      if (this.findCards.length === 1) this.findCardTimer = FIND_CARD_SEC;
+      this.sound.levelUp();
+    }
+    // A guest may hear of the last drop just after the victory screen opens.
+    if (changed && this.mode === 'victory') {
+      this.shareHero();
+      this.onModeChange?.(this.mode);
+    }
+  }
+
+  private updateFinds(dt: number): void {
+    this.takeFinds();
+    if (this.findCards.length === 0 || this.mode !== 'playing') return;
+    this.findCardTimer -= dt;
+    if (this.findCardTimer > 0) return;
+    this.findCards.shift();
+    this.findCardTimer = FIND_CARD_SEC;
+  }
+
+  /** Changes what the chosen hero wears from the next mission on. */
+  public wearItem(slot: GearSlot, id: string | undefined): void {
+    wear(this.selectedWeapon, slot, id);
+    this.shareHero();
+  }
+
+  /** Tells the party about our hero and gear. */
+  private shareHero(): void {
+    if (this.role === 'solo') return;
+    this.net?.updateLobbyConfig(this.selectedWeapon, gearFor(this.selectedWeapon), this.role === 'host' ? this.selectedAscension : undefined);
+  }
+
   public setSelectedWeapon(weaponId: WeaponId): void {
     this.selectedWeapon = weaponId;
     if (this.mode === 'title' || this.mode === 'heroes' || this.mode === 'coop') {
       this.player.weaponId = weaponId;
       this.onModeChange?.(this.mode);
     } else if (this.mode === 'lobby') {
-      this.net?.updateLobbyConfig(weaponId, this.role === 'host' ? this.selectedAscension : undefined);
+      this.shareHero();
     }
   }
 
@@ -329,7 +419,7 @@ export class GameEngine implements EngineHost {
     if (this.mode === 'title' || this.mode === 'heroes') {
       this.onModeChange?.(this.mode);
     } else if (this.mode === 'lobby' && this.role === 'host') {
-      this.net?.updateLobbyConfig(this.selectedWeapon, this.selectedAscension);
+      this.shareHero();
     }
   }
 
@@ -358,7 +448,7 @@ export class GameEngine implements EngineHost {
   public async hostLobby(): Promise<void> {
     const { net } = this;
     if (!net) return;
-    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, this.selectedAscension, this.selectedMission));
+    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, gearFor(this.selectedWeapon), this.selectedAscension, this.selectedMission));
   }
 
   private async connectLobby(busy: 'hosting' | 'joining', connect: () => Promise<void>): Promise<void> {
@@ -386,7 +476,7 @@ export class GameEngine implements EngineHost {
       this.onModeChange?.(this.mode);
       return;
     }
-    await this.connectLobby('joining', () => net.joinRoom(cleaned, this.selectedWeapon));
+    await this.connectLobby('joining', () => net.joinRoom(cleaned, this.selectedWeapon, gearFor(this.selectedWeapon)));
   }
 
   public startLobbyRun(): void {
@@ -398,6 +488,8 @@ export class GameEngine implements EngineHost {
   public startNewRun(): void {
     this.sound.unlock();
     if (this.role === 'host' && this.lobbyMembers.length > 0) {
+      this.forfeitFinds();
+      this.shareHero();
       this.startCoopRun(this.lobbyMembers, this.selectedAscension);
       return;
     }
@@ -407,8 +499,9 @@ export class GameEngine implements EngineHost {
     }
     this.role = 'solo';
     this.localPlayerId = 'p1';
+    this.forfeitFinds();
     this.players = [
-      createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension),
+      createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
     ];
     this.resetRunState();
     const { floor, roomIndex, roomType } = this.playtest ?? { floor: this.firstFloor(), roomIndex: 0, roomType: 'combat' };
@@ -435,15 +528,20 @@ export class GameEngine implements EngineHost {
   /** Back in the lobby with everyone still connected. */
   public enterLobby(): void {
     this.hostRoomVersion = 0;
+    this.forfeitFinds();
     this.loadRoom(1, 0, 'combat', true);
     this.setMode('lobby');
+    // What was found may have changed our gear.
+    this.shareHero();
   }
 
   public startCoopRun(members: LobbyMember[], ascension: number): void {
     this.role = 'host';
     this.localPlayerId = 'p1';
+    // Everyone counts as having the best ranks in the party, so nobody falls behind.
+    const power = Math.max(...members.map((m) => m.gear.power));
     this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension)
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, { ...m.gear, power })
     );
     this.resetRunState();
     this.knownGuests.clear();
@@ -456,7 +554,7 @@ export class GameEngine implements EngineHost {
   public initGuestRun(members: LobbyMember[], ascension: number): void {
     this.role = 'guest';
     this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension)
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
     );
     this.resetRunState();
     this.loadRoom(1, 0, 'combat', true);
@@ -478,6 +576,9 @@ export class GameEngine implements EngineHost {
   }
 
   private resetRunState(): void {
+    this.forfeitFinds();
+    this.startFinds();
+    this.findsTaken = 0;
     this.partyLevel = 1;
     this.partyXp = 0;
     this.partyXpToNext = xpForLevel(1, this.players.length, this.isDescent() ? undefined : this.selectedMission.kind);
@@ -497,7 +598,9 @@ export class GameEngine implements EngineHost {
     this.pushSnapshotNow();
   }
 
-  public returnToTitle(): void {
+  public returnToTitle(keepFinds = false): void {
+    if (keepFinds) this.findsAtRisk = false;
+    this.forfeitFinds();
     this.net?.disconnect();
     this.role = 'solo';
     this.localPlayerId = 'p1';
@@ -761,6 +864,8 @@ export class GameEngine implements EngineHost {
       updateTitleAmbient(this, baseDt);
       return;
     }
+
+    this.updateFinds(baseDt);
 
     if (this.role === 'guest') {
       updateGuestMotion(this, baseDt);

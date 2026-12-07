@@ -3,6 +3,14 @@ import type { Scenery } from '../types';
 import type { EngineHost } from './EngineContext';
 import { openRelicDraft } from './progression';
 
+/** Chance that the prize at the end of a side path holds an item too. */
+const TOMB_FIND = 0.35;
+
+/** Everyone gets their own items, wherever they are. A mission should give 3-6 each. */
+export function dropFinds(host: EngineHost, count: number): void {
+  for (const pl of host.players) pl.finds += count;
+}
+
 /** Chances are tried in order, gold first; whatever is left over is nothing. Hearts only drop for a hurt party. */
 interface LootTable {
   gold: number;
@@ -42,5 +50,6 @@ const TOMB_COINS = 3;
 export function plunderTomb(host: EngineHost, tomb: Scenery): void {
   for (let i = 0; i < TOMB_COINS; i++) host.spawnPickup('gold', tomb.x, tomb.y + 8, TOMB_GOLD);
   host.spawnPickup('heart', tomb.x, tomb.y + 8, 2);
+  if (Math.random() < TOMB_FIND) dropFinds(host, 1);
   openRelicDraft(host, 'TREASURE FOUND · CLAIM A RELIC', false);
 }

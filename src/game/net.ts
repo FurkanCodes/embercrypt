@@ -1,3 +1,4 @@
+import { Gear, readGear } from './gear';
 import type { Mission } from './missions';
 import type { DataConnection, Peer } from 'peerjs';
 import type {
@@ -29,6 +30,7 @@ export interface LobbyMember {
   slot: number;
   name: string;
   weaponId: WeaponId;
+  gear: Gear;
   isHost: boolean;
 }
 
@@ -41,6 +43,8 @@ export interface PartyMember
     | 'name'
     | 'accentColor'
     | 'weaponId'
+    | 'gear'
+    | 'finds'
     | 'maxDashCharges'
     | 'rerolls'
     | 'selfRevives'
@@ -175,8 +179,8 @@ type HostMessage =
   | { type: 'bye' };
 
 type GuestMessage =
-  | { type: 'join'; weaponId: WeaponId; canUnzip: boolean }
-  | { type: 'lobby_config'; weaponId: WeaponId }
+  | { type: 'join'; weaponId: WeaponId; gear: Gear; canUnzip: boolean }
+  | { type: 'lobby_config'; weaponId: WeaponId; gear: Gear }
   | { type: 'input'; seq: number; input: InputState }
   | { type: 'action'; action: ClientAction }
   | { type: 'ping' }
@@ -196,7 +200,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v5-';
+const PEER_PREFIX = 'embercrypt-v6-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -287,7 +291,7 @@ export class NetClient {
   }
 
   /** Resolves once the room is open, or quietly if disconnect() cancels it. */
-  public async hostRoom(weaponId: WeaponId, ascensionLevel: number, mission: Mission): Promise<void> {
+  public async hostRoom(weaponId: WeaponId, gear: Gear, ascensionLevel: number, mission: Mission): Promise<void> {
     this.disconnect();
     return this.attempt(async (isCurrent, settle) => {
       const { Peer } = await import('peerjs');
@@ -304,7 +308,7 @@ export class NetClient {
           ready = true;
           this.role = 'host';
           this.started = false;
-          const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, isHost: true };
+          const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, gear, isHost: true };
           this.lobby = { code, mission, ascensionLevel, members: [self] };
           this.startPings();
           settle();
@@ -327,7 +331,7 @@ export class NetClient {
   }
 
   /** Resolves once the host has let us in, or quietly if disconnect() cancels it. */
-  public async joinRoom(code: string, weaponId: WeaponId): Promise<void> {
+  public async joinRoom(code: string, weaponId: WeaponId, gear: Gear): Promise<void> {
     this.disconnect();
     return this.attempt(async (isCurrent, settle) => {
       const { Peer } = await import('peerjs');
@@ -344,7 +348,7 @@ export class NetClient {
           if (isCurrent()) settle(new Error(DIRECT_BLOCKED));
         }, LINK_TIMEOUT_MS);
 
-        conn.on('open', () => this.sendTo(link, { type: 'join', weaponId, canUnzip: 'DecompressionStream' in window }));
+        conn.on('open', () => this.sendTo(link, { type: 'join', weaponId, gear, canUnzip: 'DecompressionStream' in window }));
         conn.on('close', () => {
           if (!this.links.includes(link)) return;
           if (isCurrent()) settle(new Error(DIRECT_BLOCKED));
@@ -366,12 +370,12 @@ export class NetClient {
     }, SERVICE_TIMEOUT_MS);
   }
 
-  public updateLobbyConfig(weaponId: WeaponId, ascensionLevel?: number): void {
+  public updateLobbyConfig(weaponId: WeaponId, gear: Gear, ascensionLevel?: number): void {
     if (this.role === 'guest') {
-      this.sendTo(this.links[0], { type: 'lobby_config', weaponId });
+      this.sendTo(this.links[0], { type: 'lobby_config', weaponId, gear });
     } else if (this.role === 'host') {
       if (ascensionLevel !== undefined) this.lobby.ascensionLevel = ascensionLevel;
-      this.setMemberWeapon('p1', weaponId);
+      this.setMemberHero('p1', weaponId, gear);
     }
   }
 
@@ -549,13 +553,15 @@ export class NetClient {
     }
     if (msg.type === 'join') {
       link.canUnzip = msg.canUnzip === true && 'CompressionStream' in window;
-      if (!link.member) this.admitGuest(link, asWeapon(msg.weaponId));
+      if (!link.member) this.admitGuest(link, asWeapon(msg.weaponId), msg.gear);
       return;
     }
     if (!link.member) return;
     const { playerId } = link.member;
     if (msg.type === 'lobby_config') {
-      if (!this.started) this.setMemberWeapon(playerId, asWeapon(msg.weaponId));
+      const weaponId = asWeapon(msg.weaponId);
+      // During a run the hero is fixed, but gear may be changed for the next one.
+      if (!this.started || weaponId === link.member.weaponId) this.setMemberHero(playerId, weaponId, readGear(msg.gear, weaponId));
     } else if (msg.type === 'input') {
       if (!msg.input || typeof msg.input !== 'object' || typeof msg.seq !== 'number') return;
       const { dashPressed, flarePressed, skillPressed, interactPressed } = msg.input;
@@ -568,7 +574,7 @@ export class NetClient {
     }
   }
 
-  private admitGuest(link: Link, weaponId: WeaponId): void {
+  private admitGuest(link: Link, weaponId: WeaponId, gear: unknown): void {
     const { members } = this.lobby;
     if (members.length >= MAX_PLAYERS) {
       this.sendTo(link, { type: 'refused' });
@@ -577,7 +583,7 @@ export class NetClient {
     let slot = 1;
     while (members.some((m) => m.slot === slot)) slot++;
     const playerId = `p${slot + 1}`;
-    link.member = { playerId, slot, name: `P${slot + 1}`, weaponId, isHost: false };
+    link.member = { playerId, slot, name: `P${slot + 1}`, weaponId, gear: readGear(gear, weaponId), isHost: false };
     this.lobby.members = [...members, link.member].sort((a, b) => a.slot - b.slot);
     this.sendTo(link, { type: 'room_joined', ...this.lobby, playerId, slot });
     this.publishLobby();
@@ -598,9 +604,9 @@ export class NetClient {
     this.onGuestLeft?.(member.playerId);
   }
 
-  private setMemberWeapon(playerId: string, weaponId: WeaponId): void {
+  private setMemberHero(playerId: string, weaponId: WeaponId, gear: Gear): void {
     const member = this.lobby.members.find((m) => m.playerId === playerId);
-    if (member) member.weaponId = weaponId;
+    if (member) Object.assign(member, { weaponId, gear });
     this.publishLobby();
   }
 

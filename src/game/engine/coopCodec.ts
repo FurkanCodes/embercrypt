@@ -33,6 +33,14 @@ const STYLES: (ProjectileStyle | undefined)[] = [
   'enemy_shade',
   'enemy_seraph',
   'enemy_warden',
+  'orb',
+  'storm',
+  'moth',
+  'slug',
+  'shell',
+  'flame',
+  'spear',
+  'quake',
 ];
 const MODALS: Player['localModal'][] = ['none', 'merchant', 'shrine'];
 
@@ -315,6 +323,8 @@ export function packMember(p: Player): PartyMember {
     name: p.name,
     accentColor: p.accentColor,
     weaponId: p.weaponId,
+    gear: p.gear,
+    finds: p.finds,
     maxDashCharges: p.maxDashCharges,
     dashCooldown: p.stats.dashCooldown,
     lightRadiusMult: p.stats.lightRadiusMult,

@@ -1,4 +1,5 @@
 import { assetUrl } from '../../game/assetUrl';
+import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
@@ -8,6 +9,7 @@ import {
   createEmberPanel,
   createEmberTitleEmblem,
 } from '../components';
+import { createGearButton } from './gearScreen';
 import {
   appendSectionHeader,
   buildCompactHeroSwitcher,
@@ -141,6 +143,7 @@ export function renderMissionsScreen(ctx: ScreenContext): HTMLElement {
     onClick: () => engine.startNewRun(),
   });
   actions.appendChild(start);
+  actions.appendChild(createGearButton(ctx));
   actions.appendChild(createScreenButton(sound, { label: 'Change Hero', variant: 'secondary', onClick: () => engine.openScreen('heroes') }));
   actions.appendChild(createScreenButton(sound, { label: 'Back (Esc)', variant: 'ghost', isBack: true, onClick: () => engine.returnToTitle() }));
   panel.appendChild(actions);
@@ -473,7 +476,7 @@ export function renderLobbyScreen(ctx: ScreenContext): HTMLElement {
 
     const right = document.createElement('span');
     right.className = 'lobby-badge';
-    right.textContent = `${WEAPONS[m.weaponId].heroName}${m.isHost ? ' · Host' : ''}`;
+    right.textContent = `${WEAPONS[m.weaponId].heroName} · ${weaponName(m.weaponId, m.gear)}${m.isHost ? ' · Host' : ''}`;
 
     card.appendChild(left);
     card.appendChild(right);
@@ -510,6 +513,7 @@ export function renderLobbyScreen(ctx: ScreenContext): HTMLElement {
     wait.textContent = 'Waiting for host to start...';
     actions.appendChild(wait);
   }
+  actions.appendChild(createGearButton(ctx));
 
   actions.appendChild(
     createScreenButton(sound, {

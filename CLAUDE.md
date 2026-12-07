@@ -16,6 +16,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
 | Hero skills | `engine/skills.ts`, `skillRegistry.ts`, `emberOrbs.ts`, `cinderTide.ts` |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
+| Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, finding and losing), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
 | Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
 | Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |
@@ -65,6 +66,11 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Players may be far apart. Give `emitSfx` and `addShake` a place, so only those near it notice.
 - Co-op never pauses: relics wait in the corner (keys 1-3, R rerolls). Solo menus may slow or pause the game.
 - Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
+
+## Items
+- A mission gives each player 3-6. The host only counts drops (`Player.finds`); each player's own game picks the item, because only it knows what they own.
+- Never rename an item's id, and raise `VERSION` in `stash.ts` if the saved shape changes: players' saves depend on both.
+- Special weapons change how a hero attacks, through `ShotTraits`. Ranks add only 1.5% damage each, and in co-op everyone gets the best in the party.
 
 ## Hordes
 - An area holds 220, 280, 340 or 400 monsters for 1-4 players, in packs of up to 24. `hordes.ts` sets their numbers and health.

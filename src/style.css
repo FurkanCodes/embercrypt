@@ -694,6 +694,100 @@ body {
   color: var(--muted);
 }
 
+/* --- Gear --- */
+.overlay--gear {
+  width: min(94vw, 980px);
+}
+
+.gear-slot-title {
+  align-self: flex-start;
+  margin: 0 0 6px;
+  font-family: var(--ec-font-display);
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ec-gold-300);
+}
+
+.gear-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 860px) {
+  .gear-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gear-card {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.gear-card:focus-visible {
+  outline: 2px solid var(--ec-gold-300);
+  outline-offset: 2px;
+}
+
+.gear-card.is-missing {
+  cursor: default;
+  border-style: dashed;
+  background: rgba(13, 10, 22, 0.85);
+  box-shadow: none;
+  transform: none;
+}
+
+.gear-card.is-missing:hover {
+  border-color: var(--ec-iron-600);
+}
+
+.gear-card.is-missing .relic-canvas {
+  filter: brightness(0.35) saturate(0.3);
+}
+
+.gear-card.is-missing .hero-card-name,
+.gear-card.is-missing .gear-card-desc {
+  color: var(--muted);
+}
+
+.gear-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gear-card-status {
+  font-family: var(--ec-font-body);
+  font-size: 0.85rem;
+  color: var(--ember-bright);
+}
+
+.gear-card.is-missing .gear-card-status {
+  color: var(--muted);
+}
+
+.gear-card-desc {
+  font-family: var(--ec-font-body);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--ec-bone-300);
+}
+
+.finds {
+  width: 100%;
+}
+
+.pause-relic-chip.is-lost {
+  border-style: dashed;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 /* --- Codex & Records --- */
 .codex-grid {
   width: 100%;
