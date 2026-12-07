@@ -1,0 +1,53 @@
+# Embercrypt guide
+
+Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-op (PeerJS). Read this first, then open only the files your task needs.
+
+## Commands
+- `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`).
+- `npm run build`: type check plus build. It must pass. There are no automated tests.
+- A push to `main` deploys to https://furkancodes.github.io/embercrypt/. Push only when the owner says so.
+- If `rooms.json` changes don't show up, restart the dev server.
+
+## Where things are (`src/game/`)
+| Area | Files |
+|---|---|
+| Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
+| Hero skills | `engine/skills.ts`, `skillRegistry.ts`, `emberOrbs.ts`, `cinderTide.ts` |
+| Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
+| Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
+| Co-op | `net.ts`, `engine/coopSync.ts`, `engine/guestMotion.ts` |
+| Renderer | `threeRenderer.ts` |
+| 3D characters | `hd2d/actor3dRig.ts` (bodies), `rig3dClips.ts` (moves), `actor3dPool.ts`, `pixelActorPass.ts`, `pixelCelShader.ts` |
+| Floor shadows | `hd2d/groundShadows.ts` |
+| Effects | `hd2d/vfxRecipes.ts`, `vfxPool.ts`, `vfxShaders.ts`, `data/vfx.json` |
+| Room art | `hd2d/cryptArt.ts`, `catacombsArt.ts`, `sanctumArt.ts`, `themeArt.ts`, `themedRoom.ts`, `lighting.ts` |
+| Rooms and props | `data/rooms.json`, `craftedRooms.ts`, `scenery.ts` |
+| Level Designer | `src/studio/level/` |
+
+The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`, `roomEdits.ts` and `roomMap.ts` free of Embercrypt details; those go in `embercryptKit.ts` and `embercryptView.ts`.
+
+## Art
+- Draw all new art in code. No AI images, no downloads.
+- A prop is `[width, height, (p) => { ... }]`, drawn with `Px` from `hd2d/pixelArt.ts`. Scale is 2 pixels per world unit; a tile is 16 units (32 px). One theme's props share a 512x512 atlas.
+- Use short dark-to-light colour ramps, lit from the left. Outlines and normal maps are automatic. Only exact `FLAME` or `GLOW` colours glow.
+- New prop: draw it in the theme's art file, then add its name to `SceneryKind` (`types.ts`), `SCENERY` (`scenery.ts`) and `SCENERY_LABELS` (`embercryptKit.ts`).
+- New theme: copy `catacombsArt.ts`. `git show --stat d2d9553` lists everything a theme touches.
+
+## Rooms
+- 54x34 tiles, one character each, with `#` around the edge except the doors (row 0, columns 18-19 and 34-35).
+- `.` floor, `#` wall, `P` column (2x2), `~` pit, `=` bridge, `^` trap. Special floors are in `FLOOR_CHARS` (`craftedRooms.ts`).
+- Keep clear of solid things and traps: hero start (columns 23-30, rows 29-30), shop (25-28, 14-16), boss (25-28, 6-9).
+- Fights have three waves of 5-6 spawn points, at least 6 tiles from the hero start. Use 6 torches, or about 8 for a boss.
+- Wall props sit on a `#` with open floor just below. Tall walls hide the floor behind them, so keep them to the sides and back.
+- Rooms are randomly mirrored. The Level Designer must say "No problems found".
+
+## Rendering and speed
+- Target: steady 60 fps at 4K in heavy fights. The frame limit is 60, 120 or Unlimited.
+- Draw order: `worldGroup` + `entityGroup`, then the 3D characters (`PixelActorPass`), then `fxGroup`, then bloom. Anything under characters goes in `entityGroup` or `worldGroup`.
+- No shader may compile during play. Reuse materials, and add anything new to `warmUp` in `threeRenderer.ts`.
+- Use instanced pools, and keep each room's walls and scenery in one mesh each.
+- At most 12 point lights (8 with Performance Boost); torches get them first.
+- F3 shows the speed overlay.
+
+## Co-op
+The host sends rooms to guests as JSON, so room data must be plain JSON. Solo menus may slow or pause the game; co-op never does.
