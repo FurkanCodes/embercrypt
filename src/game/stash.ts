@@ -1,5 +1,6 @@
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
-import { readSkills } from './skills';
+import { gemFits, getSkill, readSkills, readSockets } from './skills';
+import { GemDef, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
 import type { WeaponId } from './types';
 
 /**
@@ -13,6 +14,10 @@ interface Stash {
   worn: Partial<Record<WeaponId, Partial<Record<GearSlot, string>>>>;
   /** Skill ids by slot, for each hero. */
   skills: Partial<Record<WeaponId, string[]>>;
+  /** Gem id to how many, up to MAX_COPIES. */
+  gems: Record<string, number>;
+  /** For each hero, the gems in each skill. Each hero can use every copy. */
+  sockets: Partial<Record<WeaponId, Record<string, string[]>>>;
   gold: number;
   shards: number;
   /** Persisted Hub Merchant stock of item ids. */
@@ -29,7 +34,11 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 3;
+const VERSION = 4;
+/** So there is something to try at the Ember Altar. */
+const STARTER_GEMS = { split: 1, scorch: 1 };
+/** What a fifth copy of a gem is worth. */
+export const SPARE_GEM_SHARDS = 6;
 
 /** Blacksmith rank-up costs indexed by current rank (1..4). */
 export const UPGRADE_COSTS: Record<number, { gold: number; shards: number }> = {
@@ -51,7 +60,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gold: 0, shards: 0, stock: [] };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [] };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -66,11 +75,20 @@ function read(): Stash {
     }
     const worn: Stash['worn'] = {};
     const skills: Stash['skills'] = {};
+    const sockets: Stash['sockets'] = {};
+    const gems: Stash['gems'] = isRecord(saved.gems) ? {} : { ...STARTER_GEMS };
+    for (const [id, count] of Object.entries(isRecord(saved.gems) ? saved.gems : {})) {
+      if (nonNegInt(count) > 0) gems[id] = Math.min(MAX_COPIES, nonNegInt(count));
+    }
     for (const hero of ['wand', 'scattergun', 'lance'] as const) {
       const set = isRecord(saved.worn) ? saved.worn[hero] : undefined;
       if (isRecord(set)) worn[hero] = set;
       const chosen = isRecord(saved.skills) ? saved.skills[hero] : undefined;
       if (Array.isArray(chosen)) skills[hero] = chosen.filter((id): id is string => typeof id === 'string');
+      const filled = isRecord(saved.sockets) ? saved.sockets[hero] : undefined;
+      for (const [skillId, inside] of Object.entries(isRecord(filled) ? filled : {})) {
+        if (Array.isArray(inside)) (sockets[hero] ??= {})[skillId] = inside.filter((id): id is string => typeof id === 'string');
+      }
     }
     const stock = Array.isArray(saved.stock) ? saved.stock.filter((s): s is string => typeof s === 'string') : [];
     return {
@@ -78,6 +96,8 @@ function read(): Stash {
       items,
       worn,
       skills,
+      gems,
+      sockets,
       gold: nonNegInt(saved.gold),
       shards: nonNegInt(saved.shards),
       stock,
@@ -141,8 +161,9 @@ function grantToStash(stash: Stash, item: ItemDef, hero: WeaponId): number {
 }
 
 export function gearFor(hero: WeaponId): Gear {
-  const { items, worn, skills } = read();
-  const gear: Gear = { power: 0, skills: readSkills(skills[hero], hero) };
+  const { items, worn, skills: chosen, sockets } = read();
+  const skills = readSkills(chosen[hero], hero);
+  const gear: Gear = { power: 0, skills, gems: skills.map((id) => readSockets(sockets[hero]?.[id], id)) };
   for (const slot of GEAR_SLOTS) {
     const id = worn[hero]?.[slot];
     if (id === undefined || !items[id] || !canWear(getItem(id), slot, hero)) continue;
@@ -169,6 +190,60 @@ export function equipSkill(hero: WeaponId, slot: number, id: string): void {
   skills[slot] = id;
   stash.skills[hero] = readSkills(skills, hero);
   write(stash);
+}
+
+/** How many of each gem a player has, and how many this hero has in use. */
+export function gemCounts(hero: WeaponId): Record<string, { owned: number; used: number }> {
+  const { gems, sockets } = read();
+  const inUse = Object.values(sockets[hero] ?? {}).flat();
+  return Object.fromEntries(GEMS.map(({ id }) => [id, { owned: gems[id] ?? 0, used: inUse.filter((other) => other === id).length }]));
+}
+
+/**
+ * Puts a gem in a skill's socket, or with no id empties it. With no spare copy
+ * it comes out of another skill, one that isn't on a key if there is one.
+ */
+export function socketGem(hero: WeaponId, skillId: string, socket: number, id: string | undefined): boolean {
+  const stash = read();
+  const filled = (stash.sockets[hero] ??= {});
+  const inside: string[] = readSockets(filled[skillId], skillId);
+  if (id === undefined) {
+    inside.splice(socket, 1);
+  } else {
+    const owned = stash.gems[id] ?? 0;
+    if (owned < 1 || !gemFits(getGem(id), getSkill(skillId)) || inside.includes(id)) return false;
+    const onKeys = readSkills(stash.skills[hero], hero);
+    const holders = Object.keys(filled)
+      .filter((other) => filled[other].includes(id))
+      .sort((a, b) => Number(onKeys.includes(a)) - Number(onKeys.includes(b)));
+    if (holders.length >= owned) filled[holders[0]] = filled[holders[0]].filter((other) => other !== id);
+    inside[Math.min(socket, inside.length, SOCKETS - 1)] = id;
+  }
+  filled[skillId] = inside;
+  write(stash);
+  return true;
+}
+
+/** The gem a finished mission gave. */
+export interface GemFind {
+  gem: GemDef;
+  isNew: boolean;
+  /** Ember Shards instead, when the player had all the copies they can use. */
+  shards: number;
+}
+
+/** Gives a random gem, most often one the player doesn't have. */
+export function findGem(): GemFind {
+  const stash = read();
+  const weight = ({ id }: GemDef) => (stash.gems[id] ? 1 : 3);
+  let roll = Math.random() * GEMS.reduce((sum, gem) => sum + weight(gem), 0);
+  const gem = GEMS.find((g) => (roll -= weight(g)) < 0) ?? GEMS[0];
+  const owned = stash.gems[gem.id] ?? 0;
+  const shards = owned >= MAX_COPIES ? SPARE_GEM_SHARDS : 0;
+  if (shards > 0) stash.shards += shards;
+  else stash.gems[gem.id] = owned + 1;
+  write(stash);
+  return { gem, isNew: owned === 0, shards };
 }
 
 /**

@@ -81,7 +81,7 @@ export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLE
 
     const skillTitle = document.createElement('h3');
     skillTitle.className = 'gear-slot-title';
-    skillTitle.textContent = 'Skills: pick a key, then what it casts';
+    skillTitle.textContent = 'Skills: pick a key, then what it casts. Gems go in at the Ember Altar';
     const keys = document.createElement('div');
     keys.className = 'skill-keys';
     gear.skills.forEach((id, slot) => {

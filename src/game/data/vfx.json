@@ -12,6 +12,29 @@
         {"kind": "shake", "intensity": 3.4, "duration": 0.22}
       ]
     },
+    "gem_scorch": {
+      "duration": 3.1,
+      "layers": [
+        {"kind": "shader", "shader": "groundScorch", "duration": 3.1, "radiusStart": 30, "radiusEnd": 40, "colorOuter": "#d8481a", "colorCore": "#ffb347", "alpha": 0.42, "ease": "easeOut"},
+        {"kind": "particles", "count": 10, "duration": 0.7, "liftY": 3, "speedMin": 12, "speedMax": 52, "spreadAngle": 6.28, "sizeStart": 2.6, "sizeEnd": 0.6, "gravity": -60, "colorStart": "#ffe9a0", "colorEnd": "#ff5a1a", "additive": true},
+        {"kind": "particles", "count": 9, "delay": 0.8, "duration": 0.8, "liftY": 3, "speedMin": 12, "speedMax": 48, "spreadAngle": 6.28, "sizeStart": 2.4, "sizeEnd": 0.6, "gravity": -60, "colorStart": "#ffd166", "colorEnd": "#ff5a1a", "additive": true},
+        {"kind": "particles", "count": 8, "delay": 1.6, "duration": 0.8, "liftY": 3, "speedMin": 10, "speedMax": 44, "spreadAngle": 6.28, "sizeStart": 2.2, "sizeEnd": 0.5, "gravity": -60, "colorStart": "#ffb347", "colorEnd": "#b83d14", "additive": true}
+      ]
+    },
+    "gem_frost": {
+      "duration": 0.7,
+      "layers": [
+        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.45, "radiusStart": 8, "radiusEnd": 40, "colorOuter": "#5fb4e8", "colorCore": "#e4f8ff", "ease": "easeOut", "alpha": 0.85},
+        {"kind": "particles", "count": 14, "duration": 0.6, "liftY": 5, "speedMin": 25, "speedMax": 80, "spreadAngle": 6.28, "sizeStart": 2.8, "sizeEnd": 0.8, "gravity": 50, "colorStart": "#f4fcff", "colorEnd": "#5fb4e8", "additive": true}
+      ]
+    },
+    "gem_vacuum": {
+      "duration": 0.45,
+      "layers": [
+        {"kind": "shader", "shader": "shockwaveRing", "duration": 0.4, "radiusStart": 72, "radiusEnd": 10, "colorOuter": "#a43fc4", "colorCore": "#f2c0ff", "ease": "easeIn", "alpha": 0.8},
+        {"kind": "shader", "shader": "vortex", "duration": 0.36, "radiusStart": 50, "radiusEnd": 10, "colorOuter": "#8a35b8", "colorCore": "#f2c0ff", "offsetY": 4, "alpha": 0.55, "ease": "easeIn"}
+      ]
+    },
     "war_cry": {
       "duration": 0.6,
       "layers": [

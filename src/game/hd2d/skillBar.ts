@@ -1,6 +1,7 @@
 import type { GameEngine } from '../engine/GameEngine';
 import { PALETTE } from '../palette';
-import { cooldownOf, getSkill, heatLimit, isAuraOn, SLOT_KEYS, SLOTS } from '../skills';
+import { chargesOf, cooldownOf, getSkill, heatLimit, heatNeeded, isAuraOn, SLOT_KEYS, SLOTS, waitFor } from '../skills';
+import { getGem } from '../skills/gems';
 import { skillIcon } from '../skills/icons';
 import type { SkillDef } from '../skills/types';
 import type { Player } from '../types';
@@ -154,7 +155,7 @@ export class SkillBar {
     const middle = (cell: number) => SLOTS_X + cell * STEP + SLOT / 2;
     ['LMB', ...SLOT_KEYS, 'SPACE'].forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
     for (let slot = 0; slot < SLOTS; slot++) {
-      const wait = p.cooldowns[slot];
+      const wait = waitFor(p, slot);
       if (wait > 0) say(wait > 1 ? String(Math.ceil(wait)) : wait.toFixed(1), middle(slot + 1), SLOTS_Y + SLOT / 2, 12, SHINE);
     }
     say(`${p.hp}/${p.maxHp}`, HEALTH_X, ORB_Y + 2, 10, SHINE);
@@ -189,13 +190,17 @@ export class SkillBar {
       const aura = skill.kind === 'aura';
       const on = aura && isAuraOn(p, slot);
       const empowered = (skill.kind === 'attack' && p.warCries > 0) || (!aura && skill.kind !== 'vent' && p.inOverdrive);
-      const whole = cooldownOf(p, skill);
+      const whole = cooldownOf(p, slot);
+      const charges = chargesOf(p, slot);
+      const need = heatNeeded(p, slot);
       this.cell(slot + 1, skillIcon(skill), {
         rim: on ? PALETTE.GOLD : empowered ? PALETTE.EMBER : IRON[2],
         back: on ? '#3a1a12' : undefined,
-        dim: aura ? !on : Boolean(skill.kind !== 'buff' && 'blocked' in skill && skill.blocked?.(p)),
-        wait: whole > 0 ? p.cooldowns[slot] / whole : 0,
+        dim: aura ? !on : need > 0 && (p.burnoutTimer > 0 || p.heat < need),
+        wait: whole > 0 ? waitFor(p, slot) / whole : 0,
         pips: skill.kind === 'aura' ? undefined : skill.pips?.(p),
+        charges: charges > 1 ? [charges - Math.ceil((p.cooldowns[slot] - 0.05) / whole), charges] : undefined,
+        gems: p.gear.gems[slot].map((id) => getGem(id)?.colors[1] ?? IRON[1]),
       });
     });
     const charging = p.dashCharges < p.maxDashCharges ? 1 - p.dashCooldownTimer / p.stats.dashCooldown : 0;
@@ -216,7 +221,15 @@ export class SkillBar {
   private cell(
     index: number,
     icon: HTMLCanvasElement | null,
-    { rim, back = '#171422', dim, wait = 0, pips }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number] }
+    {
+      rim,
+      back = '#171422',
+      dim,
+      wait = 0,
+      pips,
+      charges,
+      gems = [],
+    }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number]; charges?: [number, number]; gems?: string[] }
   ): void {
     const x = SLOTS_X + index * STEP;
     const y = SLOTS_Y;
@@ -231,6 +244,16 @@ export class SkillBar {
     const shade = Math.ceil((SLOT - 4) * Math.min(1, wait));
     if (shade > 0) this.rect(x + 2, y + SLOT - 2 - shade, SLOT - 4, shade, INK);
     this.ctx.globalAlpha = 1;
+    // Socketed gems sit on the top edge, spare charges down the right.
+    gems.forEach((color, i) => {
+      this.rect(x + 2 + i * 5, y, 5, 4, INK);
+      this.rect(x + 3 + i * 5, y, 3, 3, color);
+      this.rect(x + 3 + i * 5, y, 1, 1, SHINE);
+    });
+    for (let i = 0; charges && i < charges[1]; i++) {
+      this.rect(x + SLOT - 4, y + SLOT - 8 - i * 5, 4, 5, INK);
+      this.rect(x + SLOT - 3, y + SLOT - 7 - i * 5, 2, 3, i < charges[0] ? PALETTE.CYAN : IRON[1]);
+    }
     if (pips) {
       const [lit, of] = pips;
       for (let i = 0; i < of; i++) {

@@ -1,5 +1,7 @@
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
+import { gemIcon } from '../../game/skills/icons';
+import type { GemFind } from '../../game/stash';
 import { getUpgradeById } from '../../game/upgrades';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -370,6 +372,26 @@ function buildFinds({ engine, sprites }: ScreenContext): HTMLElement {
   return box;
 }
 
+function buildGemFound({ gem, isNew, shards }: GemFind): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  title.textContent = 'Gem for finishing';
+  const strip = document.createElement('div');
+  strip.className = 'pause-relics';
+  const chip = document.createElement('span');
+  chip.className = 'pause-relic-chip';
+  chip.appendChild(createPixelIcon(gemIcon(gem)));
+  const text = document.createElement('span');
+  const gain = shards > 0 ? `You have enough, so +${shards} Ember Shards` : isNew ? `New · ${gem.desc}` : 'One more copy';
+  text.textContent = `${gem.name} · ${gain}`;
+  chip.appendChild(text);
+  strip.appendChild(chip);
+  box.append(title, strip);
+  return box;
+}
+
 function buildRunSummaryPanel(
   ctx: ScreenContext,
   opts: {
@@ -412,6 +434,7 @@ function buildRunSummaryPanel(
     );
   }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
+  if (ctx.engine.gemFound) panel.appendChild(buildGemFound(ctx.engine.gemFound));
 
   const actions = document.createElement('div');
   actions.className = 'action-row';

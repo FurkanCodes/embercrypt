@@ -37,7 +37,9 @@ import {
   Prop,
   PyrePillar,
   Rect,
+  EchoCast,
   RollingKeg,
+  Scorch,
   RoomState,
   RoomType,
   SaveRecords,
@@ -50,7 +52,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { equipSkill, bankLoot, Find, findItem, gearFor, loseHalf, refreshMerchantStock, wear } from '../stash';
+import { equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -140,6 +142,8 @@ export class GameEngine implements EngineHost {
   public emberOrbs: EmberOrb[] = [];
   public cinderTides: CinderTide[] = [];
   public rollingKegs: RollingKeg[] = [];
+  public scorches: Scorch[] = [];
+  public echoes: EchoCast[] = [];
   public solarBeams: SolarBeam[] = [];
   public readonly vfxEvents: VfxSpawnEvent[] = [];
   public bossIntro: BossIntroState = {
@@ -209,6 +213,10 @@ export class GameEngine implements EngineHost {
   /** False once the mission is won or lost, when nothing more can be lost. */
   private findsAtRisk = false;
   public lastBanked = { gold: 0, shards: 0 };
+  /** While the Ember Altar is open the hero aims here, not at the mouse. */
+  public practiceAim: { x: number; y: number } | null = null;
+  /** The gem this mission gave, once it is won. */
+  public gemFound: GemFind | null = null;
   private bankedGold = 0;
   private bankedShards = 0;
 
@@ -278,6 +286,7 @@ export class GameEngine implements EngineHost {
       this.takeFinds();
       this.findsAtRisk = false;
       this.bankRunLoot();
+      this.gemFound = this.playtest || this.areaSeed !== undefined ? null : findGem();
     } else if (next === 'gameover') {
       this.takeFinds();
       this.forfeitFinds();
@@ -351,6 +360,7 @@ export class GameEngine implements EngineHost {
   private startFinds(): void {
     this.finds = [];
     this.findCards = [];
+    this.gemFound = null;
     this.findsAtRisk = true;
   }
 
@@ -423,6 +433,13 @@ export class GameEngine implements EngineHost {
   public equipSkill(slot: number, id: string): void {
     equipSkill(this.selectedWeapon, slot, id);
     this.syncHubGear();
+  }
+
+  /** Puts a gem in a skill of the chosen hero, or takes one out. */
+  public socketGem(skillId: string, socket: number, id: string | undefined): boolean {
+    const done = socketGem(this.selectedWeapon, skillId, socket, id);
+    if (done) this.syncHubGear();
+    return done;
   }
 
   /** Applies current stash gear and weapon changes live when standing in the hub. */
@@ -789,6 +806,8 @@ export class GameEngine implements EngineHost {
     this.decals = [];
     this.emberOrbs = [];
     this.cinderTides = [];
+    this.scorches = [];
+    this.echoes = [];
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);

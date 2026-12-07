@@ -1,6 +1,7 @@
 import { createFlatNormalTile, generateNormalMap } from './normalMap';
 import { BIOMES, BiomePalette, PALETTE } from './palette';
 import { drawPixelText, measurePixelText } from './pixelFont';
+import { drawSkillRelics } from './skills/relics';
 import { BiomeId, WeaponId } from './types';
 
 export interface SpritePair {
@@ -1726,6 +1727,7 @@ export function getSprites(): SpriteBank {
   };
 
   const relicIcons: Record<string, HTMLCanvasElement> = {
+    ...drawSkillRelics(),
     twin_volley: bakeMatrix([
       '....##....',
       '...#YY#...',

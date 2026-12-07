@@ -41,6 +41,7 @@ const COMMON: Record<PropKind, [label: string, made: string]> = {
   mission_gate: ['Mission Gate', '3D shape'],
   blacksmith: ['Blacksmith Forge', '3D shape + NPC'],
   hub_merchant: ['Merchant Stall', '3D shape + NPC'],
+  ember_altar: ['Ember Altar', '3D shape'],
   torch: ['Torch', 'flat sprite'],
   merchant: ['Merchant', '3D character'],
 };
@@ -96,7 +97,7 @@ function layOut(ids: string[]): { room: CraftedRoom; width: number; depth: numbe
     Array.from({ length: ROOM_COLS }, (_, c) => (r === 0 || r === ROOM_ROWS - 1 || c === 0 || c === ROOM_COLS - 1 ? '#' : '.'))
   );
   const tilesOf = (id: string) =>
-    id === 'mission_gate' ? 3 : id === 'blacksmith' || id === 'hub_merchant' ? 2 : isCommon(id) ? 1 : SCENERY[id as SceneryKind].tiles;
+    id === 'mission_gate' ? 3 : id === 'blacksmith' || id === 'hub_merchant' || id === 'ember_altar' ? 2 : isCommon(id) ? 1 : SCENERY[id as SceneryKind].tiles;
   const wrap = (budget: number) => {
     const wrapped: string[][] = [[]];
     let used = 0;

@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
-import { strikeArea } from './parts';
+import { BLAST_GEMS } from './gems';
+import { slam } from './parts';
 import type { CastSkill } from './types';
 
 export const warCry: CastSkill = {
@@ -7,6 +8,7 @@ export const warCry: CastSkill = {
   name: 'War Cry',
   desc: 'Throws back enemies around you, and your next attack skill is empowered for free. Overdrive: your next two.',
   kind: 'buff',
+  gems: BLAST_GEMS,
   cooldown: 12,
   heat: 8,
   icon: (pen) => {
@@ -18,11 +20,11 @@ export const warCry: CastSkill = {
       pen(x - 1, 9.5 + h / 2, 1, 1, PALETTE.EMBER);
     }
   },
-  cast: ({ host, p, empowered }) => {
-    p.warCries = empowered ? 2 : 1;
-    host.emitVfx('war_cry', p.x, p.y, 0);
+  cast: (c) => {
+    const { host, p } = c;
+    if (!c.extra) p.warCries = c.empowered ? 2 : 1;
     host.emitSfx('overdriveEnter', p);
     host.addShake(0.16, 2.4, p);
-    strikeArea(host, p, p, { radius: 60, damage: 6, push: 260 });
+    slam({ ...c, empowered: false }, p, { vfx: 'war_cry', radius: 60, damage: 6, push: 260, joins: false });
   },
 };

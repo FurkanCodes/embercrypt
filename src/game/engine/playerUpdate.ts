@@ -8,7 +8,13 @@ export function syncAimCoords(host: {
   camY: number;
   input: import('../types').InputState;
   screenToWorld?: (sx: number, sy: number) => { x: number; y: number };
+  practiceAim?: { x: number; y: number } | null;
 }): void {
+  if (host.practiceAim) {
+    host.input.mouseX = host.practiceAim.x;
+    host.input.mouseY = host.practiceAim.y;
+    return;
+  }
   const msx = host.input.mouseScreenX ?? CANVAS_W / 2;
   const msy = host.input.mouseScreenY ?? CANVAS_H / 2;
   if (host.screenToWorld) {

@@ -206,6 +206,7 @@ export class HudOverlay3D {
         blacksmith: { text: 'BLACKSMITH', lift: 34 },
         hub_merchant: { text: 'MERCHANT', lift: 32 },
         chest: { text: 'STASH', lift: 22 },
+        ember_altar: { text: 'EMBER ALTAR', lift: 32 },
       };
       for (const prop of engine.props) {
         const entry = labels[prop.kind];
@@ -215,15 +216,16 @@ export class HudOverlay3D {
       }
     }
 
-    if (engine.nearbyInteractable) {
+    if (engine.nearbyInteractable && !engine.practiceAim) {
       const pr = engine.nearbyInteractable;
-      const lift = pr.kind === 'mission_gate' ? 24 : pr.kind === 'blacksmith' || pr.kind === 'hub_merchant' ? 28 : 24;
+      const lift = pr.kind === 'mission_gate' ? 24 : pr.kind === 'blacksmith' || pr.kind === 'hub_merchant' || pr.kind === 'ember_altar' ? 28 : 24;
       const pos = this.projectToLogical(pr.x, lift, pr.y, camera);
       const promptMap: Partial<Record<string, string>> = {
         merchant: '[G] TRADE',
         hub_merchant: '[G] MERCHANT',
         blacksmith: '[G] BLACKSMITH',
         chest: '[G] STASH & GEAR',
+        ember_altar: '[G] SKILLS & GEMS',
         mission_gate: '[G] MISSION GATE',
       };
       const prompt = promptMap[pr.kind] ?? '[G] COMMUNE';
@@ -238,7 +240,7 @@ export class HudOverlay3D {
         if (e.state === 'spawning' || e.kind === 'boss' || e.asleep || !isNearView(engine, e.x, e.y)) continue;
         // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
         const small = e.minor || e.soldier;
-        if (small && e.hp >= e.maxHp) continue;
+        if ((small || engine.room.roomType === 'hub') && e.hp >= e.maxHp) continue;
         const lift = (e.kind === 'brute' ? 32 : 24) * (e.elite ? 1.35 : 1);
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
         const bw = small ? 18 : e.kind === 'brute' ? 32 : 24;
@@ -379,7 +381,7 @@ export class HudOverlay3D {
             ctx.fillRect(mx + Math.floor(door.rect.x / TILE_SIZE), my, 2, 1);
           }
         }
-        for (const e of engine.enemies) {
+        for (const e of engine.room.roomType === 'hub' ? [] : engine.enemies) {
           const c = Math.floor(e.x / TILE_SIZE);
           const r = Math.floor(e.y / TILE_SIZE);
           ctx.fillStyle = e.kind === 'boss' ? PALETTE.CRIMSON : '#ff6b82';

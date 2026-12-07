@@ -1,6 +1,7 @@
 import { getOrbLayer } from '../hd2d/vfxRecipes';
 import { flyOrb } from '../orbFlight';
 import { allocId } from '../rooms';
+import type { Boost } from '../skills/gems';
 import { Enemy, Player } from '../types';
 import { findNearestEnemy } from './ai';
 import { damageEnemy } from './combat';
@@ -28,7 +29,7 @@ function pickTargets(host: EngineHost, x: number, y: number, count: number): Ene
   return targets;
 }
 
-export function castEmberOrbs(host: EngineHost, p: Player, x: number, y: number, empowered: boolean): void {
+export function castEmberOrbs(host: EngineHost, p: Player, x: number, y: number, empowered: boolean, boost: Boost): void {
   const flight = getOrbLayer();
   if (!flight) return;
   const targets = pickTargets(host, x, y, flight.count);
@@ -51,6 +52,7 @@ export function castEmberOrbs(host: EngineHost, p: Player, x: number, y: number,
       age: -i * flight.stagger,
       hit: false,
       empowered,
+      boost,
     });
   }
 }
@@ -88,7 +90,8 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
     const victim = findNearestEnemy(host, orb.toX, orb.toY, HIT_RADIUS, NOBODY);
     if (victim) {
       const ang = Math.atan2(orb.toY - orb.fromY, orb.toX - orb.fromX);
-      const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * owner.stats.cursedDamageMult;
+      const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * orb.boost.power * owner.stats.cursedDamageMult;
+      if (orb.boost.gems.includes('frost')) victim.slowTimer = Math.max(victim.slowTimer, 2);
       damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner);
     }
   }

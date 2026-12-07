@@ -7,6 +7,7 @@ export const aegisParry: CastSkill = {
   name: 'Aegis Parry',
   desc: 'A moment of shield that throws enemy shots back as crits. Overdrive: each comes back as three.',
   kind: 'attack',
+  gems: ['widen', 'frost', 'storm', 'reserve', 'overburn'],
   hero: 'lance',
   cooldown: 4.5,
   heat: 6,
@@ -16,10 +17,11 @@ export const aegisParry: CastSkill = {
       if (w > 2) pen(10 - w / 2, 2 + i, w - 2, 1, i === 0 ? PALETTE.CYAN_DARK : i < 7 && i > 4 ? PALETTE.GOLD : PALETTE.CYAN);
       if (w > 4) pen(8, 2 + i, 2, 1, PALETTE.GOLD);
     }),
-  cast: ({ host, p, empowered }) => {
+  cast: ({ host, p, empowered, boost }) => {
     p.aegisTimer = empowered ? 0.62 : 0.46;
     p.aegisAngle = p.aimAngle;
     p.aegisEmpowered = empowered;
+    p.aegisBoost = boost;
     p.aegisReflectCount = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 0.25);
     host.emitSfx('skillParry', p);

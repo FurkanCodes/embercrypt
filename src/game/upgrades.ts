@@ -1,3 +1,4 @@
+import { getSkillRelic, rollSkillRelic } from './skills/relics';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -214,9 +215,10 @@ export const UPGRADES: UpgradeDef[] = [
 ];
 
 export function getUpgradeById(id: string): UpgradeDef | undefined {
-  return UPGRADES.find((u) => u.id === id);
+  return UPGRADES.find((u) => u.id === id) ?? getSkillRelic(id);
 }
 
+/** Of three choices, one is always about a skill the hero has on a key. */
 export function rollUpgradeChoices(
   player: Player,
   count = 3,
@@ -230,7 +232,10 @@ export function rollUpgradeChoices(
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool.slice(0, count);
+  const choices = pool.slice(0, count);
+  const skillRelic = count === 3 ? rollSkillRelic(player) : undefined;
+  if (skillRelic) choices.splice(Math.floor(Math.random() * count), choices.length < count ? 0 : 1, skillRelic);
+  return choices;
 }
 
 export function rollMerchantInventory(player: Player, floor: number): MerchantItem[] {

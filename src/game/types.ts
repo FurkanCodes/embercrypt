@@ -1,4 +1,5 @@
 import type { Gear, ShotTraits } from './gear';
+import type { Boost } from './skills/gems';
 import type { RoomMission } from './missions';
 
 export type ScreenMode =
@@ -199,7 +200,7 @@ export interface Player {
   hurtVignetteTimer: number;
   burnoutFlashTimer: number;
   dashBufferTimer: number;
-  /** Seconds left for each skill slot. */
+  /** Seconds until each skill slot has all its charges back. */
   cooldowns: number[];
   /** Recent presses waiting for a skill to be ready, by slot. */
   castBuffer: number[];
@@ -222,6 +223,7 @@ export interface Player {
   aegisAngle: number;
   aegisEmpowered: boolean;
   aegisReflectCount: number;
+  aegisBoost?: Boost;
   stats: PlayerStats;
   relics: Record<string, number>;
   relicOrder: string[];
@@ -281,6 +283,8 @@ export interface Enemy {
   elite?: boolean;
   /** Runs at heroes instead of doing what its kind does. */
   rushes?: boolean;
+  /** Stands in the hub to be hit. Never fights and never dies. */
+  dummy?: Vec2;
 }
 
 export type ProjectileStyle =
@@ -325,6 +329,8 @@ export interface Projectile {
   reach?: number;
   /** Set on a special weapon's shots. Only the host has these. */
   traits?: ShotTraits;
+  /** Set on a skill's shots. Only the host has these. */
+  boost?: Boost;
   /** Until its aura burns or the ground cracks again. */
   pulseTimer?: number;
   ricochetsLeft?: number;
@@ -418,6 +424,7 @@ export interface PyrePillar {
   life: number;
   maxLife: number;
   empowered: boolean;
+  boost: Boost;
 }
 
 export interface EmberOrb {
@@ -437,6 +444,7 @@ export interface EmberOrb {
   age: number;
   hit: boolean;
   empowered: boolean;
+  boost: Boost;
 }
 
 export interface CinderTide {
@@ -451,6 +459,7 @@ export interface CinderTide {
   stage: 'wave' | 'gather' | 'splash';
   hitIds: number[];
   empowered: boolean;
+  boost: Boost;
 }
 
 export interface RollingKeg {
@@ -463,6 +472,29 @@ export interface RollingKeg {
   radius: number;
   life: number;
   empowered: boolean;
+  boost: Boost;
+}
+
+/** Ground a Scorch gem left burning. Only the host has these; guests see the effect. */
+export interface Scorch {
+  ownerId: string;
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  boost: Boost;
+}
+
+/** A cast an Echo gem will repeat. Only the host has these. */
+export interface EchoCast {
+  /** In game time. */
+  at: number;
+  playerId: string;
+  skillId: string;
+  empowered: boolean;
+  boost: Boost;
+  /** Where the first one was aimed. */
+  aim: Vec2;
 }
 
 export interface SolarBeam {
@@ -503,7 +535,7 @@ export interface Pickup {
   life: number;
 }
 
-export type PropKind = 'urn' | 'crate' | 'barrel' | 'torch' | 'merchant' | 'shrine' | 'hub_merchant' | 'blacksmith' | 'chest' | 'mission_gate';
+export type PropKind = 'urn' | 'crate' | 'barrel' | 'torch' | 'merchant' | 'shrine' | 'hub_merchant' | 'blacksmith' | 'chest' | 'mission_gate' | 'ember_altar';
 
 export interface Prop {
   id: number;

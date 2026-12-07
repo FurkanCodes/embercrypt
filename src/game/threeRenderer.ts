@@ -387,7 +387,7 @@ export class ThreeHD2DRenderer {
   }
 
   /** Sparks rising inside an aura's edge. It is on all the time, so it stays faint. */
-  private drawAura({ x, y }: { x: number; y: number }, { radius, color }: { radius: number; color: string }, time: number): void {
+  private drawAura({ x, y }: { x: number; y: number }, radius: number, color: string, time: number): void {
     for (let i = 0; i < AURA_SPARKS; i++) {
       const age = time * 0.8 + i * 0.618;
       const t = age % 1;
@@ -771,6 +771,7 @@ export class ThreeHD2DRenderer {
       if (prop.kind === 'torch' && prop.lit) this.addShadowLight(prop.x, prop.y, 130);
       else if (prop.kind === 'blacksmith') this.addShadowLight(prop.x - 6, prop.y - 2, 120);
       else if (prop.kind === 'hub_merchant') this.addShadowLight(prop.x + 10, prop.y + 2, 95);
+      else if (prop.kind === 'ember_altar') this.addShadowLight(prop.x, prop.y, 110);
       else if (prop.kind === 'mission_gate') this.addShadowLight(prop.x, prop.y + 4, 125);
     }
     for (const pil of engine.pyrePillars) {
@@ -846,6 +847,20 @@ export class ThreeHD2DRenderer {
           h: 36,
           color: '#e0863a',
           alpha: 0.22,
+          additive: true,
+          rotX: -Math.PI / 2,
+        });
+      } else if (prop.kind === 'ember_altar') {
+        this.solidProps.add('ember_altar', prop.x, prop.y);
+        this.fxPool.acquire({
+          tex: glowTex,
+          x: prop.x,
+          y: 0.2,
+          z: prop.y + 4,
+          w: 54,
+          h: 54,
+          color: PALETTE.EMBER,
+          alpha: 0.26 + 0.05 * Math.sin(engine.time * 4 + prop.id),
           additive: true,
           rotX: -Math.PI / 2,
         });
@@ -1094,7 +1109,7 @@ export class ThreeHD2DRenderer {
     }
 
     for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
-      for (const { hero } of covered) this.drawAura(hero, skill, engine.time);
+      for (const { hero, boost } of covered) this.drawAura(hero, skill.radius * boost.size, skill.color, engine.time);
     }
 
     // Rolling Kegs (spinning barrel billboard)
@@ -1219,7 +1234,9 @@ export class ThreeHD2DRenderer {
       }
 
       if (e.slowTimer > 0) {
-        this.vfxPool.spawnSigil(e.x, e.y, e.radius + 7, PALETTE.CYAN, 0.72, engine.time);
+        // Frost can slow a whole horde, whose rings would hide the fight.
+        const small = e.minor || e.soldier;
+        this.vfxPool.spawnSigil(e.x, e.y, e.radius + (small ? 1 : 7), PALETTE.CYAN, small ? 0.4 : 0.72, engine.time);
       }
       if (e.state === 'windup') {
         if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {

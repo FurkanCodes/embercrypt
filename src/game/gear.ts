@@ -1,4 +1,4 @@
-import { readSkills } from './skills';
+import { readSkills, readSockets } from './skills';
 import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
 import { WEAPONS } from './weapons';
 
@@ -57,6 +57,8 @@ export interface Gear {
   charm?: string;
   /** A skill id for each slot. */
   skills: string[];
+  /** The gems in each of them. */
+  gems: string[][];
   /** Ranks above the first, over everything worn. */
   power: number;
 }
@@ -224,7 +226,9 @@ export function canWear(item: ItemDef | undefined, slot: GearSlot, hero: WeaponI
 /** Another player's browser sent this, so nothing in it is taken on trust. */
 export function readGear(value: unknown, hero: WeaponId): Gear {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-  const gear: Gear = { power: 0, skills: readSkills(raw.skills, hero) };
+  const skills = readSkills(raw.skills, hero);
+  const sockets: unknown[] = Array.isArray(raw.gems) ? raw.gems : [];
+  const gear: Gear = { power: 0, skills, gems: skills.map((id, slot) => readSockets(sockets[slot], id)) };
   let most = 0;
   for (const slot of GEAR_SLOTS) {
     const id = raw[slot];

@@ -3,6 +3,7 @@ import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { heatLimit } from '../skills';
+import type { Boost } from '../skills/gems';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
@@ -11,6 +12,7 @@ import { damageSceneryNear, shootScenery } from './breakables';
 import { findHitObstacle, moveCircleWithCollisions } from './collision';
 import { landSkill } from './combos';
 import type { EngineHost } from './EngineContext';
+import { landGems } from './gemEffects';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
@@ -29,17 +31,10 @@ export function revivePlayer(host: EngineHost, p: Player): void {
   host.spawnFloatingText(p.x, p.y - 14, 'REVIVED!', PALETTE.CYAN);
 }
 
-export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
-  if (p.burnoutTimer > 0 || p.heat < 25) {
-    if (p.heat < 25 && p.burnoutTimer <= 0 && !host.room.cleared) {
-      host.spawnFloatingText(p.x, p.y - 12, 'NEED 25% HEAT', PALETTE.BONE_SHADE);
-    }
-    return;
-  }
-
+export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): void {
   const heatRatio = clamp(p.heat / 100, 0.25, 1);
-  const radius = (52 + heatRatio * 42) * p.stats.flareRadius;
-  const dmg = Math.round(p.stats.damage * (1.5 + heatRatio * 1.4) * p.stats.cursedDamageMult);
+  const radius = (52 + heatRatio * 42) * p.stats.flareRadius * boost.size;
+  const dmg = Math.round(p.stats.damage * (1.5 + heatRatio * 1.4) * boost.power * p.stats.cursedDamageMult);
 
   p.heat = 0;
   p.inOverdrive = false;
@@ -56,7 +51,7 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
       : p.weaponId === 'scattergun'
         ? 'marauder_flare_nova'
         : 'wand_flare_nova';
-  host.emitVfx(novaId, p.x, p.y, p.aimAngle, Math.min(1.5, radius / 62));
+  host.emitVfx(novaId, p.x, p.y, p.aimAngle, Math.min(2, radius / 62));
 
   host.flareRings.push({
     x: p.x,
@@ -106,9 +101,11 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius + prop.radius, p);
   damageSceneryNear(host, p.x, p.y, radius);
 
+  const hit: Enemy[] = [];
   for (const enemy of [...host.enemies]) {
     if (enemy.hp <= 0 || enemy.state === 'spawning') continue;
     if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= radius + enemy.radius) {
+      hit.push(enemy);
       if (p.stats.flareFreeze) {
         enemy.slowTimer = 3.0;
       }
@@ -116,6 +113,7 @@ export function tryTriggerFlareNova(host: EngineHost, p: Player): void {
       damageEnemy(host, enemy, dmg, Math.cos(ang) * 190, Math.sin(ang) * 190, true, p);
     }
   }
+  landGems(host, p, boost, p, radius, hit);
 }
 
 /** A blast around the hero: from a dash, or from what they wear. */
@@ -191,8 +189,9 @@ function spinGlaive(host: EngineHost, p: Player, hitIds: Set<number>, damage: nu
   }
 }
 
-/** Hurts every enemy this near a shot. */
-function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: number, push: number, owner: Player): void {
+/** Hurts every enemy this near a shot, and returns them. */
+function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: number, push: number, owner: Player): Enemy[] {
+  const hit: Enemy[] = [];
   for (const enemy of [...host.enemies]) {
     if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
     const dx = enemy.x - proj.x;
@@ -200,8 +199,10 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
     const dist = Math.hypot(dx, dy);
     if (dist > reach + enemy.radius) continue;
     const force = push / Math.max(1, dist);
+    hit.push(enemy);
     damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner);
   }
+  return hit;
 }
 
 /** Takes a hero's shot away, with a bang if it has one. */
@@ -218,7 +219,8 @@ function endShot(host: EngineHost, index: number): void {
   host.addShake(0.12, 1.8, proj);
   damageSceneryNear(host, x, y, reach);
   destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - x, prop.y - y) <= reach, owner);
-  burnAround(host, proj, reach, proj.damage * END_BLAST_DAMAGE, 130, owner);
+  const hit = burnAround(host, proj, reach, proj.damage * END_BLAST_DAMAGE, 130, owner);
+  landGems(host, owner, proj.boost, { x, y }, reach, hit);
   if (proj.traits?.lands) landSkill(host, owner, { x, y }, reach);
 }
 
@@ -551,6 +553,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
+          if (proj.boost?.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 2);
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
@@ -626,6 +629,7 @@ export function damageEnemy(
   if (enemy.hp <= 0) return;
   const dmg = Math.max(1, Math.round(amount));
   enemy.hp -= dmg;
+  if (enemy.dummy) enemy.hp = Math.max(1, enemy.hp);
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
   if (!quiet) enemy.flashTimer = 0.08;
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;

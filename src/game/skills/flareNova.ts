@@ -1,17 +1,16 @@
-import { tryTriggerFlareNova } from '../engine/combat';
+import { triggerFlareNova } from '../engine/combat';
 import { PALETTE } from '../palette';
 import type { CastSkill } from './types';
-
-const MIN_HEAT = 25;
 
 export const flareNova: CastSkill = {
   id: 'flare_nova',
   name: 'Flare Nova',
   desc: 'Lets out all your Heat in a blast that also clears enemy shots and helps up fallen friends. More Heat, bigger blast.',
   kind: 'vent',
+  gems: ['widen', 'vacuum', 'scorch', 'frost', 'storm', 'overburn'],
   cooldown: 0,
   heat: 0,
-  blocked: (p) => (p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < MIN_HEAT ? `NEED ${MIN_HEAT}% HEAT` : undefined),
+  minHeat: 25,
   icon: (pen) => {
     for (let a = 0; a < 48; a++) {
       const q = (a / 48) * Math.PI * 2;
@@ -20,5 +19,5 @@ export const flareNova: CastSkill = {
     }
     pen(7, 7, 4, 4, '#ffe9a0');
   },
-  cast: ({ host, p }) => tryTriggerFlareNova(host, p),
+  cast: ({ host, p, boost }) => triggerFlareNova(host, p, boost),
 };
