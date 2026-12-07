@@ -111,7 +111,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
 
 export function buildRoomSnapshot(host: EngineHost, fresh: boolean): RoomSnapshot {
   const { tiles, ...room } = host.room;
-  return { version: host.roomVersion, fresh, tileRows: encodeTileRows(tiles), room };
+  return { version: host.roomVersion, fresh, tileRows: encodeTileRows(tiles), room: { ...room, waves: [] } };
 }
 
 /** Screens only the host has open; for everyone else the run goes on. */

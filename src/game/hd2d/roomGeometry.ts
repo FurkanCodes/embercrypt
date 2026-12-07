@@ -3,6 +3,7 @@ import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import { SpriteBank } from '../sprites';
 import { FloorHazard, RoomState, TileKind } from '../types';
+import { buildCryptRoom } from './cryptRoom';
 import { BiomeLightSpot, bakeHD2DRoomSurfaces, ThreeTextureCache } from './textures';
 
 export interface Pillar3DRef {
@@ -139,6 +140,10 @@ export function buildRoom3D(
     materials.push(cliffMat);
   }
 
+  const crypt =
+    room.biome === 'crypt' ? buildCryptRoom(room, cache, group, geometries, materials) : null;
+  if (crypt) lightSpots.push(...crypt.lightSpots);
+
   // 3. Crisp Pixel-Art 3D Masonry Walls (open-front diorama)
   const tallWallCells: Array<{ r: number; c: number }> = [];
   const lowWallCells: Array<{ r: number; c: number }> = [];
@@ -148,9 +153,10 @@ export function buildRoom3D(
     for (let c = 0; c < room.cols; c++) {
       const t = room.tiles[r][c];
       if (t === 'wall') {
+        if (crypt) continue;
         if (r === room.rows - 1) lowWallCells.push({ r, c });
         else tallWallCells.push({ r, c });
-      } else if (t === 'pillar') {
+      } else if (t === 'pillar' && !crypt) {
         pillarCells.push({ r, c });
       }
     }
@@ -208,7 +214,7 @@ export function buildRoom3D(
   }
 
   // 4. Crisp Pixel-Textured Masonry Pillars + cutaway fade
-  const pillars: Pillar3DRef[] = [];
+  const pillars: Pillar3DRef[] = crypt?.pillars ?? [];
   const pillarGeo = new THREE.BoxGeometry(TILE_SIZE, 28, TILE_SIZE);
   const pillarTopTex = cache.get(sprites.biomePillarTile[room.biome]);
   const pillarTopNorm = cache.getNormal(sprites.biomePillarNormal[room.biome]);
@@ -369,6 +375,7 @@ export function buildRoom3D(
     floorTexture,
     normalTexture,
     updateDynamicState(gateLocked: boolean, time: number, dt: number) {
+      crypt?.update(time);
       const targetBarY = gateLocked ? 11 : -16;
       gateBarLift.y += (targetBarY - gateBarLift.y) * Math.min(1, dt * 10);
       for (const gate of gates) {
@@ -420,6 +427,7 @@ export function buildRoom3D(
  */
 export function buildShaderKeeperRoom(
   template: RoomState,
+  biome: RoomState['biome'],
   sprites: SpriteBank,
   cache: ThreeTextureCache
 ): Room3DHandle {
@@ -441,6 +449,11 @@ export function buildShaderKeeperRoom(
   });
   const room: RoomState = {
     ...template,
+    biome,
+    scenery: [
+      { kind: 'candles', x: 8, y: 30 },
+      { kind: 'moonbeam', x: 8, y: 30 },
+    ],
     rows: tiles.length,
     cols: tiles[0].length,
     worldW: tiles[0].length * TILE_SIZE,

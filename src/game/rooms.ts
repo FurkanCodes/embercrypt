@@ -1,4 +1,7 @@
+import { CraftedRoom, getDressing, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
+import { BROKEN, CARPET, MOSAIC } from './floorKinds';
 import { BIOMES, PALETTE } from './palette';
+import { placeScenery } from './scenery';
 import {
   BiomeId,
   BossVariant,
@@ -38,6 +41,7 @@ const TILE_CHAR_MAP: Record<TileKind, string> = {
   bridge: '=',
   spike: '^',
   lava_vent: 'v',
+  block: 'B',
 };
 
 const CHAR_TILE_MAP: Record<string, TileKind> = {
@@ -48,6 +52,7 @@ const CHAR_TILE_MAP: Record<string, TileKind> = {
   '=': 'bridge',
   '^': 'spike',
   'v': 'lava_vent',
+  'B': 'block',
 };
 
 export function encodeTileRows(tiles: TileKind[][]): string[] {
@@ -114,7 +119,7 @@ export function isPointWalkable(
     for (let c = minC; c <= maxC; c++) {
       if (r < 0 || r >= ROOM_ROWS || c < 0 || c >= ROOM_COLS) return false;
       const t = tiles[r][c];
-      if (t === 'wall' || t === 'pillar') return false;
+      if (t === 'wall' || t === 'pillar' || t === 'block') return false;
       if (t === 'chasm' && !allowChasm) return false;
     }
   }
@@ -259,10 +264,34 @@ export function generateRoom(
   tiles[0][RIGHT_GATE_COL] = 'floor';
   tiles[0][RIGHT_GATE_COL + 1] = 'floor';
 
+  // Floor slab visual variants
+  const floorVariants: number[][] = [];
+  for (let r = 0; r < ROOM_ROWS; r++) {
+    const row: number[] = [];
+    for (let c = 0; c < ROOM_COLS; c++) {
+      const roll = Math.random();
+      if (roll < 0.44) row.push(0);
+      else if (roll < 0.78) row.push(1);
+      else if (roll < 0.87) row.push(2);
+      else if (roll < 0.93) row.push(3);
+      else if (roll < 0.97) row.push(4);
+      else row.push(5);
+    }
+    floorVariants.push(row);
+  }
+
+  const crafted: CraftedRoom | null =
+    biome === 'crypt' && !isTitlePreview && !isSafeRoom && !isBossRoom ? pickCraftedRoom(roomIndex) : null;
+
   let templateName = 'Sanctuary';
   const hazardSpots: { col: number; row: number }[] = [];
 
-  if (isTitlePreview) {
+  if (crafted) {
+    templateName = crafted.name;
+    layCraftedRoom(crafted, tiles, floorVariants, CHAR_TILE_MAP);
+    tiles.forEach((row, r) => row.forEach((t, c) => t === 'spike' && hazardSpots.push({ col: c, row: r })));
+    for (const { col, row } of hazardSpots) tiles[row][col] = 'floor';
+  } else if (isTitlePreview) {
     templateName = 'Grand Nave Courtyard';
     // Carved alcoves & twin colonnade pillars around the central brazier
     fillRectTiles(tiles, 1, 1, 8, 5, 'wall');
@@ -409,11 +438,20 @@ export function generateRoom(
     }
   }
 
-  // Ensure North Gate approaches are always walkable
-  fillRectTiles(tiles, LEFT_GATE_COL, 1, 2, 4, 'floor');
-  fillRectTiles(tiles, RIGHT_GATE_COL, 1, 2, 4, 'floor');
-  // Ensure bottom spawn plaza is always clear walkable stone
-  fillRectTiles(tiles, 22, ROOM_ROWS - 6, 10, 5, 'floor');
+  if (!crafted) {
+    // Ensure North Gate approaches are always walkable
+    fillRectTiles(tiles, LEFT_GATE_COL, 1, 2, 4, 'floor');
+    fillRectTiles(tiles, RIGHT_GATE_COL, 1, 2, 4, 'floor');
+    // Ensure bottom spawn plaza is always clear walkable stone
+    fillRectTiles(tiles, 22, ROOM_ROWS - 6, 10, 5, 'floor');
+    if (biome === 'crypt') {
+      for (let i = 0; i < 40; i++) {
+        floorVariants[Math.floor(Math.random() * ROOM_ROWS)][Math.floor(Math.random() * ROOM_COLS)] = BROKEN;
+      }
+      for (let r = 2; r < ROOM_ROWS - 2; r++) floorVariants[r][26] = floorVariants[r][27] = CARPET;
+      for (let r = 14; r < 20; r++) floorVariants[r].fill(MOSAIC, 24, 30);
+    }
+  }
 
   const hazards: FloorHazard[] = [];
   const hazardKind: FloorHazard['kind'] = biome === 'sanctum' ? 'lava_vent' : 'spike';
@@ -433,21 +471,7 @@ export function generateRoom(
     }
   });
 
-  // Floor slab visual variants
-  const floorVariants: number[][] = [];
-  for (let r = 0; r < ROOM_ROWS; r++) {
-    const row: number[] = [];
-    for (let c = 0; c < ROOM_COLS; c++) {
-      const roll = Math.random();
-      if (roll < 0.44) row.push(0);
-      else if (roll < 0.78) row.push(1);
-      else if (roll < 0.87) row.push(2);
-      else if (roll < 0.93) row.push(3);
-      else if (roll < 0.97) row.push(4);
-      else row.push(5);
-    }
-    floorVariants.push(row);
-  }
+  const scenery = biome === 'crypt' ? placeScenery(tiles, crafted?.scenery ?? getDressing(templateName)) : [];
 
   // Merge contiguous wall/pillar tiles horizontally into obstacle rects for debug/legacy metadata
   const obstacles: Rect[] = [];
@@ -470,7 +494,9 @@ export function generateRoom(
   }
 
   // 8 Torches distributed cleanly across walkable tiles in the 54x34 hall
-  const torchCandidateColsRows = isTitlePreview
+  const torchCandidateColsRows = crafted
+    ? crafted.props.filter(([kind]) => kind === 'torch').map(([, c, r]) => [c, r])
+    : isTitlePreview
     ? [
         [17, 13],
         [36, 13],
@@ -491,7 +517,7 @@ export function generateRoom(
       ];
 
   const props: Prop[] = [];
-  torchCandidateColsRows.forEach(([tc, tr], idx) => {
+  torchCandidateColsRows.forEach(([tc, tr]) => {
     if (tiles[tr]?.[tc] === 'floor') {
       props.push({
         id: allocId(),
@@ -501,7 +527,7 @@ export function generateRoom(
         radius: 6,
         hp: 999,
         destructible: false,
-        lit: isTitlePreview || isSafeRoom || (roomIndex === 0 && floor === 1 && idx >= 6),
+        lit: isTitlePreview || isSafeRoom || (roomIndex === 0 && floor === 1 && tr === 29),
         turretTimer: 0.4 + Math.random() * 0.8,
       });
     }
@@ -530,8 +556,15 @@ export function generateRoom(
     });
   }
 
+  for (const [kind, c, r] of crafted?.props ?? []) {
+    if (kind === 'torch') continue;
+    const x = c * TILE_SIZE + 8;
+    const y = r * TILE_SIZE + 8;
+    props.push({ id: allocId(), kind, x, y, radius: kind === 'barrel' ? 7 : 6, hp: 1, destructible: true });
+  }
+
   // Explosive Ember Barrels + Destructible Urns/Crates
-  const barrelCount = isTitlePreview || isSafeRoom ? 0 : isBossRoom ? 5 : 6;
+  const barrelCount = crafted || isTitlePreview || isSafeRoom ? 0 : isBossRoom ? 5 : 6;
   for (let i = 0; i < barrelCount; i++) {
     for (let attempt = 0; attempt < 30; attempt++) {
       const px = 64 + Math.random() * (WORLD_W - 128);
@@ -552,7 +585,7 @@ export function generateRoom(
     }
   }
 
-  const propCount = isTitlePreview ? 5 : isSafeRoom ? 4 : isBossRoom ? 8 : 10;
+  const propCount = crafted ? 0 : isTitlePreview ? 5 : isSafeRoom ? 4 : isBossRoom ? 8 : 10;
   for (let i = 0; i < propCount; i++) {
     for (let attempt = 0; attempt < 25; attempt++) {
       const px = 48 + Math.random() * (WORLD_W - 96);
@@ -576,6 +609,7 @@ export function generateRoom(
 
   const bossInfo = getBossForFloor(floor);
   const enemies: Enemy[] = [];
+  const waves: Enemy[][] = [];
   const ascHpScale = 1 + ascensionLevel * 0.22;
   const coopHpScale = 1 + Math.max(0, playerCount - 1) * 0.45;
   const coopCountScale = 1 + Math.max(0, playerCount - 1) * 0.25;
@@ -625,7 +659,11 @@ export function generateRoom(
       if (floor >= 2 || roomIndex >= 2) pool.push('brute');
       if (floor >= 2 || effectiveType === 'cursed') pool.push('shade');
 
-      for (let i = 0; i < count; i++) {
+      if (crafted) {
+        waves.push(...buildWaves(crafted, count, pool, floor, tiles, ascensionLevel, coopHpScale));
+        enemies.push(...(waves.shift() ?? []));
+      }
+      for (let i = 0; !crafted && i < count; i++) {
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const enemy = createEnemy(
           kind,
@@ -662,6 +700,8 @@ export function generateRoom(
     hazards,
     floorVariants,
     obstacles,
+    scenery,
+    waves,
     doors,
     gateLocked: isTitlePreview ? true : enemies.length > 0,
     cleared: isTitlePreview ? false : enemies.length === 0,
@@ -673,6 +713,43 @@ export function generateRoom(
   };
 
   return { room, props, enemies };
+}
+
+const FIRST_WAVE_SHARE = 0.4;
+/** Long enough to see where the dead are rising and step away. */
+const RISE_SEC = 0.9;
+
+/** Splits a room's usual number of enemies between its waves. */
+function buildWaves(
+  room: CraftedRoom,
+  count: number,
+  pool: EnemyKind[],
+  floor: number,
+  tiles: TileKind[][],
+  ascensionLevel: number,
+  coopHpScale: number
+): Enemy[][] {
+  const first = Math.ceil(count * FIRST_WAVE_SHARE);
+  const later = room.waves.length - 1;
+  return room.waves.map((wave, w) => {
+    const size = w === 0 ? first : Math.floor((count - first + w - 1) / later);
+    const allowed = wave.kinds.filter((k) => pool.includes(k));
+    const kinds = allowed.length > 0 ? allowed : pool;
+    const group: Enemy[] = [];
+    for (let i = 0; i < size; i++) {
+      const [c, r] = wave.spots[i % wave.spots.length];
+      // Once every spot is taken, the next enemies rise beside the first ones.
+      const side = i >= wave.spots.length ? 14 : 0;
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const at = { x: c * TILE_SIZE + 8 + side, y: r * TILE_SIZE + 8 };
+      const enemy = createEnemy(kind, floor, tiles, group, at, ascensionLevel, coopHpScale);
+      if (!enemy) continue;
+      enemy.spawnDuration = RISE_SEC;
+      enemy.stateTimer = RISE_SEC + Math.random() * 0.3;
+      group.push(enemy);
+    }
+    return group;
+  });
 }
 
 export function createEnemy(

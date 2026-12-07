@@ -30,7 +30,7 @@ export function resolveObstacles(
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
       const t = room.tiles[r]?.[c];
-      const blocks = t === 'wall' || t === 'pillar' || (t === 'chasm' && !allowChasm);
+      const blocks = t === 'wall' || t === 'pillar' || t === 'block' || (t === 'chasm' && !allowChasm);
       if (blocks) {
         pushCircleOutOfRect(entity, {
           x: c * TILE_SIZE,

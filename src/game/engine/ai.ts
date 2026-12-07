@@ -5,6 +5,7 @@ import { updateBossEntity } from './bosses';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
+import { headToward, resetPaths } from './pathing';
 
 export function findNearestLivingPlayer(host: EngineHost, x: number, y: number): Player {
   let best: Player | null = null;
@@ -74,6 +75,7 @@ export function spawnEnemyProjectile(
 }
 
 export function updateEnemies(host: EngineHost, dt: number): void {
+  resetPaths();
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
     e.animTime += dt;
@@ -105,11 +107,12 @@ export function updateEnemies(host: EngineHost, dt: number): void {
 
     if (e.kind === 'slime' || e.kind === 'mini_slime') {
       const hopBoost = Math.sin(e.animTime * 7) > 0.2 ? 1.25 : 0.72;
+      const [hx, hy] = headToward(host.room, e, target.x, target.y);
       moveCircleWithCollisions(
         host.room,
         e,
-        (nx * e.speed * hopBoost * slowMult + e.vx) * dt,
-        (ny * e.speed * hopBoost * slowMult + e.vy) * dt,
+        (hx * e.speed * hopBoost * slowMult + e.vx) * dt,
+        (hy * e.speed * hopBoost * slowMult + e.vy) * dt,
         false
       );
     } else if (e.kind === 'imp') {
@@ -117,8 +120,9 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         e.stateTimer -= dt;
         const strafe = Math.sin(e.animTime * 4.5 + e.id) * 34;
         const approach = dist > 110 ? 0.85 : dist < 68 ? -0.6 : 0.2;
-        const moveX = (nx * e.speed * approach * slowMult - ny * strafe * slowMult + e.vx) * dt;
-        const moveY = (ny * e.speed * approach * slowMult + nx * strafe * slowMult + e.vy) * dt;
+        const [hx, hy] = approach > 0 ? headToward(host.room, e, target.x, target.y, true) : [nx, ny];
+        const moveX = (hx * e.speed * approach * slowMult - ny * strafe * slowMult + e.vx) * dt;
+        const moveY = (hy * e.speed * approach * slowMult + nx * strafe * slowMult + e.vy) * dt;
         moveCircleWithCollisions(host.room, e, moveX, moveY, false, true);
         if (e.stateTimer <= 0) {
           e.state = 'windup';
@@ -157,15 +161,14 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         targetX = huntingTorch.x;
         targetY = huntingTorch.y;
       }
-      const tdx = targetX - e.x;
-      const tdy = targetY - e.y;
-      const td = Math.max(0.001, Math.hypot(tdx, tdy));
+      const td = Math.hypot(targetX - e.x, targetY - e.y);
+      const [hx, hy] = headToward(host.room, e, targetX, targetY, true);
       const shadeMult = (inLight ? 0.9 : 1.35) * slowMult;
       moveCircleWithCollisions(
         host.room,
         e,
-        ((tdx / td) * e.speed * shadeMult + e.vx) * dt,
-        ((tdy / td) * e.speed * shadeMult + e.vy) * dt,
+        (hx * e.speed * shadeMult + e.vx) * dt,
+        (hy * e.speed * shadeMult + e.vy) * dt,
         false,
         true
       );
@@ -181,11 +184,12 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         let moveFactor = 0;
         if (dist > 135) moveFactor = 1;
         else if (dist < 82) moveFactor = -0.8;
+        const [hx, hy] = moveFactor > 0 ? headToward(host.room, e, target.x, target.y) : [nx, ny];
         moveCircleWithCollisions(
           host.room,
           e,
-          (nx * e.speed * moveFactor * slowMult + e.vx) * dt,
-          (ny * e.speed * moveFactor * slowMult + e.vy) * dt,
+          (hx * e.speed * moveFactor * slowMult + e.vx) * dt,
+          (hy * e.speed * moveFactor * slowMult + e.vy) * dt,
           false
         );
         if (e.stateTimer <= 0) {
@@ -207,11 +211,12 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     } else if (e.kind === 'brute') {
       if (e.state === 'chase') {
         e.stateTimer -= dt;
+        const [hx, hy] = headToward(host.room, e, target.x, target.y);
         moveCircleWithCollisions(
           host.room,
           e,
-          (nx * e.speed * slowMult + e.vx) * dt,
-          (ny * e.speed * slowMult + e.vy) * dt,
+          (hx * e.speed * slowMult + e.vx) * dt,
+          (hy * e.speed * slowMult + e.vy) * dt,
           false
         );
         if (e.stateTimer <= 0 && dist < 170) {

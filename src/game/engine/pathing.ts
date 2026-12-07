@@ -1,0 +1,123 @@
+import { ROOM_COLS, ROOM_ROWS, TILE_SIZE } from '../rooms';
+import type { RoomState } from '../types';
+
+interface Walker {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** How many tiles ahead a walker looks to cut corners. */
+const LOOK_AHEAD = 8;
+const HALF = TILE_SIZE / 2;
+
+/** Steps to a target from every tile, kept for one frame and shared by everyone chasing it. */
+const fields = new Map<string, Int16Array>();
+
+export function resetPaths(): void {
+  fields.clear();
+}
+
+function isSolid(room: RoomState, c: number, r: number, flies: boolean): boolean {
+  // Row 0 holds the doors, which enemies can't use.
+  if (r < 1 || c < 1 || r >= ROOM_ROWS - 1 || c >= ROOM_COLS - 1) return true;
+  const t = room.tiles[r][c];
+  return t === 'wall' || t === 'pillar' || t === 'block' || (t === 'chasm' && !flies);
+}
+
+function isClear(room: RoomState, from: Walker, x: number, y: number, flies: boolean): boolean {
+  const dx = x - from.x;
+  const dy = y - from.y;
+  const dist = Math.hypot(dx, dy);
+  const reach = from.radius - 1;
+  for (let d = HALF; d < dist; d += HALF) {
+    const px = from.x + (dx / dist) * d;
+    const py = from.y + (dy / dist) * d;
+    for (let i = 0; i < 4; i++) {
+      const cx = px + (i & 1 ? reach : -reach);
+      const cy = py + (i & 2 ? reach : -reach);
+      if (isSolid(room, Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE), flies)) return false;
+    }
+  }
+  return true;
+}
+
+function getField(room: RoomState, tc: number, tr: number, flies: boolean, wide: boolean): Int16Array {
+  const key = `${tc},${tr},${flies},${wide}`;
+  const known = fields.get(key);
+  if (known) return known;
+
+  const steps = new Int16Array(ROOM_COLS * ROOM_ROWS).fill(-1);
+  const queue: number[] = [];
+  const fits = (c: number, r: number) =>
+    !isSolid(room, c, r, flies) &&
+    !(
+      wide &&
+      (isSolid(room, c - 1, r, flies) ||
+        isSolid(room, c + 1, r, flies) ||
+        isSolid(room, c, r - 1, flies) ||
+        isSolid(room, c, r + 1, flies))
+    );
+  const visit = (c: number, r: number, n: number) => {
+    const i = r * ROOM_COLS + c;
+    if (steps[i] >= 0) return;
+    steps[i] = n;
+    queue.push(i);
+  };
+  visit(tc, tr, 0);
+  // A wide walker can still close in on someone standing in a gap it can't enter.
+  for (let r = tr - 1; r <= tr + 1; r++) {
+    for (let c = tc - 1; c <= tc + 1; c++) if (!isSolid(room, c, r, flies)) visit(c, r, 1);
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const c = queue[head] % ROOM_COLS;
+    const r = Math.floor(queue[head] / ROOM_COLS);
+    const n = steps[queue[head]] + 1;
+    if (fits(c + 1, r)) visit(c + 1, r, n);
+    if (fits(c - 1, r)) visit(c - 1, r, n);
+    if (fits(c, r + 1)) visit(c, r + 1, n);
+    if (fits(c, r - 1)) visit(c, r - 1, n);
+  }
+  fields.set(key, steps);
+  return steps;
+}
+
+/** The direction to walk to reach a point: straight there if nothing is in the way, otherwise around it. */
+export function headToward(room: RoomState, walker: Walker, x: number, y: number, flies = false): [number, number] {
+  let goalX = x;
+  let goalY = y;
+  if (!isClear(room, walker, x, y, flies)) {
+    const steps = getField(room, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), flies, walker.radius > HALF);
+    let c = Math.floor(walker.x / TILE_SIZE);
+    let r = Math.floor(walker.y / TILE_SIZE);
+    for (let i = 0; i < LOOK_AHEAD; i++) {
+      const here = steps[r * ROOM_COLS + c];
+      let best = here < 0 ? Infinity : here;
+      let nextC = c;
+      let nextR = r;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const n = steps[(r + dr) * ROOM_COLS + c + dc];
+          if (n === undefined || n < 0 || n >= best) continue;
+          // No squeezing diagonally past a corner.
+          if (dr && dc && (isSolid(room, c + dc, r, flies) || isSolid(room, c, r + dr, flies))) continue;
+          best = n;
+          nextC = c + dc;
+          nextR = r + dr;
+        }
+      }
+      if (nextC === c && nextR === r) break;
+      const px = nextC * TILE_SIZE + HALF;
+      const py = nextR * TILE_SIZE + HALF;
+      if (i > 0 && !isClear(room, walker, px, py, flies)) break;
+      goalX = px;
+      goalY = py;
+      c = nextC;
+      r = nextR;
+    }
+  }
+  const dx = goalX - walker.x;
+  const dy = goalY - walker.y;
+  const dist = Math.max(0.001, Math.hypot(dx, dy));
+  return [dx / dist, dy / dist];
+}

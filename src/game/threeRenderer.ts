@@ -104,7 +104,7 @@ export class ThreeHD2DRenderer {
   private readonly normalCanvas: HTMLCanvasElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private roomHandle: Room3DHandle | null = null;
-  private shaderKeeperRoom: Room3DHandle | null = null;
+  private shaderKeeperRooms: Room3DHandle[] = [];
   private cachedRoomVersion = -1;
 
   private readonly raycaster = new THREE.Raycaster();
@@ -283,12 +283,17 @@ export class ThreeHD2DRenderer {
     this.lineBatch.addSegment(x, 1, z, x + 10, 1, z, '#ffffff');
     this.endEntityFrame();
 
-    this.shaderKeeperRoom ??= buildShaderKeeperRoom(engine.room, this.sprites, this.texCache);
-    const keeper = this.shaderKeeperRoom.group;
-    keeper.position.set(x - 32, 0, z - 32);
-    this.worldGroup.add(keeper);
+    // The crypt is built differently from the other floors, so keep one room of each sort.
+    if (this.shaderKeeperRooms.length === 0) {
+      this.shaderKeeperRooms = (['crypt', 'catacombs'] as const).map((biome) =>
+        buildShaderKeeperRoom(engine.room, biome, this.sprites, this.texCache)
+      );
+    }
+    const keepers = this.shaderKeeperRooms.map((room) => room.group);
+    for (const keeper of keepers) keeper.position.set(x - 32, 0, z - 32);
+    this.worldGroup.add(...keepers);
     this.drawScene();
-    this.worldGroup.remove(keeper);
+    this.worldGroup.remove(...keepers);
 
     // Replace the warm-up picture before the browser shows it.
     this.render(engine);
@@ -1103,7 +1108,7 @@ export class ThreeHD2DRenderer {
     this.vfxPool?.dispose();
     this.lineBatch?.dispose();
     this.roomHandle?.dispose();
-    this.shaderKeeperRoom?.dispose();
+    for (const room of this.shaderKeeperRooms) room.dispose();
     this.texCache.dispose();
     this.composer?.dispose();
     this.renderer?.dispose();

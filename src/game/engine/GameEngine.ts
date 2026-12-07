@@ -86,6 +86,8 @@ let nextShockwaveId = 1;
 const MAX_FLOATING_TEXTS = 24;
 const SNAPSHOT_SEC = 1 / 30;
 /** Silence from the host before a guest is told why the screen has stopped. */
+/** Enemies left standing when the next wave rises. */
+const NEXT_WAVE_AT = 2;
 const HOST_STALL_MS = 1500;
 
 export class GameEngine implements EngineHost {
@@ -895,7 +897,19 @@ export class GameEngine implements EngineHost {
     });
   }
 
+  /** Sends in the next group once the last one is nearly beaten. */
+  private callNextWave(): void {
+    if (this.enemies.length > NEXT_WAVE_AT) return;
+    const wave = this.room.waves.shift();
+    if (!wave) return;
+    this.enemies.push(...wave);
+    this.emitSfx('pillarShatter');
+    this.addShake(0.2, 2);
+    this.showBanner('THE DEAD RISE', 1.4);
+  }
+
   private checkRoomClearAndDoors(dt: number): void {
+    this.callNextWave();
     if (!this.room.cleared && this.enemies.length === 0) {
       this.room.cleared = true;
       this.room.gateLocked = false;

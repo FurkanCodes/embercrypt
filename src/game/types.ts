@@ -18,7 +18,7 @@ export type WeaponId = 'wand' | 'scattergun' | 'lance';
 export type BiomeId = 'crypt' | 'catacombs' | 'sanctum';
 export type RoomType = 'combat' | 'merchant' | 'shrine' | 'cursed' | 'boss';
 export type BossVariant = 'warden' | 'shade' | 'seraph';
-export type TileKind = 'floor' | 'wall' | 'pillar' | 'chasm' | 'bridge' | 'spike' | 'lava_vent';
+export type TileKind = 'floor' | 'wall' | 'pillar' | 'chasm' | 'bridge' | 'spike' | 'lava_vent' | 'block';
 export type HazardState = 'idle' | 'telegraph' | 'active';
 
 export interface FloorHazard {
@@ -459,6 +459,35 @@ export interface Prop {
   used?: boolean;
 }
 
+export type SceneryKind =
+  | 'sarcophagus'
+  | 'sarcophagus_open'
+  | 'altar'
+  | 'knight'
+  | 'angel'
+  | 'bookshelf'
+  | 'stump'
+  | 'dead_tree'
+  | 'fence'
+  | 'tomb_round'
+  | 'tomb_cross'
+  | 'tomb_broken'
+  | 'candelabra'
+  | 'candles'
+  | 'bones'
+  | 'skulls'
+  | 'rubble'
+  | 'banner'
+  | 'chains'
+  | 'moonbeam';
+
+/** Furniture that never changes during a fight, unlike a Prop. */
+export interface Scenery {
+  kind: SceneryKind;
+  x: number;
+  y: number;
+}
+
 export interface Decal {
   x: number;
   y: number;
@@ -513,6 +542,9 @@ export interface RoomState {
   hazards: FloorHazard[];
   floorVariants: number[][];
   obstacles: Rect[];
+  scenery: Scenery[];
+  /** Enemies still to come, one group at a time. Only the host has them. */
+  waves: Enemy[][];
   doors: DoorOption[];
   gateLocked: boolean;
   cleared: boolean;
