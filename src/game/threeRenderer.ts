@@ -318,6 +318,7 @@ export class ThreeHD2DRenderer {
       this.heroSheetPool.acquire({ heroId, clipName: 'attack', clipTime: 0, x, z, facing: 1, alpha });
       this.actor3dPool.acquire({ actorId: heroId, clipName: 'attack', clipTime: 0, time: 0, x, z, facing: 1, alpha });
     }
+    this.actor3dPool.addWarmupSet(x, z);
     for (const kind of ['crate', 'barrel', 'urn', 'shrine'] as const) this.solidProps.add(kind, x, z);
     this.drawProp('torch_unlit', x, z, this.sprites.torchUnlit);
     this.billboardPool.acquire({ tex: this.texCache.get(this.sprites.coin), x, z, w: 8, h: 8 });

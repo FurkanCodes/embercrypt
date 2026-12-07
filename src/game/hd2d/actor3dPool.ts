@@ -8,6 +8,7 @@ import {
   disposeActor3DRig,
   hasActor3DBuilder,
 } from './actor3dRig';
+import { ActorCrowd, CROWD_KINDS } from './actorCrowd';
 import type { AnimClipName } from './animClips';
 import { createNeutralPose, evaluateRig3DPose } from './rig3dClips';
 
@@ -31,6 +32,10 @@ export interface Actor3DAcquireOpts {
   popScale?: number;
 }
 
+const FLASH = 0xffffff;
+const WINDUP = 0xff3838;
+const OVERDRIVE = 0xff9b2a;
+
 const SCRATCH_POSE = createNeutralPose();
 const SCRATCH_TINT = new THREE.Color();
 
@@ -49,8 +54,10 @@ export class Actor3DPool {
   private readonly pools = new Map<string, Actor3DRigInstance[]>();
   private readonly cursors = new Map<string, number>();
   private meshOutlinesEnabled = true;
+  private readonly crowd: ActorCrowd;
 
   constructor(private readonly parent: THREE.Group) {
+    this.crowd = new ActorCrowd(parent);
     // Warm up one of each actor upfront so shaders & geometries are resident before gameplay
     for (const id of [
       'wand',
@@ -109,10 +116,26 @@ export class Actor3DPool {
     for (const id of this.pools.keys()) {
       this.cursors.set(id, 0);
     }
+    this.crowd.beginFrame();
+  }
+
+  /** Adds one of each horde monster, so their shaders are compiled before play. */
+  public addWarmupSet(x: number, z: number): void {
+    for (const actorId of CROWD_KINDS) this.acquire({ actorId, clipName: 'idle', clipTime: 0, time: 0, x, z, facing: 1 });
   }
 
   public acquire(opts: Actor3DAcquireOpts): void {
     if (!hasActor3DBuilder(opts.actorId)) return;
+    const alpha = opts.alpha ?? 1;
+    // Crowds have no outlines of their own; those come from PixelActorPass.
+    const crowdRig = alpha >= 0.99 && !this.meshOutlinesEnabled ? this.crowd.rigFor(opts.actorId) : null;
+    if (crowdRig) {
+      this.pose(crowdRig, opts);
+      const mix = opts.flash ? 0.85 : opts.windup ? 0.14 : 0;
+      this.crowd.add(opts.actorId, opts.flash ? FLASH : WINDUP, mix, opts.tint);
+      return;
+    }
+
     const list = this.ensurePool(opts.actorId, 1);
     const idx = this.cursors.get(opts.actorId) ?? 0;
     if (idx >= list.length) this.ensurePool(opts.actorId, idx + 1);
@@ -120,40 +143,19 @@ export class Actor3DPool {
     if (!inst) return;
     this.cursors.set(opts.actorId, idx + 1);
 
-    const alpha = opts.alpha ?? 1;
     inst.root.visible = alpha > 0.02;
     if (!inst.root.visible) return;
-
-    // Orient character cleanly around +Y in 3D space (never invert scale! Keeps BackSide outlines solid)
-    const facingAngle = opts.facing < 0 ? Math.PI : 0;
-    const bodyAim = opts.aimAngle !== undefined ? opts.aimAngle : facingAngle;
-    const hemiAngle = Math.cos(bodyAim) < 0 ? Math.PI : 0;
-    const rawDelta = wrapAngleDiff(bodyAim, hemiAngle);
-    // Split rotation: pelvis rotates mostly with movement/aim, upper torso twists to face target cleanly
-    const pelvisRotY = -hemiAngle - rawDelta * 0.55;
-    const chestTwist = -rawDelta * 0.45;
-
-    const scale = opts.popScale ?? 1;
-    inst.root.position.set(opts.x, opts.y ?? 0, opts.z);
-    inst.root.rotation.set(0, pelvisRotY, 0);
-    inst.root.scale.set(scale, scale, scale);
-
-    evaluateRig3DPose(SCRATCH_POSE, inst.archetype, opts.clipName, opts.clipTime, opts.time, {
-      recoil: opts.recoilRatio ?? 0,
-      dashSquash: opts.dashSquashRatio ?? 0,
-      aimYawDelta: chestTwist,
-    });
-    applyPoseToRig3D(inst, SCRATCH_POSE);
+    this.pose(inst, opts);
 
     // Uniform flash / overdrive / windup & alpha handling with zero material cloning
     if (opts.flash) {
-      inst.uniforms.uFlashColor.value.setHex(0xffffff);
+      inst.uniforms.uFlashColor.value.setHex(FLASH);
       inst.uniforms.uFlashMix.value = 0.85;
     } else if (opts.windup) {
-      inst.uniforms.uFlashColor.value.setHex(0xff3838);
+      inst.uniforms.uFlashColor.value.setHex(WINDUP);
       inst.uniforms.uFlashMix.value = 0.14;
     } else if (opts.overdrive) {
-      inst.uniforms.uFlashColor.value.setHex(0xff9b2a);
+      inst.uniforms.uFlashColor.value.setHex(OVERDRIVE);
       inst.uniforms.uFlashMix.value = 0.1;
     } else {
       inst.uniforms.uFlashMix.value = 0;
@@ -185,7 +187,31 @@ export class Actor3DPool {
     }
   }
 
+  private pose(inst: Actor3DRigInstance, opts: Actor3DAcquireOpts): void {
+    // Orient character cleanly around +Y in 3D space (never invert scale! Keeps BackSide outlines solid)
+    const facingAngle = opts.facing < 0 ? Math.PI : 0;
+    const bodyAim = opts.aimAngle !== undefined ? opts.aimAngle : facingAngle;
+    const hemiAngle = Math.cos(bodyAim) < 0 ? Math.PI : 0;
+    const rawDelta = wrapAngleDiff(bodyAim, hemiAngle);
+    // Split rotation: pelvis rotates mostly with movement/aim, upper torso twists to face target cleanly
+    const pelvisRotY = -hemiAngle - rawDelta * 0.55;
+    const chestTwist = -rawDelta * 0.45;
+
+    const scale = opts.popScale ?? 1;
+    inst.root.position.set(opts.x, opts.y ?? 0, opts.z);
+    inst.root.rotation.set(0, pelvisRotY, 0);
+    inst.root.scale.set(scale, scale, scale);
+
+    evaluateRig3DPose(SCRATCH_POSE, inst.archetype, opts.clipName, opts.clipTime, opts.time, {
+      recoil: opts.recoilRatio ?? 0,
+      dashSquash: opts.dashSquashRatio ?? 0,
+      aimYawDelta: chestTwist,
+    });
+    applyPoseToRig3D(inst, SCRATCH_POSE);
+  }
+
   public endFrame(): void {
+    this.crowd.endFrame();
     for (const [id, list] of this.pools) {
       const used = this.cursors.get(id) ?? 0;
       for (let i = used; i < list.length; i++) {
@@ -201,6 +227,7 @@ export class Actor3DPool {
         disposeActor3DRig(inst);
       }
     }
+    this.crowd.dispose();
     this.pools.clear();
     this.cursors.clear();
   }

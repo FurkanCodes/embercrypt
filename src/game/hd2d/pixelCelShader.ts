@@ -194,14 +194,33 @@ export function createPixelCelMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFlashColor = uniforms.uFlashColor;
     shader.uniforms.uFlashMix = uniforms.uFlashMix;
-    shader.uniforms.uCelPixelScale = SHARED_CEL_PIXEL_SCALE;
+    addCelShading(shader, 'uniform vec3 uFlashColor;\nuniform float uFlashMix;', 'uFlashColor * 1.25, uFlashMix');
+  };
+  mat.customProgramCacheKey = () => 'embercrypt-pixel-cel-v2';
+  return mat;
+}
 
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform vec3 uFlashColor;
-uniform float uFlashMix;
+/** The same look for an InstancedMesh: colour and flash come from each instance. */
+export function createCrowdMaterial(source: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const mat = source.clone();
+  mat.color.setHex(0xffffff);
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aFlash;\nvarying vec4 vFlash;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlash = aFlash;');
+    addCelShading(shader, 'varying vec4 vFlash;', 'vFlash.rgb * 1.25, vFlash.a');
+  };
+  mat.customProgramCacheKey = () => 'embercrypt-pixel-cel-crowd';
+  return mat;
+}
+
+function addCelShading(shader: THREE.WebGLProgramParametersWithUniforms, flashInput: string, flashMix: string): void {
+  shader.uniforms.uCelPixelScale = SHARED_CEL_PIXEL_SCALE;
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+${flashInput}
 uniform float uCelPixelScale;
 
 float celBayer4(vec2 px) {
@@ -225,10 +244,10 @@ float celBayer4(vec2 px) {
   if (idx == 14) return 13.0 / 16.0;
   return 5.0 / 16.0;
 }`
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `// Pixel-locked Bayer 4x4 ordered dithering across stepped incident light bands
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `// Pixel-locked Bayer 4x4 ordered dithering across stepped incident light bands
 float albedoLum = max(0.02, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
 float celLum = dot(totalDiffuse, vec3(0.299, 0.587, 0.114));
 float lightRatio = clamp(celLum / albedoLum, 0.0, 1.8);
@@ -247,12 +266,9 @@ float rimDot = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
 float rimStep = step(0.72, rimDot + dither * 0.35) * 0.24;
 float specStep = step(0.26, dot(totalSpecular, vec3(0.333)) + dither * 0.2) * 0.28;
 outgoingLight = steppedDiffuse + diffuseColor.rgb * (rimStep + specStep) + totalEmissiveRadiance;
-outgoingLight = mix(outgoingLight, uFlashColor * 1.25, uFlashMix);
+outgoingLight = mix(outgoingLight, ${flashMix});
 #include <opaque_fragment>`
-      );
-  };
-  mat.customProgramCacheKey = () => 'embercrypt-pixel-cel-v2';
-  return mat;
+    );
 }
 
 /** Fallback inverted-hull `#090710` ink silhouette when EffectComposer PixelActorPass is unavailable. */
