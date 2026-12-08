@@ -12,7 +12,7 @@ import { tierFor } from '../balance';
 import { heatLimit } from '../skills';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
-import { Mission, missionName } from '../missions';
+import { Mission, missionName, MissionKind, SEALS } from '../missions';
 import { updateMission } from './missionRun';
 import { PALETTE } from '../palette';
 import type { Playtest } from '../playtest';
@@ -61,7 +61,8 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { chooseForm, chooseLaw, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
+import { Materials, materialsFor, MATERIALS } from '../materials';
+import { bankMaterials, chooseForm, chooseLaw, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -220,6 +221,9 @@ export class GameEngine implements EngineHost {
   public finds: Find[] = [];
   /** What the last finished mission did for the hero's mastery. */
   public masteryGain: MasteryGain | null = null;
+  public materialsGain: Materials = {};
+  /** Already paid this run, so going on after a win only pays for what is new. */
+  private bankedMaterials: Materials = {};
   /** Finds still to be shown during play, the current one first. */
   public findCards: (Find | GemFind)[] = [];
   public findCardTimer = 0;
@@ -300,6 +304,7 @@ export class GameEngine implements EngineHost {
     if (this.mode === next) return;
     if (next === 'victory') {
       this.masteryGain = null;
+      this.materialsGain = {};
       this.takeFinds();
       const first = this.findsAtRisk;
       this.findsAtRisk = false;
@@ -307,6 +312,7 @@ export class GameEngine implements EngineHost {
       if (first) this.finishMission('won');
     } else if (next === 'gameover') {
       this.masteryGain = null;
+      this.materialsGain = {};
       this.takeFinds();
       const first = this.findsAtRisk;
       this.forfeitFinds(false);
@@ -399,8 +405,25 @@ export class GameEngine implements EngineHost {
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
+    this.payMaterials(kind, result === 'won');
     const forms = practiseSkills(this.player.gear.skills, missionShare(result === 'won', this.player.runTime));
     this.masteryGain?.rewards.push(...forms);
+  }
+
+  private payMaterials(kind: MissionKind, won: boolean): void {
+    const { player, room } = this;
+    const broken = room.mission?.kind === 'hunt' ? SEALS - room.mission.marks.length : room.isBossRoom || won ? SEALS : 0;
+    const steps = kind === 'descent' ? room.floor - (won ? 0 : 1) : broken;
+    const total = materialsFor({ kind, seconds: player.runTime, steps, won, ascension: player.ascensionLevel });
+    this.materialsGain = {};
+    for (const { id } of MATERIALS) {
+      const paid = this.bankedMaterials[id] ?? 0;
+      const more = (total[id] ?? 0) - paid;
+      if (more <= 0) continue;
+      this.materialsGain[id] = more;
+      this.bankedMaterials[id] = paid + more;
+    }
+    bankMaterials(this.materialsGain);
   }
 
   /** Logs a mission that is being given up, by choice or by closing the page. */
@@ -796,6 +819,8 @@ export class GameEngine implements EngineHost {
     this.bossGemsTaken = 0;
     this.bankedGold = 0;
     this.bankedShards = 0;
+    this.bankedMaterials = {};
+    this.materialsGain = {};
     this.lastBanked = { gold: 0, shards: 0 };
     this.partyLevel = 1;
     this.partyXp = 0;

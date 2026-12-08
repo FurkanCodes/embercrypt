@@ -1,5 +1,6 @@
 import { DROPS, MASTERY, PRICES } from './balance';
 import { masteryLevel } from './mastery';
+import { Materials, MATERIALS } from './materials';
 import { LawId, readLaw } from './laws';
 import { readPassives } from './passives';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
@@ -25,6 +26,8 @@ interface Stash {
   sockets: Partial<Record<WeaponId, Record<string, string[]>>>;
   gold: number;
   shards: number;
+  /** What the forge will craft with. */
+  materials: Materials;
   /** Persisted Hub Merchant stock of item ids. */
   stock: string[];
   /** All the mastery XP ever earned with each hero. */
@@ -54,7 +57,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 8;
+const VERSION = 9;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1, frost: 1, storm: 1, vacuum: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
@@ -71,7 +74,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, laws: {}, uses: {}, opened: [], forms: {} };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, materials: {}, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, laws: {}, uses: {}, opened: [], forms: {} };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -124,6 +127,11 @@ function read(): Stash {
         if (Array.isArray(inside)) (sockets[hero] ??= {})[skillId] = inside.filter((id): id is string => typeof id === 'string');
       }
     }
+    const materials: Materials = {};
+    for (const { id } of MATERIALS) {
+      const count = nonNegInt(isRecord(saved.materials) ? saved.materials[id] : 0);
+      if (count > 0) materials[id] = count;
+    }
     const stock = Array.isArray(saved.stock) ? saved.stock.filter((s): s is string => typeof s === 'string') : [];
     return {
       version: typeof saved.version === 'number' ? saved.version : VERSION,
@@ -134,6 +142,7 @@ function read(): Stash {
       sockets,
       gold: nonNegInt(saved.gold),
       shards: nonNegInt(saved.shards),
+      materials,
       stock,
       xp,
       // Saves from before mastery keep every skill they had in a slot.
@@ -181,6 +190,18 @@ export function bankLoot(gold: number, shards: number): void {
   const stash = read();
   stash.gold += addGold;
   stash.shards += addShards;
+  write(stash);
+}
+
+export function getMaterials(): Materials {
+  return read().materials;
+}
+
+export function bankMaterials(gain: Materials): void {
+  const stash = read();
+  for (const { id } of MATERIALS) {
+    if (gain[id]) stash.materials[id] = (stash.materials[id] ?? 0) + gain[id];
+  }
   write(stash);
 }
 

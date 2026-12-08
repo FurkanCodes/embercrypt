@@ -1,3 +1,4 @@
+import { Materials, MATERIALS } from '../../game/materials';
 import type { MasteryGain } from '../../game/stash';
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
@@ -15,6 +16,7 @@ import {
   ScreenContext,
   wireMenuSound,
 } from './screenHelpers';
+import { materialChip } from './screenHelpers';
 
 export function renderDraftScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sprites, sound } = ctx;
@@ -375,6 +377,22 @@ function buildFinds({ engine, sprites }: ScreenContext): HTMLElement {
   return box;
 }
 
+function buildMaterials(gain: Materials): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  title.textContent = 'Materials kept';
+  const strip = document.createElement('div');
+  strip.className = 'pause-relics';
+  for (const material of MATERIALS) {
+    const count = gain[material.id];
+    if (count) strip.appendChild(materialChip(material, `+${count}`, 'pause-relic-chip'));
+  }
+  box.append(title, strip);
+  return box;
+}
+
 function buildMastery({ xp, from, to, rewards }: MasteryGain): HTMLElement {
   const box = document.createElement('div');
   box.className = 'finds';
@@ -461,6 +479,7 @@ function buildRunSummaryPanel(
   }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
   if (ctx.engine.gemsFound.length > 0) panel.appendChild(buildGemsFound(ctx.engine.gemsFound));
+  if (Object.keys(ctx.engine.materialsGain).length > 0) panel.appendChild(buildMaterials(ctx.engine.materialsGain));
   if (ctx.engine.masteryGain) panel.appendChild(buildMastery(ctx.engine.masteryGain));
 
   const actions = document.createElement('div');

@@ -81,6 +81,9 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Never rename an item's id, and raise `VERSION` in `stash.ts` if the saved shape changes: players' saves depend on both.
 - Special weapons change how a hero attacks, through `ShotTraits`. Ranks add only 1.5% damage each, and in co-op everyone gets the best in the party.
 
+## Materials
+- `materials.ts` lists them, `MATERIAL_REWARDS` (`balance.ts`) says what a mission pays, won or lost; leaving early pays nothing. Each player's own game works it out and saves it. Never rename an id. Nothing spends them yet.
+
 ## Skills
 - Skill damage should call `fuse` (`engine/passiveEffects.ts`) before `damageEnemy`, for the Inferno and Powder passives.
 - New skill: copy a file in `skills/`, list it in `index.ts`. The HUD, gear screen, saves and co-op pick it up. Build it from `parts.ts`, which guests already see; call `landSkill` where an area skill lands.

@@ -1,3 +1,4 @@
+import type { Materials } from './materials';
 /**
  * The numbers that decide how long and how hard the game is. Change them here,
  * then run `node scripts/balance.mjs` to see what it does to the hours.
@@ -221,6 +222,22 @@ export const PRICES = {
   merchant: { spareCopy: paced(50), weapon: paced(75), other: paced(65) },
   /** What a fifth copy of a gem is worth, in shards. */
   spareGemShards: 6,
+};
+
+/** Materials for the forge, paid when a mission ends, won or lost. A step is a broken seal, five minutes of a last stand, or a Descent floor. */
+export const MATERIAL_REWARDS: Record<'survive' | 'hunt' | 'descent', Record<'perMinute' | 'perStep' | 'won', Materials>> & {
+  surviveStepSec: number;
+  hardTier: number;
+  leastSec: number;
+} = {
+  survive: { perMinute: { dust: 4, iron: 0.4 }, perStep: { soul: 1 }, won: { dust: 20, soul: 1 } },
+  hunt: { perMinute: { dust: 1 }, perStep: { iron: 3 }, won: { iron: 3, soul: 3, heart: 1 } },
+  descent: { perMinute: { dust: 1 }, perStep: { iron: 4, soul: 1, sigil: 1 }, won: { heart: 1, sigil: 2 } },
+  surviveStepSec: 300,
+  /** Tier 3 gives this many times as much. */
+  hardTier: 1.5,
+  /** A death after this long always gives at least one Ember Dust. */
+  leastSec: 30,
 };
 
 /** What monsters and furniture drop. Chances are 0 to 1. */

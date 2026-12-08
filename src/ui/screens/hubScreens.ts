@@ -1,3 +1,4 @@
+import { MATERIALS } from '../../game/materials';
 import { TIERS } from '../../game/balance';
 import { canWear, ITEMS, MAX_RANK, RANK_DAMAGE, weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
@@ -8,6 +9,7 @@ import {
   forgeMystery,
   forgeUpgrade,
   getHubMerchantStock,
+  getMaterials,
   getWallet,
   itemRank,
   MERCHANT_REFRESH_COST,
@@ -30,6 +32,7 @@ import {
   ScreenContext,
   wireMenuSound,
 } from './screenHelpers';
+import { materialChip } from './screenHelpers';
 
 function buildWalletBar(): HTMLElement {
   const wallet = getWallet();
@@ -42,6 +45,8 @@ function buildWalletBar(): HTMLElement {
   shards.className = 'wallet-pill wallet-pill--shard';
   shards.append(clonePixelIcon('shard'), document.createTextNode(`Ember Shards: ${wallet.shards}`));
   bar.append(gold, shards);
+  const owned = getMaterials();
+  for (const material of MATERIALS) bar.appendChild(materialChip(material, `${owned[material.id] ?? 0}`, 'wallet-pill'));
   return bar;
 }
 

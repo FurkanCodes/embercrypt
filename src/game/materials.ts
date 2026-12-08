@@ -1,0 +1,40 @@
+import { MATERIAL_REWARDS } from './balance';
+import type { MissionKind } from './missions';
+
+/** What the forge will craft with. Saved, so never rename an id. */
+export const MATERIALS = [
+  { id: 'dust', name: 'Ember Dust', color: '#ff9d4d', from: 'Every mission, most from Last Stand' },
+  { id: 'iron', name: 'Crypt Iron', color: '#a8b4c4', from: 'Broken seals and Descent floors' },
+  { id: 'soul', name: 'Soul Crystal', color: '#6fe3e1', from: 'Boss kills and long Last Stands' },
+  { id: 'heart', name: 'Boss Heart', color: '#e0455e', from: 'Winning a Boss Hunt or the Descent' },
+  { id: 'sigil', name: 'Ancient Sigil', color: '#b98cff', from: 'The Descent' },
+] as const;
+
+export type MaterialId = (typeof MATERIALS)[number]['id'];
+export type Materials = Partial<Record<MaterialId, number>>;
+
+export interface RewardedRun {
+  kind: MissionKind;
+  seconds: number;
+  /** Seals broken in a hunt, floors cleared in the Descent. A last stand counts its own. */
+  steps: number;
+  won: boolean;
+  ascension: number;
+}
+
+/** What a mission is worth, won or lost. Each player's own game works it out. */
+export function materialsFor({ kind, seconds, steps, won, ascension }: RewardedRun): Materials {
+  const table = MATERIAL_REWARDS[kind];
+  const reached = kind === 'survive' ? Math.floor(seconds / MATERIAL_REWARDS.surviveStepSec) : steps;
+  const scale = ascension > 0 ? MATERIAL_REWARDS.hardTier : 1;
+  const gain: Materials = {};
+  for (const { id } of MATERIALS) {
+    const amount = Math.floor(
+      ((table.perMinute[id] ?? 0) * (seconds / 60) + (table.perStep[id] ?? 0) * reached + (won ? (table.won[id] ?? 0) : 0)) * scale
+    );
+    if (amount > 0) gain[id] = amount;
+  }
+  // A death is never for nothing.
+  if (!gain.dust && seconds >= MATERIAL_REWARDS.leastSec) gain.dust = 1;
+  return gain;
+}

@@ -2005,3 +2005,10 @@ body {
   width: 54px;
   height: 54px;
 }
+
+.material-mark {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  flex: none;
+}
