@@ -1,7 +1,8 @@
 import { GearSlot, GEAR_SLOTS, ITEMS, MAX_RANK, RANK_DAMAGE } from '../../game/gear';
 import { getSkill, skillsFor, SLOT_KEYS } from '../../game/skills';
 import { skillIcon } from '../../game/skills/icons';
-import { gearFor, itemRank } from '../../game/stash';
+import { bonusText } from '../../game/forge';
+import { forgedOn, gearFor, itemRank } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
 import { appendSectionHeader, buildCompactHeroSwitcher, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
@@ -146,7 +147,7 @@ export function renderGearScreen(ctx: ScreenContext, onClose: () => void): HTMLE
             id: item.id,
             icon: sprites.itemIcons[item.id],
             name: item.name,
-            desc: item.desc,
+            desc: forgedOn(item.id) ? `${item.desc} ${bonusText(forgedOn(item.id)!)}` : item.desc,
             rank: itemRank(item.id),
             worn,
             onPick: () => wearAndDraw(slot, worn ? undefined : item.id, item.id),

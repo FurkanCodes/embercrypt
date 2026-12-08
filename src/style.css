@@ -2012,3 +2012,13 @@ body {
   transform: rotate(45deg);
   flex: none;
 }
+
+.forge-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gear-card:disabled:not(.is-selected) .forge-price {
+  opacity: 0.4;
+}

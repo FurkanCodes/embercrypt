@@ -240,6 +240,20 @@ export const MATERIAL_REWARDS: Record<'survive' | 'hunt' | 'descent', Record<'pe
   leastSec: 30,
 };
 
+/** What the forge's bonuses cost (`forge.ts`). Changing an item's bonus costs the same as adding one. */
+export const FORGE: Record<'add' | 'greater', Record<'weapon' | 'armour' | 'charm', Materials>> = {
+  add: {
+    weapon: { dust: 25, iron: 8, soul: 2 },
+    armour: { dust: 20, iron: 8 },
+    charm: { dust: 30, soul: 2 },
+  },
+  greater: {
+    weapon: { dust: 40, soul: 4, heart: 1 },
+    armour: { iron: 20, soul: 3, heart: 1 },
+    charm: { dust: 40, soul: 3, sigil: 2 },
+  },
+};
+
 /** What monsters and furniture drop. Chances are 0 to 1. */
 export const DROPS = {
   goldChance: { minor: 0.05, soldier: 0.12, elite: 0.8, other: 0.58 },

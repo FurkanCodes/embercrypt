@@ -1,4 +1,5 @@
 import { MASTERY } from './balance';
+import { Forged, readForged } from './forge';
 import { LawId, readLaw } from './laws';
 import { readPassives } from './passives';
 import { readForm, readSkills, readSockets } from './skills';
@@ -68,6 +69,8 @@ export interface Gear {
   gems: string[][];
   /** The form of each, or '' for none. */
   forms: string[];
+  /** The forge bonus on each worn item. */
+  forged?: Partial<Record<GearSlot, Forged>>;
   /** Ranks above the first, over everything worn. */
   power: number;
   /** Passive node ids from `passives.ts`. */
@@ -249,6 +252,8 @@ export function readGear(value: unknown, hero: WeaponId): Gear {
     if (typeof id === 'string' && canWear(getItem(id), slot, hero)) {
       gear[slot] = id;
       most += MAX_RANK - 1;
+      const bonus = readForged((raw.forged as Record<string, unknown> | undefined)?.[slot], slot);
+      if (bonus) (gear.forged ??= {})[slot] = bonus;
     }
   }
   gear.power = Math.min(most, Math.max(0, Math.floor(Number(raw.power)) || 0));

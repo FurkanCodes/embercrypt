@@ -1,4 +1,5 @@
 import { DROPS, MASTERY, PRICES } from './balance';
+import { Forged, forgeCost, getBonus, readForged } from './forge';
 import { masteryLevel } from './mastery';
 import { Materials, MATERIALS } from './materials';
 import { LawId, readLaw } from './laws';
@@ -28,6 +29,8 @@ interface Stash {
   shards: number;
   /** What the forge will craft with. */
   materials: Materials;
+  /** Item id to the bonus forged onto it. Kept even if the item is lost, for when it is found again. */
+  forged: Record<string, Forged>;
   /** Persisted Hub Merchant stock of item ids. */
   stock: string[];
   /** All the mastery XP ever earned with each hero. */
@@ -57,7 +60,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 9;
+const VERSION = 10;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1, frost: 1, storm: 1, vacuum: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
@@ -74,7 +77,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, materials: {}, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, laws: {}, uses: {}, opened: [], forms: {} };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, materials: {}, forged: {}, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, laws: {}, uses: {}, opened: [], forms: {} };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -132,6 +135,12 @@ function read(): Stash {
       const count = nonNegInt(isRecord(saved.materials) ? saved.materials[id] : 0);
       if (count > 0) materials[id] = count;
     }
+    const forged: Stash['forged'] = {};
+    for (const [id, value] of Object.entries(isRecord(saved.forged) ? saved.forged : {})) {
+      const slot = getItem(id)?.slot;
+      const bonus = slot && readForged(value, slot);
+      if (bonus) forged[id] = bonus;
+    }
     const stock = Array.isArray(saved.stock) ? saved.stock.filter((s): s is string => typeof s === 'string') : [];
     return {
       version: typeof saved.version === 'number' ? saved.version : VERSION,
@@ -143,6 +152,7 @@ function read(): Stash {
       gold: nonNegInt(saved.gold),
       shards: nonNegInt(saved.shards),
       materials,
+      forged,
       stock,
       xp,
       // Saves from before mastery keep every skill they had in a slot.
@@ -205,6 +215,28 @@ export function bankMaterials(gain: Materials): void {
   write(stash);
 }
 
+export function forgedOn(itemId: string): Forged | undefined {
+  return read().forged[itemId];
+}
+
+/** Puts a bonus on an owned item, or makes the one it has greater. False if it can't be done or paid for. */
+export function addBonus(itemId: string, bonusId: string): boolean {
+  const stash = read();
+  const slot = getItem(itemId)?.slot;
+  if (!slot || !stash.items[itemId] || getBonus(bonusId)?.slot !== slot) return false;
+  const has = stash.forged[itemId];
+  const level = has?.id === bonusId ? has.level + 1 : 1;
+  if (level > 2) return false;
+  const cost = forgeCost(slot, level);
+  if (MATERIALS.some(({ id }) => (stash.materials[id] ?? 0) < (cost[id] ?? 0))) return false;
+  for (const { id } of MATERIALS) {
+    if (cost[id]) stash.materials[id] = stash.materials[id]! - cost[id];
+  }
+  stash.forged[itemId] = { id: bonusId, level };
+  write(stash);
+  return true;
+}
+
 export function upgradeCost(currentRank: number): { gold: number; shards: number } {
   return UPGRADE_COSTS[currentRank] ?? UPGRADE_COSTS[4];
 }
@@ -236,6 +268,7 @@ export function gearFor(hero: WeaponId): Gear {
     if (id === undefined || !items[id] || !canWear(getItem(id), slot, hero)) continue;
     gear[slot] = id;
     gear.power += items[id] - 1;
+    if (stash.forged[id]) (gear.forged ??= {})[slot] = stash.forged[id];
   }
   return gear;
 }

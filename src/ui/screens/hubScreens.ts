@@ -1,3 +1,5 @@
+import type { ItemDef } from '../../game/gear';
+import { FORGE_BONUSES, forgeCost, getBonus } from '../../game/forge';
 import { MATERIALS } from '../../game/materials';
 import { TIERS } from '../../game/balance';
 import { canWear, ITEMS, MAX_RANK, RANK_DAMAGE, weaponName } from '../../game/gear';
@@ -9,6 +11,8 @@ import {
   forgeMystery,
   forgeUpgrade,
   getHubMerchantStock,
+  addBonus,
+  forgedOn,
   getMaterials,
   getWallet,
   itemRank,
@@ -159,9 +163,75 @@ export function renderHubMerchantScreen(ctx: ScreenContext, onClose: () => void)
   return panel;
 }
 
+/** One bonus for each item, bought with materials. */
+function buildBonuses(
+  { sound }: ScreenContext,
+  owned: ItemDef[],
+  shaping: string,
+  choose: (itemId: string) => void,
+  buy: (bonusId: string, note: string) => void
+): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  title.textContent = 'Forge a bonus · one for each item';
+  const items = document.createElement('div');
+  items.className = 'ascension-row';
+  for (const item of owned) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `shape-${item.id}`;
+    tab.className = `asc-btn${item.id === shaping ? ' is-active' : ''}`;
+    tab.textContent = item.name;
+    wireMenuSound(sound, tab);
+    tab.addEventListener('click', () => choose(item.id));
+    items.appendChild(tab);
+  }
+  const item = owned.find((it) => it.id === shaping)!;
+  const has = forgedOn(item.id);
+  const materials = getMaterials();
+  const grid = document.createElement('div');
+  grid.className = 'gear-grid';
+  for (const bonus of FORGE_BONUSES.filter((b) => b.slot === item.slot)) {
+    const mine = has?.id === bonus.id;
+    const level = mine ? has.level + 1 : 1;
+    const done = level > 2;
+    const cost = done ? {} : forgeCost(item.slot, level);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.id = `bonus-${bonus.id}`;
+    card.className = `hero-card gear-card${mine ? ' is-selected' : ''}`;
+    card.disabled = done || MATERIALS.some(({ id }) => (materials[id] ?? 0) < (cost[id] ?? 0));
+    const head = document.createElement('span');
+    head.className = 'gear-card-status';
+    head.textContent = done ? 'Greater · On this item' : mine ? 'On this item · Make greater' : has ? `Replaces ${getBonus(has.id)!.name}` : 'Add';
+    const name = document.createElement('span');
+    name.className = 'hero-card-name';
+    name.textContent = `${level > 1 ? 'Greater ' : ''}${bonus.name}`;
+    const desc = document.createElement('span');
+    desc.className = 'gear-card-desc';
+    desc.textContent = bonus.desc(bonus.amounts[Math.min(level, 2) - 1]);
+    const price = document.createElement('span');
+    price.className = 'forge-price';
+    for (const material of MATERIALS) {
+      const count = cost[material.id];
+      if (count) price.appendChild(materialChip(material, `${count}`, 'pause-relic-chip'));
+    }
+    card.append(head, name, desc, price);
+    wireMenuSound(sound, card);
+    card.addEventListener('click', () => buy(bonus.id, `${item.name} is now ${level > 1 ? 'Greater ' : ''}${bonus.name}.`));
+    grid.appendChild(card);
+  }
+  box.append(title, items, grid);
+  return box;
+}
+
 export function renderBlacksmithScreen(ctx: ScreenContext, onClose: () => void): HTMLElement {
   const { engine, sprites, sound } = ctx;
   const panel = createEmberPanel({ className: 'overlay--gear' });
+  /** The item whose bonus is being chosen. */
+  let shaping = '';
 
   const draw = (focusId?: string, note?: string): void => {
     const hero = engine.selectedWeapon;
@@ -253,6 +323,19 @@ export function renderBlacksmithScreen(ctx: ScreenContext, onClose: () => void):
         grid.appendChild(btn);
       }
       panel.appendChild(grid);
+
+      if (!owned.some((item) => item.id === shaping)) shaping = owned[0].id;
+      panel.appendChild(
+        buildBonuses(ctx, owned, shaping, (id) => {
+          shaping = id;
+          draw(`shape-${id}`);
+        }, (bonusId, text) => {
+          if (!addBonus(shaping, bonusId)) return;
+          sound.levelUp();
+          engine.syncHubGear();
+          draw(`bonus-${bonusId}`, text);
+        })
+      );
     }
 
     const done = createScreenButton(sound, {

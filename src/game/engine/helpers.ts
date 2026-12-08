@@ -1,6 +1,7 @@
 import { DEFENCE } from '../balance';
 import { applyPassives } from '../passives';
 import { LEVELS } from '../balance';
+import { applyForged } from '../forge';
 import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
 import { SLOTS, startingAuras } from '../skills';
 import { hordeTotal } from '../hordes';
@@ -185,6 +186,7 @@ export function createInitialPlayer(
   w.applyPassive(p);
   getItem(gear.armour)?.apply?.(p);
   getItem(gear.charm)?.apply?.(p);
+  applyForged(p);
   applyPassives(p);
   return p;
 }

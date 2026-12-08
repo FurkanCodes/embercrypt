@@ -1,5 +1,6 @@
 import { ELEMENT_RULES, KEYWORD_RULES as K } from '../balance';
 import type { Element } from '../elements';
+import { forged } from '../forge';
 import { hasNode } from '../passives';
 import type { Boost } from '../skills/gems';
 import type { Enemy, Player } from '../types';
@@ -18,7 +19,7 @@ import { buildJaggedArc } from './helpers';
 /** Ward soaks damage before health. It never passes a hero's health. */
 export function gainWard(p: Player, amount: number): void {
   if (p.downed || amount <= 0) return;
-  p.ward = Math.min(p.maxHp, p.ward + amount);
+  p.ward = Math.min(p.maxHp, p.ward + amount * (1 + forged(p, 'warding')));
   p.wardFadeAt = p.runTime + K.ward.holdSec;
 }
 
@@ -37,7 +38,8 @@ export function isFrozen(e: Enemy): boolean {
 /** What the keywords on a monster, and the hero's nodes, multiply a hit by. */
 export function keywordDamage(host: EngineHost, p: Player, e: Enemy): number {
   let more = 1;
-  if (e.mark === 'lightning') more *= ELEMENT_RULES.shocked + (hasNode(p, 'lantern.3') ? K.shock.conductor : 0);
+  if (e.mark === 'lightning') more *= (ELEMENT_RULES.shocked + (hasNode(p, 'lantern.3') ? K.shock.conductor : 0)) * (1 + forged(p, 'charged'));
+  if ((e.pulled ?? 0) > 0) more *= 1 + forged(p, 'weighted');
   if (isFrozen(e)) more *= (e.kind === 'boss' ? K.freeze.bossTaken : 1) + (hasNode(p, 'lantern.7') ? K.freeze.deepWinter : 0);
   if (isBurning(e) && hasNode(p, 'inferno.3')) more *= K.burn.sear;
   if ((e.pulled ?? 0) > 0 && hasNode(p, 'gravity.1')) more *= K.pull.heft;
@@ -61,7 +63,7 @@ export function ignite(p: Player, e: Enemy, dps: number, sec: number): void {
 function chill(host: EngineHost, p: Player, e: Enemy): void {
   if (isFrozen(e)) return;
   const stubborn = e.kind === 'boss' ? K.freeze.boss : e.elite ? K.freeze.elite : 1;
-  e.chill = (e.chill ?? 0) + K.freeze.perHit * stubborn * (hasNode(p, 'lantern.1') ? K.freeze.coldGlass : 1);
+  e.chill = (e.chill ?? 0) + K.freeze.perHit * stubborn * (hasNode(p, 'lantern.1') ? K.freeze.coldGlass : 1) * (1 + forged(p, 'rimed'));
   if (e.chill < 1) return;
   e.chill = 0;
   e.frozen = K.freeze.sec + (hasNode(p, 'lantern.7') ? 1 : 0);
@@ -116,7 +118,7 @@ function spreadPulled(host: EngineHost, p: Player, from: Enemy): void {
 export function afterHit(host: EngineHost, p: Player, e: Enemy, element: Element, damage: number): void {
   if (element === 'ice') chill(host, p, e);
   if (element === 'fire' && isBurning(e)) {
-    e.burn = Math.max(e.burn ?? 0, damage * K.burn.share * (hasNode(p, 'inferno.1') ? K.burn.kindling : 1));
+    e.burn = Math.max(e.burn ?? 0, damage * K.burn.share * (hasNode(p, 'inferno.1') ? K.burn.kindling : 1) * (1 + forged(p, 'kindled')));
   }
 }
 
