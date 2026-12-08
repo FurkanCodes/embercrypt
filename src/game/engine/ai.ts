@@ -1,4 +1,4 @@
-import { ENEMY_HITS, PRESSURE } from '../balance';
+import { ENEMY_HITS, PRESSURE, RAMP } from '../balance';
 import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
@@ -88,18 +88,23 @@ function canCharge(host: EngineHost, e: Enemy, target: Player): boolean {
 }
 
 /** From 0 to 1: how far a monster has worked itself up. */
-function frenzy(e: { awake?: number }): number {
-  return Math.max(0, Math.min(1, ((e.awake ?? 0) - PRESSURE.after) * PRESSURE.perSec));
+function frenzy(e: { awake?: number; menace?: number }): number {
+  return Math.max(0, Math.min(1, ((e.awake ?? 0) - PRESSURE.after) * PRESSURE.perSec)) * (e.menace ?? 1);
+}
+
+/** The share of a full blow it deals: less early in a mission. */
+function bite(e: Enemy): number {
+  return (RAMP.softest + (1 - RAMP.softest) * (e.menace ?? 1)) * (1 + frenzy(e) * PRESSURE.damage);
 }
 
 function shotDamage(e: Enemy): number {
-  return (e.elite ? ENEMY_HITS.elite : ENEMY_HITS.shot) * (1 + frenzy(e) * PRESSURE.damage);
+  return (e.elite ? ENEMY_HITS.elite : ENEMY_HITS.shot) * bite(e);
 }
 
 function touchDamage(e: Enemy): number {
   if (e.state === 'attack' && e.kind === 'boss') return ENEMY_HITS.bossCharge;
   const base = e.state === 'attack' && e.kind === 'brute' ? ENEMY_HITS.charge : e.elite ? ENEMY_HITS.elite : e.damage;
-  return base * (1 + frenzy(e) * PRESSURE.damage);
+  return base * bite(e);
 }
 
 /** Rushers each come from their own side, so a crowd closes around a hero instead of trailing behind. */
@@ -173,7 +178,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     // Left alive, it works itself into a frenzy. Bosses have their own.
     if (!e.roaming && e.kind !== 'boss') e.awake = (e.awake ?? 0) + dt;
     const fury = frenzy(e);
-    if (e.elite && fury > 0 && frenzy({ awake: (e.awake ?? 0) - dt }) === 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'FRENZY', PALETTE.CRIMSON);
+    if (e.elite && fury > 0 && frenzy({ awake: (e.awake ?? 0) - dt, menace: e.menace }) === 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'FRENZY', PALETTE.CRIMSON);
     const slowMult = (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1) * (1 + fury * PRESSURE.speed);
     const dx = target.x - e.x;
     const dy = target.y - e.y;

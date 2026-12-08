@@ -1,4 +1,4 @@
-import { DROPS } from '../balance';
+import { DROPS, menaceFor } from '../balance';
 import { LAVA } from '../floorKinds';
 import { buildPack, hordeTotal, openTilesAround } from '../hordes';
 import { SEALS, SURVIVE_SEC } from '../missions';
@@ -109,6 +109,7 @@ function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
     if (!e.champion) continue;
     e.maxHp = Math.round(e.maxHp * BEARER_GROWTH);
     e.hp = Math.round(e.hp * BEARER_GROWTH);
+    e.menace = menaceFor(RISE_POWER[SEALS - marks.length - 1], host.players[0].ascensionLevel);
   }
   host.addShake(0.4, 3);
   if (marks.length === 0) {

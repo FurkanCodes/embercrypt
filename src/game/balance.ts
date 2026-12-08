@@ -23,9 +23,25 @@ export const PRESSURE = { after: 8, perSec: 0.08, speed: 0.35, damage: 0.25, fla
 
 /** The two difficulties of this slice, by the Ascension level that picks them. */
 export const TIERS = [
-  { level: 0, name: 'Kindling', tier: 1, monsterHealth: 1, leaderHealth: 2.2, bossHealth: 2, damage: 1, speed: 1, traitChance: 0.3 },
-  { level: 2, name: 'Inferno', tier: 3, monsterHealth: 1.35, leaderHealth: 3.5, bossHealth: 4, damage: 1.2, speed: 1.15, traitChance: 1 },
+  { level: 0, name: 'Kindling', tier: 1, menace: 0, monsterHealth: 1, leaderHealth: 2.2, bossHealth: 2, damage: 1, speed: 1, traitChance: 0.3 },
+  { level: 2, name: 'Inferno', tier: 3, menace: 0.2, monsterHealth: 1.35, leaderHealth: 3.5, bossHealth: 4, damage: 1.2, speed: 1.15, traitChance: 1 },
 ];
+
+/**
+ * A mission opens gently and grows dangerous. A pack's strength (`power`) from `from` to `full` takes its menace from
+ * the tier's starting `menace` to 1. At 0 its leaders have no traits or extra health, nobody frenzies, and monsters hit
+ * only `softest` as hard and run only `slowest` as fast.
+ */
+export const RAMP = { from: 1.4, full: 2.4, softest: 0.55, slowest: 0.75 };
+
+/** How far a pack of this strength is along the ramp, 0 to 1. Traits go by this alone, so no tier opens with them. */
+export function grownFor(power: number): number {
+  return Math.max(0, Math.min(1, (power - RAMP.from) / (RAMP.full - RAMP.from)));
+}
+
+export function menaceFor(power: number, ascension: number): number {
+  return tierFor(ascension).menace + (1 - tierFor(ascension).menace) * grownFor(power);
+}
 
 export function tierFor(ascension: number) {
   return TIERS[ascension >= 2 ? 1 : 0];

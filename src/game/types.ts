@@ -259,6 +259,8 @@ export type EnemyKind = 'slime' | 'mini_slime' | 'skeleton' | 'imp' | 'brute' | 
 export type EnemyState = 'spawning' | 'chase' | 'windup' | 'attack' | 'recover';
 
 export interface Enemy {
+  /** How dangerous its pack is, 0 to 1 (`RAMP`). Without one, as dangerous as can be. Only the host has this. */
+  menace?: number;
   /** Seconds it has been up and fighting. Only the host has this. */
   awake?: number;
   id: number;

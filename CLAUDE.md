@@ -110,7 +110,8 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Bosses take part in every keyword but are never held or moved: they get more damage taken and build-ups instead.
 - Elite traits (`engine/traits.ts`: armoured, warded, mender) each need two or more answers, never an immunity. Looks in `traitLooks.ts`.
 - A hero has health (80), armour and Ward. What each attack takes is in `ENEMY_HITS`; what else makes fights dangerous (frenzy, flanking, menders hanging back) is in `PRESSURE`.
-- An Overburn skill adds Heat even in Overdrive, or its cost would be a bonus. Tiers 1 and 3 (`TIERS`) are saved as `ascension` 0 and 2.
+- An Overburn skill adds Heat even in Overdrive, or its cost would be a bonus.
+- Missions open like Vampire Survivors: weak crowds first, the hard things once the hero has grown. Anything that makes monsters harder goes by their pack's `menace` (`RAMP`), never full from the start. Tiers 1 and 3 (`TIERS`) are saved as `ascension` 0 and 2.
 - Damage a keyword does itself is `pure` in `damageEnemy`: armour doesn't stop it and it sets nothing off.
 - The Mage's tree is keyword rules, looked up with `hasNode`. Other heroes' trees are unchanged.
 
