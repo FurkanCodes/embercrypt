@@ -146,6 +146,8 @@ export const MASTERY = {
 export const LEVELS = {
   firstLevel: 85,
   perLevel: 26,
+  /** The share of its cost each of the first levels takes, so a hero grows fast at the start of a mission. */
+  early: [0.3, 0.45, 0.6, 0.75, 0.9],
   /** A last stand has far more to kill, so levels cost this much more, growing each level. */
   survive: { first: 1.7, perLevel: 0.35 },
 };
