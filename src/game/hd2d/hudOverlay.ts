@@ -1,3 +1,5 @@
+import { TRAIT_RULES } from '../balance';
+import { TRAITS } from '../traitLooks';
 import { elementIcon } from '../skills/icons';
 import { gemIcon } from '../skills/icons';
 import { SEALS, SURVIVE_SEC } from '../missions';
@@ -244,7 +246,7 @@ export class HudOverlay3D {
         // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
         const small = e.minor || e.soldier;
         const barless = (small || engine.room.roomType === 'hub') && e.hp >= e.maxHp;
-        if (barless && !e.mark) continue;
+        if (barless && !e.mark && !e.trait) continue;
         const lift = (e.kind === 'brute' ? 32 : 24) * (e.elite ? 1.35 : 1);
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
         const bw = small ? 18 : e.kind === 'brute' ? 32 : 24;
@@ -257,6 +259,8 @@ export class HudOverlay3D {
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(elementIcon(e.mark), barless ? pos.x - size / 2 : bx - size - 1, by + bh / 2 - size / 2, size, size);
         }
+        // What it is, over its head, so the answer can be chosen before the fight is lost.
+        if (e.trait) this.drawOutlinedText(ctx, (e.frozen ?? 0) > 0 && e.trait !== 'warded' ? 'FROZEN' : TRAITS[e.trait].name, pos.x, by - (barless ? 0 : 10), 5.5, TRAITS[e.trait].color);
         if (barless) continue;
         ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -267,6 +271,11 @@ export class HudOverlay3D {
         ctx.fillRect(bx, by, fill, bh);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.fillRect(bx, by, fill, 1);
+        // A ward lies over the health it protects.
+        if (e.trait === 'warded' && e.barrier) {
+          ctx.fillStyle = TRAITS.warded.color;
+          ctx.fillRect(bx, by, bw * Math.min(1, e.barrier / (e.maxHp * TRAIT_RULES.warded.share)), 2);
+        }
         if (!small) this.drawOutlinedText(ctx, `${Math.ceil(e.hp)}`, pos.x, by - 4.5, 5.5, '#ffffff', 'center', 'Crimson Pro');
       }
 
@@ -274,7 +283,7 @@ export class HudOverlay3D {
         const pos = this.projectToLogical(pl.x, 26, pl.y, camera);
         const by = pos.y - 5;
         // Whole again, it would only hide the fight.
-        if (pl.hp < pl.maxHp || pl.downed) {
+        if (pl.hp < pl.maxHp || pl.downed || pl.ward >= 1) {
           const bw = 30;
           const bx = pos.x - bw / 2;
           ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
@@ -283,6 +292,10 @@ export class HudOverlay3D {
           ctx.fillRect(bx, by, bw, 3.8);
           ctx.fillStyle = pl.downed ? PALETTE.CYAN : '#3de085';
           ctx.fillRect(bx, by, Math.max(0, (pl.downed ? pl.reviveProgress : pl.hp / pl.maxHp) * bw), 3.8);
+          if (pl.ward >= 1 && !pl.downed) {
+            ctx.fillStyle = TRAITS.warded.color;
+            ctx.fillRect(bx, by, Math.min(1, pl.ward / pl.maxHp) * bw, 1.6);
+          }
         }
 
         if (pl.downed || engine.players.length > 1) {

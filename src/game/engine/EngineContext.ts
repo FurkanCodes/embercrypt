@@ -37,6 +37,9 @@ export interface EngineHost {
   role: NetRole;
   localPlayerId: string;
   selectedAscension: number;
+  /** For the test arena: what each hit did, and what it cost a hero. */
+  onDamage?: (damage: number, source: string) => void;
+  onHurt?: (lost: number, warded: number) => void;
   selectedMission: Mission;
   players: Player[];
   room: RoomState;

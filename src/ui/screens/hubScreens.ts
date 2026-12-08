@@ -1,3 +1,4 @@
+import { TIERS } from '../../game/balance';
 import { canWear, ITEMS, MAX_RANK, RANK_DAMAGE, weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import {
@@ -322,17 +323,17 @@ export function renderMissionGateScreen(ctx: ScreenContext, onClose: () => void)
 
   if (engine.role !== 'guest') {
     panel.appendChild(buildMissionPicker(ctx));
-    if (engine.records.unlockedAscension > 0) {
+    {
       const ascRow = document.createElement('div');
       ascRow.className = 'ascension-row';
       const label = document.createElement('span');
-      label.textContent = 'Heat Ascension:';
+      label.textContent = 'Difficulty:';
       ascRow.appendChild(label);
-      for (let lvl = 0; lvl <= engine.records.unlockedAscension; lvl++) {
+      for (const { level: lvl, name, tier } of TIERS) {
         const ab = document.createElement('button');
         ab.type = 'button';
         ab.className = `asc-btn${engine.selectedAscension === lvl ? ' is-active' : ''}`;
-        ab.textContent = lvl === 0 ? 'Normal' : `Heat +${lvl}`;
+        ab.textContent = `Tier ${tier} · ${name}`;
         wireMenuSound(sound, ab);
         ab.addEventListener('click', () => engine.setAscensionLevel(lvl));
         ascRow.appendChild(ab);

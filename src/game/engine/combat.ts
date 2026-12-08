@@ -22,7 +22,9 @@ import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { dropBossGems, dropFinds } from './loot';
 import { applyElement } from './reactions';
-import { ELEMENT_RULES, LAW_RULES } from '../balance';
+import { DEFENCE, LAW_RULES, tierFor } from '../balance';
+import { afterHit, keywordDamage, onKeywordKill, onSkillHit } from './keywords';
+import { throughArmour, throughBarrier } from './traits';
 import { keeps, payDebt } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
@@ -30,7 +32,8 @@ import { detonateRollingKeg } from './skills';
 export function revivePlayer(host: EngineHost, p: Player): void {
   p.downed = false;
   p.reviveProgress = 0;
-  p.hp = Math.max(2, Math.ceil(p.maxHp * 0.5));
+  p.hp = Math.ceil(p.maxHp * 0.5);
+  p.ward = 0;
   p.invulnTimer = 1.6;
   p.heat = 0;
   p.burnoutTimer = 0;
@@ -158,7 +161,7 @@ export function triggerDashNova(host: EngineHost, p: Player, novaRadius = 48, po
 const RESISTED_GREY = '#8b8799';
 /** Mage bolts burst this far, for this share of their damage. */
 const BOLT_BLAST = 26;
-const BOLT_BLAST_DAMAGE = 0.75;
+const BOLT_BLAST_DAMAGE = 0.5;
 /** The Knight's thrust also cuts a short arc in front. */
 const SWEEP_REACH = 36;
 const SWEEP_HALF_ANGLE = Math.PI / 3;
@@ -365,7 +368,10 @@ function erupt(host: EngineHost, p: Player): void {
   host.emitVfx('fireball_blast_meteor', p.x, p.y, 0, reach / drawnFor);
   host.addShake(0.22, 3.2, p);
   host.spawnFloatingText(p.x, p.y - 14, 'ERUPTION!', PALETTE.EMBER_BRIGHT);
-  strikeArea(host, p, p, { radius: reach, damage: damage * skillBonus(p, 'power'), push });
+  // Whatever Ward was stored goes up with it.
+  const stored = p.ward * LAW_RULES.imprisonment.perWard;
+  p.ward = 0;
+  strikeArea(host, p, p, { radius: reach, damage: (damage + stored) * skillBonus(p, 'power'), push });
   if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
 }
 
@@ -698,14 +704,21 @@ export function damageEnemy(
   /** For damage that comes often, like an aura's: no flash, sparks, numbers or sound. */
   quiet = false,
   /** The skill cast that hit, for its element. Attacks and reactions have none. */
-  boost?: Boost
+  boost?: Boost,
+  /** Damage from a keyword, not a hit: armour doesn't ask, and no node is set off again. */
+  pure?: 'burn' | 'crush' | 'detonation'
 ): void {
   // One blast can set off another, which may have killed it already.
   if (enemy.hp <= 0) return;
+  if (boost && !quiet) onSkillHit(host, attacker, enemy);
+  if (enemy.hp <= 0) return;
   const element = boost?.element;
   const fit = element ? elementFit(host.room.biome, enemy, element, boost.gems.includes('pierce')) : 1;
-  const shocked = enemy.mark === 'lightning' ? ELEMENT_RULES.shocked : 1;
-  const dmg = Math.max(1, Math.round(amount * passiveDamage(attacker, enemy) * fit * shocked));
+  let raw = amount * passiveDamage(attacker, enemy) * fit * keywordDamage(host, attacker, enemy);
+  if (!pure) raw = throughArmour(enemy, raw);
+  raw = throughBarrier(host, enemy, raw, boost);
+  const dmg = raw <= 0 ? 0 : Math.max(1, Math.round(raw));
+  host.onDamage?.(Math.min(dmg, enemy.hp), pure ?? (boost ? (attacker.gear.skills[boost.slot] ?? 'other') : 'attacks'));
   enemy.hp -= dmg;
   if (enemy.dummy) enemy.hp = Math.max(1, enemy.hp);
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
@@ -714,7 +727,10 @@ export function damageEnemy(
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
 
-  if (element) applyElement(host, enemy, element, attacker, boost);
+  if (element) {
+    applyElement(host, enemy, element, attacker, boost);
+    afterHit(host, attacker, enemy, element, amount);
+  }
 
   // A crowd dying at once has enough going on: no sparks or numbers for each.
   if (!quiet && (!enemy.minor || enemy.hp > 0)) {
@@ -792,6 +808,7 @@ export function onEnemyKilled(
   killer.kills += 1;
   killer.score += enemy.scoreValue;
   popFused(host, killer, enemy);
+  onKeywordKill(host, killer, enemy);
   // In a hunt the boss is one drop of several; in the Descent bosses are all there is.
   if (enemy.kind === 'boss') {
     dropFinds(host, host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
@@ -808,7 +825,7 @@ export function onEnemyKilled(
     if (killer.vampiricCounter >= killer.stats.vampiricThreshold) {
       killer.vampiricCounter = 0;
       if (!killer.downed && killer.hp < killer.maxHp) {
-        killer.hp = Math.min(killer.maxHp, killer.hp + 1);
+        killer.hp = Math.min(killer.maxHp, killer.hp + 8);
         host.emitSfx('pickupHeart', killer);
         host.spawnFloatingText(killer.x, killer.y - 12, '+1 HP', PALETTE.SLIME);
       }
@@ -916,7 +933,6 @@ function burstLeader(host: EngineHost, leader: Enemy, killer: Player): void {
 }
 
 /** A hit in a crowd buys a moment's peace and some room. */
-const CROWD_GRACE = 1.0;
 const CROWD_SHOVE = 46;
 
 export function shoveEnemies(host: EngineHost, x: number, y: number, reach: number, push: number): void {
@@ -955,8 +971,15 @@ export function damagePlayer(
     return;
   }
 
-  p.hp = Math.max(0, p.hp - amount);
-  p.invulnTimer = host.room.area ? CROWD_GRACE : 0.72;
+  // A monster's 1 is worth more health the harder the tier. Armour first, then Ward.
+  const raw = amount * DEFENCE.hit * tierFor(p.ascensionLevel).damage;
+  const hit = Math.max(1, Math.round((raw * DEFENCE.armourHalf) / (DEFENCE.armourHalf + p.armour)));
+  const warded = Math.min(p.ward, hit);
+  p.ward -= warded;
+  const lost = Math.round(hit - warded);
+  host.onHurt?.(Math.min(p.hp, lost), warded);
+  p.hp = Math.max(0, p.hp - lost);
+  p.invulnTimer = DEFENCE.grace;
   if (host.room.area) shoveEnemies(host, p.x, p.y, CROWD_SHOVE, 190);
   p.flashTimer = 0.14;
   p.hurtVignetteTimer = 0.42;
@@ -964,7 +987,7 @@ export function damagePlayer(
   host.hitStopTimer = 0.045;
   host.addShake(0.22, 3.5, p);
   host.spawnBurst(p.x, p.y, 12, PALETTE.CRIMSON, 90);
-  host.spawnFloatingText(p.x, p.y - 12, `-${amount}`, PALETTE.CRIMSON);
+  host.spawnFloatingText(p.x, p.y - 12, lost > 0 ? `-${lost}` : 'WARD', PALETTE.CRIMSON);
 
   const ang = Math.atan2(p.y - srcY, p.x - srcX);
   if (p.id === host.localPlayerId) host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);

@@ -191,9 +191,9 @@ export const ITEMS: ItemDef[] = [
     id: 'gravekeeper_coat',
     slot: 'armour',
     name: "Gravekeeper's Coat",
-    desc: '+2 Max HP, and you revive friends twice as fast.',
+    desc: '+20 Max HP, and you revive friends twice as fast.',
     apply: (p) => {
-      p.maxHp += 2;
+      p.maxHp += 20;
       p.hp = p.maxHp;
     },
   },

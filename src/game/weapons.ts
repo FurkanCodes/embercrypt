@@ -15,7 +15,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     capeTrim: PALETTE.EMBER_BRIGHT,
     statBars: { power: 3, cadence: 4, heat: 5, vitality: 3 },
     fireRate: 3.8,
-    damage: 12,
+    damage: 9,
     projectileSpeed: 245,
     projectiles: 1,
     spread: 0.14,
@@ -52,7 +52,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     heatPerShot: 18,
     color: PALETTE.EMBER_BRIGHT,
     applyPassive: (p) => {
-      p.maxHp += 2;
+      p.maxHp += 20;
       p.hp = p.maxHp;
       p.stats.barrelBlastMult = 1.4;
     },

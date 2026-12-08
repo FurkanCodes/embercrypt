@@ -5,6 +5,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 ## Commands
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
+- `node scripts/arena.mjs [tier] [runs] [build] [--sources]`: Mage builds (`arena.ts`) fight five encounters with a simple bot. Run it after changing combat numbers. It compares builds; it can't say how hard the game feels.
 - `node scripts/balance.mjs [log.json]`: hours that `balance.ts` adds up to; the log comes from the Records screen.
 - `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas per theme can be reached. Run it after changing area pieces or the joiner.
 - `node scripts/area-pieces/build.mjs [theme or piece name]`: writes `areaPieces.json` from the drawings beside it and reports anything cut off or that doesn't fit. Never edit the JSON by hand.
@@ -99,9 +100,17 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Pyre Ring is a `PyrePillar` with `ring`; its whole look is the one effect `pyre_ring`, drawn for `FORMS.ring.radius` and timed to `ring.sec`.
 
 ## Laws (prototype)
-- A Law (`laws.ts`, numbers in `LAW_RULES`) rewrites how Heat works for one hero: Thermal Debt, Imprisonment or Inversion. One at a time, free to switch at the Ember Altar, open to everyone for now. It travels as `gear.law`. Never rename an id.
+- A Law (`laws.ts`, numbers in `LAW_RULES`) rewrites how Heat works for one hero: Thermal Debt, Meltdown (id `imprisonment`) or Inversion. One at a time, free to switch at the Ember Altar, open to everyone for now. It travels as `gear.law`. Never rename an id.
 - Lower Heat with `coolOff`, never directly, and ask `isEmpowered` rather than `inOverdrive` whether a skill is empowered. Under Thermal Debt, `heat` is the debt.
-- Imprisonment's eruption borrows Meteor's blast until the Law is kept; then it needs its own five drafts.
+- Meltdown's eruption borrows Meteor's blast until the Law is kept; then it needs its own five drafts.
+
+## Buildcrafting (slice: Mage, Crypt)
+- Builds are made of Burn, Freeze, Shock, Pull and Ward (`engine/keywords.ts`). Don't write predefined builds; add things that apply or use a keyword. Numbers in `KEYWORD_RULES`.
+- Bosses take part in every keyword but are never held or moved: they get more damage taken and build-ups instead.
+- Elite traits (`engine/traits.ts`: armoured, warded, mender) each need two or more answers, never an immunity. Looks in `traitLooks.ts`.
+- A hero has health (80), armour and Ward. Tiers 1 and 3 (`TIERS`) are saved as `ascension` 0 and 2.
+- Damage a keyword does itself is `pure` in `damageEnemy`: armour doesn't stop it and it sets nothing off.
+- The Mage's tree is keyword rules, looked up with `hasNode`. Other heroes' trees are unchanged.
 
 ## Elements
 - Skills have an optional `element`; left-click attacks have none. `boostFor` puts the cast's final one in `Boost.element`.

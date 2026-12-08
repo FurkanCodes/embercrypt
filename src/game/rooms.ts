@@ -1,3 +1,4 @@
+import { tierFor } from './balance';
 export * from './roomSize';
 import { DIFFICULTY } from './balance';
 import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
@@ -602,7 +603,7 @@ export function generateRoom(
   const bossInfo = getBossForFloor(floor);
   const enemies: Enemy[] = [];
   const waves: Enemy[][] = [];
-  const ascHpScale = 1 + ascensionLevel * 0.22;
+  const ascHpScale = tierFor(ascensionLevel).bossHealth;
   const coopHpScale = 1 + Math.max(0, playerCount - 1) * 0.45;
   // A lone target takes everyone's fire at once.
   const coopBossScale = 1 + Math.max(0, playerCount - 1) * 0.8;
@@ -624,7 +625,7 @@ export function generateRoom(
         radius: 14,
         hp: bossHp,
         maxHp: bossHp,
-        speed: 42 + (floor - 1) * 4 + ascensionLevel * 4,
+        speed: (42 + (floor - 1) * 4) * tierFor(ascensionLevel).speed,
         damage: 2,
         xpValue: 40 + floor * 12,
         scoreValue: 600 * floor,
@@ -780,7 +781,7 @@ export function createEnemy(
     if (!placed) return null;
   }
 
-  const scale = (1 + (floor - 1) * 0.34) * (1 + ascensionLevel * 0.18) * coopHpScale * DIFFICULTY.monsterHealth;
+  const scale = (1 + (floor - 1) * 0.34) * tierFor(ascensionLevel).monsterHealth * coopHpScale * DIFFICULTY.monsterHealth;
   const statsByKind: Record<
     Exclude<EnemyKind, 'boss'>,
     { hp: number; speed: number; damage: number; xp: number; score: number }

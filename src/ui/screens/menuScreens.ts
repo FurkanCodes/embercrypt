@@ -1,3 +1,4 @@
+import { TIERS, tierFor } from '../../game/balance';
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { readMissionLog } from '../../game/missionLog';
@@ -99,7 +100,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   heroRow.className = 'title-hero-row';
 
   const h = WEAPONS[engine.selectedWeapon];
-  const ascSuffix = engine.selectedAscension > 0 ? ` · Heat +${engine.selectedAscension}` : '';
+  const ascSuffix = ` · Tier ${tierFor(engine.selectedAscension).tier}`;
   heroRow.appendChild(
     createEmberHeroPill({
       portraitEl: createHeroPortrait(h.id, 'portrait-mini'),
@@ -265,17 +266,17 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
   panel.appendChild(showcase);
   panel.appendChild(loadout);
 
-  if (engine.records.unlockedAscension > 0) {
+  {
     const ascRow = document.createElement('div');
     ascRow.className = 'ascension-row';
     const label = document.createElement('span');
-    label.textContent = 'Heat Ascension:';
+    label.textContent = 'Difficulty:';
     ascRow.appendChild(label);
-    for (let lvl = 0; lvl <= engine.records.unlockedAscension; lvl++) {
+    for (const { level: lvl, name, tier } of TIERS) {
       const ab = document.createElement('button');
       ab.type = 'button';
       ab.className = `asc-btn${engine.selectedAscension === lvl ? ' is-active' : ''}`;
-      ab.textContent = lvl === 0 ? 'Normal' : `Heat +${lvl}`;
+      ab.textContent = `Tier ${tier} · ${name}`;
       wireMenuSound(sound, ab);
       ab.addEventListener('click', () => engine.setAscensionLevel(lvl));
       ascRow.appendChild(ab);

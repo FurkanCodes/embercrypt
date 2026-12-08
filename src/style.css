@@ -686,6 +686,12 @@ body {
   outline-offset: 1px;
 }
 
+.altar-words {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
 .altar-slots,
 .altar-tray {
   width: 100%;

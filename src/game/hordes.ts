@@ -1,4 +1,4 @@
-import { DIFFICULTY } from './balance';
+import { DIFFICULTY, tierFor, TRAIT_RULES } from './balance';
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
 import type { BiomeId, Enemy, EnemyKind, Prop, TileKind, Vec2 } from './types';
@@ -95,7 +95,8 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const { theme, stage, variety, power, ascension, players, pack, rnd } = plan;
   const { weak, leaders } = HORDES[theme];
   // Relics make heroes stronger all run long, so health climbs to keep up.
-  const ascHp = 1 + ascension * 0.15;
+  const tier = tierFor(ascension);
+  const ascHp = tier.monsterHealth;
   const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
   const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
@@ -110,12 +111,16 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
     const soldier = !leads && !casts && rnd() < SOLDIER_SHARE;
     const kind = leads ? leaders[(stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
     const pos = { x: at.x + (rnd() - 0.5) * 4, y: at.y + (rnd() - 0.5) * 4 };
-    const enemy = createEnemy(kind, power, tiles, enemies, pos, ascension, 1 + (players - 1) * 0.45);
+    const enemy = createEnemy(kind, power, tiles, enemies, pos, 0, 1 + (players - 1) * 0.45);
     if (!enemy) return;
     Object.assign(enemy, { state: 'chase', asleep: true, pack, facing: rnd() < 0.5 ? 1 : -1 });
     if (leads) {
       enemy.elite = true;
-      enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp);
+      enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp * tier.leaderHealth);
+      if (rnd() < tier.traitChance) {
+        enemy.trait = (['armoured', 'warded', 'mender'] as const)[Math.floor(rnd() * 3)];
+        if (enemy.trait === 'warded') enemy.barrier = enemy.maxHp * TRAIT_RULES.warded.share;
+      }
       enemy.xpValue = 14 + Math.round(power);
       enemy.scoreValue *= 2;
     } else {
@@ -125,7 +130,7 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
       enemy.hp = enemy.maxHp = soldier ? soldierHp : weakHp;
       enemy.xpValue = casts || soldier ? 4 : 2;
       enemy.scoreValue = casts || soldier ? 25 : 12;
-      if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36);
+      if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36) * tier.speed;
     }
     enemies.push(enemy);
   });

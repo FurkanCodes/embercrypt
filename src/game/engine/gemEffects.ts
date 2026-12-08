@@ -6,6 +6,7 @@ import type { Boost } from '../skills/gems';
 import type { Enemy, Player, Scorch, Vec2 } from '../types';
 import { damageEnemy, triggerChainLightning } from './combat';
 import type { EngineHost } from './EngineContext';
+import { pulled } from './keywords';
 
 const VACUUM_CRUSH = 14;
 const FROST_SEC = 2;
@@ -51,6 +52,7 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
       const pull = SLIDE * VACUUM_DRAG * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = dx * pull;
       e.vy = dy * pull;
+      pulled(host, p, e, boost);
       if (hasCapstone(p, 'gravity')) damageEnemy(host, e, VACUUM_CRUSH * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, true, boost);
     }
     host.emitVfx('gem_vacuum', x, y, 0, (radius * VACUUM_REACH) / 72);

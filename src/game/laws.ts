@@ -21,20 +21,20 @@ export const LAWS: LawDef[] = [
   {
     id: 'thermal_debt',
     name: 'Thermal Debt',
-    desc: 'Your skills are always empowered, but each one adds debt, even Flare Nova. Landing attacks pays it off. Too much burns you out. No Overdrive.',
-    play: 'Spend first, then fight to pay it back.',
+    desc: 'Every skill is empowered, and your attacks pay back the Heat it costs.',
+    play: 'No Overdrive. Owe too much and you burn out.',
   },
   {
     id: 'imprisonment',
-    name: 'Imprisonment',
-    desc: 'Burnout erupts from the ground around you instead of weakening you. Until then Heat only rises: waiting, dashing and casting never lower it.',
-    play: 'Hold the Heat, dive in, go off.',
+    name: 'Meltdown',
+    desc: 'Burnout explodes around you instead of weakening you, spending your Ward to hit far harder.',
+    play: 'Your Heat never cools by itself.',
   },
   {
     id: 'inversion',
     name: 'Inversion',
-    desc: `Heat that cools off charges your next attack skill, which hits up to ${1 + LAW_RULES.inversion.power} times as hard. It is empowered from ${LAW_RULES.inversion.empoweredAt}% charge. No Overdrive.`,
-    play: 'Attack, back off, unleash.',
+    desc: 'Heat that cools off charges your next attack skill.',
+    play: `No Overdrive. A full charge hits ${1 + LAW_RULES.inversion.power} times as hard.`,
   },
 ];
 

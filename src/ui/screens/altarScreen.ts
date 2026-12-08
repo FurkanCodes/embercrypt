@@ -12,6 +12,14 @@ import { createEmberPanel } from '../components';
 import { passiveIcon } from '../passiveIcons';
 import { appendSectionHeader, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
 
+const KEYWORDS = [
+  { name: 'Burn', from: 'Fire skills', text: 'Damage over time. Armour does not stop it, and a Burning mender cannot heal.' },
+  { name: 'Freeze', from: 'Ice skills, Frost gem', text: 'Builds up with ice hits, then holds the enemy still and cracks its armour. Bosses are never held: they take more damage and lose their wind-up.' },
+  { name: 'Shock', from: 'Lightning skills, Storm gem', text: 'A Shocked enemy takes more damage. Lightning tears through wards. Lightning on ice Shatters.' },
+  { name: 'Pull', from: 'Cinder Well, Vacuum gem', text: 'Drags enemies together. Elites and bosses build up to a Crush instead, which armour does not stop.' },
+  { name: 'Ward', from: 'Passive nodes', text: 'Soaks damage before your health. It fades after a few seconds without more.' },
+];
+
 /** What is being dragged. Browsers hide a drag's data until it is dropped. */
 let dragged: { kind: 'skill' | 'gem'; id: string } | null = null;
 
@@ -212,6 +220,16 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     };
 
     if (tab === 'passives') {
+      // The Mage's builds are made of these words; each says what applies it and what it does.
+      if (hero === 'wand') {
+        const words = el('div', 'altar-words');
+        for (const word of KEYWORDS) {
+          const btn = button(`altar-word-${word.name}`, 'altar-tab', word.name, () => ({ title: word.name, meta: word.from, text: word.text }), () => {});
+          btn.textContent = word.name;
+          words.appendChild(btn);
+        }
+        body.appendChild(words);
+      }
       const tree = el('div', 'altar-tree');
       for (const branch of PASSIVES[hero]) {
         const column = el('div', 'altar-branch');

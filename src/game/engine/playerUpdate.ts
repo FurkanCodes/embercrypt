@@ -1,3 +1,4 @@
+import { fadeWard } from './keywords';
 import { LAW_RULES } from '../balance';
 import { coolOff, keeps, reachesOverdrive } from '../laws';
 import { hasCapstone } from '../passives';
@@ -125,7 +126,7 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
   const isMuffled =
     host.mode === 'paused' ||
     Boolean(localPlayer?.burnoutTimer > 0) ||
-    (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= 1));
+    (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= localPlayer.maxHp * 0.15));
   host.sound.setCombatIntensity(isCombatActive);
   host.sound.setFilterMood(isMuffled);
 
@@ -288,6 +289,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
   updateCasting(host, p, dt);
+  fadeWard(p, dt);
 
   if (p.localModal !== 'none') {
     p.vx = 0;

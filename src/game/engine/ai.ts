@@ -1,3 +1,4 @@
+import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
@@ -100,6 +101,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
   resetPaths(host.room);
   callPacks(host, dt);
   updateMarks(host, dt);
+  updateTraits(host, dt);
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
     if (!e) continue;
@@ -124,6 +126,14 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         e.state = 'chase';
         e.stateTimer = e.kind === 'skeleton' || e.kind === 'imp' ? 1.0 + Math.random() * 0.6 : 1.4;
       }
+      continue;
+    }
+
+    // Frozen, it can do nothing at all. A boss is never held.
+    if ((e.frozen ?? 0) > 0 && e.kind !== 'boss') {
+      moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
+      e.vx *= Math.pow(0.002, dt);
+      e.vy *= Math.pow(0.002, dt);
       continue;
     }
 

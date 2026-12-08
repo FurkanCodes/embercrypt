@@ -38,7 +38,6 @@ const cooling = (n: number): Effect => ({ icon: 'cooling', desc: `Heat cools ${n
 const overdrive = (n: number): Effect => ({ icon: 'overdrive', desc: `Overdrive starts ${n} Heat sooner.`, apply: (p) => void (p.stats.overdriveMin -= n) });
 const knockback = (n: number): Effect => ({ icon: 'knockback', desc: `+${n}% knockback.`, apply: (p) => void (p.stats.knockback *= 1 + n / 100) });
 const range = (n: number): Effect => ({ icon: 'range', desc: `+${n}% attack range.`, apply: (p) => void (p.stats.weaponRange *= 1 + n / 100) });
-const magnet = (n: number): Effect => ({ icon: 'magnet', desc: `Pick things up from ${n}% further.`, apply: (p) => void (p.stats.magnetRadius *= 1 + n / 100) });
 const power = (n: number): Effect => ({ icon: 'power', desc: `Skills hit ${n}% harder.`, skill: { power: 1 + n / 100 } });
 const size = (n: number): Effect => ({ icon: 'size', desc: `Skills reach ${n}% wider.`, skill: { size: 1 + n / 100 } });
 const recharge = (n: number): Effect => ({ icon: 'recharge', desc: `Skills come back ${n}% sooner.`, skill: { cooldown: 1 - n / 100 } });
@@ -48,37 +47,40 @@ function branch(id: string, name: string, nodes: [string, Effect][]): Branch {
 }
 
 const capstone = (icon: string, desc: string): Effect => ({ icon, desc });
+/** A node whose effect is looked up where it happens, with `hasNode`. */
+const rule = capstone;
 
 export const PASSIVES: Record<WeaponId, Branch[]> = {
+  // The Mage's tree is built from keywords (`engine/keywords.ts`), early nodes first, so branches can be mixed.
   wand: [
-    branch('inferno', 'Inferno', [
-      ['Kindling', power(6)],
-      ['Quick Hands', attackSpeed(6)],
-      ['Hotter Coals', power(6)],
-      ['Sear', crit(4)],
-      ['Wildfire', size(10)],
-      ['White Flame', damage(10)],
-      ['Conflagration', power(10)],
+    branch('inferno', 'Burn', [
+      ['Kindling', rule('power', 'Your Burns do 35% more.')],
+      ['Warm Ashes', rule('health', 'Killing a Burning enemy gives you 6 Ward.')],
+      ['Sear', rule('crit', 'You hit Burning enemies 30% harder.')],
+      ['Wildfire', rule('size', 'When a Burning enemy dies, its Burn spreads to those near it.')],
+      ['Detonator', rule('damage', 'Your skill hits use up Burn, dealing much of what was left of it at once.')],
+      ['Heat Harvest', rule('cooling', 'Skill hits on Burning enemies take Heat off you.')],
+      ['White Flame', rule('overdrive', 'Your Burns last twice as long.')],
       ['Inferno', capstone('inferno', 'Enemies your skills leave burning often explode when they die.')],
     ]),
-    branch('gravity', 'Gravity', [
-      ['Heft', knockback(15)],
-      ['Wider Pull', size(8)],
-      ['Anchor', health(1)],
-      ['Orbit', recharge(6)],
-      ['Event Edge', size(8)],
-      ['Drawn In', magnet(40)],
-      ['Dense Matter', power(10)],
+    branch('gravity', 'Pull', [
+      ['Heft', rule('knockback', 'You hit Pulled enemies 25% harder.')],
+      ['Event Edge', rule('magnet', 'Each enemy you start to Pull gives you 5 Ward, and each Crush 18.')],
+      ['Dense Matter', { icon: 'health', desc: '+60 armour.', apply: (p) => void (p.armour += 60) }],
+      ['Entangle', rule('range', 'A Pulled enemy passes its Burn, Freeze or Shock mark to those beside it.')],
+      ['Crowding', rule('size', 'You hit enemies packed together up to 40% harder.')],
+      ['Compression', rule('damage', 'Pulls bring elites and bosses to a Crush twice as fast.')],
+      ['Orbit', recharge(15)],
       ['Gravity', capstone('gravity', 'Pulled enemies are crushed: pulls hit much harder.')],
     ]),
-    branch('lantern', 'Lantern', [
-      ['Wick', range(10)],
-      ['Cool Glass', cooling(12)],
-      ['Light Step', speed(5)],
-      ['Trimmed Flame', heatGain(8)],
-      ['Bright Mind', recharge(6)],
-      ['Beacon', health(1)],
-      ['Afterglow', overdrive(5)],
+    branch('lantern', 'Frost & Storm', [
+      ['Cold Glass', rule('cooling', 'Your ice Freezes 40% faster.')],
+      ['Rime Guard', rule('health', 'Freezing an enemy gives you 12 Ward.')],
+      ['Conductor', rule('power', 'You hit Shocked enemies 20% harder still.')],
+      ['Brittle', rule('crit', 'Your Shatters hit twice as hard.')],
+      ['Cold Hearth', rule('heatGain', 'Freezing an enemy takes 12 Heat off you.')],
+      ['Static', rule('range', 'A Shocked enemy that dies leaps lightning to another, Shocking it.')],
+      ['Deep Winter', rule('overdrive', 'Freeze lasts a second longer, and you hit frozen enemies 30% harder.')],
       ['Lantern', capstone('lantern', 'Lit torches near you cast your Q skill too, at less strength.')],
     ]),
   ],
@@ -94,11 +96,11 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
       ['Powder', capstone('powder', 'Enemies caught in your blasts often set off another when they die.')],
     ]),
     branch('scrapper', 'Scrapper', [
-      ['Thick Skin', health(1)],
+      ['Thick Skin', health(10)],
       ['Heavy Shot', damage(6)],
       ['Shove', knockback(15)],
       ['Footwork', speed(5)],
-      ['Scar Tissue', health(1)],
+      ['Scar Tissue', health(10)],
       ['Pump Action', attackSpeed(8)],
       ['Low Blow', crit(6)],
       ['Scrapper', capstone('scrapper', 'The closer the enemy, the harder you hit: up to 40% more.')],
@@ -108,7 +110,7 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
       ['Early Fire', overdrive(5)],
       ['Asbestos', heatGain(8)],
       ['Stoked', damage(6)],
-      ['Iron Gut', health(1)],
+      ['Iron Gut', health(10)],
       ['Draught', cooling(12)],
       ['Roar', attackSpeed(8)],
       ['Furnace', capstone('furnace', 'Burnout is a rage: you attack faster, run faster and hit 50% harder.')],
@@ -116,12 +118,12 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
   ],
   lance: [
     branch('oath', 'Oath', [
-      ['Plate', health(1)],
+      ['Plate', health(10)],
       ['Steady Arm', knockback(15)],
       ['Discipline', recharge(6)],
       ['Resolve', heatGain(8)],
       ['Judgement', power(8)],
-      ['Second Plate', health(1)],
+      ['Second Plate', health(10)],
       ['Devotion', recharge(8)],
       ['Oath', capstone('oath', 'A parry raised just as a shot arrives readies your other skills.')],
     ]),
@@ -129,7 +131,7 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
       ['First Light', size(8)],
       ['Warmth', cooling(10)],
       ['Radiance', power(6)],
-      ['Hearth', health(1)],
+      ['Hearth', health(10)],
       ['Long Shadow', size(8)],
       ['Sunrise', overdrive(5)],
       ['Zenith', power(8)],
@@ -164,6 +166,10 @@ export function readPassives(value: unknown, hero: WeaponId, points: number): st
 }
 
 type Taken = { gear: { passives?: string[] } };
+
+export function hasNode(p: Taken, id: string): boolean {
+  return p.gear.passives?.includes(id) ?? false;
+}
 
 /** Whether a hero took a branch's last node. */
 export function hasCapstone(p: Taken, branchId: string): boolean {

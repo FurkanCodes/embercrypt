@@ -1,3 +1,4 @@
+import { DEFENCE } from '../balance';
 import { applyPassives } from '../passives';
 import { LEVELS } from '../balance';
 import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
@@ -57,8 +58,11 @@ export function createInitialPlayer(
     radius: 5,
     aimAngle: -Math.PI / 2,
     facing: 1,
-    hp: 8,
-    maxHp: 8,
+    hp: DEFENCE.health,
+    maxHp: DEFENCE.health,
+    ward: 0,
+    wardFadeAt: 0,
+    armour: 0,
     dashCharges: 2,
     maxDashCharges: 2,
     dashTimer: 0,
@@ -196,6 +200,8 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   p.ascensionLevel = ascensionLevel;
   p.hp = fresh.hp;
   p.maxHp = fresh.maxHp;
+  p.armour = fresh.armour;
+  p.ward = 0;
   p.maxDashCharges = fresh.maxDashCharges;
   p.dashCharges = fresh.dashCharges;
   p.cooldowns = fresh.cooldowns;

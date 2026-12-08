@@ -1,3 +1,4 @@
+import { TRAITS } from './traitLooks';
 import { ORB_SHOTS } from './orbShots';
 import { getGem } from './skills/gems';
 import { gemIcon } from './skills/icons';
@@ -1214,7 +1215,7 @@ export class ThreeHD2DRenderer {
 
       const enemyAim =
         aimAngle ?? Math.atan2(prey.y - e.y, prey.x - e.x);
-      if (e.elite && !e.asleep) this.lineBatch.addRing(e.x, e.y, e.radius + 5, PALETTE.GOLD, 0.75, 0.8, 20);
+      if ((e.elite || e.trait) && !e.asleep) this.lineBatch.addRing(e.x, e.y, e.radius + 5, e.trait ? TRAITS[e.trait].color : PALETTE.GOLD, 0.75, 0.8, 20);
       if (this.actor3dPool.hasActor(rigId)) {
         this.actor3dPool.acquire({
           actorId: rigId,

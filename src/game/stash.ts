@@ -54,9 +54,9 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 7;
+const VERSION = 8;
 /** So there is something to try at the Ember Altar. */
-const STARTER_GEMS = { split: 1, scorch: 1 };
+const STARTER_GEMS = { split: 1, scorch: 1, frost: 1, storm: 1, vacuum: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
 export const UPGRADE_COSTS = PRICES.upgrade;
 export const FORGE_MYSTERY_COST = PRICES.forgeMystery;
@@ -91,6 +91,8 @@ function read(): Stash {
     for (const [id, count] of Object.entries(isRecord(saved.gems) ? saved.gems : {})) {
       if (nonNegInt(count) > 0) gems[id] = Math.min(MAX_COPIES, nonNegInt(count));
     }
+    // Saves from before builds were made of keywords get the gems that apply them.
+    if (nonNegInt(saved.version) < 8) for (const id of Object.keys(STARTER_GEMS)) gems[id] ||= 1;
     const xp: Stash['xp'] = {};
     const passives: Stash['passives'] = {};
     const laws: Stash['laws'] = {};

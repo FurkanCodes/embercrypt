@@ -174,6 +174,12 @@ export interface Player {
   wardAt: number;
   heat: number;
   burnoutTimer: number;
+  /** Soaks damage before health. Fades after `wardFadeAt` (a run time). */
+  ward: number;
+  wardFadeAt: number;
+  armour: number;
+  /** When Heat Harvest may cool again. */
+  harvestAt?: number;
   /** The Inversion Law: 0 to 100, for the next attack skill. */
   charge: number;
   heatCoolDelay: number;
@@ -282,6 +288,18 @@ export interface Enemy {
   bossPhase: number;
   bossPatternIndex: number;
   slowTimer: number;
+  /** Burn's damage a second, how near it is to freezing, and how long it stays frozen. */
+  burn?: number;
+  chill?: number;
+  frozen?: number;
+  /** How long a pull still counts, and how near a Crush is. */
+  pulled?: number;
+  compression?: number;
+  squeezeAt?: number;
+  /** What kind of elite it is, and for a warded one, what is left of its ward. */
+  trait?: 'armoured' | 'warded' | 'mender';
+  barrier?: number;
+  barrierAt?: number;
   /** The element a skill's hit left, which another element uses up. */
   mark?: Element;
   /** Seconds of it left, whose it is, and when this monster can react again. Host only. */

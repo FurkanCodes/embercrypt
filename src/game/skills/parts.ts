@@ -7,6 +7,7 @@ import type { EngineHost } from '../engine/EngineContext';
 import { destroyProps, kindleNearbyTorches } from '../engine/hazards';
 import { landGems, SLIDE } from '../engine/gemEffects';
 import { clamp } from '../engine/helpers';
+import { pulled } from '../engine/keywords';
 import { allocId } from '../rooms';
 import type { Enemy, Player, Projectile, Vec2 } from '../types';
 import type { ShotTraits } from '../gear';
@@ -58,6 +59,7 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
     enemy.slowTimer = Math.max(enemy.slowTimer, slow);
     const force = push / Math.max(1, dist);
     fuse(host, p, enemy);
+    if (push < 0) pulled(host, p, enemy, boost);
     const crush = push < 0 && hasCapstone(p, 'gravity') ? CRUSH : 1;
     damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, dx * force, dy * force, false, p, false, boost);
   }
@@ -86,6 +88,7 @@ export function drawIn(host: EngineHost, p: Player, { x, y }: Vec2, radius: numb
       enemy.vy = dy * grip;
     }
     fuse(host, p, enemy);
+    pulled(host, p, enemy, boost);
     damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, 0, 0, false, p, true, boost);
   }
 }

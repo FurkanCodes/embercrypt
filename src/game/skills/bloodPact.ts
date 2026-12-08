@@ -4,12 +4,12 @@ import { BLAST_GEMS } from './gems';
 import { slam } from './parts';
 import type { CastSkill } from './types';
 
-const PRICE = 1;
+const PRICE = 10;
 
 export const bloodPact: CastSkill = {
   id: 'blood_pact',
   name: 'Blood Pact',
-  desc: 'Pay 1 health: your other skills are ready at once, and blood bursts over the enemies around you. Overdrive: no health.',
+  desc: 'Pay 10 health: your other skills are ready at once, and blood bursts over the enemies around you. Overdrive: no health.',
   kind: 'buff',
   gems: BLAST_GEMS.filter((gem) => gem !== 'reserve'),
   cooldown: 24,

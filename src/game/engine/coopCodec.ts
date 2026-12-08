@@ -70,11 +70,12 @@ export function packMobs(mobs: Enemy[]): Numbers {
     const hurt = e.hp < e.maxHp;
     // The mark takes two bits: none, or one of the three.
     const mark = e.mark ? ELEMENTS.indexOf(e.mark) + 1 : 0;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2);
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0);
     // Room for sixteen kinds of monster.
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 16 + flags * 128, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
     if (hurt || e.elite) out.push(Math.ceil(e.hp), e.maxHp);
+    if (e.trait === 'warded') out.push(Math.ceil(e.barrier ?? 0));
     if (e.state !== 'chase') {
       const whole = e.state === 'spawning' ? e.spawnDuration : e.telegraphDuration;
       out.push(Math.round(e.stateTimer * 100), Math.round(whole * 100), Math.round(e.telegraphX), Math.round(e.telegraphY));
@@ -147,6 +148,9 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     const told = on(10) || e.elite;
     e.hp = told ? read.next() : 1;
     e.maxHp = told ? read.next() : 1;
+    e.trait = ([undefined, 'armoured', 'warded', 'mender'] as const)[(on(14) ? 1 : 0) + (on(15) ? 2 : 0)];
+    e.frozen = on(16) ? 1 : 0;
+    if (e.trait === 'warded') e.barrier = read.next();
     if (e.state !== 'chase') {
       e.stateTimer = read.next() / 100;
       e.spawnDuration = e.telegraphDuration = read.next() / 100;
@@ -162,10 +166,10 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
 /** Bosses and their decoys are few and change a lot, so they travel whole. */
 export function packBoss(e: Enemy): BossSnapshot {
   const { id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration } = e;
-  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy } = e;
+  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen } = e;
   return {
     id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration,
-    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy,
+    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen,
   };
 }
 
@@ -284,6 +288,7 @@ const HERO_NUMBERS = {
   heat: 1,
   burnoutTimer: 50,
   charge: 1,
+  ward: 1,
   recoilTimer: 100,
   gold: 1,
   shards: 1,

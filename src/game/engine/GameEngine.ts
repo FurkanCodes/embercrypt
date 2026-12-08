@@ -8,6 +8,7 @@ import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
 import type { LawId } from '../laws';
+import { tierFor } from '../balance';
 import { heatLimit } from '../skills';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
@@ -128,6 +129,8 @@ export class GameEngine implements EngineHost {
   public localPlayerId = 'p1';
   public selectedWeapon: WeaponId = 'wand';
   public selectedAscension = 0;
+  public onDamage?: (damage: number, source: string) => void;
+  public onHurt?: (lost: number, warded: number) => void;
   public selectedMission: Mission = { kind: 'hunt', place: 1 };
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
@@ -591,7 +594,7 @@ export class GameEngine implements EngineHost {
   }
 
   public setAscensionLevel(level: number): void {
-    this.selectedAscension = clamp(level, 0, this.records.unlockedAscension);
+    this.selectedAscension = tierFor(level).level;
     if (this.mode === 'title' || this.mode === 'heroes') {
       this.onModeChange?.(this.mode);
     } else if (this.room?.roomType === 'hub') {
@@ -1024,6 +1027,8 @@ export class GameEngine implements EngineHost {
       p.comboRune = undefined;
       p.comboWait = {};
       p.charge = 0;
+      p.ward = 0;
+      p.wardFadeAt = 0;
       p.heat = Math.min(p.stats.cursedStartHeat, heatLimit(p) - 10);
       p.afterimages = [];
       p.localModal = 'none';
@@ -1034,7 +1039,7 @@ export class GameEngine implements EngineHost {
       if (p.downed) {
         p.downed = false;
         p.reviveProgress = 0;
-        p.hp = Math.max(2, Math.ceil(p.maxHp * 0.5));
+        p.hp = Math.ceil(p.maxHp * 0.5);
       }
     });
 
@@ -1359,7 +1364,7 @@ export class GameEngine implements EngineHost {
         if (pl.downed) {
           pl.downed = false;
           pl.reviveProgress = 0;
-          pl.hp = Math.max(2, Math.min(pl.maxHp, 2));
+          pl.hp = Math.ceil(pl.maxHp * 0.25);
           this.spawnFloatingText(pl.x, pl.y - 12, 'REVIVED!', PALETTE.CYAN);
         }
       }
@@ -1368,7 +1373,7 @@ export class GameEngine implements EngineHost {
       if (this.room.isBossRoom && !this.room.bossRewardGiven) {
         this.room.bossRewardGiven = true;
         for (const pl of this.players) {
-          pl.hp = Math.min(pl.maxHp, pl.hp + 2);
+          pl.hp = Math.min(pl.maxHp, pl.hp + 20);
         }
         if (!this.isDescent() || (this.room.floor === 3 && !this.endlessVictoryTriggered)) {
           this.winRun();

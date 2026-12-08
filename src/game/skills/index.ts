@@ -115,7 +115,7 @@ function relicGems(p: Player, skillId: string): GemId[] {
   return GEMS.filter((gem) => p.relics[`gem:${gem.id}:${skillId}`]).map((gem) => gem.id);
 }
 
-export const RELIC_POWER = 0.25;
+export const RELIC_POWER = 0.12;
 
 /** The element gem that counts: the last one found this run, or else the one socketed. */
 function elementGem(p: Player, slot: number): GemDef | undefined {

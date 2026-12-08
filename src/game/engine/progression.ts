@@ -29,12 +29,12 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
     {
       id: 'blood_boon',
       name: 'Ember Tithe',
-      costLabel: 'Costs 2 HP',
+      costLabel: 'Costs 20 HP',
       desc: 'Receive a random Relic and +1 Reroll.',
       icon: 'cursed_flame',
-      affordable: p.hp > 2,
+      affordable: p.hp > 20,
       apply: (pl) => {
-        pl.hp = Math.max(1, pl.hp - 2);
+        pl.hp = Math.max(1, pl.hp - 20);
         pl.rerolls += 1;
         const picks = rollUpgradeChoices(pl, 1, true);
         if (picks[0]) {
@@ -47,12 +47,12 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       id: 'gold_blessing',
       name: 'Gilded Candle',
       costLabel: 'Costs 12 Gold',
-      desc: 'Gain +2 Max HP & full Heal.',
+      desc: 'Gain +15 Max HP & full Heal.',
       icon: 'vital_vessel',
       affordable: p.gold >= 12,
       apply: (pl) => {
         pl.gold -= 12;
-        pl.maxHp += 2;
+        pl.maxHp += 15;
         pl.hp = pl.maxHp;
         host.spawnFloatingText(pl.x, pl.y - 14, 'RESTORED!', PALETTE.SLIME);
       },
@@ -61,17 +61,20 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       id: 'free_spark',
       name: 'Kindled Grace',
       costLabel: 'Free Blessing',
-      desc: 'Heal 2 HP and gain +15 Gold.',
+      desc: 'Heal 20 HP and gain +15 Gold.',
       icon: 'ember_siphon',
       affordable: true,
       apply: (pl) => {
-        pl.hp = Math.min(pl.maxHp, pl.hp + 2);
+        pl.hp = Math.min(pl.maxHp, pl.hp + 20);
         pl.gold += 15;
-        host.spawnFloatingText(pl.x, pl.y - 14, '+2 HP · +15G', PALETTE.GOLD);
+        host.spawnFloatingText(pl.x, pl.y - 14, '+20 HP · +15G', PALETTE.GOLD);
       },
     },
   ];
 }
+
+/** Health in one point of a heart. */
+const HEART_HEAL = 10;
 
 /** Puts the next relic a hero is owed in front of them. */
 function offerNext(p: Player): void {
@@ -81,7 +84,7 @@ function offerNext(p: Player): void {
     if (p.draftChoices.length > 0) return;
     // Nothing left to learn.
     p.pickQueue.shift();
-    p.hp = Math.min(p.maxHp, p.hp + 2);
+    p.hp = Math.min(p.maxHp, p.hp + 20);
     p.score += 250;
   }
 }
@@ -184,13 +187,13 @@ export function handlePlayerAction(
     host.emitSfx('buyItem', p);
 
     if (item.kind === 'heal') {
-      p.hp = Math.min(p.maxHp, p.hp + 4);
-      host.spawnFloatingText(p.x, p.y - 14, '+4 HP', PALETTE.SLIME);
+      p.hp = Math.min(p.maxHp, p.hp + 35);
+      host.spawnFloatingText(p.x, p.y - 14, '+35 HP', PALETTE.SLIME);
     } else if (item.kind === 'max_hp') {
-      p.maxHp += 2;
-      p.hp = Math.min(p.maxHp, p.hp + 2);
+      p.maxHp += 15;
+      p.hp = Math.min(p.maxHp, p.hp + 15);
       p.rerolls += 1;
-      host.spawnFloatingText(p.x, p.y - 14, '+2 MAX HP', PALETTE.GOLD);
+      host.spawnFloatingText(p.x, p.y - 14, '+15 MAX HP', PALETTE.GOLD);
     } else if (item.kind === 'relic' && item.upgradeId) {
       const def = getUpgradeById(item.upgradeId);
       if (def) {
@@ -313,7 +316,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
           if (wounded) receiver = wounded;
         }
         const prev = receiver.hp;
-        receiver.hp = Math.min(receiver.maxHp, receiver.hp + item.value);
+        receiver.hp = Math.min(receiver.maxHp, receiver.hp + item.value * HEART_HEAL);
         const healed = receiver.hp - prev;
         host.spawnFloatingText(
           receiver.x,

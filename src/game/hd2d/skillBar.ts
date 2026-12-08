@@ -160,7 +160,8 @@ export class SkillBar {
       const wait = waitFor(p, slot);
       if (wait > 0) say(wait > 1 ? String(Math.ceil(wait)) : wait.toFixed(1), middle(slot + 1), SLOTS_Y + SLOT / 2, 12, SHINE);
     }
-    say(`${p.hp}/${p.maxHp}`, HEALTH_X, ORB_Y + 2, 10, SHINE);
+    say(`${Math.ceil(p.hp)}/${p.maxHp}`, HEALTH_X, ORB_Y + 2, 10, SHINE);
+    if (p.ward >= 1) say(`WARD ${Math.ceil(p.ward)}`, HEALTH_X, ORB_Y - 9, 7, '#7fe8ff');
     say(`LV ${p.level}`, HEALTH_X, ORB_Y - ORB_R - 8, 8, PALETTE.GOLD);
     if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
