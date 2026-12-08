@@ -1,4 +1,5 @@
 import { fuse } from './passiveEffects';
+import { ELEMENT_COLORS, tinted } from '../elements';
 import { getTideLayer } from '../hd2d/vfxRecipes';
 import { allocId } from '../rooms';
 import { TideFlight, tideStages, waveFront } from '../tideFlight';
@@ -64,7 +65,7 @@ function sweep(host: EngineHost, f: TideFlight, tide: CinderTide, owner: Player,
     if (!tide.hitIds.includes(e.id)) {
       tide.hitIds.push(e.id);
       fuse(host, owner, e);
-      damageEnemy(host, e, WAVE_DAMAGE * power, 0, 0, false, owner);
+      damageEnemy(host, e, WAVE_DAMAGE * power, 0, 0, false, owner, false, tide.boost);
     }
     // Carried along until the wave breaks.
     const carry = f.waveSpeed * grip(e);
@@ -79,9 +80,9 @@ function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: Cind
   const reach = f.blast * tide.boost.size;
   const hit: Enemy[] = [];
   host.emitSfx('tideSlam', { x, y });
-  host.emitVfx('cinder_finale', x, y, 0, reach / 62);
+  host.emitVfx(tinted('cinder_finale', tide.boost.tint), x, y, 0, reach / 62);
   host.addShake(0.34, 5, { x, y });
-  host.emitShockwave(x, y, reach * 1.1, 0.05, 0.36, tide.empowered ? '#1fb4ff' : '#ff6a1f');
+  host.emitShockwave(x, y, reach * 1.1, 0.05, 0.36, tide.boost.tint ? ELEMENT_COLORS[tide.boost.tint].colorOuter : tide.empowered ? '#1fb4ff' : '#ff6a1f');
   host.decals.push({ x, y, radius: 26, color: '#2b0f14', alpha: 0.5 });
   kindleNearbyTorches(host, x, y, reach + 18);
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= reach + prop.radius, owner);
@@ -92,7 +93,7 @@ function blast(host: EngineHost, f: TideFlight, x: number, y: number, tide: Cind
     hit.push(e);
     const ang = Math.atan2(e.y - y, e.x - x);
     fuse(host, owner, e);
-    damageEnemy(host, e, BLAST_DAMAGE * power, Math.cos(ang) * 210, Math.sin(ang) * 210, true, owner);
+    damageEnemy(host, e, BLAST_DAMAGE * power, Math.cos(ang) * 210, Math.sin(ang) * 210, true, owner, false, tide.boost);
   }
   landGems(host, owner, tide.boost, { x, y }, reach, hit);
   host.hitStopTimer = Math.max(host.hitStopTimer, 0.06);

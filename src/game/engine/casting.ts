@@ -1,6 +1,7 @@
+import { ELEMENTS } from '../elements';
 import { hasCapstone } from '../passives';
 import { PALETTE } from '../palette';
-import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, SLOTS, waitFor } from '../skills';
+import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, setElement, SLOTS, waitFor } from '../skills';
 import type { Boost } from '../skills/gems';
 import type { AuraSkill, CastSkill, Covered } from '../skills/types';
 import type { Player, Vec2 } from '../types';
@@ -107,6 +108,7 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   p.castDuration = p.castTimer = 0.38;
   const empowered = cried || overdrive;
   const boost = boostFor(p, slot);
+  if (boost.prism) setElement(boost, skill, ELEMENTS[p.prismTurns[slot]++ % ELEMENTS.length]);
   release(host, p, skill, empowered, boost);
   if (slot === Q_SLOT && skill.kind === 'attack' && hasCapstone(p, 'lantern')) castFromTorches(host, p, skill, empowered, boost);
   if (boost.gems.includes('echo')) {
@@ -128,6 +130,22 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
   host.emitSfx(on ? 'torchKindle' : 'torchSnuff', p);
 }
 
+/** What stops a slot from being cast right now, if anything. */
+function whyNot(p: Player, slot: number, skill: CastSkill): string | undefined {
+  const need = heatNeeded(p, slot);
+  const heat = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
+  return heat || skill.blocked?.(p);
+}
+
+/** Skills with a Reflex gem go off by themselves as the hero dashes. */
+export function castReflexes(host: EngineHost, p: Player): void {
+  for (let slot = 0; slot < SLOTS; slot++) {
+    const skill = getSkill(p.gear.skills[slot]);
+    if (!skill || skill.kind === 'aura' || p.localModal !== 'none' || waitFor(p, slot) > 0) continue;
+    if (boostFor(p, slot).gems.includes('reflex') && !whyNot(p, slot, skill)) castSkill(host, p, slot, skill);
+  }
+}
+
 /** Casts whatever the player pressed. */
 export function updateCasting(host: EngineHost, p: Player, dt: number): void {
   const pressed = p.input.casts;
@@ -144,12 +162,17 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
       toggleAura(host, p, slot, skill);
       continue;
     }
+    // A Reflex gem takes the key away.
+    if (boostFor(p, slot).gems.includes('reflex')) {
+      p.castBuffer[slot] = 0;
+      if (isNew) host.spawnFloatingText(p.x, p.y - 12, 'DASH TO CAST IT', PALETTE.BONE_SHADE);
+      continue;
+    }
     if (waitFor(p, slot) > 0) continue;
     const need = heatNeeded(p, slot);
     // There is nothing in the hub to build up Heat on.
     if (need > 0 && isNew && host.room.roomType === 'hub') p.heat = Math.max(p.heat, need);
-    const reason = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
-    const why = reason || skill.blocked?.(p);
+    const why = whyNot(p, slot, skill);
     if (why) {
       if (isNew) host.spawnFloatingText(p.x, p.y - 12, why, PALETTE.BONE_SHADE);
       continue;

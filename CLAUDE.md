@@ -17,6 +17,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Game loop, combat, enemies, bosses | `engine/GameEngine.ts`, `combat.ts`, `ai.ts`, `bosses.ts`, `pathing.ts` |
 | Hero skills | `skills/` (one file each, listed in `skills/index.ts`; `parts.ts` is what they are built from), `engine/casting.ts` (keys, Heat, auras), `combos.ts`, `gemEffects.ts`, `skills.ts` (pillars, kegs, parries in flight), `emberOrbs.ts`, `cinderTide.ts` |
 | HUD | `hd2d/hudOverlay.ts`, `skillBar.ts` (orbs and slots), `areaMap.ts` |
+| Elements and reactions | `elements.ts` (what resists what, colours), `engine/reactions.ts` (marks and reactions), numbers in `ELEMENT_RULES` and `REACTIONS` (`balance.ts`) |
 | Weapons, upgrades, colours | `weapons.ts`, `upgrades.ts`, `palette.ts` |
 | Pace, difficulty, prices, drops, mastery | `balance.ts` (change numbers here, not in the code), `missionLog.ts` |
 | Mastery and passive trees | `mastery.ts` (levels), `passives.ts` (nodes; never rename a branch or reorder it), `engine/passiveEffects.ts` (last nodes), rewards and unlocks in `stash.ts`. `?unlock` opens everything for testing |
@@ -90,12 +91,22 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - For a showpiece skill, paint about five drafts that differ in shape and timing, not just colour. They go in `drafts` there, as `effect~name`; `arrives` names the shot that flies in first. The owner picks one in the Forge.
 - `later` does something after a delay. It is dropped when the room changes.
 
+## Elements
+- Skills have an optional `element`; left-click attacks have none. `boostFor` puts the cast's final one in `Boost.element`.
+- Pass the cast's `boost` to `damageEnemy` (or as `Strike.boost`), or the hit has no element, mark or reaction. Reactions pass none, so they can't set each other off.
+- Name a skill's effect with `tinted(id, boost.tint, empowered)` so another element recolours it. `tint` is set only when the element isn't the skill's own.
+- Things drawn from code (orbs, tide, pillars, fireballs, auras) pick their colours in `threeRenderer.ts`. Blue means Overdrive, so ice stays pale cyan.
+- A new place needs a line in `PLACE_ELEMENTS` and in `PLACE_BIOMES` (`screenHelpers.ts`). A monster or boss that differs gets a line in `MONSTER_ELEMENTS`. Co-op has room for 16 monster kinds.
+- `steam_burst`, `shatter` and `overload` are `ember` effects, for the owner to review in the VFX Forge.
+
 ## Gems
 - `skills/gems.ts` lists them; `gemEffects.ts` is what they do where a skill lands. A skill's `gems` says which fit (`AIMED_GEMS`, `BLAST_GEMS` or its own list).
 - A cast carries a `boost`. `slam` and `throwShot` apply it for you; anything else a skill leaves in the world must keep it and call `landGems`.
 - Never rename a gem's id. They travel as `gear.gems`, by slot. `p.cooldowns` is the time until all charges are back; ask `waitFor` if a skill is ready.
 - Skill relics (`skills/relics.ts`) have made-up ids like `gem:scorch:fireball`, and one of every three choices is one.
 - Sockets are filled at the Ember Altar in the hub (`altarScreen.ts`). The skeletons there are `dummy` enemies. The altar shows only gems and skills the player has; details are on hover cards.
+- One element gem per skill (`ELEMENT_GEMS`: Ember, Frost, Storm, Prism). An element relic replaces the socketed one for the run.
+- Rare gems (`rare`: Prism, Reflex) come only from bosses (`dropBossGems`, `DROPS.rareGemShare`) and are never relics. A Reflex skill is cast by `castReflexes` on a dash, not by its key.
 - Gems are found in the world (`dropGems` in `engine/loot.ts`, chances in `DROPS.gems`). Like items, the host counts (`Player.gemFinds`) and each player's own game picks. They are never lost; call `sweepGems` before anything clears the floor.
 
 ## Hordes

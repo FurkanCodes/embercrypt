@@ -1,5 +1,7 @@
+import { tinted } from '../elements';
 import { PALETTE } from '../palette';
 import { aimPoint, later, slam } from './parts';
+import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
 
 const PULSES = 8;
@@ -11,7 +13,7 @@ export const dawnBanner: CastSkill = {
   name: 'Dawn Banner',
   desc: 'Plants a banner of light for 8 seconds. It strikes enemies every second and cools the Heat of heroes near it. Overdrive: wider.',
   kind: 'attack',
-  gems: ['widen', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn'],
+  gems: ['widen', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn', 'ember', ...ELEMENT_AIDS, 'prism', 'reflex'],
   hero: 'lance',
   cooldown: 14,
   heat: 10,
@@ -26,7 +28,7 @@ export const dawnBanner: CastSkill = {
   cast: (c) => {
     const { host, p } = c;
     const at = aimPoint(host, p, 90, 20);
-    host.emitVfx('dawn_banner_stand', at.x, at.y);
+    host.emitVfx(tinted('dawn_banner_stand', c.boost.tint), at.x, at.y);
     host.emitSfx('skillParry', at);
     for (let i = 0; i < PULSES; i++) {
       later(c, i, () => {

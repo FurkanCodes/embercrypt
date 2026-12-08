@@ -1,6 +1,7 @@
 import type { BossSnapshot, PartyMember, WorldSnapshot } from '../net';
 import type { Enemy, EnemyKind, EnemyState, Pickup, Player, Projectile, ProjectileStyle, Prop, RoomState, Vec2 } from '../types';
 import { enemyRadius } from '../rooms';
+import { ELEMENTS } from '../elements';
 import { markBroken } from '../scenery';
 import { getUpgradeById } from '../upgrades';
 import { correctProjectile, glideTo } from './guestMotion';
@@ -42,6 +43,10 @@ const STYLES: (ProjectileStyle | undefined)[] = [
   'spear',
   'quake',
   'orb_blue',
+  'orb_ice',
+  'orb_ice_hot',
+  'orb_storm',
+  'orb_storm_hot',
 ];
 const MODALS: Player['localModal'][] = ['none', 'merchant', 'shrine'];
 
@@ -65,8 +70,11 @@ export function packMobs(mobs: Enemy[]): Numbers {
   for (const e of mobs) {
     const waking = e.rushes && e.stateTimer > 0;
     const hurt = e.hp < e.maxHp;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion);
-    out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 8 + flags * 64, Math.round(e.x * 2), Math.round(e.y * 2));
+    // The mark takes two bits: none, or one of the three.
+    const mark = e.mark ? ELEMENTS.indexOf(e.mark) + 1 : 0;
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2);
+    // Room for sixteen kinds of monster.
+    out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 16 + flags * 128, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
     if (hurt || e.elite) out.push(Math.ceil(e.hp), e.maxHp);
     if (e.state !== 'chase') {
@@ -122,9 +130,9 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     const y = read.next() / 2;
     const old = known.get(id);
     const e = old ?? newMob(id, x, y);
-    const on = (bit: number) => Boolean((code >> (6 + bit)) & 1);
-    e.kind = KINDS[code & 7] ?? 'slime';
-    e.state = STATES[(code >> 3) & 7] ?? 'chase';
+    const on = (bit: number) => Boolean((code >> (7 + bit)) & 1);
+    e.kind = KINDS[code & 15] ?? 'slime';
+    e.state = STATES[(code >> 4) & 7] ?? 'chase';
     e.radius = enemyRadius(e.kind);
     e.facing = on(0) ? -1 : 1;
     e.asleep = on(1);
@@ -137,6 +145,7 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     e.soldier = on(8);
     e.roaming = on(9);
     e.champion = on(11);
+    e.mark = ELEMENTS[(on(12) ? 1 : 0) + (on(13) ? 2 : 0) - 1];
     const told = on(10) || e.elite;
     e.hp = told ? read.next() : 1;
     e.maxHp = told ? read.next() : 1;
@@ -155,10 +164,10 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
 /** Bosses and their decoys are few and change a lot, so they travel whole. */
 export function packBoss(e: Enemy): BossSnapshot {
   const { id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration } = e;
-  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, isDecoy } = e;
+  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy } = e;
   return {
     id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration,
-    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, isDecoy,
+    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy,
   };
 }
 
@@ -330,6 +339,7 @@ export function packMember(p: Player): PartyMember {
     gear: p.gear,
     finds: p.finds,
     gemFinds: p.gemFinds,
+    bossGemFinds: p.bossGemFinds,
     maxDashCharges: p.maxDashCharges,
     dashCooldown: p.stats.dashCooldown,
     lightRadiusMult: p.stats.lightRadiusMult,

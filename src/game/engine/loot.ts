@@ -14,6 +14,11 @@ export function dropGems(host: EngineHost, count: number): void {
   for (const pl of host.players) pl.gemFinds += count;
 }
 
+/** A boss's are counted apart, because only they can be rare. */
+export function dropBossGems(host: EngineHost, count: number): void {
+  for (const pl of host.players) pl.bossGemFinds += count;
+}
+
 /** Gives out gems still lying around, so changing rooms or winning never loses one. */
 export function sweepGems(host: EngineHost): void {
   for (const item of host.pickups) if (item.kind === 'gem') dropGems(host, item.value);

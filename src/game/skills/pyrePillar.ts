@@ -11,6 +11,7 @@ export const pyrePillar: CastSkill = {
   name: 'Pyre Pillar',
   desc: 'A flame spire and five seeking orbs. Every third cast is Cinder Tide, a wave of fire. Overdrive: stronger.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'wand',
   cooldown: 5,

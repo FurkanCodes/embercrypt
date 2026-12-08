@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
 import { pulseNear } from './parts';
+import { ELEMENT_AIDS } from './gems';
 import type { AuraSkill } from './types';
 
 const RADIUS = 50;
@@ -9,7 +10,8 @@ export const rimeAura: AuraSkill = {
   name: 'Rime Aura',
   desc: 'Slows and chills enemies near you, and near friends who stay close. While it is on, Burnout comes 15 Heat sooner.',
   kind: 'aura',
-  gems: ['widen', 'overburn'],
+  element: 'ice',
+  gems: ['widen', 'overburn', 'ember', ...ELEMENT_AIDS],
   radius: RADIUS,
   color: '#8fd4ff',
   icon: (pen) => {

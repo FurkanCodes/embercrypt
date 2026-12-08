@@ -1,4 +1,5 @@
 import rawVfx from '../data/vfx.json';
+import { Element, ELEMENT_SUFFIX, ELEMENTS, elementColors } from '../elements';
 import { BLUE_FIRE } from '../palette';
 import { OrbFlight } from '../orbFlight';
 import { TideFlight, tideStages } from '../tideFlight';
@@ -162,7 +163,7 @@ export function getVfxLibrary(): VfxLibrary {
 
 export function setVfxLibrary(lib: VfxLibrary): void {
   currentVfxLib = lib;
-  empoweredRecipes.clear();
+  variants.clear();
   for (const fn of vfxListeners) fn();
 }
 
@@ -171,7 +172,7 @@ export function subscribeVfx(fn: () => void): () => void {
   return () => vfxListeners.delete(fn);
 }
 
-const empoweredRecipes = new Map<string, VfxRecipe>();
+const variants = new Map<string, VfxRecipe>();
 
 /** The same effect in other colours. Smoke stays as it is. */
 export function recolorRecipe(recipe: VfxRecipe, colors: EmberColors): VfxRecipe {
@@ -189,11 +190,38 @@ export function recolorRecipe(recipe: VfxRecipe, colors: EmberColors): VfxRecipe
   };
 }
 
+/** Effects in these shapes are long and thin, so crystals or arcs around a middle would look lost. */
+const TRAVELLING = new Set(['fireball', 'stream', 'serpent', 'chain', 'rock', 'phoenix']);
+
+/** Recolours an effect, and gives ice its crystals and lightning its jagged arcs. */
+function inElement(recipe: VfxRecipe, element: Element, empowered: boolean): VfxRecipe {
+  const colors = elementColors(element, empowered);
+  const out = recolorRecipe(recipe, colors);
+  const embers = recipe.layers.filter((l): l is VfxEmberLayer => l.kind === 'ember');
+  if (element === 'fire' || embers.length === 0 || embers.some((l) => TRAVELLING.has(l.shape))) return out;
+  const radius = Math.max(...embers.map((l) => l.radius));
+  const held = recipe.loop || embers.every((l) => l.hold !== undefined);
+  const duration = held ? 0.9 : Math.min(0.7, recipe.duration);
+  const accent: VfxEmberLayer =
+    element === 'ice'
+      ? { kind: 'ember', shape: 'spikes', duration, radius: radius * 0.8, height: 6 + radius * 0.18, count: 3 + Math.round(radius / 12), size: 1.4 + radius / 60, ...colors }
+      : { kind: 'ember', shape: 'arcs', duration, radius: radius * (empowered ? 1.1 : 0.9), height: 10, count: empowered ? 7 : 5, size: 1 + radius / 90, ...colors };
+  // What stands for a while keeps its crystals and bolts coming.
+  if (held) accent.repeat = true;
+  // An aura is on all the time, so it gets only a little.
+  if (embers.some((l) => l.shape === 'aura')) Object.assign(accent, { duration: 1.6, height: element === 'ice' ? 5 : 6, count: 3, size: 1.1 });
+  return { ...out, layers: [...out.layers, accent] };
+}
+
+/** An effect by name, which may end in an element's mark and then Overdrive's. */
 export function getVfxRecipe(id: string): VfxRecipe | undefined {
-  if (!id.endsWith(BLUE_FIRE)) return currentVfxLib.recipes[id];
-  const plain = currentVfxLib.recipes[id.slice(0, -BLUE_FIRE.length)];
-  if (plain && !empoweredRecipes.has(id)) empoweredRecipes.set(id, recolorRecipe(plain, EMPOWERED_COLORS));
-  return empoweredRecipes.get(id);
+  const empowered = id.endsWith(BLUE_FIRE);
+  const rest = empowered ? id.slice(0, -BLUE_FIRE.length) : id;
+  const element = ELEMENTS.find((e) => rest.endsWith(ELEMENT_SUFFIX[e]));
+  if (!empowered && !element) return currentVfxLib.recipes[id];
+  const plain = currentVfxLib.recipes[element ? rest.slice(0, -1) : rest];
+  if (plain && !variants.has(id)) variants.set(id, element ? inElement(plain, element, empowered) : recolorRecipe(plain, EMPOWERED_COLORS));
+  return variants.get(id);
 }
 
 /** The flight the mage's orbs use in play. */

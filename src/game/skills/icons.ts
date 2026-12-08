@@ -1,3 +1,4 @@
+import { drawElement, Element } from '../elements';
 import { drawGem, GemDef } from './gems';
 import type { IconPen, SkillDef } from './types';
 
@@ -31,4 +32,8 @@ export function gemIcon(gem: GemDef): HTMLCanvasElement {
 /** Anything else drawn with a pen on 18x18, such as a relic about a skill. */
 export function penIcon(key: string, draw: (pen: IconPen) => void): HTMLCanvasElement {
   return drawOnce(key, 18, 18, draw);
+}
+
+export function elementIcon(element: Element): HTMLCanvasElement {
+  return drawOnce(`element:${element}`, 18, 18, (pen) => drawElement(pen, element));
 }

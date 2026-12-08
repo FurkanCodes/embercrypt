@@ -1,4 +1,5 @@
-import { BLUE_FIRE, PALETTE } from '../palette';
+import { tinted } from '../elements';
+import { PALETTE } from '../palette';
 import { AIMED_GEMS } from './gems';
 import { aimPoint, later, slam } from './parts';
 import type { CastSkill } from './types';
@@ -10,6 +11,7 @@ export const sunfall: CastSkill = {
   name: 'Sunfall',
   desc: 'Calls down a small sun. It takes a moment to fall and flattens whatever is under it. Overdrive: a bigger sun.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'lance',
   cooldown: 10,
@@ -28,7 +30,7 @@ export const sunfall: CastSkill = {
   cast: (c) => {
     const { host, p } = c;
     const at = aimPoint(host, p, 170, 24);
-    host.emitVfx(c.empowered ? `sunfall_mark${BLUE_FIRE}` : 'sunfall_mark', at.x, at.y, 0, (c.empowered ? 1.4 : 1) * c.boost.size);
+    host.emitVfx(tinted('sunfall_mark', c.boost.tint, c.empowered), at.x, at.y, 0, (c.empowered ? 1.4 : 1) * c.boost.size);
     host.emitSfx('tideGather', at);
     later(c, FALL_SEC, () => {
       host.emitSfx('tideSlam', at);

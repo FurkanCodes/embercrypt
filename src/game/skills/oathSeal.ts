@@ -8,7 +8,7 @@ export const oathSeal: CastSkill = {
   name: 'Oath Seal',
   desc: 'Strikes and slows enemies in a circle around you. Overdrive: wider, and slows for longer.',
   kind: 'attack',
-  gems: BLAST_GEMS,
+  gems: [...BLAST_GEMS, 'ember'],
   hero: 'lance',
   cooldown: 8,
   heat: 14,

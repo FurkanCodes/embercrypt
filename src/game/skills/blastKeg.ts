@@ -8,6 +8,7 @@ export const blastKeg: CastSkill = {
   name: 'Blast Keg',
   desc: 'A rolling keg that blows up and sets off barrels. Overdrive: two more blasts.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'scattergun',
   cooldown: 5.5,

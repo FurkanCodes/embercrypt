@@ -1,4 +1,5 @@
 import { fuse } from './passiveEffects';
+import { tinted } from '../elements';
 import { getOrbLayer } from '../hd2d/vfxRecipes';
 import { flyOrb } from '../orbFlight';
 import { allocId } from '../rooms';
@@ -85,7 +86,7 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
 
     orb.hit = true;
     host.emitSfx('orbImpact', { x: orb.toX, y: orb.toY });
-    host.emitVfx('ember_orb_impact', orb.toX, orb.toY, 0, orb.empowered ? 1.2 : 1);
+    host.emitVfx(tinted('ember_orb_impact', orb.boost.tint), orb.toX, orb.toY, 0, orb.empowered ? 1.2 : 1);
     host.addShake(0.07, 1.2, { x: orb.toX, y: orb.toY });
     damageSceneryNear(host, orb.toX, orb.toY, HIT_RADIUS, 1);
     const victim = findNearestEnemy(host, orb.toX, orb.toY, HIT_RADIUS, NOBODY);
@@ -94,7 +95,7 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
       const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * orb.boost.power * owner.stats.cursedDamageMult;
       if (orb.boost.gems.includes('frost')) victim.slowTimer = Math.max(victim.slowTimer, 2);
       fuse(host, owner, victim);
-      damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner);
+      damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner, false, orb.boost);
     }
   }
   // A landed orb stays until its ribbon has followed it in.

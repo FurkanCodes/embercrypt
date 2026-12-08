@@ -116,7 +116,11 @@ Done before part 3: the nine backup skills (Emberstep, Powder Trail, Chain Hook,
 ### Next: elements and skill forms (agreed 2026-12-08)
 Each part is its own branch; the owner plays each before the next starts.
 1. New Ember Altar and gem drops (built).
-2. Elements, resistances by place, three reactions, six new gems.
+2. Elements, resistances by place, three reactions, six new gems (built).
+   - Fire, ice and lightning; left click has none. Weak +30%, resisted -30%, no immunity; the horde's small ones ignore elements. Crypt: weak fire, resists lightning. Catacombs: weak lightning, resists ice. Sanctum: weak ice, resists fire.
+   - Skill hits mark for 3 s (burning, chilled, shocked). Another element uses the mark: Steam Burst (fire + ice), Shatter (ice + lightning), Overload (fire + lightning). Friends' marks count.
+   - Frost and Storm now change the element. One element gem per skill. New gems: Ember, Pierce, Catalyst, Linger, and from bosses only, Prism and Reflex.
+   - To judge by playing: the numbers in `ELEMENT_RULES` and `REACTIONS`, and the three reaction effects in the VFX Forge.
 3. Skill forms (three per skill, opened by using it), starting with Pyre Pillar.
 4. The other Mage forms.
 

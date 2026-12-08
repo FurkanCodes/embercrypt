@@ -35,6 +35,7 @@ import { OrbPoint, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
 import { coveredByAuras } from './engine/casting';
 import { BLUE_FIRE, PALETTE } from './palette';
+import { Element, ELEMENTS, elementColors, tinted } from './elements';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
 import { SCENERY } from './scenery';
@@ -124,6 +125,21 @@ function isMenuBgMode(mode: GameEngine['mode']): boolean {
 /** How special weapons' shots look: a streak shape, and its size next to the shot's radius. */
 /** Plates in the shell for each hit Ash Skin can still take. */
 const ASH_PLATES = 3;
+
+/** Orbs of one strength and element are painted together. */
+const ORB_LOOKS: [empowered: boolean, tint: Element | undefined][] = [false, true].flatMap((empowered) =>
+  [undefined, ...ELEMENTS].map((tint): [boolean, Element | undefined] => [empowered, tint])
+);
+
+/** The shots that are painted as fireballs, and the effect each is. */
+const FIREBALLS: Partial<Record<ProjectileStyle, string>> = {
+  orb: 'fireball_flight',
+  orb_blue: tinted('fireball_flight', undefined, true),
+  orb_ice: tinted('fireball_flight', 'ice'),
+  orb_ice_hot: tinted('fireball_flight', 'ice', true),
+  orb_storm: tinted('fireball_flight', 'lightning'),
+  orb_storm_hot: tinted('fireball_flight', 'lightning', true),
+};
 
 const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
   storm: { style: 2, len: 7, width: 1.8, color: '#7fd8ff' },
@@ -693,13 +709,15 @@ export class ThreeHD2DRenderer {
   private drawEmberOrbs(engine: GameEngine, lights: VfxDynamicLight[]): void {
     const flight = getOrbLayer();
     if (!flight || engine.emberOrbs.length === 0) return;
-    for (const empowered of [false, true]) {
-      const orbs = engine.emberOrbs.filter((o) => o.empowered === empowered);
-      drawOrbs(this.vfxPool, flight, empowered ? EMPOWERED_COLORS : flight, orbs);
+    for (const [empowered, tint] of ORB_LOOKS) {
+      const orbs = engine.emberOrbs.filter((o) => o.empowered === empowered && o.boost.tint === tint);
+      if (orbs.length === 0) continue;
+      const colors = tint ? elementColors(tint, empowered) : empowered ? EMPOWERED_COLORS : flight;
+      drawOrbs(this.vfxPool, flight, colors, orbs);
 
       const flying = orbs.filter((o) => o.age >= 0 && o.age < flight.duration);
       if (flying.length === 0) continue;
-      const color = empowered ? EMPOWERED_COLORS.colorOuter : flight.colorOuter;
+      const color = colors.colorOuter;
       const at: OrbPoint = { x: 0, y: 0, z: 0 };
       // One light for the lot: every extra one would put out a torch.
       const light: VfxDynamicLight = { x: 0, y: 20, z: 0, color, intensity: 70, distance: 130 };
@@ -728,7 +746,7 @@ export class ThreeHD2DRenderer {
     const flight = getTideLayer();
     if (!flight) return;
     for (const tide of engine.cinderTides) {
-      const colors = tide.empowered ? EMPOWERED_COLORS : flight;
+      const colors = tide.boost.tint ? elementColors(tide.boost.tint, tide.empowered) : tide.empowered ? EMPOWERED_COLORS : flight;
       drawTide(this.vfxPool, flight, colors, tide);
       if (tide.age >= tideStages(flight, tide.dist).blast) continue;
       const front = waveFront(flight, tide.dist, tide.age, 0);
@@ -1110,13 +1128,13 @@ export class ThreeHD2DRenderer {
     }
 
     for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
-      for (const { hero, boost } of covered) drawStanding(this.vfxPool, skill.id, hero.x, hero.y, engine.time, { scale: boost.size, lights: vfxLights });
+      for (const { hero, boost } of covered) drawStanding(this.vfxPool, tinted(skill.id, boost.tint), hero.x, hero.y, engine.time, { scale: boost.size, lights: vfxLights });
     }
 
     // Rolling Kegs (spinning barrel billboard)
     for (const keg of engine.rollingKegs) {
       this.drawProp('barrel', keg.x, keg.y, this.sprites.barrel, engine.time * 10);
-      drawFlight(this.vfxPool, keg.empowered ? `keg_flame${BLUE_FIRE}` : 'keg_flame', keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 0.4, 40, engine.time);
+      drawFlight(this.vfxPool, tinted('keg_flame', keg.boost.tint, keg.empowered), keg.x - Math.sign(keg.vx) * 7, keg.y, Math.atan2(keg.vy, keg.vx), 0.4, 40, engine.time);
     }
 
     // Enemies & Bosses (6-part articulated pixel rigs + death collapses)
@@ -1240,6 +1258,8 @@ export class ThreeHD2DRenderer {
         const small = e.minor || e.soldier;
         this.vfxPool.spawnSigil(e.x, e.y, e.radius + (small ? 1 : 7), PALETTE.CYAN, small ? 0.4 : 0.72, engine.time);
       }
+      // The ring shows the bigger ones' element; the HUD puts its sign by every health bar.
+      if (e.mark && !e.soldier) this.vfxPool.spawnSigil(e.x, e.y, e.radius + 5, elementColors(e.mark).colorOuter, 0.55, engine.time * 2);
       if (e.state === 'windup') {
         if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {
           this.lineBatch.addSegment(e.x, 1.5, e.y, e.telegraphX, 1.5, e.telegraphY, '#ff2640', 0.9);
@@ -1315,16 +1335,16 @@ export class ThreeHD2DRenderer {
     }
 
     for (const pil of engine.pyrePillars) {
-      const blue = pil.empowered ? BLUE_FIRE : '';
-      const color = pil.empowered ? EMPOWERED_COLORS.colorOuter : PALETTE.EMBER;
+      const { tint } = pil.boost;
+      const color = tint ? elementColors(tint, pil.empowered).colorOuter : pil.empowered ? EMPOWERED_COLORS.colorOuter : PALETTE.EMBER;
       if (!pil.erupted) {
         const full = 1 - pil.fuse / pil.maxFuse;
         this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + full * 0.55), color, 0.45 + full * 0.3, engine.time * 2.2);
-        drawStanding(this.vfxPool, `pyre_pillar_rise${blue}`, pil.x, pil.y, engine.time, { change: { radius: pil.radius, hold: full } });
+        drawStanding(this.vfxPool, tinted('pyre_pillar_rise', tint, pil.empowered), pil.x, pil.y, engine.time, { change: { radius: pil.radius, hold: full } });
       } else {
         const left = Math.min(1, pil.life / 0.8);
         this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius + 20, color, left * 0.3, engine.time);
-        drawStanding(this.vfxPool, `pyre_pillar${blue}`, pil.x, pil.y, engine.time + (pil.id % 10), { left });
+        drawStanding(this.vfxPool, tinted('pyre_pillar', tint, pil.empowered), pil.x, pil.y, engine.time + (pil.id % 10), { left });
       }
     }
 
@@ -1378,11 +1398,11 @@ export class ThreeHD2DRenderer {
     // Instanced Per-Character Projectile Streaks (1 draw call)
     for (const proj of engine.projectiles) {
       const ang = Math.atan2(proj.vy, proj.vx);
-      if (proj.style === 'orb' || proj.style === 'orb_blue') {
+      const ball = proj.style && FIREBALLS[proj.style];
+      if (ball !== undefined) {
         // Guests aren't told who threw it, so the nearest hero stands in.
         const flown = Math.min(...engine.players.map((p) => Math.hypot(p.x - proj.x, p.y - proj.y)));
-        const look = proj.style === 'orb_blue' ? `fireball_flight${BLUE_FIRE}` : 'fireball_flight';
-        drawFlight(this.vfxPool, look, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights);
+        drawFlight(this.vfxPool, ball, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights);
         continue;
       }
       let streakLen = proj.radius * 4.5;

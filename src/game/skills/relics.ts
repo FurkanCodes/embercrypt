@@ -15,7 +15,9 @@ const MAX_POWER = 3;
 
 const gemRelic = (gemId: string, skill: SkillDef): UpgradeDef | undefined => {
   const gem = getGem(gemId);
-  if (!gem || !gemFits(gem, skill)) return undefined;
+  // Rare gems only come from bosses. Ember also lets a fire skill have its fire back.
+  const restores = gem?.id === 'ember' && skill.element === 'fire' && skill.gems.includes('pierce');
+  if (!gem || gem.rare || !(gemFits(gem, skill) || restores)) return undefined;
   const id = `gem:${gem.id}:${skill.id}`;
   // Overburn's own words are about Heat, which a relic doesn't cost.
   const desc = gem.id === 'overburn' ? '70% stronger.' : gem.desc;
@@ -41,8 +43,9 @@ export function rollSkillRelic(p: Player): UpgradeDef | undefined {
   const bySkill = p.gear.skills
     .map((id, slot) => {
       const skill = getSkill(id)!;
-      const { gems } = boostFor(p, slot);
-      const offers = GEMS.filter((gem) => !gems.includes(gem.id)).map((gem) => gemRelic(gem.id, skill));
+      const { gems, element } = boostFor(p, slot);
+      // An element relic has to change something.
+      const offers = GEMS.filter((gem) => !gems.includes(gem.id) && !(gem.element && gem.element === element)).map((gem) => gemRelic(gem.id, skill));
       const power = powerRelic(skill);
       if (power && (p.relics[power.id] ?? 0) < MAX_POWER) offers.push(power);
       return offers.filter((offer) => offer !== undefined);

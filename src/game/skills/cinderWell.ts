@@ -1,3 +1,4 @@
+import { tinted } from '../elements';
 import { PALETTE } from '../palette';
 import { aimPoint, slam } from './parts';
 import { AIMED_GEMS } from './gems';
@@ -10,6 +11,7 @@ export const cinderWell: CastSkill = {
   name: 'Cinder Well',
   desc: 'Pulls enemies together where you aim. Overdrive: pulls from further away.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'wand',
   cooldown: 7,
@@ -24,7 +26,7 @@ export const cinderWell: CastSkill = {
     const { host, p } = c;
     const at = aimPoint(host, p, REACH);
     const dist = Math.hypot(at.x - p.x, at.y - p.y);
-    if (dist >= 12) host.emitVfx('cinder_well_stream', p.x, p.y, Math.atan2(at.y - p.y, at.x - p.x), dist / REACH);
+    if (dist >= 12) host.emitVfx(tinted('cinder_well_stream', c.boost.tint), p.x, p.y, Math.atan2(at.y - p.y, at.x - p.x), dist / REACH);
     host.emitSfx('skillPyre', at);
     slam(c, at, { vfx: 'cinder_well', radius: 42, damage: 17, push: -155 });
   },

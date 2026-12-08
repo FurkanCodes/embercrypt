@@ -38,7 +38,7 @@ import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
 import { destroyProps, kindleNearbyTorches } from './hazards';
 import { clamp } from './helpers';
 import { syncLocalModalToScreenMode } from './progression';
-import { updateCasting } from './casting';
+import { castReflexes, updateCasting } from './casting';
 
 function tickLife<T extends { life: number }>(list: T[], dt: number): void {
   for (let i = list.length - 1; i >= 0; i--) {
@@ -369,6 +369,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (p.stats.dashNova) {
       triggerDashNova(host, p);
     }
+    castReflexes(host, p);
   }
 
   const raging = p.burnoutTimer > 0 && hasCapstone(p, 'furnace');

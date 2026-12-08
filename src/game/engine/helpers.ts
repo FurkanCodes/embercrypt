@@ -83,6 +83,8 @@ export function createInitialPlayer(
     gear,
     finds: 0,
     gemFinds: 0,
+    bossGemFinds: 0,
+    prismTurns: [0, 0, 0, 0],
     wardAt: 0,
     heat: 0,
     burnoutTimer: 0,

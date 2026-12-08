@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
 import { pulseNear } from './parts';
+import { ELEMENT_AIDS } from './gems';
 import type { AuraSkill } from './types';
 
 const RADIUS = 46;
@@ -9,7 +10,8 @@ export const cinderAura: AuraSkill = {
   name: 'Cinder Aura',
   desc: 'Burns enemies near you, and near friends who stay close. While it is on, Burnout comes 15 Heat sooner.',
   kind: 'aura',
-  gems: ['widen', 'frost', 'overburn'],
+  element: 'fire',
+  gems: ['widen', 'frost', 'overburn', ...ELEMENT_AIDS],
   radius: RADIUS,
   color: PALETTE.EMBER,
   icon: (pen) => {

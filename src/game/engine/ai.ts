@@ -1,3 +1,4 @@
+import { updateMark } from './reactions';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, Player, ProjectileStyle, Prop } from '../types';
@@ -91,7 +92,7 @@ function holdPost(host: EngineHost, e: Enemy, dt: number): void {
   e.vx *= Math.pow(0.002, dt);
   e.vy *= Math.pow(0.002, dt);
   const dist = Math.hypot(x - e.x, y - e.y);
-  const walk = dist < 1 || Math.hypot(e.vx, e.vy) > 12 ? 0 : (Math.min(22, dist * 4) * (e.slowTimer > 0 ? 0.5 : 1)) / dist;
+  const walk = dist < 1 || Math.hypot(e.vx, e.vy) > 12 ? 0 : (Math.min(22, dist * 4) * (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1)) / dist;
   moveCircleWithCollisions(host.room, e, (e.vx + (x - e.x) * walk) * dt, (e.vy + (y - e.y) * walk) * dt, false, false);
 }
 
@@ -105,6 +106,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
     if (e.hazardCooldown > 0) e.hazardCooldown = Math.max(0, e.hazardCooldown - dt);
+    if (updateMark(host, e, dt)) continue;
 
     if (e.dummy) {
       holdPost(host, e, dt);
@@ -126,7 +128,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     }
 
     const target = findNearestLivingPlayer(host, e.x, e.y);
-    const slowMult = e.slowTimer > 0 ? 0.5 : 1;
+    const slowMult = e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1;
     const dx = target.x - e.x;
     const dy = target.y - e.y;
     const dist = Math.max(0.001, Math.hypot(dx, dy));

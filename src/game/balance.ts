@@ -67,6 +67,37 @@ export const DROPS = {
   items: { huntBoss: 1, boss: 2, champion: 1 },
   /** Gems each player gets, about 1.5 in a won hunt. Bosses and dawn always give one. */
   gems: { boss: 1, dawn: 1, championChance: 0.1 / PACE, eliteChance: 0.008 / PACE, tombChance: 0.1 / PACE },
+  /** The share of a boss's gems that are rare ones. Nothing else drops those. */
+  rareGemShare: 0.08,
   /** The prize at the end of an area's side path. */
   tomb: { coins: 3, gold: 4, shards: 2, hearts: 2, itemChance: 0.35 },
+};
+
+/** Elements: what weakness and resistance do, and the marks skill hits leave. */
+export const ELEMENT_RULES = {
+  weak: 1.3,
+  resisted: 0.7,
+  /** Seconds a mark lasts. A Linger gem stretches it. */
+  markSec: 3,
+  linger: 2,
+  /** A burning mark's damage, and how often it comes. */
+  burn: { damage: 2, every: 0.5 },
+  /** A shocked monster takes this many times the damage. */
+  shocked: 1.1,
+};
+
+/** What happens when a second element uses up a mark. Radius and reach are in world units. */
+export const REACTIONS = {
+  /** Fire and ice. */
+  steam: { radius: 52, damage: 20, push: 240 },
+  /** Ice and lightning: a heavy hit on one, and shards for those nearby. */
+  shatter: { damage: 45, reach: 55, shards: 5, shardDamage: 12 },
+  /** Fire and lightning: a blast that jumps to others. */
+  overload: { radius: 28, damage: 24, jumps: 2, reach: 95 },
+  /** A Catalyst gem makes the reactions it sets off this much bigger. */
+  catalyst: { size: 1.4, damage: 1.5 },
+  /** Seconds before the same monster can react again. */
+  wait: 1,
+  /** Most waiting to go off at once, so a horde can't chain without end. */
+  max: 6,
 };

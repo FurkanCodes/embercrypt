@@ -1,7 +1,9 @@
+import { tinted } from '../elements';
 import { findHitObstacle } from '../engine/collision';
 import { damageEnemy } from '../engine/combat';
 import { landGems, SLIDE } from '../engine/gemEffects';
 import { PALETTE } from '../palette';
+import { ELEMENT_AIDS } from './gems';
 import type { Enemy } from '../types';
 import { ahead } from './parts';
 import type { CastSkill } from './types';
@@ -17,7 +19,7 @@ export const chainHook: CastSkill = {
   name: 'Chain Hook',
   desc: 'Throws a chain that drags every enemy in its path to your feet and slows them. Overdrive: longer and wider.',
   kind: 'attack',
-  gems: ['split', 'echo', 'widen', 'scorch', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn'],
+  gems: ['split', 'echo', 'widen', 'scorch', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn', 'ember', ...ELEMENT_AIDS, 'prism', 'reflex'],
   hero: 'scattergun',
   cooldown: 5.5,
   heat: 10,
@@ -48,13 +50,13 @@ export const chainHook: CastSkill = {
       if (Math.abs(dy * cos - dx * sin) > WIDTH * size + e.radius) continue;
       hit.push(e);
       e.slowTimer = Math.max(e.slowTimer, 1.2);
-      damageEnemy(host, e, DAMAGE * (empowered ? 1.3 : 1) * boost.power * p.stats.cursedDamageMult, 0, 0, false, p);
+      damageEnemy(host, e, DAMAGE * (empowered ? 1.3 : 1) * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, false, boost);
       if (e.kind === 'boss') continue;
       const pull = SLIDE * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = (hold.x - e.x) * pull;
       e.vy = (hold.y - e.y) * pull;
     }
-    host.emitVfx('chain_hook', p.x, p.y, p.aimAngle, Math.max(0.3, reach / LENGTH));
+    host.emitVfx(tinted('chain_hook', boost.tint), p.x, p.y, p.aimAngle, Math.max(0.3, reach / LENGTH));
     host.emitSfx('skillParry', p);
     landGems(host, p, boost, hold, 34 * boost.size, hit);
   },

@@ -1,6 +1,7 @@
-import { auraHeat, gemFits, getSkill, heatFactor, heatNeeded, skillsFor, SLOT_KEYS } from '../../game/skills';
+import { ELEMENT_NAMES, matchupFor } from '../../game/elements';
+import { auraHeat, boostFor, gemFits, getSkill, heatFactor, heatNeeded, skillsFor, SLOT_KEYS } from '../../game/skills';
 import { GemDef, getGem, GEMS, SOCKETS } from '../../game/skills/gems';
-import { gemIcon, skillIcon } from '../../game/skills/icons';
+import { elementIcon, gemIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
 import { PASSIVES } from '../../game/passives';
 import { gearFor, gemCounts, masteryFor } from '../../game/stash';
@@ -170,7 +171,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       const heat = gem.heat >= 2 ? 'Costs twice the Heat' : `+${Math.round((gem.heat - 1) * 100)}% Heat`;
       return {
         title: `${gem.name} gem`,
-        meta: `${heat} · ${Math.max(0, owned - used)} of ${owned} free`,
+        meta: `${gem.rare ? 'Rare · ' : ''}${heat} · ${Math.max(0, owned - used)} of ${owned} free`,
         text: gem.desc,
         fits: gear.skills.map((id) => getSkill(id)!).filter((skill) => gemFits(gem, skill)),
         note,
@@ -271,6 +272,15 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     const chosen = el('div', 'altar-chosen');
     const words = el('div', 'altar-chosen-words');
     words.append(el('div', 'altar-chosen-name', current.name), el('div', 'altar-chosen-cost', costOf(current, slot)));
+    // What its hits are with these gems, and how the practice skeletons take that.
+    const { element, prism } = boostFor({ ...engine.player, gear, relics: {}, relicOrder: [] }, slot);
+    if (element && current.kind !== 'buff') {
+      const { weak, resists } = matchupFor(engine.room.biome);
+      const takes = prism ? '' : element === weak ? ' · the skeletons are weak to it' : element === resists ? ' · the skeletons resist it' : '';
+      const line = el('div', 'altar-chosen-element');
+      line.append(createPixelIcon(elementIcon(element), 'altar-element-icon'), el('span', '', prism ? 'Fire, ice, lightning in turn' : `${ELEMENT_NAMES[element]}${takes}`));
+      words.appendChild(line);
+    }
     const head = el('div', 'altar-chosen-head');
     head.append(createPixelIcon(skillIcon(current), 'altar-chosen-icon'), words);
     const sockets = el('div', 'altar-sockets');
@@ -298,7 +308,8 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     const tryIt = button(`altar-try-${slot}`, 'altar-try', `Try ${current.name}`, null, () => {
       engine.input.casts |= 1 << slot;
     });
-    tryIt.textContent = aura ? 'On/off' : 'Try';
+    // With a Reflex gem only a dash casts it.
+    tryIt.textContent = aura ? 'On/off' : gear.gems[slot].includes('reflex') ? 'Dash!' : 'Try';
     sockets.appendChild(tryIt);
     chosen.append(head, el('p', 'altar-chosen-desc', current.desc), sockets);
     dropzone(chosen, ['gem'], (gemId) => putGem(slot, freeSocket(slot), gemId, `altar-socket-${slot}-${freeSocket(slot)}`));
@@ -315,6 +326,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     // Only what has been found.
     const owned = GEMS.filter((gem) => counts[gem.id].owned > 0);
     const gemTray = tray('Your gems', owned.length ? '' : 'None yet. Elites, seal bearers, tombs and bosses drop them.');
+    gemTray.classList.add('is-gems');
     for (const gem of owned) {
       const { owned: have, used } = counts[gem.id];
       const fits = gemFits(gem, current);

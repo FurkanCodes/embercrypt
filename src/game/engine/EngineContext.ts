@@ -110,7 +110,7 @@ export interface EngineHost {
   setMode(next: ScreenMode): void;
   showBanner(text: string, duration?: number): void;
   spawnBurst(x: number, y: number, count: number, color: string, speed: number): void;
-  spawnFloatingText(x: number, y: number, text: string, color: string): void;
+  spawnFloatingText(x: number, y: number, text: string, color: string, fit?: FloatingText['fit']): void;
   addShake(duration: number, intensity: number, at?: Vec2): void;
   addCameraKick(dx: number, dy: number): void;
   emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;

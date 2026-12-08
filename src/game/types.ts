@@ -1,3 +1,4 @@
+import type { Element } from './elements';
 import type { Gear, ShotTraits } from './gear';
 import type { Boost } from './skills/gems';
 import type { RoomMission } from './missions';
@@ -164,6 +165,10 @@ export interface Player {
   finds: number;
   /** Gems dropped for this hero this run, counted like `finds`. */
   gemFinds: number;
+  /** Gems from bosses, which are the only ones that can be rare. */
+  bossGemFinds: number;
+  /** How many casts each slot's Prism gem has made. Host only. */
+  prismTurns: number[];
   /** Run time at which Warden's Plate can block again. */
   wardAt: number;
   heat: number;
@@ -274,6 +279,12 @@ export interface Enemy {
   bossPhase: number;
   bossPatternIndex: number;
   slowTimer: number;
+  /** The element a skill's hit left, which another element uses up. */
+  mark?: Element;
+  /** Seconds of it left, whose it is, and when this monster can react again. Host only. */
+  markLeft?: number;
+  markBy?: string;
+  reactAt?: number;
   /** Set off if it dies before this time, by the Inferno or Powder passive. Host only. */
   fused?: number;
   blinkCooldown: number;
@@ -305,6 +316,10 @@ export type ProjectileStyle =
   | 'lance'
   | 'orb'
   | 'orb_blue'
+  | 'orb_ice'
+  | 'orb_ice_hot'
+  | 'orb_storm'
+  | 'orb_storm_hot'
   | 'storm'
   | 'moth'
   | 'slug'
@@ -397,6 +412,8 @@ export interface FloatingText {
   color: string;
   life: number;
   maxLife: number;
+  /** A hit its target was weak to shows bigger, and a resisted one dull. */
+  fit?: 'weak' | 'resisted';
 }
 
 export interface LightningArc {

@@ -22,6 +22,7 @@ import { clonePixelIcon } from '../pixelChrome';
 import {
   appendSectionHeader,
   buildMissionPicker,
+  buildPlaceElements,
   createHeroPortrait,
   createPixelIcon,
   createScreenButton,
@@ -343,6 +344,7 @@ export function renderMissionGateScreen(ctx: ScreenContext, onClose: () => void)
     mission.className = 'section-sub';
     mission.textContent = `Selected Mission: ${missionName(engine.selectedMission)}`;
     panel.appendChild(mission);
+    if (engine.selectedMission.kind !== 'descent') panel.appendChild(buildPlaceElements(engine.selectedMission.place));
   }
 
   const actions = document.createElement('div');

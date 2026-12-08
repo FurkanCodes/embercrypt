@@ -1,5 +1,6 @@
 import { PALETTE } from '../palette';
 import { ahead } from './parts';
+import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
 
 export const aegisParry: CastSkill = {
@@ -7,7 +8,7 @@ export const aegisParry: CastSkill = {
   name: 'Aegis Parry',
   desc: 'A moment of shield that throws enemy shots back as crits. Overdrive: each comes back as three.',
   kind: 'attack',
-  gems: ['widen', 'frost', 'storm', 'reserve', 'overburn'],
+  gems: ['widen', 'frost', 'storm', 'reserve', 'overburn', 'ember', ...ELEMENT_AIDS, 'prism', 'reflex'],
   hero: 'lance',
   cooldown: 4.5,
   heat: 6,

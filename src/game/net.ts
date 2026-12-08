@@ -46,6 +46,7 @@ export interface PartyMember
     | 'gear'
     | 'finds'
     | 'gemFinds'
+    | 'bossGemFinds'
     | 'maxDashCharges'
     | 'rerolls'
     | 'selfRevives'
@@ -84,6 +85,7 @@ export type BossSnapshot = Pick<
   | 'facing'
   | 'bossPatternIndex'
   | 'slowTimer'
+  | 'mark'
   | 'isDecoy'
 >;
 
@@ -201,7 +203,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v13-';
+const PEER_PREFIX = 'embercrypt-v14-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;

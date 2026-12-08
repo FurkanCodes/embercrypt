@@ -1,3 +1,4 @@
+import type { Element } from '../elements';
 import type { EngineHost } from '../engine/EngineContext';
 import type { Player, WeaponId } from '../types';
 import type { Boost, GemId } from './gems';
@@ -31,6 +32,8 @@ interface SkillBase {
   id: string;
   name: string;
   desc: string;
+  /** What its hits are. Without one they are never resisted and leave no mark. */
+  element?: Element;
   /** Attacks belong to one hero; the rest are for everyone. */
   hero?: WeaponId;
   /** The gems that fit it. */

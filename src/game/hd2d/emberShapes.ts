@@ -548,7 +548,32 @@ const star: Collect = (s, u, _age, dab) => {
   if (u < 0.25) dab(0, 0, s.height, s.size * 2.6 * (1 - u * 3), 1, true);
 };
 
-const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star };
+/** Jagged bolts that leap out from the middle along the ground, redrawn every few frames. */
+const arcs: Collect = (s, u, age, dab) => {
+  const beat = Math.floor(age * 14);
+  const fade = 1 - clamp01((u - 0.55) / 0.45);
+  for (let i = 0; i < s.count; i++) {
+    // Each bolt skips some beats, so they crackle instead of standing.
+    if (hash(i * 11 + beat * 3) < 0.25) continue;
+    const turn = (i / s.count) * TAU + hash(i + beat * 7) * 1.4;
+    const long = s.radius * (0.55 + 0.45 * hash(i * 5 + beat));
+    const joints = 5;
+    let from = [0, 0, s.height * 0.5];
+    for (let j = 1; j <= joints; j++) {
+      const t = j / joints;
+      const side = (hash(i * 31 + j * 7 + beat * 13) - 0.5) * long * 0.35 * (1 - t * 0.5);
+      const to = [Math.cos(turn) * long * t - Math.sin(turn) * side, Math.sin(turn) * long * t + Math.cos(turn) * side, Math.max(1, s.height * (0.5 - t * 0.5) + hash(i + j + beat) * s.height * 0.4)];
+      const steps = Math.max(2, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / (s.size * 0.7)));
+      for (let k = 0; k < steps; k++) {
+        const f = k / steps;
+        dab(from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f, from[2] + (to[2] - from[2]) * f, s.size * (1 - t * 0.55) * fade, 1 - t * 0.35, true);
+      }
+      from = to;
+    }
+  }
+};
+
+const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 

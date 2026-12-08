@@ -1,3 +1,4 @@
+import type { Element } from '../elements';
 import { hasCapstone, skillBonus } from '../passives';
 import type { Player, WeaponId } from '../types';
 import { aegisParry } from './aegisParry';
@@ -15,7 +16,7 @@ import { flareNova } from './flareNova';
 import { oathSeal } from './oathSeal';
 import { powderTrail } from './powderTrail';
 import { pyrePillar } from './pyrePillar';
-import { Boost, getGem, GEMS, GemDef, GemId, SOCKETS } from './gems';
+import { Boost, ELEMENT_GEMS, getGem, GEMS, GemDef, GemId, SOCKETS } from './gems';
 import type { SkillDef } from './types';
 import { rimeAura } from './rimeAura';
 import { sunfall } from './sunfall';
@@ -115,10 +116,27 @@ function relicGems(p: Player, skillId: string): GemId[] {
 
 export const RELIC_POWER = 0.25;
 
+/** The element gem that counts: the last one found this run, or else the one socketed. */
+function elementGem(p: Player, slot: number): GemDef | undefined {
+  const id = p.gear.skills[slot];
+  const found = [...p.relicOrder].reverse().find((relic) => {
+    const [kind, gem, skill] = relic.split(':');
+    return kind === 'gem' && skill === id && ELEMENT_GEMS.includes(gem as GemId);
+  });
+  return getGem(found?.split(':')[1] ?? p.gear.gems[slot].find((gem) => ELEMENT_GEMS.includes(gem as GemId)));
+}
+
+/** Gives a cast an element, and a new look if it isn't what the skill does by itself. */
+export function setElement(boost: Boost, skill: SkillDef | undefined, element: Element | undefined): void {
+  boost.element = element;
+  boost.tint = element !== skill?.element ? element : undefined;
+}
+
 export function boostFor(p: Player, slot: number): Boost {
   const id = p.gear.skills[slot];
+  const skill = getSkill(id);
   const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])];
-  const dawn = getSkill(id)?.kind === 'aura' && hasCapstone(p, 'dawn');
+  const dawn = skill?.kind === 'aura' && hasCapstone(p, 'dawn');
   const boost: Boost = {
     slot,
     power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER) * skillBonus(p, 'power') * (dawn ? 1.5 : 1),
@@ -126,6 +144,10 @@ export function boostFor(p: Player, slot: number): Boost {
     gems,
     fed: { sec: 0 },
   };
+  const changer = elementGem(p, slot);
+  boost.prism = changer?.id === 'prism';
+  // Until a cast says otherwise, a Prism stands at its first element.
+  setElement(boost, skill, changer ? (changer.element ?? 'fire') : skill?.element);
   for (const gem of gems) {
     const def = getGem(gem)!;
     boost.power *= def.power ?? 1;
@@ -195,10 +217,11 @@ export function gemFits(gem: GemDef | undefined, skill: SkillDef | undefined): b
   return Boolean(gem && skill?.gems.includes(gem.id));
 }
 
-/** The gems in one skill: two at most, all different, and all of them fit. Nothing is taken on trust. */
+/** The gems in one skill: two at most, all different, one element gem at most, and all of them fit. Nothing is taken on trust. */
 export function readSockets(value: unknown, skillId: string): GemId[] {
   const asked: unknown[] = Array.isArray(value) ? value : [];
   const skill = getSkill(skillId);
   const out = asked.filter((id, i): id is GemId => typeof id === 'string' && asked.indexOf(id) === i && gemFits(getGem(id), skill));
-  return out.slice(0, SOCKETS);
+  const first = out.find((id) => ELEMENT_GEMS.includes(id));
+  return out.filter((id) => id === first || !ELEMENT_GEMS.includes(id)).slice(0, SOCKETS);
 }

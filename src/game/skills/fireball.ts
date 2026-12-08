@@ -1,4 +1,5 @@
-import { BLUE_FIRE, PALETTE } from '../palette';
+import { tinted } from '../elements';
+import { PALETTE } from '../palette';
 import { throwShot } from './parts';
 import { AIMED_GEMS } from './gems';
 import type { CastSkill } from './types';
@@ -8,6 +9,7 @@ export const fireball: CastSkill = {
   name: 'Fireball',
   desc: 'A slow ball of fire that blows up where you aim, or on the first enemy it meets. Overdrive: bigger blast.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'wand',
   cooldown: 4,
@@ -28,11 +30,13 @@ export const fireball: CastSkill = {
   cast: (c) => {
     const { host, p, empowered } = c;
     const blast = empowered ? 76 : 56;
+    const { tint } = c.boost;
+    const style = tint === 'ice' ? (empowered ? 'orb_ice_hot' : 'orb_ice') : tint === 'lightning' ? (empowered ? 'orb_storm_hot' : 'orb_storm') : empowered ? 'orb_blue' : 'orb';
     throwShot(c, {
       speed: 165,
       reach: 230,
       damage: empowered ? 46 : 32,
-      traits: { style: empowered ? 'orb_blue' : 'orb', radius: empowered ? 9 : 7, reach: 3, endBlast: blast, blastVfx: empowered ? `fireball_blast${BLUE_FIRE}` : 'fireball_blast', lands: true },
+      traits: { style, radius: empowered ? 9 : 7, reach: 3, endBlast: blast, blastVfx: tinted('fireball_blast', tint, empowered), lands: true },
     });
     host.emitSfx('skillPyre', p);
   },

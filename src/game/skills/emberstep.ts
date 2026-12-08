@@ -1,7 +1,9 @@
 import { moveCircleWithCollisions } from '../engine/collision';
-import { BLUE_FIRE, PALETTE } from '../palette';
+import { tinted } from '../elements';
+import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../roomSize';
 import { slam } from './parts';
+import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
 
 const REACH = 110;
@@ -12,7 +14,8 @@ export const emberstep: CastSkill = {
   name: 'Emberstep',
   desc: 'Vanish and step out where you aim, with a burst of fire at both ends. Crosses pits, not walls. Overdrive: bigger bursts.',
   kind: 'attack',
-  gems: ['widen', 'vacuum', 'scorch', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn'],
+  element: 'fire',
+  gems: ['widen', 'vacuum', 'scorch', 'frost', 'storm', 'reserve', 'soulfeed', 'overburn', ...ELEMENT_AIDS, 'prism'],
   hero: 'wand',
   cooldown: 6,
   heat: 10,
@@ -41,7 +44,7 @@ export const emberstep: CastSkill = {
     Object.assign(p, safe);
     p.invulnTimer = Math.max(p.invulnTimer, 0.35);
     const gone = Math.hypot(safe.x - from.x, safe.y - from.y);
-    if (gone > 12) host.emitVfx(c.empowered ? `emberstep_trail${BLUE_FIRE}` : 'emberstep_trail', from.x, from.y, Math.atan2(safe.y - from.y, safe.x - from.x), gone / REACH);
+    if (gone > 12) host.emitVfx(tinted('emberstep_trail', c.boost.tint, c.empowered), from.x, from.y, Math.atan2(safe.y - from.y, safe.x - from.x), gone / REACH);
     host.emitSfx('dash', p);
     host.emitSfx('skillPyre', p);
     slam(c, safe, burst);

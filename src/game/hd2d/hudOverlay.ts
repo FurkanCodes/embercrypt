@@ -1,3 +1,4 @@
+import { elementIcon } from '../skills/icons';
 import { gemIcon } from '../skills/icons';
 import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
@@ -241,13 +242,21 @@ export class HudOverlay3D {
         if (e.state === 'spawning' || e.kind === 'boss' || e.asleep || !isNearView(engine, e.x, e.y)) continue;
         // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
         const small = e.minor || e.soldier;
-        if ((small || engine.room.roomType === 'hub') && e.hp >= e.maxHp) continue;
+        const barless = (small || engine.room.roomType === 'hub') && e.hp >= e.maxHp;
+        if (barless && !e.mark) continue;
         const lift = (e.kind === 'brute' ? 32 : 24) * (e.elite ? 1.35 : 1);
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
         const bw = small ? 18 : e.kind === 'brute' ? 32 : 24;
         const bh = small ? 3 : 4;
         const bx = pos.x - bw / 2;
         const by = pos.y - 4;
+        // The element it carries sits left of its bar, or where the bar would be.
+        if (e.mark) {
+          const size = small ? 8 : 11;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(elementIcon(e.mark), barless ? pos.x - size / 2 : bx - size - 1, by + bh / 2 - size / 2, size, size);
+        }
+        if (barless) continue;
         ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
         ctx.fillStyle = '#2b121c';
@@ -286,9 +295,9 @@ export class HudOverlay3D {
       const age = ft.maxLife - ft.life;
       const pop = age < 0.09 ? 1.48 - (age / 0.09) * 0.48 : 1.0;
       const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.55);
-      const isCrit = ft.text.endsWith('!');
+      const isCrit = ft.text.endsWith('!') && ft.fit !== 'resisted';
       const isStatus = Number.isNaN(Number(ft.text.replace(/[+\-!%G ]/g, '')));
-      const fontPx = isCrit ? 12.5 : isStatus ? 8.5 : 9.5;
+      const fontPx = (isCrit ? 12.5 : isStatus ? 8.5 : 9.5) * (ft.fit === 'weak' ? 1.4 : 1);
       const pos = this.projectToLogical(ft.x, 22, ft.y, camera);
 
       ctx.save();

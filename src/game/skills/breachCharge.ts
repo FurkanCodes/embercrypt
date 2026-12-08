@@ -8,6 +8,7 @@ export const breachCharge: CastSkill = {
   name: 'Breach Charge',
   desc: 'Blasts a pack ahead of you and scatters it. Overdrive: bigger blast.',
   kind: 'attack',
+  element: 'fire',
   gems: AIMED_GEMS,
   hero: 'scattergun',
   cooldown: 6,

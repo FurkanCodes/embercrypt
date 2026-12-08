@@ -19,7 +19,10 @@ import { landGems } from './gemEffects';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
-import { dropFinds, dropGems } from './loot';
+import { dropBossGems, dropFinds } from './loot';
+import { applyElement } from './reactions';
+import { ELEMENT_RULES } from '../balance';
+import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
 
 export function revivePlayer(host: EngineHost, p: Player): void {
@@ -46,7 +49,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
   host.emitSfx('flareNova', p);
   host.hitStopTimer = 0.04;
   host.addShake(0.22, 3.2, p);
-  const flareColor = p.stats.flareFreeze ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
+  const flareColor = boost.tint ? ELEMENT_COLORS[boost.tint].colorOuter : p.stats.flareFreeze ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
   host.emitShockwave(p.x, p.y, radius * 1.25, 0.055, 0.42, flareColor);
   const novaId =
     p.weaponId === 'lance'
@@ -54,7 +57,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
       : p.weaponId === 'scattergun'
         ? 'marauder_flare_nova'
         : 'wand_flare_nova';
-  host.emitVfx(novaId, p.x, p.y, p.aimAngle, Math.min(2, radius / 62));
+  host.emitVfx(tinted(novaId, boost.tint), p.x, p.y, p.aimAngle, Math.min(2, radius / 62));
 
   host.flareRings.push({
     x: p.x,
@@ -114,7 +117,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
       }
       const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
       fuse(host, p, enemy);
-      damageEnemy(host, enemy, dmg, Math.cos(ang) * 190, Math.sin(ang) * 190, true, p);
+      damageEnemy(host, enemy, dmg, Math.cos(ang) * 190, Math.sin(ang) * 190, true, p, false, boost);
     }
   }
   landGems(host, p, boost, p, radius, hit);
@@ -148,6 +151,8 @@ export function triggerDashNova(host: EngineHost, p: Player, novaRadius = 48, po
   }
 }
 
+/** Numbers on a monster that resisted. */
+const RESISTED_GREY = '#8b8799';
 /** Mage bolts burst this far, for this share of their damage. */
 const BOLT_BLAST = 26;
 const BOLT_BLAST_DAMAGE = 0.75;
@@ -206,7 +211,7 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
     const force = push / Math.max(1, dist);
     hit.push(enemy);
     fuse(host, owner, enemy);
-    damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner);
+    damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner, false, proj.boost);
   }
   return hit;
 }
@@ -560,12 +565,12 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
           if (proj.boost?.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 2);
-          damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner);
+          damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner, false, proj.boost);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
           const leaps = proj.traits?.chain ?? 0;
           if (chainCount + leaps > 0) {
-            triggerChainLightning(host, enemy, proj.damage * (leaps ? LEAP_DAMAGE : 0.5), chainCount + leaps, owner);
+            triggerChainLightning(host, enemy, proj.damage * (leaps ? LEAP_DAMAGE : 0.5), chainCount + leaps, owner, proj.boost);
           }
 
           if (proj.pierceLeft > 0) {
@@ -600,7 +605,8 @@ export function triggerChainLightning(
   sourceEnemy: Enemy,
   dmg: number,
   maxTargets: number,
-  attacker: Player
+  attacker: Player,
+  boost?: Boost
 ): void {
   const visited = new Set<number>([sourceEnemy.id]);
   let prev = sourceEnemy;
@@ -615,7 +621,7 @@ export function triggerChainLightning(
       life: 0.14,
       maxLife: 0.14,
     });
-    damageEnemy(host, next, roundedDmg, 0, 0, false, attacker);
+    damageEnemy(host, next, roundedDmg, 0, 0, false, attacker, false, boost);
     prev = next;
   }
 }
@@ -629,11 +635,16 @@ export function damageEnemy(
   isCrit: boolean,
   attacker: Player,
   /** For damage that comes often, like an aura's: no flash, sparks, numbers or sound. */
-  quiet = false
+  quiet = false,
+  /** The skill cast that hit, for its element. Attacks and reactions have none. */
+  boost?: Boost
 ): void {
   // One blast can set off another, which may have killed it already.
   if (enemy.hp <= 0) return;
-  const dmg = Math.max(1, Math.round(amount * passiveDamage(attacker, enemy)));
+  const element = boost?.element;
+  const fit = element ? elementFit(host.room.biome, enemy, element, boost.gems.includes('pierce')) : 1;
+  const shocked = enemy.mark === 'lightning' ? ELEMENT_RULES.shocked : 1;
+  const dmg = Math.max(1, Math.round(amount * passiveDamage(attacker, enemy) * fit * shocked));
   enemy.hp -= dmg;
   if (enemy.dummy) enemy.hp = Math.max(1, enemy.hp);
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
@@ -641,6 +652,8 @@ export function damageEnemy(
   const kbScale = enemy.kind === 'boss' ? 0.15 : enemy.kind === 'brute' ? 0.4 : 1;
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
+
+  if (element) applyElement(host, enemy, element, attacker, boost);
 
   // A crowd dying at once has enough going on: no sparks or numbers for each.
   if (!quiet && (!enemy.minor || enemy.hp > 0)) {
@@ -664,7 +677,8 @@ export function damageEnemy(
       enemy.x + (Math.random() - 0.5) * 8,
       enemy.y - enemy.radius - 4,
       isCrit ? `${dmg}!` : `${dmg}`,
-      isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.BONE
+      fit < 1 ? RESISTED_GREY : isCrit ? PALETTE.EMBER_BRIGHT : PALETTE.BONE,
+      fit > 1 ? 'weak' : fit < 1 ? 'resisted' : undefined
     );
   }
 
@@ -721,7 +735,7 @@ export function onEnemyKilled(
   if (enemy.kind === 'boss') {
     dropFinds(host, host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
     // Straight to everyone, since the run may end this very moment.
-    dropGems(host, DROPS.gems.boss);
+    dropBossGems(host, DROPS.gems.boss);
   } else if (enemy.champion) dropFinds(host, DROPS.items.champion);
 
   if (killer.stats.emberSiphon && killer.inLightPool) {

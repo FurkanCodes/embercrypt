@@ -1,6 +1,7 @@
 import { fuse } from './passiveEffects';
 import { hasCapstone } from '../passives';
-import { BLUE_FIRE, PALETTE } from '../palette';
+import { ELEMENT_COLORS, tinted } from '../elements';
+import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
@@ -29,7 +30,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
     host.hitStopTimer = 0.04;
     host.addShake(0.24, 3.8, keg);
     host.emitShockwave(bx, by, rad * 1.15, 0.042, 0.34, PALETTE.EMBER_BRIGHT);
-    host.emitVfx(keg.empowered ? `keg_detonation${BLUE_FIRE}` : 'keg_detonation', bx, by, 0, Math.min(1.9, rad / 62));
+    host.emitVfx(tinted('keg_detonation', keg.boost.tint, keg.empowered), bx, by, 0, Math.min(1.9, rad / 62));
     host.flareRings.push({
       x: bx,
       y: by,
@@ -48,7 +49,7 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
         hit.push(e);
         const ang = Math.atan2(e.y - by, e.x - bx);
         fuse(host, owner, e);
-        damageEnemy(host, e, hitDmg, Math.cos(ang) * 200, Math.sin(ang) * 200, true, owner);
+        damageEnemy(host, e, hitDmg, Math.cos(ang) * 200, Math.sin(ang) * 200, true, owner, false, keg.boost);
       }
     }
 
@@ -91,14 +92,14 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
         host.emitSfx('flareNova', pillar);
         host.addShake(0.18, 2.8, pillar);
-        host.emitVfx(pillar.empowered ? `pyre_eruption${BLUE_FIRE}` : 'pyre_eruption', pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
+        host.emitVfx(tinted('pyre_eruption', pillar.boost.tint, pillar.empowered), pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
         host.flareRings.push({
           x: pillar.x,
           y: pillar.y,
           maxRadius: pillar.radius,
           life: 0.24,
           maxLife: 0.24,
-          color: PALETTE.EMBER_BRIGHT,
+          color: pillar.boost.tint ? ELEMENT_COLORS[pillar.boost.tint].colorOuter : PALETTE.EMBER_BRIGHT,
         });
         host.spawnBurst(pillar.x, pillar.y, 10, PALETTE.EMBER_BRIGHT, 125);
         host.decals.push({ x: pillar.x, y: pillar.y, radius: 15, color: PALETTE.BG_VOID, alpha: 0.4 });
@@ -114,7 +115,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
             hit.push(e);
             const ang = Math.atan2(e.y - pillar.y, e.x - pillar.x);
             fuse(host, owner, e);
-            damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner);
+            damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner, false, pillar.boost);
           }
         }
 
@@ -129,6 +130,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
               owner: 'player',
               ownerId: owner.id,
               style: 'wand',
+              boost: pillar.boost,
               x: pillar.x,
               y: pillar.y,
               vx: Math.cos(ang) * 235,

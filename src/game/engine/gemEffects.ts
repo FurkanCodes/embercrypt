@@ -1,3 +1,4 @@
+import { tinted } from '../elements';
 import { hasCapstone } from '../passives';
 import { PALETTE } from '../palette';
 import { cooldownOf } from '../skills';
@@ -50,16 +51,16 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
       const pull = SLIDE * VACUUM_DRAG * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = dx * pull;
       e.vy = dy * pull;
-      if (hasCapstone(p, 'gravity')) damageEnemy(host, e, VACUUM_CRUSH * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, true);
+      if (hasCapstone(p, 'gravity')) damageEnemy(host, e, VACUUM_CRUSH * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, true, boost);
     }
     host.emitVfx('gem_vacuum', x, y, 0, (radius * VACUUM_REACH) / 72);
   }
   if (has('storm')) {
-    for (const e of hit.slice(0, STORM_BOLTS)) triggerChainLightning(host, e, STORM_DAMAGE * boost.power * p.stats.cursedDamageMult, STORM_LEAPS, p);
+    for (const e of hit.slice(0, STORM_BOLTS)) triggerChainLightning(host, e, STORM_DAMAGE * boost.power * p.stats.cursedDamageMult, STORM_LEAPS, p, boost);
   }
   if (has('scorch')) {
     host.scorches.push({ ownerId: p.id, x, y, radius, age: 0, boost });
-    host.emitVfx('gem_scorch', x, y, 0, radius / SCORCH_VFX);
+    host.emitVfx(tinted('gem_scorch', boost.element === 'fire' ? undefined : boost.element), x, y, 0, radius / SCORCH_VFX);
   }
   if (has('soulfeed')) feed(host, p, boost, hit);
 }
@@ -68,7 +69,7 @@ function burn(host: EngineHost, { ownerId, x, y, radius, boost }: Scorch): void 
   const owner = host.players.find((pl) => pl.id === ownerId);
   if (!owner) return;
   const hit = host.enemies.filter((e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && Math.hypot(e.x - x, e.y - y) <= radius + e.radius);
-  for (const e of hit) damageEnemy(host, e, SCORCH_DAMAGE * boost.power * owner.stats.cursedDamageMult, 0, 0, false, owner, true);
+  for (const e of hit) damageEnemy(host, e, SCORCH_DAMAGE * boost.power * owner.stats.cursedDamageMult, 0, 0, false, owner, true, boost);
   if (hit.length > 0) host.spawnBurst(x, y, 3, PALETTE.EMBER, 50);
   if (boost.gems.includes('soulfeed')) feed(host, owner, boost, hit);
 }

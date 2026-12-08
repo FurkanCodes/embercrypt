@@ -1,4 +1,5 @@
 import { resetPops } from './passiveEffects';
+import { resetReactions } from './reactions';
 import { masteryXpFor } from '../mastery';
 import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
 import { sweepGems } from './loot';
@@ -220,6 +221,7 @@ export class GameEngine implements EngineHost {
   public findCardTimer = 0;
   private findsTaken = 0;
   private gemsTaken = 0;
+  private bossGemsTaken = 0;
   /** False once the mission is won or lost, when nothing more can be lost. */
   private findsAtRisk = false;
   public lastBanked = { gold: 0, shards: 0 };
@@ -444,11 +446,12 @@ export class GameEngine implements EngineHost {
     const { player } = this;
     let changed = false;
     // The host began a new run, which guests only notice by the count starting over.
-    if (player.finds < this.findsTaken || player.gemFinds < this.gemsTaken) {
+    if (player.finds < this.findsTaken || player.gemFinds < this.gemsTaken || player.bossGemFinds < this.bossGemsTaken) {
       this.forfeitFinds();
       this.startFinds();
       this.findsTaken = 0;
       this.gemsTaken = 0;
+      this.bossGemsTaken = 0;
     }
     // Testing runs and fixed layouts give nothing to keep.
     const keeps = !this.playtest && this.areaSeed === undefined;
@@ -461,10 +464,12 @@ export class GameEngine implements EngineHost {
       this.showFind(find);
     }
     // Gems are saved at once and never lost.
-    while (this.gemsTaken < player.gemFinds) {
-      this.gemsTaken++;
+    while (this.gemsTaken < player.gemFinds || this.bossGemsTaken < player.bossGemFinds) {
+      const fromBoss = this.bossGemsTaken < player.bossGemFinds;
+      if (fromBoss) this.bossGemsTaken++;
+      else this.gemsTaken++;
       if (!keeps) continue;
-      const found = findGem();
+      const found = findGem(fromBoss);
       changed = true;
       this.gemsFound.push(found);
       this.showFind(found);
@@ -769,6 +774,7 @@ export class GameEngine implements EngineHost {
     this.startFinds();
     this.findsTaken = 0;
     this.gemsTaken = 0;
+    this.bossGemsTaken = 0;
     this.bankedGold = 0;
     this.bankedShards = 0;
     this.lastBanked = { gold: 0, shards: 0 };
@@ -910,6 +916,7 @@ export class GameEngine implements EngineHost {
     this.echoes = [];
     this.later = [];
     resetPops();
+    resetReactions();
     this.fxOutbox.clear();
     for (let i = 0; i < 24; i++) {
       spawnAmbientMote(this, true);
@@ -1424,8 +1431,8 @@ export class GameEngine implements EngineHost {
     }
   }
 
-  public spawnFloatingText(x: number, y: number, text: string, color: string): void {
-    const ft: FloatingText = { x, y, vy: -22, text, color, life: 0.65, maxLife: 0.65 };
+  public spawnFloatingText(x: number, y: number, text: string, color: string, fit?: FloatingText['fit']): void {
+    const ft: FloatingText = { x, y, vy: -22, text, color, life: 0.65, maxLife: 0.65, fit };
     if (this.role === 'host') this.fxOutbox.text({ ...ft });
     if (!isNearView(this, x, y)) return;
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) this.floatingTexts.shift();

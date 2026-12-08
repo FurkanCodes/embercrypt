@@ -1,6 +1,9 @@
 import { SoundEngine } from '../../game/audio';
 import { GameEngine } from '../../game/engine';
+import { Element, ELEMENT_NAMES, PLACE_ELEMENTS } from '../../game/elements';
 import { MISSION_KINDS, PLACES } from '../../game/missions';
+import { elementIcon } from '../../game/skills/icons';
+import type { BiomeId } from '../../game/types';
 import { SpriteBank } from '../../game/sprites';
 import { ScreenMode, WeaponId } from '../../game/types';
 import { WEAPON_LIST } from '../../game/weapons';
@@ -139,7 +142,30 @@ export function buildMissionPicker(ctx: ScreenContext): HTMLElement {
     row.appendChild(btn);
   });
   box.appendChild(row);
+  const matchup = buildPlaceElements(place);
+  if (kind === 'descent') matchup.style.visibility = 'hidden';
+  box.appendChild(matchup);
   return box;
+}
+
+const PLACE_BIOMES: BiomeId[] = ['crypt', 'catacombs', 'sanctum'];
+
+/** What a place's monsters are weak to and what they resist. */
+export function buildPlaceElements(place: number): HTMLElement {
+  const { weak, resists } = PLACE_ELEMENTS[PLACE_BIOMES[place - 1]];
+  const line = document.createElement('div');
+  line.className = 'place-elements';
+  const part = (label: string, element: Element, cls: string): void => {
+    const group = document.createElement('span');
+    group.className = cls;
+    const words = document.createElement('span');
+    words.textContent = `${label} ${ELEMENT_NAMES[element]}`;
+    group.append(createPixelIcon(elementIcon(element), 'place-element-icon'), words);
+    line.appendChild(group);
+  };
+  part('Weak to', weak, 'is-weak');
+  part('Resists', resists, 'is-resisted');
+  return line;
 }
 
 export function buildCompactHeroSwitcher(ctx: ScreenContext): HTMLElement {

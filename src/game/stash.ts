@@ -1,9 +1,9 @@
-import { MASTERY, PRICES } from './balance';
+import { DROPS, MASTERY, PRICES } from './balance';
 import { masteryLevel } from './mastery';
 import { readPassives } from './passives';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
 import { gemFits, getSkill, readSkills, readSockets, skillsFor, startingSkills } from './skills';
-import { GemDef, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
+import { ELEMENT_GEMS, GemDef, GemId, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
 import type { WeaponId } from './types';
 
 /**
@@ -361,7 +361,9 @@ export function socketGem(hero: WeaponId, skillId: string, socket: number, id: s
       .filter((other) => filled[other].includes(id))
       .sort((a, b) => Number(onKeys.includes(a)) - Number(onKeys.includes(b)));
     if (holders.length >= owned) filled[holders[0]] = filled[holders[0]].filter((other) => other !== id);
-    inside[Math.min(socket, inside.length, SOCKETS - 1)] = id;
+    // One element to a skill: a new one takes the old one's place.
+    const old = ELEMENT_GEMS.includes(id as GemId) ? inside.findIndex((other) => ELEMENT_GEMS.includes(other as GemId)) : -1;
+    inside[old >= 0 ? old : Math.min(socket, inside.length, SOCKETS - 1)] = id;
   }
   filled[skillId] = inside;
   write(stash);
@@ -376,12 +378,14 @@ export interface GemFind {
   shards: number;
 }
 
-/** Gives a random gem, most often one the player doesn't have. */
-export function findGem(): GemFind {
+/** Gives a random gem, most often one the player doesn't have. A boss's may be a rare one. */
+export function findGem(fromBoss = false): GemFind {
   const stash = read();
+  const rare = fromBoss && Math.random() < DROPS.rareGemShare;
+  const pool = GEMS.filter((g) => Boolean(g.rare) === rare);
   const weight = ({ id }: GemDef) => (stash.gems[id] ? 1 : 3);
-  let roll = Math.random() * GEMS.reduce((sum, gem) => sum + weight(gem), 0);
-  const gem = GEMS.find((g) => (roll -= weight(g)) < 0) ?? GEMS[0];
+  let roll = Math.random() * pool.reduce((sum, gem) => sum + weight(gem), 0);
+  const gem = pool.find((g) => (roll -= weight(g)) < 0) ?? pool[0];
   const owned = stash.gems[gem.id] ?? 0;
   const shards = owned >= MAX_COPIES ? SPARE_GEM_SHARDS : 0;
   if (shards > 0) stash.shards += shards;

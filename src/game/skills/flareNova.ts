@@ -1,5 +1,6 @@
 import { triggerFlareNova } from '../engine/combat';
 import { PALETTE } from '../palette';
+import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
 
 export const flareNova: CastSkill = {
@@ -7,7 +8,8 @@ export const flareNova: CastSkill = {
   name: 'Flare Nova',
   desc: 'Lets out all your Heat in a blast that also clears enemy shots and helps up fallen friends. More Heat, bigger blast.',
   kind: 'vent',
-  gems: ['widen', 'vacuum', 'scorch', 'frost', 'storm', 'overburn'],
+  element: 'fire',
+  gems: ['widen', 'vacuum', 'scorch', 'frost', 'storm', 'overburn', ...ELEMENT_AIDS, 'prism'],
   cooldown: 0,
   heat: 0,
   minHeat: 25,

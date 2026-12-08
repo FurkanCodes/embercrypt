@@ -10,7 +10,9 @@ import { clamp } from '../engine/helpers';
 import { allocId } from '../rooms';
 import type { Enemy, Player, Vec2 } from '../types';
 import type { ShotTraits } from '../gear';
-import { BLUE_FIRE, PALETTE } from '../palette';
+import { tinted } from '../elements';
+import { PALETTE } from '../palette';
+import type { Boost } from './gems';
 import type { Covered, SkillCast } from './types';
 
 /**
@@ -40,10 +42,12 @@ export interface Strike {
   push: number;
   /** Seconds. */
   slow?: number;
+  /** The cast it belongs to, for its element. */
+  boost?: Boost;
 }
 
 /** Hits everything in a circle: monsters, torches, barrels and furniture. Returns the monsters. */
-export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius, damage, push, slow = 0 }: Strike): Enemy[] {
+export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius, damage, push, slow = 0, boost }: Strike): Enemy[] {
   const hit: Enemy[] = [];
   for (const enemy of [...host.enemies]) {
     const dx = enemy.x - x;
@@ -55,7 +59,7 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
     const force = push / Math.max(1, dist);
     fuse(host, p, enemy);
     const crush = push < 0 && hasCapstone(p, 'gravity') ? CRUSH : 1;
-    damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, dx * force, dy * force, false, p);
+    damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, dx * force, dy * force, false, p, false, boost);
   }
   kindleNearbyTorches(host, x, y, radius);
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= radius + prop.radius, p);
@@ -73,12 +77,13 @@ const EMPOWERED = 1.4;
 export function slam({ host, p, empowered, boost }: SkillCast, at: Vec2, { vfx, joins = true, ...strike }: Strike & { vfx: string; joins?: boolean }): void {
   const grow = empowered ? EMPOWERED : 1;
   const radius = strike.radius * grow * boost.size;
-  host.emitVfx(empowered ? vfx + BLUE_FIRE : vfx, at.x, at.y, p.aimAngle, grow * boost.size);
+  host.emitVfx(tinted(vfx, boost.tint, empowered), at.x, at.y, p.aimAngle, grow * boost.size);
   const hit = strikeArea(host, p, at, {
     radius,
     damage: strike.damage * grow * boost.power,
     push: strike.push * grow,
     slow: (strike.slow ?? 0) * grow,
+    boost,
   });
   landGems(host, p, boost, at, radius, hit);
   if (joins) landSkill(host, p, at, radius);
@@ -98,7 +103,7 @@ export function pulseNear(host: EngineHost, covered: Covered[], { radius, damage
     if (!near) continue;
     const { wearer, boost } = near;
     enemy.slowTimer = Math.max(enemy.slowTimer, boost.gems.includes('frost') ? 0.7 : slow);
-    damageEnemy(host, enemy, damage * boost.power * wearer.stats.cursedDamageMult, 0, 0, false, wearer, true);
+    damageEnemy(host, enemy, damage * boost.power * wearer.stats.cursedDamageMult, 0, 0, false, wearer, true, boost);
   }
 }
 
