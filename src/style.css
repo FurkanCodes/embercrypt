@@ -73,6 +73,10 @@ body {
 #game-canvas {
   display: block;
   position: absolute;
+  /* Holding and dragging belongs to the game, not the browser. */
+  touch-action: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
   inset: 0;
   cursor: crosshair;
 }

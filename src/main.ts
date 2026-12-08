@@ -281,6 +281,18 @@ function handleMenuNavigation(code: string): boolean {
   return false;
 }
 
+/** Lets go of everything held. For whenever the browser may have kept a release to itself. */
+function releaseInput(): void {
+  engine.input.up = false;
+  engine.input.down = false;
+  engine.input.left = false;
+  engine.input.right = false;
+  engine.input.firing = false;
+}
+
+/** Keys that hand the keyboard to the browser or Windows, so what was held may never be let go. */
+const STEALS_KEYS = ['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ContextMenu'];
+
 function setMoveKey(code: string, pressed: boolean): boolean {
   switch (code) {
     case 'KeyW':
@@ -316,6 +328,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'F3' && !e.repeat) {
     e.preventDefault();
     perf.toggle();
+    return;
+  }
+  if (STEALS_KEYS.includes(e.code)) {
+    e.preventDefault();
+    releaseInput();
     return;
   }
   if (settingsOver !== null) {
@@ -412,10 +429,17 @@ window.addEventListener('pagehide', () => engine.noteLeaving());
 
 window.addEventListener('keyup', (e) => {
   setMoveKey(e.code, false);
+  if (STEALS_KEYS.includes(e.code)) {
+    // A lone Alt would open the browser's menu.
+    e.preventDefault();
+    releaseInput();
+  }
 });
 
 canvas.addEventListener('mousemove', updateMouseCoords);
 canvas.addEventListener('mousedown', (e) => {
+  // Or holding and moving starts a browser drag, which swallows the release. Also stops middle-click scrolling.
+  e.preventDefault();
   sound.unlock();
   updateMouseCoords(e);
   if (e.button === 0) {
@@ -429,15 +453,21 @@ window.addEventListener('mouseup', (e) => {
     engine.input.firing = false;
   }
 });
-stage.addEventListener('contextmenu', (e) => e.preventDefault());
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// A release the page never heard of shows up as the button no longer being down.
+window.addEventListener('mousemove', (e) => {
+  if (!(e.buttons & 1)) engine.input.firing = false;
+});
+window.addEventListener('pointercancel', releaseInput);
+canvas.addEventListener('dragstart', (e) => e.preventDefault());
+canvas.addEventListener('selectstart', (e) => e.preventDefault());
+// The right button casts a skill, so no menu anywhere on the page.
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseInput();
+});
 
 window.addEventListener('blur', () => {
-  engine.input.up = false;
-  engine.input.down = false;
-  engine.input.left = false;
-  engine.input.right = false;
-  engine.input.firing = false;
+  releaseInput();
   engine.pauseIfPlaying();
 });
 
