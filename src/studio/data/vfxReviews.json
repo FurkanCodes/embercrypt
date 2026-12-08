@@ -4,7 +4,10 @@
     "fireball_blast": {"picked":"flashpoint"},
     "cinder_well_collapse": {"picked":"drain"},
     "cinder_well_flight": {"picked":"drain"},
-    "cinder_well_twin": {"picked":"drains"}
+    "cinder_well_twin": {"picked":"drains"},
+    "emberstep_afterimage": {"picked":"effigy"},
+    "emberstep_firewalk": {"picked":"brush"},
+    "emberstep_anchor": {"picked":"hearth"}
   },
   "drafts": {
     "pyre_ring~wheel": {
@@ -427,6 +430,93 @@
         {"kind":"ember","shape":"maelstrom","duration":0.93,"radius":34,"height":24,"count":3,"size":2.8,"spin":3,"apart":48,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
         {"kind":"ember","shape":"tether","duration":0.93,"radius":48,"height":18,"count":0,"size":2.6,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
         {"kind":"light","duration":0.9,"color":"#ff6a1f","intensity":100,"distance":150,"offsetY":20}
+      ]
+    },
+    "emberstep_afterimage~husk": {
+      "duration": 1.46,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.46,"radiusStart":10,"radiusEnd":16,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.5,"ease":"easeOut"},
+        {"kind":"ember","shape":"gather","duration":0.73,"repeat":true,"radius":50,"height":3,"count":7,"size":1.4,"spin":5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"husk","duration":1.46,"radius":5.5,"height":20,"count":5,"size":1.4,"spin":2,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1.46,"color":"#ff6a1f","intensity":80,"distance":140,"offsetY":20},
+        {"kind":"light","delay":1.1,"duration":0.5,"color":"#ff6a1f","intensity":140,"distance":160,"offsetY":20}
+      ]
+    },
+    "emberstep_afterimage~wraith": {
+      "duration": 1.46,
+      "layers": [
+        {"kind":"ember","shape":"maelstrom","duration":1.46,"radius":46,"height":6,"count":3,"size":1.7,"spin":3,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"wraith","duration":1.46,"radius":5.5,"height":20,"count":6,"size":1.4,"spin":3,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1.46,"color":"#ff6a1f","intensity":80,"distance":140,"offsetY":20},
+        {"kind":"light","delay":1.1,"duration":0.5,"color":"#ff6a1f","intensity":140,"distance":160,"offsetY":20}
+      ]
+    },
+    "emberstep_afterimage~rings": {
+      "duration": 1.46,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.46,"radiusStart":10,"radiusEnd":16,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.5,"ease":"easeOut"},
+        {"kind":"ember","shape":"implode","duration":1.46,"radius":52,"height":7,"count":2,"size":1.8,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"effigy","duration":1.46,"radius":5.5,"height":20,"count":3,"size":1.4,"spin":1.5,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1.46,"color":"#ff6a1f","intensity":80,"distance":140,"offsetY":20},
+        {"kind":"light","delay":1.1,"duration":0.5,"color":"#ff6a1f","intensity":140,"distance":160,"offsetY":20}
+      ]
+    },
+    "emberstep_afterimage~echoes": {
+      "duration": 1.46,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.46,"radiusStart":10,"radiusEnd":16,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.5,"ease":"easeOut"},
+        {"kind":"ember","shape":"gather","duration":0.73,"repeat":true,"radius":50,"height":3,"count":6,"size":1.4,"spin":-4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"echoes","duration":1.46,"radius":5.5,"height":20,"count":5,"size":1.4,"spin":2,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1.46,"color":"#ff6a1f","intensity":80,"distance":140,"offsetY":20},
+        {"kind":"light","delay":1.1,"duration":0.5,"color":"#ff6a1f","intensity":140,"distance":160,"offsetY":20}
+      ]
+    },
+    "emberstep_firewalk~wake": {
+      "duration": 3,
+      "layers": [
+        {"kind":"ember","shape":"wake","duration":3,"radius":14,"height":12,"count":5,"size":1.5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_firewalk~fissure": {
+      "duration": 3,
+      "layers": [
+        {"kind":"ember","shape":"fissure","duration":3,"radius":14,"height":9,"count":4,"size":1.5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_firewalk~hedge": {
+      "duration": 3,
+      "layers": [
+        {"kind":"ember","shape":"hedge","duration":3,"radius":14,"height":10,"count":4,"size":1.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_firewalk~scar": {
+      "duration": 3,
+      "layers": [
+        {"kind":"ember","shape":"scar","duration":3,"radius":14,"height":7,"count":3,"size":1.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_anchor~wisp": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"wisp","duration":0.6,"radius":6,"height":12,"count":0,"size":1.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_anchor~sigil": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"sigil","duration":0.6,"radius":10,"height":4,"count":16,"size":1.1,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_anchor~shade": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"shade","duration":0.6,"radius":4.5,"height":15,"count":2,"size":1.3,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_anchor~beacon": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"beacon","duration":0.6,"radius":7,"height":16,"count":8,"size":1.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
       ]
     }
   }

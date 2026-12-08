@@ -29,7 +29,9 @@ export interface EmberShape extends EmberColors {
 
 /** Puts down one dab, measured forwards, sideways and up from the middle. */
 type Dab = (forward: number, across: number, y: number, r: number, heat: number, solid?: boolean) => void;
-type Collect = (s: EmberShape, u: number, age: number, dab: Dab) => void;
+/** Where a shape is drawn, measured along the way it faces and across it, in its own units. */
+type Place = { along: number; across: number };
+type Collect = (s: EmberShape, u: number, age: number, dab: Dab, at: Place) => void;
 
 const TAU = Math.PI * 2;
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -1065,7 +1067,438 @@ const tether: Collect = (s, u, age, dab) => {
   }
 };
 
-const SHAPES = { maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
+/** Half a hooded mage's width at each height (0 the hem, 1 the hood's tip), as a part of the hem's: robe, shoulders, neck, hood. */
+const MAGE: [number, number][] = [[0, 1], [0.25, 0.78], [0.45, 0.66], [0.56, 0.8], [0.62, 0.64], [0.66, 0.5], [0.72, 0.6], [0.8, 0.58], [0.88, 0.42], [0.95, 0.22], [1, 0.06]];
+function mageWidth(t: number): number {
+  for (let k = 1; k < MAGE.length; k++) {
+    const [t1, w1] = MAGE[k];
+    if (t > t1) continue;
+    const [t0, w0] = MAGE[k - 1];
+    return w0 + ((w1 - w0) * (t - t0)) / (t1 - t0);
+  }
+  return 0;
+}
+
+/** How a figure of fire burns: whole, as a charred shell that fills again, as a ghost with a tail, or as a small mark that repeats each `MARK_SEC`. */
+type MageLook = 'burn' | 'husk' | 'wraith' | 'mark';
+
+/** A Recall mark is shown again each half second, so what it does must come round in exactly that time. */
+const MARK_SEC = 0.5;
+/** A rate that comes round a whole number of times each `MARK_SEC`. */
+const marked = (perSec: number) => Math.max(1, Math.round(perSec * MARK_SEC)) / MARK_SEC;
+/** How much of a mark is left: it shrinks away over its last tenth of a second, under the next one if there is one. */
+const markLeft = (s: EmberShape, age: number) => 1 - smooth(s.duration - 0.1, s.duration, age);
+
+/**
+ * A hooded mage made of fire, facing the camera (lay it `upright`). Bands of heat
+ * climb it, its edges lick, and flames stand up off its shoulders and hood and are
+ * torn away, whipping. Unless held, it swells and burns white over its last third,
+ * to go up as it ends. `radius` is half its hem, `count` the flames torn off, `spin` how hard they whip.
+ */
+function mage(s: EmberShape, u: number, age: number, dab: Dab, look: MageLook): void {
+  const mark = look === 'mark';
+  const frame = flicker(age);
+  const rate = mark ? marked : (n: number) => n;
+  const held = s.hold !== undefined || mark;
+  const end = held ? 0 : smooth(0.6, 1, u) ** 1.5;
+  const fresh = held ? 0 : 1 - smooth(0, 0.3, age);
+  const left = mark ? markLeft(s, age) : 1;
+  const tall = s.height * (1 + end * 0.1);
+  const half = s.radius * (1 + end * 0.15);
+  const lift = look === 'wraith' ? 4 + Math.sin(TAU * rate(1) * age) * 1.5 : 0;
+  // It shakes as it is about to go.
+  const shake = end * (hash(frame * 3) - 0.5) * s.size * 0.8;
+  const climb = rate(1.4) * age;
+  // A charred shell fills again from the feet, and is all alight by the end.
+  const fill = look === 'husk' ? smooth(0.22, 0.95, u) * 1.15 - 0.08 : 2;
+  const crusted = (t: number) => look === 'husk' && t > fill && u > 0.06 + (1 - t) * 0.14;
+  const lean = (t: number) => (t > 0.8 ? -(((t - 0.8) / 0.2) ** 1.6) * half * 0.6 : 0);
+  const tail = (t: number) => (look === 'wraith' ? Math.sin(t * 7 - TAU * rate(1.3) * age) * half * 0.55 * (1 - smooth(0, 0.5, t)) : 0);
+  const width = (t: number) => mageWidth(t) * half * (look === 'wraith' ? 0.25 + 0.75 * smooth(0, 0.45, t) : 1);
+  const rows = Math.ceil(tall / (s.size * 0.6));
+  const ripple = (t: number) => Math.sin(TAU * (t * 1.3 - rate(1.5) * age)) * s.size * 0.3 * t;
+  // The face is a hole in the hood, so the outline shows dark through it.
+  const FACE = 0.775;
+  const faceX = lean(FACE) + tail(FACE) + ripple(FACE) + shake;
+  const faceY = lift + 1 + tall * FACE;
+  const faceW = half * 0.3;
+  const faceH = tall * 0.07;
+  const inFace = (x: number, y: number, pad: number) => ((x - faceX) / (faceW + pad)) ** 2 + ((y - faceY) / (faceH + pad)) ** 2 < 1;
+  for (let row = 0; row < rows; row++) {
+    const t = row / (rows - 1);
+    const w = width(t);
+    const mid = lean(t) + tail(t) + ripple(t) + shake;
+    const y = lift + 1 + tall * t;
+    const cols = Math.max(1, Math.round((w * 2) / (s.size * 0.8)));
+    const crust = crusted(t);
+    for (let c = 0; c <= cols; c++) {
+      const side = cols === 1 ? 0 : (c / cols) * 2 - 1;
+      const x = side * w;
+      const edge = Math.abs(side);
+      const flick = hash(row * 13 + c * 7 + frame * 3);
+      const band = 0.5 + 0.5 * Math.sin(TAU * (t * 2.2 - climb) + x * 0.35);
+      // Dark at the rim, orange through the body, with yellow bands climbing a hotter core.
+      let heat = 0.14 + 0.24 * smooth(1, 0.55, edge) + 0.12 * smooth(0.6, 0, edge) * (1 - t * 0.6) + 0.2 * band * (1 - edge) + 0.45 * end + 0.3 * fresh;
+      if (crust) {
+        // Charred, with cracks that glow.
+        const vein = Math.abs(Math.sin(x * 1.1 + t * 11 + Math.sin(x * 0.7 + t * 23) * 1.6));
+        heat = vein < 0.2 ? 0.55 + 0.25 * Math.sin(age * 9 + t * 5) : 0.04;
+      } else if (look === 'husk' && t > fill - 0.08) heat += 0.4;
+      const r = s.size * (1 - edge * 0.25) * (0.9 + 0.2 * flick) * left;
+      const lifted = y + (crust ? 0 : flick * s.size * 0.35);
+      if (inFace(mid + x, lifted, r)) continue;
+      // As a mark it is a dim ghost, half seen through.
+      dab(mid + x, 0, lifted, r, clamp01(mark ? heat * 0.7 : heat), !mark && (crust || t < 0.86));
+      // The edges lick outwards and up.
+      if (crust || edge < 0.99 || (row + c + frame) % 3 === 0 || t > 0.6) continue;
+      const lick = 0.6 + 0.6 * hash(row * 5 + c + frame * 7);
+      for (let n = 1; n <= 3; n++) dab(mid + x + side * n * s.size * 0.3, 0, y + n * s.size * 0.55 * lick, r * (0.8 - n * 0.2), clamp01(heat - n * 0.08), mark);
+    }
+  }
+  // Specks too small to show any fire, only their dark outline, fill the face; two eyes burn in it.
+  for (let fy = -faceH; fy <= faceH; fy += 0.9) {
+    for (let fx = -faceW; fx <= faceW; fx += 0.9) if (inFace(faceX + fx, faceY + fy, 0.2)) dab(faceX + fx, 1, faceY + fy, 0.26, 0, true);
+  }
+  for (const side of [-1, 1]) dab(faceX + side * faceW * 0.48, 1.5, faceY + faceH * 0.1, s.size * 0.38 * left, crusted(FACE) ? 0.7 : 1, true);
+  // A flame stands off the hood's tip, leaning back.
+  if (!crusted(1)) {
+    const flare = s.size * (2 + 0.8 * Math.sin(TAU * rate(2.5) * age) + end * 3);
+    for (let n = 1; n <= 5; n++) {
+      const k = n / 5;
+      const x = lean(1) + tail(1) + ripple(1) + shake - k * flare * 0.45 + Math.sin(TAU * rate(3) * age + n) * k * s.size * 0.4;
+      dab(x, 0.5, lift + 1 + tall + k * flare, s.size * (0.8 - 0.12 * n) * left, clamp01(0.6 - k * 0.25 + end * 0.3), mark);
+    }
+  }
+  // The hem licks the ground.
+  if (look !== 'wraith') {
+    for (let i = 0; i < 6; i++) {
+      const beat = age * rate(3.2) + hash(i) ;
+      const high = s.size * (1.6 + 1.3 * Math.sin(TAU * beat)) * (1 + end);
+      const x = ((i + 0.5) / 6) * 2 - 1;
+      for (let n = 0; n < 3; n++) dab(x * half * 1.1 + shake, 2, 0.8 + n * high * 0.4, s.size * (0.75 - n * 0.2) * left, clamp01(0.55 - n * 0.1 + end * 0.3), mark);
+    }
+  }
+  // Flames torn off its shoulders and hood, whipping as they fly.
+  const TAIL = 10;
+  const speed = rate(1.5) * (1 + end * 0.8);
+  for (let i = 0; i < s.count; i++) {
+    const q = age * speed + i * 0.618;
+    const cycle = Math.floor(q);
+    const p = q - cycle;
+    const side = i % 2 ? 1 : -1;
+    const from = 0.15 + 0.45 * hash(i * 7 + cycle * 13);
+    if (crusted(from)) continue;
+    const baseX = side * width(from) + lean(from) + tail(from) + shake;
+    const baseY = lift + 1 + tall * from;
+    // It stands up off the figure for a third of its time, then is torn away.
+    const grow = smooth(0, 0.3, p);
+    const travel = clamp01((p - 0.3) / 0.7);
+    const high = s.size * (2.4 + hash(i + cycle) * 1.5) * grow;
+    const whip = s.spin ?? 2;
+    const path = (tau: number): [number, number] => {
+      if (tau <= 0) return [baseX + side * (1 + tau / 0.25) * s.size * 0.4, baseY + (1 + tau / 0.25) * high];
+      const out = half * 1.6 * tau ** 1.1;
+      return [baseX + side * (s.size * 0.4 + out) + Math.sin(tau * 6 + i * 2) * s.size * whip * tau, baseY + high + tall * 0.45 * tau - tall * 0.12 * tau * tau];
+    };
+    for (let n = 0; n < TAIL; n++) {
+      const along = n / (TAIL - 1);
+      const [x, y] = path(travel - along * 0.25);
+      const r = s.size * (0.25 + 0.55 * along) * grow * (1 - smooth(0.5, 1, travel)) * (1 + end * 0.3) * left;
+      dab(x, 0.5, y, r, clamp01(0.95 - along * 0.4 + end * 0.2), mark);
+    }
+  }
+}
+
+const effigy: Collect = (s, u, age, dab) => mage(s, u, age, dab, 'burn');
+const husk: Collect = (s, u, age, dab) => mage(s, u, age, dab, 'husk');
+const wraith: Collect = (s, u, age, dab) => mage(s, u, age, dab, 'wraith');
+const shade: Collect = (s, u, age, dab) => mage(s, u, age, dab, 'mark');
+
+/** The figure with two fainter copies of it either side, a step behind in time, that close on it and are gone into it as it ends. */
+const echoes: Collect = (s, u, age, dab) => {
+  const gap = s.radius * 3 * (1 - u) ** 1.4;
+  const faint = 0.4 + 0.4 * u;
+  const ghost = { ...s, count: 0 };
+  for (const side of [-1, 1]) {
+    mage(ghost, u, age + side * 0.37 + 1, (f, a, y, r, heat) => dab(f + side * gap, a - 1, y, r, heat * faint), 'burn');
+  }
+  mage(s, u, age, dab, 'burn');
+};
+
+/**
+ * Burning ground along a way. The game lays it down as pieces in a row, so what
+ * is in a piece is placed by where it is along that way (`at`): pieces that
+ * overlap paint the same flames in the same places and join into one strip.
+ * `radius` is half a piece's length, `height` its flames', `count` flames to each 20 units.
+ */
+interface Strip {
+  s: EmberShape;
+  at: Place;
+  dab: Dab;
+  /** 1 while it burns, down to 0 as it dies. */
+  burn: number;
+  /** 1 as the hero goes past, 0 soon after. */
+  wake: number;
+  /** Half how wide it is. */
+  wide: number;
+  seed: number;
+}
+
+function strip(s: EmberShape, age: number, at: Place, dab: Dab): Strip {
+  const held = s.hold !== undefined;
+  return {
+    s,
+    at,
+    dab,
+    burn: held ? 1 : 1 - smooth(s.duration - 1, s.duration, age),
+    wake: held ? 0 : 1 - smooth(0, 0.5, age),
+    wide: s.radius * 0.85,
+    seed: Math.round(at.across * 0.5) * 7.31,
+  };
+}
+
+/** Calls `each` for every spot on a lattice `gap` apart along the way that falls in this piece, with its number and how far ahead of the piece's middle it is. */
+function along(st: Strip, gap: number, each: (k: number, ahead: number) => void): void {
+  const first = Math.ceil((st.at.along - st.s.radius) / gap);
+  const last = Math.floor((st.at.along + st.s.radius) / gap);
+  for (let k = first; k <= last; k++) each(k, k * gap - st.at.along);
+}
+
+/** Glowing coals over the ground it covers. */
+function coals(st: Strip, age: number, heat: number): void {
+  const { s, dab } = st;
+  const gap = s.size * 1.3;
+  along(st, gap, (k, ahead) => {
+    for (let j = 0; j < 3; j++) {
+      const n = k * 3 + j + st.seed;
+      // Strewn, not in rows: most dull, a few bright, each glowing and dimming in its own time.
+      const across = (hash(n * 3) * 2 - 1) * st.wide * (0.75 + 0.25 * hash(n + 7));
+      const hot = hash(n + 11) ** 3;
+      const glow = 0.5 + 0.5 * Math.sin(TAU * (hash(n) + age * (0.5 + hash(n + 2) * 0.7)));
+      const r = s.size * (0.55 + 0.7 * hash(n + 4)) * (0.6 + 0.4 * st.burn);
+      dab(ahead + (hash(n + 9) - 0.5) * gap * 1.6, across, 0.4, r, clamp01((heat * 0.5 + hot * 0.55 + 0.12 * glow) * (0.3 + 0.7 * st.burn) + 0.25 * st.wake));
+    }
+  });
+}
+
+/** Tongues of flame that rise, flicker and die in their own time, each lit again somewhere near. */
+function flames(st: Strip, age: number, where: (n: number) => number, tall = 1): void {
+  const { s, dab } = st;
+  const gap = 20 / Math.max(1, s.count);
+  const frame = flicker(age);
+  along(st, gap, (k, ahead) => {
+    const n = k + st.seed;
+    const period = 0.5 + 0.4 * hash(n * 3);
+    const q = age / period + hash(n + 5);
+    const cycle = Math.floor(q);
+    const p = q - cycle;
+    const m = n * 11 + cycle * 7;
+    const x = ahead + (hash(m) - 0.5) * gap * 0.9;
+    const across = where(m);
+    const high = s.height * tall * (0.55 + 0.6 * hash(m + 3)) * ends(p, 0.25, 0.45) * (0.25 + 0.75 * st.burn) * (1 + st.wake * 0.7);
+    if (high < s.size * 0.5) return;
+    const lean = (s.spin ?? 1) * st.wake;
+    for (let t = 0; t <= 1.001; t += 0.2) {
+      const waver = Math.sin(TAU * p * 2 + t * 3 + n) * t * s.size * 0.6;
+      const r = s.size * (1 - t) ** 0.7 * (0.85 + 0.3 * hash(m + frame * 3 + t * 9));
+      dab(x + lean * t * high * 0.9 + waver, across, 0.5 + t * high * (1 - lean * 0.3), r, clamp01(0.95 - t * 0.65), t < 0.5);
+    }
+  });
+}
+
+/** Embers rising off it. */
+function cinders(st: Strip, age: number, perUnit: number): void {
+  const { s, dab } = st;
+  along(st, 1 / perUnit, (k, ahead) => {
+    const n = k + st.seed;
+    const life = (age * (0.7 + hash(n) * 0.5) + hash(n + 1)) % 1;
+    const across = (hash(n + 2) - 0.5) * 2 * st.wide;
+    dab(ahead + Math.sin(life * 5 + n) * 2, across, 2 + life * s.height * 2, s.size * 0.4 * (1 - life) * st.burn, 0.9 - life * 0.5);
+  });
+}
+
+/** Coals strewn over the way, with tongues of fire standing all over it. */
+const brush: Collect = (s, _u, age, dab, at) => {
+  const st = strip(s, age, at, dab);
+  coals(st, age, 0.28);
+  flames(st, age, (m) => (hash(m + 1) - 0.5) * 2 * st.wide * 0.85);
+  cinders(st, age, 0.08);
+};
+
+/** Surges of flame that keep rolling along the way the hero went, over coals. */
+const wake: Collect = (s, _u, age, dab, at) => {
+  const st = strip(s, age, at, dab);
+  coals(st, age, 0.22);
+  const frame = flicker(age);
+  const gap = s.size * 1.2;
+  // Crests 70 units apart, rolling at 90 a second; each lifts the flames as it passes.
+  along(st, gap, (k, ahead) => {
+    const g = k * gap;
+    const crest = ((g - age * 90) / 70) % 1;
+    const behind = crest < 0 ? crest + 1 : crest;
+    const swell = Math.max(smooth(0.8, 1, behind), 1 - smooth(0, 0.3, behind)) * (0.35 + 0.65 * st.burn);
+    for (const j of [-1, 1]) {
+      const n = k * 3 + j + st.seed;
+      if (swell < 0.15 && hash(n + frame) < 0.6) continue;
+      const across = j * st.wide * 0.6 + (hash(n) - 0.5) * st.wide * 0.4;
+      const high = s.height * (0.12 + swell * (0.8 + 0.4 * hash(n + frame))) * (0.4 + 0.6 * st.burn);
+      for (let t = 0; t <= 1.001; t += 0.25) {
+        // They lean forwards, the way the crest rolls.
+        dab(ahead + t * t * high * 0.6 * swell, across, 0.5 + t * high, s.size * (0.9 - t * 0.7), clamp01(0.45 + 0.5 * swell - t * 0.5), t < 0.4);
+      }
+    }
+  });
+  cinders(st, age, 0.06);
+};
+
+/** A crack of molten fire wandering along the way, flames licking out of it, coals either side. */
+const fissure: Collect = (s, _u, age, dab, at) => {
+  const st = strip(s, age, at, dab);
+  coals(st, age, 0.2);
+  const seam = (g: number) => st.wide * 0.4 * (Math.sin(g * 0.13 + st.seed) * 0.7 + Math.sin(g * 0.37 + st.seed * 2) * 0.3);
+  const gap = s.size * 0.6;
+  along(st, gap, (k, ahead) => {
+    const g = k * gap;
+    const pulse = 0.5 + 0.5 * Math.sin(g * 0.25 - age * 6);
+    dab(ahead, seam(g), 0.6, s.size * (0.9 + 0.3 * pulse) * (0.5 + 0.5 * st.burn), clamp01(0.55 + 0.4 * pulse * st.burn + 0.3 * st.wake), true);
+  });
+  flames(st, age, (m) => seam(st.at.along) + (hash(m + 1) - 0.5) * st.wide * 0.5, 1.15);
+  cinders(st, age, 0.08);
+};
+
+/** Low curtains of flame down both edges, marking how far it burns, with embers between. */
+const hedge: Collect = (s, _u, age, dab, at) => {
+  const st = strip(s, age, at, dab);
+  coals(st, age, 0.18);
+  const frame = flicker(age);
+  const gap = s.size * 1.25;
+  along(st, gap, (k, ahead) => {
+    const g = k * gap;
+    for (const side of [-1, 1]) {
+      // Tongues of different heights, rising and falling as waves run along each edge, the two edges against each other.
+      const wave = 0.15 + 0.55 * Math.max(0, Math.sin(g * 0.35 - age * 6 * side)) ** 1.5 + 0.35 * Math.max(0, Math.sin(g * 0.83 + age * 9 + side)) ** 2 + 0.15 * hash(k * 2 + side + frame * 7);
+      const high = s.height * wave * (0.3 + 0.7 * st.burn) * (1 + st.wake * 0.5);
+      const across = side * st.wide * (0.92 + 0.08 * Math.sin(g * 0.5));
+      for (let t = 0; t <= 1.001; t += 0.25) {
+        dab(ahead + Math.sin(age * 13 + k + t * 4) * t * s.size * 0.6, across, 0.5 + t * high, s.size * (1.1 - t * 0.8), clamp01((t === 0 ? 0.5 : 0.95) - t * 0.65), t < 0.5);
+      }
+    }
+  });
+  cinders(st, age, 0.1);
+};
+
+/** Ground cracked into plates by glowing seams, a few flames standing up through it. */
+const scar: Collect = (s, _u, age, dab, at) => {
+  const st = strip(s, age, at, dab);
+  const gap = s.size * 0.9;
+  along(st, gap, (k, ahead) => {
+    const g = k * gap;
+    for (let j = -4; j <= 4; j++) {
+      const across = (j / 4) * st.wide;
+      // Seams where either of two wavy sets of lines passes.
+      const a = Math.abs(Math.sin(g * 0.21 + across * 0.12 + Math.sin(across * 0.3 + st.seed) * 1.2));
+      const b = Math.abs(Math.sin(across * 0.33 - g * 0.06 + Math.sin(g * 0.17) * 1.5));
+      const seam = Math.min(a, b) < 0.16;
+      const glow = 0.5 + 0.5 * Math.sin(g * 0.2 + across * 0.3 - age * 4);
+      // The ends of the strip are ragged.
+      if (Math.abs(across) > st.wide * (0.8 + 0.2 * hash(k + j * 9))) continue;
+      if (seam) dab(ahead, across, 0.4, s.size * 0.8, clamp01((0.55 + 0.4 * glow) * (0.35 + 0.65 * st.burn) + 0.3 * st.wake), st.burn > 0.5);
+      // The plates between are only a dull glow, thinning away.
+      else if ((k + j) % 2 === 0) dab(ahead, across, 0.3, s.size * 0.9, 0.06 * st.burn);
+    }
+  });
+  flames(st, age, (m) => (hash(m + 1) - 0.5) * 2 * st.wide * 0.8, 0.8);
+  cinders(st, age, 0.1);
+};
+
+/** A low ring of small flames that turns about a beating ember: Recall's mark. Comes round each half second. */
+const hearth: Collect = (s, _u, age, dab) => {
+  const left = markLeft(s, age);
+  const n = Math.max(3, s.count);
+  // One flame's step round each half second.
+  const turn0 = (TAU / n) * (age / MARK_SEC);
+  for (let i = 0; i < n; i++) {
+    const turn = (i / n) * TAU + turn0;
+    const beat = Math.sin(TAU * (age / MARK_SEC) + i * ((TAU * 2) / n));
+    const high = s.height * (0.7 + 0.3 * beat);
+    for (let t = 0; t <= 1.001; t += 0.25) {
+      const lean = t * s.size * 0.8;
+      dab(Math.cos(turn) * s.radius - Math.sin(turn) * lean, Math.sin(turn) * s.radius + Math.cos(turn) * lean, 0.6 + t * high, s.size * (1 - t * 0.65) * left, clamp01(0.85 - t * 0.45), true);
+    }
+  }
+  const beat = Math.max(0, Math.sin(TAU * (age / MARK_SEC))) ** 3;
+  dab(0, 0, 1.2, s.size * (1.1 + 0.5 * beat) * left, 0.6 + 0.4 * beat, true);
+};
+
+/** A small flame hovering over the spot, bobbing, shedding embers that fall to a glow on the ground. */
+const wisp: Collect = (s, _u, age, dab) => {
+  const left = markLeft(s, age);
+  const frame = flicker(age);
+  const ph = age / MARK_SEC;
+  const y = s.height + Math.sin(TAU * ph) * s.size * 0.6;
+  for (let k = 0; k < 7; k++) {
+    const t = k / 6;
+    const waver = Math.sin(TAU * ph * 2 + t * 3) * t * s.size * 0.5;
+    dab(waver, 0, y + t * s.size * 2.6, s.size * (1 - t * 0.8) * (0.9 + 0.2 * hash(k + frame * 3)) * left, clamp01(1 - t * 0.6), true);
+  }
+  // Two embers fall each half second.
+  for (let i = 0; i < 2; i++) {
+    const t = (ph + i * 0.5) % 1;
+    dab(Math.sin(TAU * (i * 0.37 + t)) * s.size * 0.8, 0, y - t * (y - 1), s.size * 0.35 * (1 - t * 0.5) * left, 0.85 - t * 0.4, true);
+  }
+  for (let i = 0; i < 6; i++) {
+    const turn = (i / 6) * TAU + (TAU / 6) * ph;
+    dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, 0.5, s.size * 0.6 * left, 0.4 + 0.15 * Math.sin(TAU * ph + i), true);
+  }
+};
+
+/** A ring of embers on the ground with three marks pointing in, beads running round it. */
+const sigil: Collect = (s, _u, age, dab) => {
+  const left = markLeft(s, age);
+  const ph = age / MARK_SEC;
+  const beads = Math.max(6, s.count);
+  for (let i = 0; i < beads; i++) {
+    const turn = ((i + ph) / beads) * TAU;
+    const bright = i % 4 === 0 ? 1 : 0;
+    dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, 0.5, s.size * (0.7 + 0.3 * bright) * left, 0.45 + 0.4 * bright, true);
+  }
+  // Each chevron slides in towards the middle and starts again from the ring.
+  for (let i = 0; i < 3; i++) {
+    const turn = (i / 3) * TAU - Math.PI / 2;
+    const t = ph % 1;
+    const out = s.radius * (0.8 - 0.45 * t);
+    const show = ends(t, 0.3, 0.3);
+    for (let k = -2; k <= 2; k++) {
+      const back = Math.abs(k) * s.size * 0.6;
+      const side = k * s.size * 0.6;
+      const f = out + back;
+      dab(Math.cos(turn) * f - Math.sin(turn) * side, Math.sin(turn) * f + Math.cos(turn) * side, 0.6 + s.height * 0.1, s.size * 0.85 * show * left, 0.9 - Math.abs(k) * 0.12, true);
+    }
+  }
+  dab(0, 0, 0.8, s.size * 0.8 * left, 0.6 + 0.3 * Math.sin(TAU * ph), true);
+};
+
+/** A thin thread of embers climbing out of a glowing spot. */
+const beacon: Collect = (s, _u, age, dab) => {
+  const left = markLeft(s, age);
+  const ph = age / MARK_SEC;
+  const n = Math.max(3, s.count);
+  for (let i = 0; i < n; i++) {
+    const t = (ph + i / n) % 1;
+    const turn = TAU * (t * 1.5 + i * 0.25);
+    dab(Math.cos(turn) * s.size * 0.8 * t, Math.sin(turn) * s.size * 0.8 * t, 1 + t * s.height, s.size * 0.55 * (1 - t * 0.6) * ends(t, 0.1, 0.35) * left, 0.9 - t * 0.4, true);
+  }
+  for (let k = 0; k < 4; k++) {
+    const t = k / 3;
+    dab(Math.sin(TAU * ph + t * 2) * t * s.size * 0.4, 0, 0.6 + t * s.size * 2.2 * (0.85 + 0.15 * Math.sin(TAU * ph * 2)), s.size * (1.1 - t * 0.7) * left, clamp01(0.9 - t * 0.4), true);
+  }
+  for (let i = 0; i < 8; i++) {
+    const turn = (i / 8) * TAU - (TAU / 8) * ph;
+    dab(Math.cos(turn) * s.radius, Math.sin(turn) * s.radius, 0.5, s.size * 0.5 * left, i % 2 ? 0.4 : 0.6, true);
+  }
+};
+
+const SHAPES = { effigy, husk, wraith, shade, echoes, brush, wake, fissure, hedge, scar, hearth, wisp, sigil, beacon, maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 
@@ -1077,14 +1510,16 @@ export function collectEmberShape(stamps: Stamp[], s: EmberShape, x: number, z: 
   if (u < 0 || u > 1) return;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
+  // Along and across the way it faces, so pieces laid in a row can line up what they paint.
+  const at = { along: (x * cos + z * sin) / scale, across: (z * cos - x * sin) / scale };
   const put: Dab = (forward, across, y, r, heat, solid) => {
     if (r < 0.25) return;
     stamps.push({ x: x + (cos * forward - sin * across) * scale, y: y * scale, z: z + (sin * forward + cos * across) * scale, r: r * scale, heat, solid });
   };
   if (!s.apart) {
-    SHAPES[s.shape](s, u, age, put);
+    SHAPES[s.shape](s, u, age, put, at);
     return;
   }
   const gap = s.apart * (1 - u ** 3);
-  for (const side of [-1, 1]) SHAPES[s.shape](s, u, age, (forward, across, y, r, heat, solid) => put(forward, gap * side + across * side, y, r, heat, solid));
+  for (const side of [-1, 1]) SHAPES[s.shape](s, u, age, (forward, across, y, r, heat, solid) => put(forward, gap * side + across * side, y, r, heat, solid), at);
 }

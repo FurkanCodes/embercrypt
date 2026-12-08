@@ -132,7 +132,8 @@ Each part is its own branch; the owner plays each before the next starts.
    - The Serpent ends with a great serpent diving into the blast. To pick in the VFX Forge: `fireball_blast_serpent`, with coil (the owner's pick) in game and drafts dive, twin, brood and swirl.
    - Cinder Well (built): Collapse (stays open dragging enemies in, then bursts; 2 missions), Wandering Well (drifts the way you aim, then bursts; 5), Twin Wells (two rush together and clash; 9).
    - To judge by playing: the numbers in `FORMS`, and `cinder_well_collapse`, `cinder_well_twin`, `cinder_well_flight` and `cinder_well_burst` in the VFX Forge. The owner picked drain (Collapse, Wandering Well) and drains (Twin Wells); the other drafts stay there.
-   - Next: Emberstep.
+   - Emberstep (built): Afterimage (a burning copy drags enemies in, then blows up; 2 missions), Firewalk (the way crossed stays burning; 5), Recall (press again within 3 s to step back; 9).
+   - To judge by playing: the numbers in `FORMS`, and the takes of `emberstep_afterimage`, `emberstep_firewalk` and `emberstep_anchor` in the VFX Forge.
 
 ### 5. Staying power
 - Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.

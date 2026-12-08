@@ -67,6 +67,28 @@
         {"kind":"light","delay":0,"duration":8,"color":"#ffd766","intensity":60,"distance":130,"offsetY":30}
       ]
     },
+    "emberstep_afterimage": {
+      "duration": 1.46,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.46,"radiusStart":10,"radiusEnd":16,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.5,"ease":"easeOut"},
+        {"kind":"ember","shape":"drain","duration":1.46,"radius":50,"height":6,"count":10,"size":1.6,"spin":2.5,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"effigy","duration":1.46,"radius":5.5,"height":20,"count":6,"size":1.4,"spin":2,"upright":true,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1.46,"color":"#ff6a1f","intensity":80,"distance":140,"offsetY":20},
+        {"kind":"light","delay":1.1,"duration":0.5,"color":"#ff6a1f","intensity":140,"distance":160,"offsetY":20}
+      ]
+    },
+    "emberstep_firewalk": {
+      "duration": 3,
+      "layers": [
+        {"kind":"ember","shape":"brush","duration":3,"radius":14,"height":11,"count":6,"size":1.5,"spin":1.2,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "emberstep_anchor": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"hearth","duration":0.6,"radius":8,"height":5,"count":6,"size":1.3,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
     "emberstep_trail": {
       "duration": 0.45,
       "layers": [

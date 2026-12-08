@@ -170,6 +170,10 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
       if (isNew) host.spawnFloatingText(p.x, p.y - 12, 'DASH TO CAST IT', PALETTE.BONE_SHADE);
       continue;
     }
+    if (isNew && skill.again?.(host, p)) {
+      p.castBuffer[slot] = 0;
+      continue;
+    }
     if (waitFor(p, slot) > 0) continue;
     const need = heatNeeded(p, slot);
     // There is nothing in the hub to build up Heat on.

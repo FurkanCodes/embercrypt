@@ -42,6 +42,12 @@ export const FORMS = {
   wander: { speed: 60, reach: 190, radius: [44, 56], damage: [14, 19], tick: 4, blast: [40, 52] },
   /** Two wells `apart` to each side of the aim rush together over `sec` and clash. */
   twin: { sec: 0.9, apart: 48, radius: 40, tick: 3, damage: 40, blast: 56, push: 160 },
+  /** Emberstep's Afterimage drags in what is within `pull` for `sec`, then blows up. */
+  afterimage: { sec: 1.4, pull: 52, tick: 3, radius: 40, damage: 34, push: 200 },
+  /** Emberstep's Firewalk: fire every `apart` along the way, `width` from its middle, for `sec`. */
+  firewalk: { sec: 3, tickSec: 0.4, damage: 5, width: 15, apart: 20 },
+  /** Emberstep's Recall: for `sec` the key brings you back. The mark shows every `pulseSec`. */
+  recall: { sec: 3, pulseSec: 0.5 },
 };
 
 /** How hard monsters are. 1 is normal. */

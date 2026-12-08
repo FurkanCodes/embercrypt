@@ -64,6 +64,8 @@ export interface CastSkill extends SkillBase {
   minHeat?: number;
   /** Any other reason it can't be cast right now. */
   blocked?: (p: Player) => string | undefined;
+  /** A second press that does something else, even while cooling down. It costs nothing; true if it did. */
+  again?: (host: EngineHost, p: Player) => boolean;
   /** Small lights on its slot: how many are lit, out of how many. */
   pips?: (p: Player, form: string) => [lit: number, of: number] | undefined;
 }
