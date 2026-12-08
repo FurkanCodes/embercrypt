@@ -4,7 +4,7 @@ import type { MissionKind } from './missions';
 /** What the forge will craft with. Saved, so never rename an id. */
 export const MATERIALS = [
   { id: 'dust', name: 'Ember Dust', color: '#ff9d4d', from: 'Every mission, most from Last Stand' },
-  { id: 'iron', name: 'Crypt Iron', color: '#a8b4c4', from: 'Broken seals and Descent floors' },
+  { id: 'iron', name: 'Crypt Iron', color: '#a8b4c4', from: 'Every mission, most from broken seals and Descent floors' },
   { id: 'soul', name: 'Soul Crystal', color: '#6fe3e1', from: 'Boss kills and long Last Stands' },
   { id: 'heart', name: 'Boss Heart', color: '#e0455e', from: 'Winning a Boss Hunt or the Descent' },
   { id: 'sigil', name: 'Ancient Sigil', color: '#b98cff', from: 'The Descent' },
@@ -26,11 +26,12 @@ export interface RewardedRun {
 export function materialsFor({ kind, seconds, steps, won, ascension }: RewardedRun): Materials {
   const table = MATERIAL_REWARDS[kind];
   const reached = kind === 'survive' ? Math.floor(seconds / MATERIAL_REWARDS.surviveStepSec) : steps;
+  const minutes = Math.min(seconds, MATERIAL_REWARDS.countedSec) / 60;
   const scale = ascension > 0 ? MATERIAL_REWARDS.hardTier : 1;
   const gain: Materials = {};
   for (const { id } of MATERIALS) {
     const amount = Math.floor(
-      ((table.perMinute[id] ?? 0) * (seconds / 60) + (table.perStep[id] ?? 0) * reached + (won ? (table.won[id] ?? 0) : 0)) * scale
+      ((table.perMinute[id] ?? 0) * minutes + (table.perStep[id] ?? 0) * reached + (won ? (table.won[id] ?? 0) : 0)) * scale
     );
     if (amount > 0) gain[id] = amount;
   }

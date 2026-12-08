@@ -83,7 +83,8 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 
 ## Materials
 - `materials.ts` lists them, `MATERIAL_REWARDS` (`balance.ts`) says what a mission pays, won or lost; leaving early pays nothing. Each player's own game works it out and saves it. Never rename an id.
-- The blacksmith spends them on one chosen bonus for each item (`forge.ts`, prices in `FORGE`), never rolled. Level 2 is "greater". A bonus travels as `gear.forged`, by slot. Never rename a bonus's id.
+- The blacksmith crafts any item the player doesn't own (`FORGE.craft`), so a failed run still leads to gear. Failed runs should pay enough for an armour or charm in about two.
+- It also spends them on one chosen bonus for each item (`forge.ts`, prices in `FORGE`), never rolled. Level 2 is "greater". A bonus travels as `gear.forged`, by slot. Never rename a bonus's id.
 
 ## Skills
 - Skill damage should call `fuse` (`engine/passiveEffects.ts`) before `damageEnemy`, for the Inferno and Powder passives.

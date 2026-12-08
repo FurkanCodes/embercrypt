@@ -227,21 +227,32 @@ export const PRICES = {
 /** Materials for the forge, paid when a mission ends, won or lost. A step is a broken seal, five minutes of a last stand, or a Descent floor. */
 export const MATERIAL_REWARDS: Record<'survive' | 'hunt' | 'descent', Record<'perMinute' | 'perStep' | 'won', Materials>> & {
   surviveStepSec: number;
+  countedSec: number;
   hardTier: number;
   leastSec: number;
 } = {
-  survive: { perMinute: { dust: 4, iron: 0.4 }, perStep: { soul: 1 }, won: { dust: 20, soul: 1 } },
-  hunt: { perMinute: { dust: 1 }, perStep: { iron: 3 }, won: { iron: 3, soul: 3, heart: 1 } },
-  descent: { perMinute: { dust: 1 }, perStep: { iron: 4, soul: 1, sigil: 1 }, won: { heart: 1, sigil: 2 } },
+  survive: { perMinute: { dust: 5, iron: 1.5 }, perStep: { soul: 1 }, won: { dust: 20, soul: 1 } },
+  hunt: { perMinute: { dust: 4, iron: 1 }, perStep: { dust: 4, iron: 3 }, won: { iron: 3, soul: 3, heart: 1 } },
+  descent: { perMinute: { dust: 4, iron: 1 }, perStep: { iron: 4, soul: 1, sigil: 1 }, won: { heart: 1, sigil: 2 } },
   surviveStepSec: 300,
+  /** Minutes past this pay nothing, so waiting somewhere safe isn't worth it. */
+  countedSec: 900,
   /** Tier 3 gives this many times as much. */
   hardTier: 1.5,
   /** A death after this long always gives at least one Ember Dust. */
   leastSec: 30,
 };
 
-/** What the forge's bonuses cost (`forge.ts`). Changing an item's bonus costs the same as adding one. */
-export const FORGE: Record<'add' | 'greater', Record<'weapon' | 'armour' | 'charm', Materials>> = {
+/**
+ * What the blacksmith takes in materials: to craft an item the player doesn't own, and for a bonus on one
+ * (`forge.ts`). Changing an item's bonus costs the same as adding one. An armour or charm is about two failed runs.
+ */
+export const FORGE: Record<'craft' | 'add' | 'greater', Record<'weapon' | 'armour' | 'charm', Materials>> = {
+  craft: {
+    weapon: { dust: 70, iron: 22 },
+    armour: { dust: 30, iron: 8 },
+    charm: { dust: 30, iron: 8 },
+  },
   add: {
     weapon: { dust: 25, iron: 8, soul: 2 },
     armour: { dust: 20, iron: 8 },

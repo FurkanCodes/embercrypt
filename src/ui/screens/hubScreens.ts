@@ -1,7 +1,7 @@
 import type { ItemDef } from '../../game/gear';
 import { FORGE_BONUSES, forgeCost, getBonus } from '../../game/forge';
 import { MATERIALS } from '../../game/materials';
-import { TIERS } from '../../game/balance';
+import { FORGE, TIERS } from '../../game/balance';
 import { canWear, ITEMS, MAX_RANK, RANK_DAMAGE, weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import {
@@ -12,6 +12,7 @@ import {
   forgeUpgrade,
   getHubMerchantStock,
   addBonus,
+  craftItem,
   forgedOn,
   getMaterials,
   getWallet,
@@ -227,6 +228,50 @@ function buildBonuses(
   return box;
 }
 
+/** The items this hero doesn't have yet, made from materials. */
+function buildCrafting({ sprites, sound }: ScreenContext, missing: ItemDef[], craft: (item: ItemDef) => void): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'finds';
+  const title = document.createElement('h3');
+  title.className = 'gear-slot-title';
+  title.textContent = 'Craft an item · from materials';
+  const materials = getMaterials();
+  const grid = document.createElement('div');
+  grid.className = 'gear-grid';
+  for (const item of missing) {
+    const cost = FORGE.craft[item.slot];
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.id = `craft-${item.id}`;
+    card.className = 'hero-card gear-card';
+    card.disabled = MATERIALS.some(({ id }) => (materials[id] ?? 0) < (cost[id] ?? 0));
+    const head = document.createElement('span');
+    head.className = 'gear-card-head';
+    const slot = document.createElement('span');
+    slot.className = 'gear-card-status';
+    slot.textContent = item.slot;
+    head.append(createPixelIcon(sprites.itemIcons[item.id]), slot);
+    const name = document.createElement('span');
+    name.className = 'hero-card-name';
+    name.textContent = item.name;
+    const desc = document.createElement('span');
+    desc.className = 'gear-card-desc';
+    desc.textContent = item.desc;
+    const price = document.createElement('span');
+    price.className = 'forge-price';
+    for (const material of MATERIALS) {
+      const count = cost[material.id];
+      if (count) price.appendChild(materialChip(material, `${count}`, 'pause-relic-chip'));
+    }
+    card.append(head, name, desc, price);
+    wireMenuSound(sound, card);
+    card.addEventListener('click', () => craft(item));
+    grid.appendChild(card);
+  }
+  box.append(title, grid);
+  return box;
+}
+
 export function renderBlacksmithScreen(ctx: ScreenContext, onClose: () => void): HTMLElement {
   const { engine, sprites, sound } = ctx;
   const panel = createEmberPanel({ className: 'overlay--gear' });
@@ -275,7 +320,7 @@ export function renderBlacksmithScreen(ctx: ScreenContext, onClose: () => void):
     if (owned.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'section-sub';
-      empty.textContent = 'No gear owned for this hero yet. Forge new gear above or run a mission.';
+      empty.textContent = 'No gear owned for this hero yet. Craft an item below, or find one in a mission.';
       panel.appendChild(empty);
     } else {
       for (const item of owned) {
@@ -334,6 +379,20 @@ export function renderBlacksmithScreen(ctx: ScreenContext, onClose: () => void):
           sound.levelUp();
           engine.syncHubGear();
           draw(`bonus-${bonusId}`, text);
+        })
+      );
+    }
+
+    const missing = usable.filter((it) => itemRank(it.id) === 0);
+    if (missing.length > 0) {
+      panel.appendChild(
+        buildCrafting(ctx, missing, (item) => {
+          if (!craftItem(item.id, hero)) return;
+          sound.levelUp();
+          engine.syncHubGear();
+          shaping = item.id;
+          const next = item.slot === 'weapon' ? ' Wear it from your gear chest.' : '';
+          draw(`shape-${item.id}`, `Crafted ${item.name}.${next}`);
         })
       );
     }

@@ -1,4 +1,4 @@
-import { DROPS, MASTERY, PRICES } from './balance';
+import { DROPS, FORGE, MASTERY, PRICES } from './balance';
 import { Forged, forgeCost, getBonus, readForged } from './forge';
 import { masteryLevel } from './mastery';
 import { Materials, MATERIALS } from './materials';
@@ -219,6 +219,25 @@ export function forgedOn(itemId: string): Forged | undefined {
   return read().forged[itemId];
 }
 
+/** Takes materials, unless there are not enough. */
+function pay(stash: Stash, cost: Materials): boolean {
+  if (MATERIALS.some(({ id }) => (stash.materials[id] ?? 0) < (cost[id] ?? 0))) return false;
+  for (const { id } of MATERIALS) {
+    if (cost[id]) stash.materials[id] = stash.materials[id]! - cost[id];
+  }
+  return true;
+}
+
+/** Makes a chosen item the player doesn't own. Further ranks come from finding or buying it. */
+export function craftItem(itemId: string, hero: WeaponId): Find | null {
+  const stash = read();
+  const item = getItem(itemId);
+  if (!item || stash.items[itemId] || !canWear(item, item.slot, hero) || !pay(stash, FORGE.craft[item.slot])) return null;
+  const rank = grantToStash(stash, item, hero);
+  write(stash);
+  return { item, rank };
+}
+
 /** Puts a bonus on an owned item, or makes the one it has greater. False if it can't be done or paid for. */
 export function addBonus(itemId: string, bonusId: string): boolean {
   const stash = read();
@@ -227,11 +246,7 @@ export function addBonus(itemId: string, bonusId: string): boolean {
   const has = stash.forged[itemId];
   const level = has?.id === bonusId ? has.level + 1 : 1;
   if (level > 2) return false;
-  const cost = forgeCost(slot, level);
-  if (MATERIALS.some(({ id }) => (stash.materials[id] ?? 0) < (cost[id] ?? 0))) return false;
-  for (const { id } of MATERIALS) {
-    if (cost[id]) stash.materials[id] = stash.materials[id]! - cost[id];
-  }
+  if (!pay(stash, forgeCost(slot, level))) return false;
   stash.forged[itemId] = { id: bonusId, level };
   write(stash);
   return true;
