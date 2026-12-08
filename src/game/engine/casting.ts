@@ -65,7 +65,9 @@ function castFromTorches(host: EngineHost, p: Player, skill: CastSkill, empowere
     if (!target) continue;
     p.x = torch.x;
     p.y = torch.y + 8;
+    const thrown = host.emberOrbs.length;
     aimedAt(p, target, () => skill.cast({ host, p, empowered, boost: { ...boost, power: boost.power * LANTERN_POWER }, extra: true }));
+    for (const orb of host.emberOrbs.slice(thrown)) orb.planted = true;
     p.x = x;
     p.y = y;
   }

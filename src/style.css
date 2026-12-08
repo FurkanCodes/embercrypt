@@ -845,6 +845,61 @@ body {
   color: var(--ec-bone-300);
 }
 
+/* A skill with forms uses its third line for them. */
+.altar-chosen-desc.has-forms {
+  min-height: 2.8em;
+  margin: 6px 0;
+}
+
+.altar-forms {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.altar-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 1px;
+  border: 2px solid var(--ec-iron-800);
+  background: #0d0a16;
+  cursor: pointer;
+}
+
+.altar-form:hover {
+  border-color: var(--ec-bone-300);
+}
+
+.altar-form.is-picked {
+  border-color: var(--ec-gold-300);
+  background: #241a10;
+}
+
+.altar-form.is-locked .altar-form-icon {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+
+.altar-form-icon {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+}
+
+.altar-form-name {
+  font-family: var(--ec-font-body);
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ec-bone-100);
+}
+
 .altar-sockets {
   display: flex;
   align-items: center;

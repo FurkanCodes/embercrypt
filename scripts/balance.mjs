@@ -6,7 +6,7 @@ import { transformWithEsbuild } from 'vite';
 
 const file = new URL('../src/game/balance.ts', import.meta.url);
 const { code } = await transformWithEsbuild(readFileSync(file, 'utf8'), 'balance.ts', { loader: 'ts' });
-const { PACE, MASTERY, PRICES, DIFFICULTY, DROPS } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+const { PACE, MASTERY, PRICES, DIFFICULTY, DROPS, FORMS } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
 
 /** Used until there is a log. A guess, not a measurement. */
 const GUESS = { minutes: 12, winRate: 0.75, gold: 100, shards: 15 };
@@ -41,6 +41,11 @@ const perMission = winXp * (play.winRate + (1 - play.winRate) * MASTERY.failedSh
 const mastery = totalXp / perMission;
 line(`One hero to mastery ${MASTERY.maxLevel}`, mastery);
 line(`All ${HEROES} heroes`, mastery * HEROES);
+
+console.log('\nSkill forms, with the skill on a key:');
+// The same sum as mastery: a failed mission counts for part of one.
+const counts = play.winRate + (1 - play.winRate) * MASTERY.failedShare;
+FORMS.missions.forEach((needed, i) => line(`  form ${i + 1} (counts as ${needed})`, needed / counts));
 
 const costs = Object.values(PRICES.upgrade);
 const gold = costs.reduce((sum, c) => sum + c.gold, 0);

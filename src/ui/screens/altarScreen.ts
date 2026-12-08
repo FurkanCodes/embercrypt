@@ -1,10 +1,10 @@
 import { ELEMENT_NAMES, matchupFor } from '../../game/elements';
 import { auraHeat, boostFor, gemFits, getSkill, heatFactor, heatNeeded, skillsFor, SLOT_KEYS } from '../../game/skills';
 import { GemDef, getGem, GEMS, SOCKETS } from '../../game/skills/gems';
-import { elementIcon, gemIcon, skillIcon } from '../../game/skills/icons';
+import { elementIcon, gemIcon, penIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
 import { PASSIVES } from '../../game/passives';
-import { gearFor, gemCounts, masteryFor } from '../../game/stash';
+import { formsFor, gearFor, gemCounts, masteryFor } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
 import { passiveIcon } from '../passiveIcons';
@@ -26,7 +26,7 @@ interface Tip {
 }
 
 /** The panel is drawn for this window, and grows or shrinks with others. */
-const DRAWN_FOR = { width: 1380, height: 760 };
+const DRAWN_FOR = { width: 1380, height: 780 };
 /** The hero bar takes about this much of that height at the bottom. */
 const HUD_HEIGHT = 96;
 
@@ -155,7 +155,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
 
     /** Heat and cooldown for a cast with the gems in a slot, or with none. */
     const costOf = (skill: SkillDef, slot: number): string => {
-      const geared = { gear: slot < 0 ? { ...gear, skills: [skill.id], gems: [[]] } : gear };
+      const geared = { gear: slot < 0 ? { ...gear, skills: [skill.id], gems: [[]], forms: [''] } : gear };
       const at = Math.max(0, slot);
       if (skill.kind === 'aura') return `Burnout ${auraHeat(geared, at)} Heat sooner`;
       const need = heatNeeded(geared, at);
@@ -164,7 +164,9 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     };
     const skillTip = (skill: SkillDef, note: string): Tip => {
       const at = gear.skills.indexOf(skill.id);
-      return { title: skill.name, meta: `${at >= 0 ? `On ${SLOT_KEYS[at]} · ` : ''}${costOf(skill, at)}`, text: skill.desc, note };
+      const form = skill.forms?.find((other) => other.id === formsFor(hero, skill.id).chosen);
+      const text = form ? `${skill.desc} ${form.name}: ${form.desc}` : skill.desc;
+      return { title: skill.name, meta: `${at >= 0 ? `On ${SLOT_KEYS[at]} · ` : ''}${costOf(skill, at)}`, text, note };
     };
     const gemTip = (gem: GemDef, note: string): Tip => {
       const { owned, used } = counts[gem.id];
@@ -266,6 +268,38 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     });
     body.appendChild(slots);
 
+    /** The ways a skill can play: none, or one of its forms. */
+    const formRow = (skill: SkillDef): HTMLElement => {
+      const view = formsFor(hero, skill.id);
+      const row = el('div', 'altar-forms');
+      const choices = [{ id: '', name: 'No form', desc: 'The skill as it is.', form: undefined }, ...skill.forms!.map((form) => ({ ...form, form }))];
+      for (const { id, name, desc, form } of choices) {
+        const open = !form || view.isOpen(form);
+        const on = view.chosen === id;
+        const played = Math.floor(view.played * 10) / 10;
+        const note = on ? 'Chosen.' : open ? 'Click to use it. Switching is free.' : `Opens after ${form!.missions} missions with ${skill.name} on a key: ${played} so far. A failed one counts for less.`;
+        const btnId = `altar-form-${id || 'none'}`;
+        const tile = button(
+          btnId,
+          `altar-form${on ? ' is-picked' : ''}${open ? '' : ' is-locked'}`,
+          `${name}${on ? ', chosen' : open ? '' : ', locked'}`,
+          () => ({ title: name, meta: `Form of ${skill.name}`, text: desc, note }),
+          () => {
+            if (!engine.chooseForm(skill.id, id)) {
+              refused = note;
+              sound.uiBack();
+            }
+            draw(btnId);
+          }
+        );
+        tile.setAttribute('aria-pressed', String(on));
+        if (form) tile.appendChild(createPixelIcon(penIcon(`form:${skill.id}:${id}`, form.icon), 'altar-form-icon'));
+        tile.appendChild(el('span', 'altar-form-name', open ? name : `${played}/${form!.missions}`));
+        row.appendChild(tile);
+      }
+      return row;
+    };
+
     // The chosen one, with its sockets.
     const slot = picked.slot;
     const current = getSkill(gear.skills[slot])!;
@@ -311,7 +345,9 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     // With a Reflex gem only a dash casts it.
     tryIt.textContent = aura ? 'On/off' : gear.gems[slot].includes('reflex') ? 'Dash!' : 'Try';
     sockets.appendChild(tryIt);
-    chosen.append(head, el('p', 'altar-chosen-desc', current.desc), sockets);
+    chosen.append(head, el('p', `altar-chosen-desc${current.forms ? ' has-forms' : ''}`, current.desc));
+    if (current.forms) chosen.appendChild(formRow(current));
+    chosen.appendChild(sockets);
     dropzone(chosen, ['gem'], (gemId) => putGem(slot, freeSocket(slot), gemId, `altar-socket-${slot}-${freeSocket(slot)}`));
     body.appendChild(chosen);
 

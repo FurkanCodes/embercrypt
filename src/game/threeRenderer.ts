@@ -31,7 +31,7 @@ import { buildRoom3D, buildShaderKeeperRoom, Room3DHandle } from './hd2d/roomGeo
 import { ThreeTextureCache } from './hd2d/textures';
 import { ShaderVfxPool } from './hd2d/vfxPool';
 import { getOrbLayer, getTideLayer, VfxDynamicLight, VfxRecipePlayer } from './hd2d/vfxRecipes';
-import { OrbPoint, orbPointAt } from './orbFlight';
+import { OrbPoint, flightFor, orbPointAt } from './orbFlight';
 import { tideStages, waveFront } from './tideFlight';
 import { coveredByAuras } from './engine/casting';
 import { BLUE_FIRE, PALETTE } from './palette';
@@ -442,7 +442,7 @@ export class ThreeHD2DRenderer {
       if (this.skyBolts[i].life <= 0) this.skyBolts.splice(i, 1);
     }
     for (const pil of engine.pyrePillars) {
-      if (pil.erupted && !this.seenEruptions.has(pil.id)) {
+      if (pil.erupted && !pil.ring && !this.seenEruptions.has(pil.id)) {
         this.seenEruptions.add(pil.id);
         this.skyBolts.push({
           id: pil.id,
@@ -488,6 +488,8 @@ export class ThreeHD2DRenderer {
       this.cachedRoomsEntered = engine.roomsEntered;
       if (fresh) {
         this.debris.clear();
+        // What was still playing belongs to the room left behind.
+        this.vfxRecipes.clear();
         this.brokenShown.clear();
         engine.room.scenery.forEach((item, i) => item.broken && this.brokenShown.add(i));
       }
@@ -722,7 +724,7 @@ export class ThreeHD2DRenderer {
       // One light for the lot: every extra one would put out a torch.
       const light: VfxDynamicLight = { x: 0, y: 20, z: 0, color, intensity: 70, distance: 130 };
       for (const o of flying) {
-        orbPointAt(flight, o.index, o.fromX, o.fromY, o.toX, o.toY, o.age, at);
+        orbPointAt(flightFor(flight, o.volley), o.index, o.fromX, o.fromY, o.toX, o.toY, o.age, at);
         light.x += at.x / flying.length;
         light.z += at.z / flying.length;
         this.fxPool.acquire({
@@ -1337,7 +1339,11 @@ export class ThreeHD2DRenderer {
     for (const pil of engine.pyrePillars) {
       const { tint } = pil.boost;
       const color = tint ? elementColors(tint, pil.empowered).colorOuter : pil.empowered ? EMPOWERED_COLORS.colorOuter : PALETTE.EMBER;
-      if (!pil.erupted) {
+      if (pil.ring) {
+        // Its spires are an effect of their own; this marks the ground it holds.
+        const left = pil.erupted ? Math.min(1, pil.life / 0.5) : 1 - pil.fuse / pil.maxFuse;
+        this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius, color, left * 0.35, engine.time * 0.8);
+      } else if (!pil.erupted) {
         const full = 1 - pil.fuse / pil.maxFuse;
         this.vfxPool.spawnSigil(pil.x, pil.y, pil.radius * (0.45 + full * 0.55), color, 0.45 + full * 0.3, engine.time * 2.2);
         drawStanding(this.vfxPool, tinted('pyre_pillar_rise', tint, pil.empowered), pil.x, pil.y, engine.time, { change: { radius: pil.radius, hold: full } });

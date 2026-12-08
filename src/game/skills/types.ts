@@ -27,6 +27,17 @@ export interface Covered {
   boost: Boost;
 }
 
+/** Another way a skill can play. A hero picks one at the Ember Altar, or none. */
+export interface SkillForm {
+  /** Saved on players' computers, so never rename one. */
+  id: string;
+  name: string;
+  desc: string;
+  /** Missions with the skill on a key before it opens; 0 is open from the start, and chosen. */
+  missions: number;
+  icon: (pen: IconPen) => void;
+}
+
 interface SkillBase {
   /** Saved on players' computers, so never rename one. */
   id: string;
@@ -39,6 +50,8 @@ interface SkillBase {
   /** The gems that fit it. */
   gems: GemId[];
   icon: (pen: IconPen) => void;
+  /** The chosen one is in `boost.form`. */
+  forms?: SkillForm[];
 }
 
 export interface CastSkill extends SkillBase {
@@ -52,7 +65,7 @@ export interface CastSkill extends SkillBase {
   /** Any other reason it can't be cast right now. */
   blocked?: (p: Player) => string | undefined;
   /** Small lights on its slot: how many are lit, out of how many. */
-  pips?: (p: Player) => [lit: number, of: number];
+  pips?: (p: Player, form: string) => [lit: number, of: number] | undefined;
 }
 
 export interface AuraSkill extends SkillBase {

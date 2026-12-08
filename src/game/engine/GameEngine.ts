@@ -1,6 +1,6 @@
 import { resetPops } from './passiveEffects';
 import { resetReactions } from './reactions';
-import { masteryXpFor } from '../mastery';
+import { masteryXpFor, missionShare } from '../mastery';
 import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
 import { sweepGems } from './loot';
 import { addMissionRecord, type MissionRecord } from '../missionLog';
@@ -59,7 +59,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
+import { chooseForm, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -395,6 +395,8 @@ export class GameEngine implements EngineHost {
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
+    const forms = practiseSkills(this.player.gear.skills, missionShare(result === 'won', this.player.runTime));
+    this.masteryGain?.rewards.push(...forms);
   }
 
   /** Logs a mission that is being given up, by choice or by closing the page. */
@@ -530,6 +532,13 @@ export class GameEngine implements EngineHost {
   public equipSkill(slot: number, id: string): void {
     equipSkill(this.selectedWeapon, slot, id);
     this.syncHubGear();
+  }
+
+  /** Chooses the form of a skill of the chosen hero; '' for none. */
+  public chooseForm(skillId: string, id: string): boolean {
+    const done = chooseForm(this.selectedWeapon, skillId, id);
+    if (done) this.syncHubGear();
+    return done;
   }
 
   /** Puts a gem in a skill of the chosen hero, or takes one out. */

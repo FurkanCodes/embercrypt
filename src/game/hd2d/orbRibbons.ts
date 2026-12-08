@@ -1,10 +1,11 @@
-import { OrbFlight, OrbPoint, orbPointAt } from '../orbFlight';
+import { flightFor, OrbFlight, OrbPoint, orbPointAt } from '../orbFlight';
 import { EmberColors, FLICKER_FPS, hash, paintStamps, Stamp } from './emberStamps';
 import { ShaderVfxPool } from './vfxPool';
 
 /** The part of an orb's state that decides how it looks. */
 export interface OrbView {
   index: number;
+  volley?: number;
   fromX: number;
   fromY: number;
   toX: number;
@@ -68,7 +69,7 @@ function collectStamps(f: OrbFlight, orb: OrbView, stamps: Stamp[]): void {
 /** Draws the orbs of one volley together, so ribbons that cross merge into one outlined shape. */
 export function drawOrbs(pool: ShaderVfxPool, f: OrbFlight, colors: EmberColors, orbs: readonly OrbView[]): void {
   const stamps: Stamp[] = [];
-  for (const orb of orbs) collectStamps(f, orb, stamps);
+  for (const orb of orbs) collectStamps(flightFor(f, orb.volley), orb, stamps);
   paintStamps(pool, colors, stamps);
 }
 

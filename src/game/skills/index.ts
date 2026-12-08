@@ -145,6 +145,7 @@ export function boostFor(p: Player, slot: number): Boost {
     size: skillBonus(p, 'size') * (dawn ? 2 : 1),
     gems,
     fed: { sec: 0 },
+    form: p.gear.forms[slot] || undefined,
   };
   boost.prism = changer?.id === 'prism';
   // Until a cast says otherwise, a Prism stands at its first element.
@@ -216,6 +217,18 @@ export function waitFor(p: Player, slot: number): number {
 
 export function gemFits(gem: GemDef | undefined, skill: SkillDef | undefined): boolean {
   return Boolean(gem && skill?.gems.includes(gem.id));
+}
+
+/** The form a skill has before anyone chooses: the one that is open from the start, if any. */
+function startingForm(skill: SkillDef | undefined): string {
+  return skill?.forms?.find((form) => form.missions === 0)?.id ?? '';
+}
+
+/** A skill's chosen form, or '' for none. Comes from saves and from other players. */
+export function readForm(value: unknown, skillId: string): string {
+  const skill = getSkill(skillId);
+  if (value === '') return '';
+  return skill?.forms?.find((form) => form.id === value)?.id ?? startingForm(skill);
 }
 
 /** The gems in one skill: two at most, all different, one element gem at most, and all of them fit. Nothing is taken on trust. */

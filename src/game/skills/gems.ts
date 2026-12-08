@@ -83,6 +83,8 @@ export interface Boost {
   tint?: Element;
   /** A Prism gem decides the element, anew with each cast. */
   prism?: boolean;
+  /** The skill's chosen form. */
+  form?: string;
   /** This cast of Pyre Pillar was a Cinder Tide, so its further ones are too. */
   tide?: boolean;
 }

@@ -347,6 +347,19 @@
         {"kind":"light","delay":0,"duration":0.3,"color":"#ff6a1f","intensity":70,"distance":90,"offsetY":20}
       ]
     },
+    "pyre_ring": {
+      "duration": 3.75,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","delay":0.3,"duration":3.4,"radiusStart":44,"radiusEnd":54,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.7,"ease":"easeOut"},
+        {"kind":"ember","shape":"gather","duration":0.34,"radius":60,"height":6,"count":6,"size":2.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"crown","duration":0.42,"radius":64,"height":11,"count":0,"size":2.6,"delay":0.34,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"spires","duration":3.41,"radius":48,"height":34,"count":9,"size":3.4,"delay":0.34,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"wall","duration":3.41,"radius":48,"height":7,"count":9,"size":2.2,"delay":0.34,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"sparks","duration":1.0,"radius":52,"height":46,"count":22,"size":1.5,"delay":0.34,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","delay":0.34,"duration":0.5,"color":"#ff6a1f","intensity":170,"distance":190,"offsetY":20},
+        {"kind":"shake","intensity":3.2,"duration":0.22,"delay":0.34}
+      ]
+    },
     "pyre_eruption": {
       "duration": 0.85,
       "layers": [

@@ -517,6 +517,8 @@ export interface ActiveVfxInstance {
   age: number;
 }
 
+const LONG_SEC = 3;
+
 export class VfxRecipePlayer {
   private readonly active: ActiveVfxInstance[] = [];
 
@@ -527,7 +529,11 @@ export class VfxRecipePlayer {
     opts?: { angle?: number; scale?: number }
   ): void {
     if (!getVfxRecipe(recipeId)) return;
-    if (this.active.length > 96) this.active.shift();
+    if (this.active.length > 96) {
+      // The oldest short one goes: a long one, like a ring of spires, still stands for something in the game.
+      const brief = this.active.findIndex((inst) => (getVfxRecipe(inst.recipeId)?.duration ?? 0) < LONG_SEC);
+      this.active.splice(Math.max(0, brief), 1);
+    }
     this.active.push({
       recipeId,
       x,

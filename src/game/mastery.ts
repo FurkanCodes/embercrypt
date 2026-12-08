@@ -17,7 +17,11 @@ export function masteryLevel(xp: number): { level: number; into: number; next: n
 /** A failed mission counts for less the sooner it ends, so dying at once earns nothing. */
 const FULL_FAIL_SEC = 480;
 
+/** How much of a mission this one counts as. */
+export function missionShare(won: boolean, seconds: number): number {
+  return won ? 1 : MASTERY.failedShare * Math.min(1, seconds / FULL_FAIL_SEC);
+}
+
 export function masteryXpFor(kind: MissionKind, won: boolean, seconds: number): number {
-  const full = MASTERY.winXp[kind];
-  return Math.round(won ? full : full * MASTERY.failedShare * Math.min(1, seconds / FULL_FAIL_SEC));
+  return Math.round(MASTERY.winXp[kind] * missionShare(won, seconds));
 }

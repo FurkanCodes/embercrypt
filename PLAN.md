@@ -121,7 +121,11 @@ Each part is its own branch; the owner plays each before the next starts.
    - Skill hits mark for 3 s (burning, chilled, shocked). Another element uses the mark: Steam Burst (fire + ice), Shatter (ice + lightning), Overload (fire + lightning). Friends' marks count.
    - Frost and Storm now change the element. One element gem per skill. New gems: Ember, Pierce, Catalyst, Linger, and from bosses only, Prism and Reflex.
    - To judge by playing: the numbers in `ELEMENT_RULES` and `REACTIONS`, and the three reaction effects in the VFX Forge.
-3. Skill forms (three per skill, opened by using it), starting with Pyre Pillar.
+3. Skill forms (three per skill, opened by using it), starting with Pyre Pillar (built).
+   - A hero picks one form per skill at the Ember Altar, or none; switching is free. Forms open after about 2, 5 and 9 missions with the skill on a key (`FORMS` in `balance.ts`); a failed mission counts for less. Missions are counted for every skill from now on.
+   - Pyre Pillar: Cinder Tide (open from the start), Ember Swarm (no spire, ten orbs; 2), Pyre Ring (a ring of spires that holds what is inside; 5).
+   - The owner kept the first Pyre Ring version; the other four stay as drafts in the VFX Forge (`pyre_ring`).
+   - To judge by playing: the numbers in `FORMS`.
 4. The other Mage forms.
 
 ### 5. Staying power

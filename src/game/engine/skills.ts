@@ -1,9 +1,10 @@
+import { FORMS } from '../balance';
 import { fuse } from './passiveEffects';
 import { hasCapstone } from '../passives';
 import { ELEMENT_COLORS, tinted } from '../elements';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
-import { Enemy, RollingKeg } from '../types';
+import { Enemy, PyrePillar, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
 import { updateAuras, updateEchoes, updateLater } from './casting';
 import { damageSceneryNear } from './breakables';
@@ -72,6 +73,49 @@ export function detonateRollingKeg(host: EngineHost, keg: RollingKeg): void {
   }
 }
 
+/** Catches who is inside a ring and keeps the caught from leaving. Bosses walk through. Returns those at the flames. */
+function holdRing(host: EngineHost, ring: PyrePillar): Enemy[] {
+  const held = (ring.held ??= []);
+  const atEdge: Enemy[] = [];
+  for (const e of host.enemies) {
+    if (e.hp <= 0 || e.state === 'spawning' || e.kind === 'boss') continue;
+    const dx = e.x - ring.x;
+    const dy = e.y - ring.y;
+    const dist = Math.hypot(dx, dy);
+    if (!held.includes(e.id)) {
+      if (dist > ring.radius) continue;
+      held.push(e.id);
+    }
+    const most = Math.max(0, ring.radius - e.radius);
+    if (dist < most - 3) continue;
+    atEdge.push(e);
+    if (dist <= most) continue;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    e.x = ring.x + nx * most;
+    e.y = ring.y + ny * most;
+    // Whatever was carrying it out stops there.
+    const out = e.vx * nx + e.vy * ny;
+    if (out > 0) {
+      e.vx -= out * nx;
+      e.vy -= out * ny;
+    }
+  }
+  return atEdge;
+}
+
+function burnRing(host: EngineHost, ring: PyrePillar, dt: number): void {
+  const atEdge = holdRing(host, ring);
+  const { tick, tickSec } = FORMS.ring;
+  const age = ring.maxLife - ring.life;
+  if (Math.floor((age + dt) / tickSec) === Math.floor(age / tickSec)) return;
+  const owner = host.players.find((pl) => pl.id === ring.ownerId) ?? host.players[0];
+  for (const e of atEdge) {
+    fuse(host, owner, e);
+    damageEnemy(host, e, tick * ring.boost.power * owner.stats.cursedDamageMult, 0, 0, false, owner, true, ring.boost);
+  }
+}
+
 export function updateHeroSkills(host: EngineHost, dt: number): void {
   updateEmberOrbs(host, dt);
   updateCinderTides(host, dt);
@@ -88,11 +132,15 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
       if (pillar.fuse <= 0) {
         pillar.erupted = true;
         const owner = host.players.find((pl) => pl.id === pillar.ownerId) ?? host.players[0];
-        const dmg = Math.round((pillar.empowered ? 34 : 26) * pillar.boost.power * owner.stats.cursedDamageMult);
+        const base = pillar.ring ? (pillar.empowered ? FORMS.ring.empoweredDamage : FORMS.ring.damage) : pillar.empowered ? 34 : 26;
+        const dmg = Math.round(base * pillar.boost.power * owner.stats.cursedDamageMult);
 
         host.emitSfx('flareNova', pillar);
         host.addShake(0.18, 2.8, pillar);
-        host.emitVfx(tinted('pyre_eruption', pillar.boost.tint, pillar.empowered), pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
+        // A ring's effect has been running since it was cast.
+        if (!pillar.ring) host.emitVfx(tinted('pyre_eruption', pillar.boost.tint, pillar.empowered), pillar.x, pillar.y, 0, (pillar.empowered ? 1.25 : 0.95) * pillar.boost.size);
+        // Whatever is inside is caught before the blast can throw it out.
+        else holdRing(host, pillar);
         host.flareRings.push({
           x: pillar.x,
           y: pillar.y,
@@ -115,7 +163,8 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
             hit.push(e);
             const ang = Math.atan2(e.y - pillar.y, e.x - pillar.x);
             fuse(host, owner, e);
-            damageEnemy(host, e, dmg, Math.cos(ang) * 165, Math.sin(ang) * 165, pillar.empowered, owner, false, pillar.boost);
+            const push = pillar.ring ? 0 : 165;
+            damageEnemy(host, e, dmg, Math.cos(ang) * push, Math.sin(ang) * push, pillar.empowered, owner, false, pillar.boost);
           }
         }
 
@@ -152,8 +201,9 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         }
       }
     } else {
+      if (pillar.ring) burnRing(host, pillar, dt);
       pillar.life -= dt;
-      if (Math.random() < dt * 10) {
+      if (!pillar.ring && Math.random() < dt * 10) {
         host.particles.push({
           x: pillar.x + (Math.random() - 0.5) * 10,
           y: pillar.y - 2,

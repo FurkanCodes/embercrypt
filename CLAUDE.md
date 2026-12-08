@@ -91,6 +91,12 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - For a showpiece skill, paint about five drafts that differ in shape and timing, not just colour. They go in `drafts` there, as `effect~name`; `arrives` names the shot that flies in first. The owner picks one in the Forge.
 - `later` does something after a delay. It is dropped when the room changes.
 
+## Skill forms
+- A skill's `forms` are other ways it plays, listed in its file. The chosen one is `boost.form` (undefined for none), set by `boostFor`; it travels as `gear.forms`, by slot. Never rename a form's id.
+- A form's `missions` comes from `FORMS` (`balance.ts`); 0 means open and chosen from the start. `practiseSkills` (`stash.ts`) counts missions and records what opened, which is never taken back.
+- Every cast a form makes must carry the `boost`, and further casts (`extra`: Split, Echo, Lantern) must still do something.
+- Pyre Ring is a `PyrePillar` with `ring`; its whole look is the one effect `pyre_ring`, drawn for `FORMS.ring.radius` and timed to `ring.sec`.
+
 ## Elements
 - Skills have an optional `element`; left-click attacks have none. `boostFor` puts the cast's final one in `Boost.element`.
 - Pass the cast's `boost` to `damageEnemy` (or as `Strike.boost`), or the hit has no element, mark or reaction. Reactions pass none, so they can't set each other off.

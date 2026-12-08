@@ -1,6 +1,6 @@
 import { MASTERY } from './balance';
 import { readPassives } from './passives';
-import { readSkills, readSockets } from './skills';
+import { readForm, readSkills, readSockets } from './skills';
 import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
 import { WEAPONS } from './weapons';
 
@@ -61,6 +61,8 @@ export interface Gear {
   skills: string[];
   /** The gems in each of them. */
   gems: string[][];
+  /** The form of each, or '' for none. */
+  forms: string[];
   /** Ranks above the first, over everything worn. */
   power: number;
   /** Passive node ids from `passives.ts`. */
@@ -232,7 +234,8 @@ export function readGear(value: unknown, hero: WeaponId): Gear {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const skills = readSkills(raw.skills, hero);
   const sockets: unknown[] = Array.isArray(raw.gems) ? raw.gems : [];
-  const gear: Gear = { power: 0, skills, gems: skills.map((id, slot) => readSockets(sockets[slot], id)) };
+  const forms: unknown[] = Array.isArray(raw.forms) ? raw.forms : [];
+  const gear: Gear = { power: 0, skills, gems: skills.map((id, slot) => readSockets(sockets[slot], id)), forms: skills.map((id, slot) => readForm(forms[slot], id)) };
   let most = 0;
   for (const slot of GEAR_SLOTS) {
     const id = raw[slot];

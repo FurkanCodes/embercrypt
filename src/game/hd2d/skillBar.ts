@@ -199,7 +199,7 @@ export class SkillBar {
         back: on ? '#3a1a12' : undefined,
         dim: aura ? !on : Boolean((need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),
         wait: whole > 0 ? waitFor(p, slot) / whole : 0,
-        pips: skill.kind === 'aura' ? undefined : skill.pips?.(p),
+        pips: skill.kind === 'aura' ? undefined : skill.pips?.(p, p.gear.forms[slot]),
         charges: charges > 1 ? [charges - Math.ceil((p.cooldowns[slot] - 0.05) / whole), charges] : undefined,
         gems: p.gear.gems[slot].map((id) => getGem(id)?.colors[1] ?? IRON[1]),
       });

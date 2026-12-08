@@ -26,7 +26,7 @@ const SCORCH_VFX = 40;
 const FEED_SEC = 0.25;
 const FEED_MAX = 0.5;
 
-function feed(host: EngineHost, p: Player, boost: Boost, hit: Enemy[]): void {
+export function feed(host: EngineHost, p: Player, boost: Boost, hit: Enemy[]): void {
   const kills = hit.reduce((sum, e) => sum + (e.hp <= 0 ? 1 : 0), 0);
   const gain = Math.min(kills * FEED_SEC, cooldownOf(p, boost.slot) * FEED_MAX - boost.fed.sec);
   if (gain <= 0) return;

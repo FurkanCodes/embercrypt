@@ -9,6 +9,18 @@ export const PACE = 1;
 
 const paced = (n: number) => Math.round(n * PACE);
 
+export const FORMS = {
+  /** Missions with a skill on a key before its first, second and third form open. */
+  missions: [paced(2), paced(5), paced(9)],
+  /** Pyre Pillar's Ember Swarm: this many times the usual orbs, which look this far for targets. */
+  swarm: { volleys: 2, seek: 150 },
+  /**
+   * Pyre Pillar's Pyre Ring. `sec` is how long it holds what is inside. `tick` hurts
+   * those pushing at the flames, each `tickSec`. The spires' effect is drawn for `radius`.
+   */
+  ring: { radius: 48, empoweredRadius: 60, sec: 3, damage: 20, empoweredDamage: 26, tick: 4, tickSec: 0.5 },
+};
+
 /** How hard monsters are. 1 is normal. */
 export const DIFFICULTY = {
   monsterHealth: 1,

@@ -455,6 +455,10 @@ export interface PyrePillar {
   maxLife: number;
   empowered: boolean;
   boost: Boost;
+  /** A ring of spires: `radius` is the ring's, and `life` how long it holds. */
+  ring?: boolean;
+  /** Enemies a ring has caught. Only the host keeps count. */
+  held?: number[];
 }
 
 export interface EmberOrb {
@@ -462,6 +466,12 @@ export interface EmberOrb {
   ownerId: string;
   /** Place in the volley, which decides its curve. */
   index: number;
+  /** How many are in the volley, if not as many as usual. */
+  volley?: number;
+  /** An Ember Swarm's first orb: where it lands, the cast's gems do. */
+  lands?: boolean;
+  /** Waits where it was thrown from, not with its owner: a torch threw it. */
+  planted?: boolean;
   fromX: number;
   fromY: number;
   /** Where its path ends now; eases towards aimX/aimY. */

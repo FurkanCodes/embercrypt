@@ -77,6 +77,11 @@ export function orbPointAt(
   return out;
 }
 
+/** The flight spread out for a volley of another size. */
+export function flightFor(f: OrbFlight, volley: number | undefined): OrbFlight {
+  return volley && volley !== f.count ? { ...f, count: volley } : f;
+}
+
 /** Moves an orb on and bends the rest of its path towards its target. Runs on the host and on guests. */
 export function flyOrb(orb: EmberOrb, dt: number): void {
   orb.age += dt;

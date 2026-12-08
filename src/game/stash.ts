@@ -2,8 +2,9 @@ import { DROPS, MASTERY, PRICES } from './balance';
 import { masteryLevel } from './mastery';
 import { readPassives } from './passives';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
-import { gemFits, getSkill, readSkills, readSockets, skillsFor, startingSkills } from './skills';
+import { gemFits, getSkill, readForm, readSkills, readSockets, skillsFor, startingSkills } from './skills';
 import { ELEMENT_GEMS, GemDef, GemId, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
+import type { SkillForm } from './skills/types';
 import type { WeaponId } from './types';
 
 /**
@@ -32,6 +33,12 @@ interface Stash {
   /** Skills still to choose: shared ones, and each hero's own. */
   picks: { shared: number } & Partial<Record<WeaponId, number>>;
   passives: Partial<Record<WeaponId, string[]>>;
+  /** Skill id to the missions played with it on a key. A failed one counts for part of one. */
+  uses: Record<string, number>;
+  /** Forms earned, as `skill/form`. Never taken back. */
+  opened: string[];
+  /** For each hero, the form chosen for each skill, or '' for none. */
+  forms: Partial<Record<WeaponId, Record<string, string>>>;
 }
 
 /** One item found in a mission. */
@@ -44,7 +51,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 5;
+const VERSION = 6;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
@@ -61,7 +68,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {} };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, uses: {}, opened: [], forms: {} };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -84,6 +91,12 @@ function read(): Stash {
     const xp: Stash['xp'] = {};
     const passives: Stash['passives'] = {};
     const picks: Stash['picks'] = { shared: nonNegInt(isRecord(saved.picks) ? saved.picks.shared : 0) };
+    const forms: Stash['forms'] = {};
+    const uses: Stash['uses'] = {};
+    for (const [id, played] of Object.entries(isRecord(saved.uses) ? saved.uses : {})) {
+      if (typeof played === 'number' && Number.isFinite(played) && played > 0) uses[id] = played;
+    }
+    const opened = Array.isArray(saved.opened) ? saved.opened.filter((id): id is string => typeof id === 'string') : [];
     const unlocked = Array.isArray(saved.unlocked) ? saved.unlocked.filter((id): id is string => typeof id === 'string') : null;
     for (const hero of ['wand', 'scattergun', 'lance'] as const) {
       xp[hero] = nonNegInt(isRecord(saved.xp) ? saved.xp[hero] : 0);
@@ -94,6 +107,10 @@ function read(): Stash {
       if (isRecord(set)) worn[hero] = set;
       const chosen = isRecord(saved.skills) ? saved.skills[hero] : undefined;
       if (Array.isArray(chosen)) skills[hero] = chosen.filter((id): id is string => typeof id === 'string');
+      const shaped = isRecord(saved.forms) ? saved.forms[hero] : undefined;
+      for (const [skillId, formId] of Object.entries(isRecord(shaped) ? shaped : {})) {
+        if (typeof formId === 'string') (forms[hero] ??= {})[skillId] = formId;
+      }
       const filled = isRecord(saved.sockets) ? saved.sockets[hero] : undefined;
       for (const [skillId, inside] of Object.entries(isRecord(filled) ? filled : {})) {
         if (Array.isArray(inside)) (sockets[hero] ??= {})[skillId] = inside.filter((id): id is string => typeof id === 'string');
@@ -115,6 +132,9 @@ function read(): Stash {
       unlocked: unlocked ?? [...new Set(Object.values(skills).flat())],
       picks,
       passives,
+      uses,
+      opened,
+      forms,
     };
   } catch {
     // Keep what can't be read, so it isn't overwritten and gone for good.
@@ -175,9 +195,10 @@ function grantToStash(stash: Stash, item: ItemDef, hero: WeaponId): number {
 }
 
 export function gearFor(hero: WeaponId): Gear {
-  const { items, worn, skills: chosen, sockets, passives, xp } = read();
+  const stash = read();
+  const { items, worn, skills: chosen, sockets, passives, xp } = stash;
   const skills = readSkills(chosen[hero], hero);
-  const gear: Gear = { power: 0, skills, gems: skills.map((id) => readSockets(sockets[hero]?.[id], id)) };
+  const gear: Gear = { power: 0, skills, gems: skills.map((id) => readSockets(sockets[hero]?.[id], id)), forms: skills.map((id) => chosenForm(stash, hero, id)) };
   gear.passives = readPassives(passives[hero], hero, pointsAt(xp[hero]));
   for (const slot of GEAR_SLOTS) {
     const id = worn[hero]?.[slot];
@@ -202,6 +223,62 @@ function isUnlocked(id: string, hero: WeaponId, unlocked: string[]): boolean {
 
 const lockedSkills = (stash: Stash, hero: WeaponId, shared: boolean) =>
   skillsFor(hero).filter((skill) => (skill.hero === undefined) === shared && !isUnlocked(skill.id, hero, stash.unlocked));
+
+function isFormOpen(stash: Stash, skillId: string, form: SkillForm): boolean {
+  return UNLOCK_ALL || stash.opened.includes(`${skillId}/${form.id}`) || (stash.uses[skillId] ?? 0) >= form.missions;
+}
+
+function chosenForm(stash: Stash, hero: WeaponId, skillId: string): string {
+  const id = readForm(stash.forms[hero]?.[skillId], skillId);
+  const form = getSkill(skillId)?.forms?.find((other) => other.id === id);
+  if (!form) return '';
+  // One that isn't open here was chosen with `?unlock`.
+  return isFormOpen(stash, skillId, form) ? id : readForm(undefined, skillId);
+}
+
+export interface FormView {
+  /** The chosen one, or '' for none. */
+  chosen: string;
+  /** Missions played with the skill. */
+  played: number;
+  isOpen: (form: SkillForm) => boolean;
+}
+
+export function formsFor(hero: WeaponId, skillId: string): FormView {
+  const stash = read();
+  return { chosen: chosenForm(stash, hero, skillId), played: stash.uses[skillId] ?? 0, isOpen: (form) => isFormOpen(stash, skillId, form) };
+}
+
+/** Switching is free, and so is having none ('' as the id). */
+export function chooseForm(hero: WeaponId, skillId: string, id: string): boolean {
+  const stash = read();
+  const form = getSkill(skillId)?.forms?.find((other) => other.id === id);
+  if (id !== '' && (!form || !isFormOpen(stash, skillId, form))) return false;
+  (stash.forms[hero] ??= {})[skillId] = id;
+  write(stash);
+  return true;
+}
+
+/** Counts a mission for the skills that were on keys. Returns the forms it opened, in words. */
+export function practiseSkills(skillIds: string[], share: number): string[] {
+  const stash = read();
+  const news: string[] = [];
+  for (const skillId of skillIds) {
+    const skill = getSkill(skillId);
+    if (!skill) continue;
+    const before = stash.uses[skillId] ?? 0;
+    // Rounded, so ten halves make five and not 4.999...
+    stash.uses[skillId] = Math.round((before + share) * 1000) / 1000;
+    for (const form of skill.forms ?? []) {
+      const key = `${skillId}/${form.id}`;
+      if (form.missions === 0 || stash.opened.includes(key) || stash.uses[skillId] < form.missions) continue;
+      stash.opened.push(key);
+      news.push(`${skill.name} form: ${form.name}`);
+    }
+  }
+  write(stash);
+  return news;
+}
 
 export interface MasteryView {
   xp: number;
