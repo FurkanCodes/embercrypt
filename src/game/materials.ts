@@ -13,6 +13,14 @@ export const MATERIALS = [
 export type MaterialId = (typeof MATERIALS)[number]['id'];
 export type Materials = Partial<Record<MaterialId, number>>;
 
+/** These also fall from monsters. The other two are only paid when a mission ends. */
+export const DROPPED = ['dust', 'iron', 'soul'] as const;
+export type DroppedId = (typeof DROPPED)[number];
+
+export function isDropped(kind: string): kind is DroppedId {
+  return (DROPPED as readonly string[]).includes(kind);
+}
+
 export interface RewardedRun {
   kind: MissionKind;
   seconds: number;

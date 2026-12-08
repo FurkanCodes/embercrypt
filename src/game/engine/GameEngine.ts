@@ -3,6 +3,7 @@ import { resetReactions } from './reactions';
 import { masteryXpFor, missionShare } from '../mastery';
 import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
 import { sweepGems } from './loot';
+import { isDropped } from '../materials';
 import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
@@ -222,6 +223,9 @@ export class GameEngine implements EngineHost {
   /** What the last finished mission did for the hero's mastery. */
   public masteryGain: MasteryGain | null = null;
   public materialsGain: Materials = {};
+  /** Picked up this run, and saved already. */
+  public materialsFound: Materials = {};
+  private materialsTaken: Materials = {};
   /** Already paid this run, so going on after a win only pays for what is new. */
   private bankedMaterials: Materials = {};
   /** Finds still to be shown during play, the current one first. */
@@ -388,6 +392,7 @@ export class GameEngine implements EngineHost {
     this.finds = [];
     this.findCards = [];
     this.gemsFound = [];
+    this.materialsFound = {};
     this.findsAtRisk = true;
   }
 
@@ -463,7 +468,7 @@ export class GameEngine implements EngineHost {
 
   /** Gems still on the floor go to their owners before a run ends or is thrown away. */
   private claimFloorGems(): void {
-    if (this.role === 'guest' || !this.pickups.some((item) => item.kind === 'gem')) return;
+    if (this.role === 'guest' || !this.pickups.some((item) => item.kind === 'gem' || isDropped(item.kind))) return;
     sweepGems(this);
     // Guests must hear of them before anything resets.
     this.pushSnapshotNow();
@@ -475,12 +480,14 @@ export class GameEngine implements EngineHost {
     const { player } = this;
     let changed = false;
     // The host began a new run, which guests only notice by the count starting over.
-    if (player.finds < this.findsTaken || player.gemFinds < this.gemsTaken || player.bossGemFinds < this.bossGemsTaken) {
+    const startedOver = MATERIALS.some(({ id }) => (player.matFinds[id] ?? 0) < (this.materialsTaken[id] ?? 0));
+    if (startedOver || player.finds < this.findsTaken || player.gemFinds < this.gemsTaken || player.bossGemFinds < this.bossGemsTaken) {
       this.forfeitFinds();
       this.startFinds();
       this.findsTaken = 0;
       this.gemsTaken = 0;
       this.bossGemsTaken = 0;
+      this.materialsTaken = {};
     }
     // Testing runs and fixed layouts give nothing to keep.
     const keeps = !this.playtest && this.areaSeed === undefined;
@@ -503,6 +510,18 @@ export class GameEngine implements EngineHost {
       this.gemsFound.push(found);
       this.showFind(found);
     }
+    // Materials too.
+    const picked: Materials = {};
+    for (const { id } of MATERIALS) {
+      const more = (player.matFinds[id] ?? 0) - (this.materialsTaken[id] ?? 0);
+      if (more <= 0) continue;
+      this.materialsTaken[id] = player.matFinds[id];
+      if (!keeps) continue;
+      picked[id] = more;
+      this.materialsFound[id] = (this.materialsFound[id] ?? 0) + more;
+      changed = true;
+    }
+    if (Object.keys(picked).length > 0) bankMaterials(picked);
     // A guest may hear of the last drop just after the victory screen opens.
     if (changed && this.mode === 'victory') {
       this.shareHero();
@@ -817,6 +836,7 @@ export class GameEngine implements EngineHost {
     this.findsTaken = 0;
     this.gemsTaken = 0;
     this.bossGemsTaken = 0;
+    this.materialsTaken = {};
     this.bankedGold = 0;
     this.bankedShards = 0;
     this.bankedMaterials = {};

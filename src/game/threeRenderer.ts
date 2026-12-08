@@ -1,3 +1,4 @@
+import { isDropped, MATERIALS } from './materials';
 import { TRAITS } from './traitLooks';
 import { ORB_SHOTS } from './orbShots';
 import { getGem } from './skills/gems';
@@ -1009,8 +1010,10 @@ export class ThreeHD2DRenderer {
     for (const item of engine.pickups) {
       if (!isNearView(engine, item.x, item.y)) continue;
       const bobY = 3 + Math.sin(item.bobPhase) * 1.6;
-      const img =
-        item.kind === 'xp'
+      const material = isDropped(item.kind) ? MATERIALS.find((m) => m.id === item.kind) : undefined;
+      const img = isDropped(item.kind)
+        ? this.sprites.materialDrops[item.kind]
+        : item.kind === 'xp'
           ? this.sprites.xpGem
           : item.kind === 'gold'
             ? this.sprites.coin
@@ -1019,8 +1022,9 @@ export class ThreeHD2DRenderer {
               : item.kind === 'gem'
                 ? gemIcon(getGem('echo')!)
                 : this.sprites.heartFull;
-      const glowCol =
-        item.kind === 'xp'
+      const glowCol = material
+        ? material.color
+        : item.kind === 'xp'
           ? PALETTE.CYAN
           : item.kind === 'gold'
             ? PALETTE.GOLD
@@ -1030,7 +1034,7 @@ export class ThreeHD2DRenderer {
                 ? '#c9a7ff'
                 : PALETTE.CRIMSON;
       // A gem is rare enough to be worth spotting across the room.
-      const rare = item.kind === 'gem';
+      const rare = item.kind === 'gem' || item.kind === 'soul';
       this.fxPool.acquire({
         tex: glowTex,
         x: item.x,

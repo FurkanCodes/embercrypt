@@ -270,6 +270,12 @@ export const DROPS = {
   goldChance: { minor: 0.05, soldier: 0.12, elite: 0.8, other: 0.58 },
   heartChance: { minor: 0.015, soldier: 0.035, elite: 0.3, other: 0.12 },
   bossGold: 15,
+  /** Materials picked up mid-mission, on top of what its end pays. Leaders by chance, champions and bosses always. */
+  materials: {
+    eliteChance: { dust: 0.35, iron: 0.08 } as Materials,
+    champion: { dust: 4, iron: 3 } as Materials,
+    boss: { dust: 8, iron: 5, soul: 1 } as Materials,
+  },
   shards: { huntBoss: 4, boss: 5, champion: 2, elite: 1, eliteChance: 0.5 },
   /** Items each player gets. A mission should give 3-6. */
   items: { huntBoss: 1, boss: 2, champion: 1 },

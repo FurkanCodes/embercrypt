@@ -479,7 +479,13 @@ function buildRunSummaryPanel(
   }
   if (ctx.engine.finds.length > 0) panel.appendChild(buildFinds(ctx));
   if (ctx.engine.gemsFound.length > 0) panel.appendChild(buildGemsFound(ctx.engine.gemsFound));
-  if (Object.keys(ctx.engine.materialsGain).length > 0) panel.appendChild(buildMaterials(ctx.engine.materialsGain));
+  // What the end paid, and what was picked up along the way.
+  const kept: Materials = {};
+  for (const { id } of MATERIALS) {
+    const count = (ctx.engine.materialsGain[id] ?? 0) + (ctx.engine.materialsFound[id] ?? 0);
+    if (count > 0) kept[id] = count;
+  }
+  if (Object.keys(kept).length > 0) panel.appendChild(buildMaterials(kept));
   if (ctx.engine.masteryGain) panel.appendChild(buildMastery(ctx.engine.masteryGain));
 
   const actions = document.createElement('div');

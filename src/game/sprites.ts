@@ -3,6 +3,7 @@ import { BIOMES, BiomePalette, PALETTE } from './palette';
 import { drawPixelText, measurePixelText } from './pixelFont';
 import { drawSkillRelics } from './skills/relics';
 import { BiomeId, WeaponId } from './types';
+import type { DroppedId } from './materials';
 
 export interface SpritePair {
   normal: HTMLCanvasElement;
@@ -516,6 +517,8 @@ export interface SpriteBank {
   heartEmpty: HTMLCanvasElement;
   coin: HTMLCanvasElement;
   emberShard: HTMLCanvasElement;
+  /** Forge materials lying on the floor. */
+  materialDrops: Record<DroppedId, HTMLCanvasElement>;
   xpGem: HTMLCanvasElement;
   biomeFloorTiles: Record<BiomeId, HTMLCanvasElement[]>;
   biomeWallTile: Record<BiomeId, HTMLCanvasElement>;
@@ -1444,6 +1447,13 @@ export function getSprites(): SpriteBank {
     '...##...',
   ]);
 
+  // A heap of dust, an ingot and a crystal, each dark to light.
+  const materialDrops = {
+    dust: bakeMatrix(['........', '...##...', '..#cb#..', '..#bb#..', '.#cbba#.', '#cbbbaa#', '#bbaaaa#', '.######.'], { a: '#8a3a12', b: '#ff9d4d', c: '#ffe0b0' }),
+    iron: bakeMatrix(['........', '..#####.', '.#cccc#.', '#cccc#a#', '#bbbb#a#', '#bbbb#a#', '#bbbb##.', '#####...'], { a: '#4a5260', b: '#8b98ab', c: '#e6edf5' }),
+    soul: bakeMatrix(['...##...', '..#cb#..', '.#ccba#.', '.#cbba#.', '.#cbba#.', '.#bbaa#.', '..#ba#..', '...##...'], { a: '#1e6f73', b: '#6fe3e1', c: '#e0ffff' }),
+  };
+
   const xpGem = bakeMatrix([
     '...##...',
     '..#XX#..',
@@ -2047,6 +2057,7 @@ export function getSprites(): SpriteBank {
     heartEmpty,
     coin,
     emberShard,
+    materialDrops,
     xpGem,
     biomeFloorTiles,
     biomeWallTile,

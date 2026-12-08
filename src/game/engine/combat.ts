@@ -20,7 +20,7 @@ import { landGems } from './gemEffects';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
-import { dropBossGems, dropFinds } from './loot';
+import { dropBossGems, dropFinds, dropMaterials } from './loot';
 import { applyElement } from './reactions';
 import { DEFENCE, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, keywordDamage, onKeywordKill, onSkillHit } from './keywords';
@@ -899,6 +899,8 @@ export function onEnemyKilled(
   } else if (enemy.elite && Math.random() < DROPS.shards.eliteChance) {
     host.spawnPickup('shard', enemy.x, enemy.y + 5, DROPS.shards.elite);
   }
+
+  dropMaterials(host, enemy, share);
 
   const gemChance = enemy.champion ? DROPS.gems.championChance : enemy.elite ? DROPS.gems.eliteChance * share : 0;
   if (enemy.kind !== 'boss' && Math.random() < gemChance) host.spawnPickup('gem', enemy.x, enemy.y, 1);

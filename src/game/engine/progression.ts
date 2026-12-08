@@ -1,5 +1,7 @@
 import { MODES } from '../balance';
 import { wears } from '../gear';
+import { isDropped, MATERIALS } from '../materials';
+import { giveMaterial } from './loot';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
 import { Player, ShrineOption, UpgradeDef } from '../types';
@@ -280,7 +282,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
     // Nobody can walk to what fell over a drop, so it comes from further away.
     // Gold and Ember Shards auto-collect from far away so players never backtrack for currency.
     const overDrop = host.room.tiles[Math.floor(item.y / TILE_SIZE)]?.[Math.floor(item.x / TILE_SIZE)] === 'chasm';
-    const farPull = item.kind === 'gold' || item.kind === 'shard' || item.kind === 'gem';
+    const farPull = item.kind === 'gold' || item.kind === 'shard' || item.kind === 'gem' || isDropped(item.kind);
     const baseReach =
       farPull
         ? Math.max(140, picker.stats.magnetRadius)
@@ -325,6 +327,11 @@ export function updatePickups(host: EngineHost, dt: number): void {
         host.emitSfx('levelUp', picker);
         for (const pl of host.players) pl.gemFinds += item.value;
         host.spawnFloatingText(picker.x, picker.y - 12, 'GEM', '#c9a7ff');
+      } else if (isDropped(item.kind)) {
+        const material = MATERIALS.find((m) => m.id === item.kind)!;
+        host.emitSfx('pickupGold', picker);
+        giveMaterial(host, item.kind, item.value);
+        host.spawnFloatingText(picker.x, picker.y - 12, `+${item.value} ${material.name.toUpperCase()}`, material.color);
       } else if (item.kind === 'heart') {
         host.emitSfx('pickupHeart', picker);
         let receiver = picker;

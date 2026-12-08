@@ -3,6 +3,7 @@ import type { Element } from './elements';
 import type { Gear, ShotTraits } from './gear';
 import type { Boost } from './skills/gems';
 import type { RoomMission } from './missions';
+import type { DroppedId, Materials } from './materials';
 
 export type ScreenMode =
   | 'title'
@@ -166,6 +167,8 @@ export interface Player {
   finds: number;
   /** Gems dropped for this hero this run, counted like `finds`. */
   gemFinds: number;
+  /** Materials picked up this run. Each player's own game saves them. */
+  matFinds: Materials;
   /** Gems from bosses, which are the only ones that can be rare. */
   bossGemFinds: number;
   /** How many casts each slot's Prism gem has made. Host only. */
@@ -596,7 +599,7 @@ export interface BossIntroState {
   bossY: number;
 }
 
-export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard' | 'gem';
+export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard' | 'gem' | DroppedId;
 
 export interface Pickup {
   id: number;

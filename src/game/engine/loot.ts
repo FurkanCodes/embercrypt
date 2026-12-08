@@ -1,6 +1,7 @@
 import { DROPS } from '../balance';
 import type { LootKind } from '../scenery';
-import type { Scenery } from '../types';
+import type { Enemy, Scenery } from '../types';
+import { DROPPED, DroppedId, isDropped } from '../materials';
 import type { EngineHost } from './EngineContext';
 import { openRelicDraft } from './progression';
 
@@ -19,10 +20,29 @@ export function dropBossGems(host: EngineHost, count: number): void {
   for (const pl of host.players) pl.bossGemFinds += count;
 }
 
-/** Gives out gems still lying around, so changing rooms or winning never loses one. */
+/** What a monster leaves for the forge. `share` makes up for bigger parties killing more. */
+export function dropMaterials(host: EngineHost, enemy: Enemy, share: number): void {
+  const { eliteChance, champion, boss } = DROPS.materials;
+  const sure = enemy.kind === 'boss' ? boss : enemy.champion ? champion : undefined;
+  if (!sure && !enemy.elite) return;
+  for (const id of DROPPED) {
+    const amount = sure ? (sure[id] ?? 0) : Math.random() < (eliteChance[id] ?? 0) * share ? 1 : 0;
+    if (amount > 0) host.spawnPickup(id, enemy.x, enemy.y, amount);
+  }
+}
+
+/** Everyone gets the whole of what one hero picks up. */
+export function giveMaterial(host: EngineHost, id: DroppedId, amount: number): void {
+  for (const pl of host.players) pl.matFinds = { ...pl.matFinds, [id]: (pl.matFinds[id] ?? 0) + amount };
+}
+
+/** Gives out gems and materials still lying around, so changing rooms or winning never loses one. */
 export function sweepGems(host: EngineHost): void {
-  for (const item of host.pickups) if (item.kind === 'gem') dropGems(host, item.value);
-  host.pickups = host.pickups.filter((item) => item.kind !== 'gem');
+  for (const item of host.pickups) {
+    if (item.kind === 'gem') dropGems(host, item.value);
+    else if (isDropped(item.kind)) giveMaterial(host, item.kind, item.value);
+  }
+  host.pickups = host.pickups.filter((item) => item.kind !== 'gem' && !isDropped(item.kind));
 }
 
 /** Chances are tried in order, gold first; whatever is left over is nothing. Hearts only drop for a hurt party. */
