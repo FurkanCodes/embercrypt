@@ -1,4 +1,4 @@
-import { updateMark } from './reactions';
+import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, Player, ProjectileStyle, Prop } from '../types';
@@ -99,6 +99,7 @@ function holdPost(host: EngineHost, e: Enemy, dt: number): void {
 export function updateEnemies(host: EngineHost, dt: number): void {
   resetPaths(host.room);
   callPacks(host, dt);
+  updateMarks(host, dt);
   for (let i = host.enemies.length - 1; i >= 0; i--) {
     const e = host.enemies[i];
     if (!e) continue;
@@ -106,7 +107,6 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
     if (e.hazardCooldown > 0) e.hazardCooldown = Math.max(0, e.hazardCooldown - dt);
-    if (updateMark(host, e, dt)) continue;
 
     if (e.dummy) {
       holdPost(host, e, dt);

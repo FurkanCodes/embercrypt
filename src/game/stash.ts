@@ -339,7 +339,8 @@ export function equipSkill(hero: WeaponId, slot: number, id: string): void {
 /** How many of each gem a player has, and how many this hero has in use. */
 export function gemCounts(hero: WeaponId): Record<string, { owned: number; used: number }> {
   const { gems, sockets } = read();
-  const inUse = Object.values(sockets[hero] ?? {}).flat();
+  // Only what a skill really takes: an old save may hold a gem that no longer counts.
+  const inUse = Object.entries(sockets[hero] ?? {}).flatMap(([skillId, ids]) => readSockets(ids, skillId));
   return Object.fromEntries(GEMS.map(({ id }) => [id, { owned: gems[id] ?? 0, used: inUse.filter((other) => other === id).length }]));
 }
 
@@ -358,7 +359,7 @@ export function socketGem(hero: WeaponId, skillId: string, socket: number, id: s
     if (owned < 1 || !gemFits(getGem(id), getSkill(skillId)) || inside.includes(id)) return false;
     const onKeys = readSkills(stash.skills[hero], hero);
     const holders = Object.keys(filled)
-      .filter((other) => filled[other].includes(id))
+      .filter((other) => readSockets(filled[other], other).includes(id as GemId))
       .sort((a, b) => Number(onKeys.includes(a)) - Number(onKeys.includes(b)));
     if (holders.length >= owned) filled[holders[0]] = filled[holders[0]].filter((other) => other !== id);
     // One element to a skill: a new one takes the old one's place.

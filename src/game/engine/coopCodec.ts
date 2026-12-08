@@ -173,7 +173,8 @@ export function packBoss(e: Enemy): BossSnapshot {
 
 export function unpackBoss({ x, y, ...rest }: BossSnapshot, known: Map<number, Enemy>): Enemy {
   const old = known.get(rest.id);
-  const e = Object.assign(old ?? newMob(rest.id, x, y), rest);
+  // JSON drops an empty `mark`, so clear the old one first.
+  const e = Object.assign(old ?? newMob(rest.id, x, y), { mark: undefined }, rest);
   glideTo(e, x, y, !old);
   return e;
 }

@@ -135,7 +135,9 @@ export function setElement(boost: Boost, skill: SkillDef | undefined, element: E
 export function boostFor(p: Player, slot: number): Boost {
   const id = p.gear.skills[slot];
   const skill = getSkill(id);
-  const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])];
+  const changer = elementGem(p, slot);
+  // Only that one element gem works: a relic's takes the others' whole effect, not just their element.
+  const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])].filter((gem) => !ELEMENT_GEMS.includes(gem) || gem === changer?.id);
   const dawn = skill?.kind === 'aura' && hasCapstone(p, 'dawn');
   const boost: Boost = {
     slot,
@@ -144,7 +146,6 @@ export function boostFor(p: Player, slot: number): Boost {
     gems,
     fed: { sec: 0 },
   };
-  const changer = elementGem(p, slot);
   boost.prism = changer?.id === 'prism';
   // Until a cast says otherwise, a Prism stands at its first element.
   setElement(boost, skill, changer ? (changer.element ?? 'fire') : skill?.element);

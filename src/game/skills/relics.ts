@@ -45,7 +45,9 @@ export function rollSkillRelic(p: Player): UpgradeDef | undefined {
       const skill = getSkill(id)!;
       const { gems, element } = boostFor(p, slot);
       // An element relic has to change something.
-      const offers = GEMS.filter((gem) => !gems.includes(gem.id) && !(gem.element && gem.element === element)).map((gem) => gemRelic(gem.id, skill));
+      const offers = GEMS.filter((gem) => !gems.includes(gem.id) && !(gem.element && gem.element === element)).map((gem) => gemRelic(gem.id, skill))
+        // A replaced element relic is gone from `gems`, but is still owned.
+        .filter((offer) => offer && !p.relics[offer.id]);
       const power = powerRelic(skill);
       if (power && (p.relics[power.id] ?? 0) < MAX_POWER) offers.push(power);
       return offers.filter((offer) => offer !== undefined);

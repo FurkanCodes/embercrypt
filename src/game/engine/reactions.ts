@@ -21,11 +21,12 @@ const NAMES: Record<Reaction, { text: string; color: string }> = {
   overload: { text: 'OVERLOAD', color: '#d8a0ff' },
 };
 
-let waiting = 0;
+/** When each waiting one goes off. Times, because the task of a player who leaves never runs. */
+let waiting: number[] = [];
 
 /** `later` tasks are dropped when the room changes, so forget the waiting ones too. */
 export function resetReactions(): void {
-  waiting = 0;
+  waiting = [];
 }
 
 function between(a: Element, b: Element): Reaction {
@@ -37,7 +38,8 @@ function between(a: Element, b: Element): Reaction {
 export function applyElement(host: EngineHost, enemy: Enemy, element: Element, attacker: Player, boost: Boost): void {
   if (enemy.minor) return;
   const old = enemy.mark;
-  if (old && old !== element && (enemy.reactAt ?? 0) <= host.time && waiting < REACTIONS.max) {
+  waiting = waiting.filter((at) => at > host.time);
+  if (old && old !== element && (enemy.reactAt ?? 0) <= host.time && waiting.length < REACTIONS.max) {
     enemy.mark = undefined;
     enemy.reactAt = host.time + REACTIONS.wait;
     queue(host, between(old, element), enemy, attacker, boost);
@@ -48,32 +50,35 @@ export function applyElement(host: EngineHost, enemy: Enemy, element: Element, a
   enemy.markBy = attacker.id;
 }
 
-/** Runs a mark down, and burns with it. True if the burning killed the monster. */
-export function updateMark(host: EngineHost, enemy: Enemy, dt: number): boolean {
-  if (!enemy.mark) return false;
-  const left = enemy.markLeft ?? 0;
-  enemy.markLeft = left - dt;
-  const { damage, every } = ELEMENT_RULES.burn;
-  if (enemy.mark === 'fire' && Math.ceil(left / every) !== Math.ceil(enemy.markLeft / every)) {
-    const owner = host.players.find((p) => p.id === enemy.markBy) ?? host.players[0];
-    damageEnemy(host, enemy, damage * owner.stats.cursedDamageMult, 0, 0, false, owner, true);
-    if (enemy.hp <= 0) return true;
+/**
+ * Runs marks down, and burns with them. Apart from the monsters' own update,
+ * because a burn can kill a leader whose blast removes others.
+ */
+export function updateMarks(host: EngineHost, dt: number): void {
+  for (const enemy of host.enemies.filter((e) => e.mark)) {
+    if (enemy.hp <= 0) continue;
+    const left = enemy.markLeft ?? 0;
+    enemy.markLeft = left - dt;
+    const { damage, every } = ELEMENT_RULES.burn;
+    if (enemy.mark === 'fire' && Math.ceil(left / every) !== Math.ceil(enemy.markLeft / every)) {
+      const owner = host.players.find((p) => p.id === enemy.markBy) ?? host.players[0];
+      damageEnemy(host, enemy, damage * owner.stats.cursedDamageMult, 0, 0, false, owner, true);
+    }
+    if (enemy.markLeft <= 0) enemy.mark = undefined;
   }
-  if (enemy.markLeft <= 0) enemy.mark = undefined;
-  return false;
 }
 
 /** It goes off a moment later, so one blast doesn't run inside another. */
 function queue(host: EngineHost, kind: Reaction, enemy: Enemy, attacker: Player, boost: Boost): void {
-  waiting++;
+  const at = host.time + 0.08;
+  waiting.push(at);
   const big = boost.gems.includes('catalyst');
   const size = big ? REACTIONS.catalyst.size : 1;
   const power = (big ? REACTIONS.catalyst.damage : 1) * boost.power * attacker.stats.cursedDamageMult;
   host.later.push({
-    at: host.time + 0.08,
+    at,
     playerId: attacker.id,
     act: () => {
-      waiting--;
       const at = { x: enemy.x, y: enemy.y };
       host.spawnFloatingText(at.x, at.y - 18, NAMES[kind].text, NAMES[kind].color);
       if (kind === 'steam') steam(host, at, attacker, size, power);
