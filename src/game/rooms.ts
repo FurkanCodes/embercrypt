@@ -1,3 +1,4 @@
+import { ENEMY_HITS } from './balance';
 import { tierFor } from './balance';
 export * from './roomSize';
 import { DIFFICULTY } from './balance';
@@ -626,7 +627,7 @@ export function generateRoom(
         hp: bossHp,
         maxHp: bossHp,
         speed: (42 + (floor - 1) * 4) * tierFor(ascensionLevel).speed,
-        damage: 2,
+        damage: ENEMY_HITS.bossTouch,
         xpValue: 40 + floor * 12,
         scoreValue: 600 * floor,
         state: 'spawning',
@@ -786,12 +787,12 @@ export function createEnemy(
     Exclude<EnemyKind, 'boss'>,
     { hp: number; speed: number; damage: number; xp: number; score: number }
   > = {
-    slime: { hp: Math.round(22 * scale), speed: 44, damage: 1, xp: 4, score: 40 },
-    mini_slime: { hp: Math.round(10 * scale), speed: 64, damage: 1, xp: 2, score: 20 },
-    skeleton: { hp: Math.round(20 * scale), speed: 36, damage: 1, xp: 5, score: 65 },
-    imp: { hp: Math.round(18 * scale), speed: 64, damage: 1, xp: 5, score: 85 },
-    brute: { hp: Math.round(48 * scale), speed: 32, damage: 2, xp: 9, score: 125 },
-    shade: { hp: Math.round(24 * scale), speed: 58, damage: 1, xp: 6, score: 95 },
+    slime: { hp: Math.round(22 * scale), speed: 44, damage: ENEMY_HITS.touch, xp: 4, score: 40 },
+    mini_slime: { hp: Math.round(10 * scale), speed: 64, damage: ENEMY_HITS.touch, xp: 2, score: 20 },
+    skeleton: { hp: Math.round(20 * scale), speed: 36, damage: ENEMY_HITS.touch, xp: 5, score: 65 },
+    imp: { hp: Math.round(18 * scale), speed: 64, damage: ENEMY_HITS.touch, xp: 5, score: 85 },
+    brute: { hp: Math.round(48 * scale), speed: 32, damage: ENEMY_HITS.bruteTouch, xp: 9, score: 125 },
+    shade: { hp: Math.round(24 * scale), speed: 58, damage: ENEMY_HITS.touch, xp: 6, score: 95 },
   };
 
   const s = statsByKind[kind === 'boss' ? 'brute' : kind];

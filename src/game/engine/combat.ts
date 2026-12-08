@@ -971,13 +971,13 @@ export function damagePlayer(
     return;
   }
 
-  // A monster's 1 is worth more health the harder the tier. Armour first, then Ward.
-  const raw = amount * DEFENCE.hit * tierFor(p.ascensionLevel).damage;
+  // The harder the tier, the harder everything hits. Armour first, then Ward.
+  const raw = amount * tierFor(p.ascensionLevel).damage;
   const hit = Math.max(1, Math.round((raw * DEFENCE.armourHalf) / (DEFENCE.armourHalf + p.armour)));
   const warded = Math.min(p.ward, hit);
   p.ward -= warded;
   const lost = Math.round(hit - warded);
-  host.onHurt?.(Math.min(p.hp, lost), warded);
+  host.onHurt?.(Math.min(p.hp, lost), warded, srcX, srcY);
   p.hp = Math.max(0, p.hp - lost);
   p.invulnTimer = DEFENCE.grace;
   if (host.room.area) shoveEnemies(host, p.x, p.y, CROWD_SHOVE, 190);

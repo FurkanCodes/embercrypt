@@ -259,6 +259,8 @@ export type EnemyKind = 'slime' | 'mini_slime' | 'skeleton' | 'imp' | 'brute' | 
 export type EnemyState = 'spawning' | 'chase' | 'windup' | 'attack' | 'recover';
 
 export interface Enemy {
+  /** Seconds it has been up and fighting. Only the host has this. */
+  awake?: number;
   id: number;
   kind: EnemyKind;
   bossVariant?: BossVariant;

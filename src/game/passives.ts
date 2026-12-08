@@ -55,7 +55,7 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
   wand: [
     branch('inferno', 'Burn', [
       ['Kindling', rule('power', 'Your Burns do 35% more.')],
-      ['Warm Ashes', rule('health', 'Killing a Burning enemy gives you 6 Ward.')],
+      ['Warm Ashes', rule('health', 'Killing a Burning enemy gives you 4 Ward.')],
       ['Sear', rule('crit', 'You hit Burning enemies 30% harder.')],
       ['Wildfire', rule('size', 'When a Burning enemy dies, its Burn spreads to those near it.')],
       ['Detonator', rule('damage', 'Your skill hits use up Burn, dealing much of what was left of it at once.')],
@@ -65,7 +65,7 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
     ]),
     branch('gravity', 'Pull', [
       ['Heft', rule('knockback', 'You hit Pulled enemies 25% harder.')],
-      ['Event Edge', rule('magnet', 'Each enemy you start to Pull gives you 5 Ward, and each Crush 18.')],
+      ['Event Edge', rule('magnet', 'Each enemy you start to Pull gives you 3 Ward, and each Crush 12.')],
       ['Dense Matter', { icon: 'health', desc: '+60 armour.', apply: (p) => void (p.armour += 60) }],
       ['Entangle', rule('range', 'A Pulled enemy passes its Burn, Freeze or Shock mark to those beside it.')],
       ['Crowding', rule('size', 'You hit enemies packed together up to 40% harder.')],
@@ -75,7 +75,7 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
     ]),
     branch('lantern', 'Frost & Storm', [
       ['Cold Glass', rule('cooling', 'Your ice Freezes 40% faster.')],
-      ['Rime Guard', rule('health', 'Freezing an enemy gives you 12 Ward.')],
+      ['Rime Guard', rule('health', 'Freezing an enemy gives you 6 Ward.')],
       ['Conductor', rule('power', 'You hit Shocked enemies 20% harder still.')],
       ['Brittle', rule('crit', 'Your Shatters hit twice as hard.')],
       ['Cold Hearth', rule('heatGain', 'Freezing an enemy takes 12 Heat off you.')],

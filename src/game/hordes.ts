@@ -23,7 +23,7 @@ const HORDES: Record<BiomeId, { weak: EnemyKind[]; leaders: EnemyKind[] }> = {
   sanctum: { weak: ['imp', 'skeleton', 'shade', 'skeleton'], leaders: ['skeleton', 'brute', 'imp', 'shade', 'brute'] },
 };
 
-const RUSH_SPEED: Record<EnemyKind, number> = { slime: 46, mini_slime: 60, skeleton: 50, imp: 56, shade: 58, brute: 36, boss: 0 };
+const RUSH_SPEED: Record<EnemyKind, number> = { slime: 60, mini_slime: 78, skeleton: 66, imp: 56, shade: 74, brute: 46, boss: 0 };
 
 export function hordeTotal(players: number): number {
   return DIFFICULTY.hordeSize[Math.max(1, Math.min(4, players)) - 1];
@@ -134,6 +134,13 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
     }
     enemies.push(enemy);
   });
+  // A mender never leads alone with the other leader unarmoured: the two make a formation to break.
+  const [first, second] = enemies.filter((e) => e.elite);
+  if (second && (first.trait === 'mender' || second.trait === 'mender')) {
+    const guard = first.trait === 'mender' ? second : first;
+    guard.trait = 'armoured';
+    guard.barrier = undefined;
+  }
   return enemies;
 }
 

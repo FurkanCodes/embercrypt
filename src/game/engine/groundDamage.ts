@@ -1,3 +1,4 @@
+import { ENEMY_HITS } from '../balance';
 import { LAVA } from '../floorKinds';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
@@ -31,7 +32,7 @@ export interface GroundHazardDef {
  */
 export const GROUND_HAZARDS: Partial<Record<number, GroundHazardDef>> = {
   [LAVA]: {
-    playerDamage: 1,
+    playerDamage: ENEMY_HITS.ground,
     playerCooldown: 0.65,
     playerSpeedMult: 0.52,
     enemyDamage: 16,

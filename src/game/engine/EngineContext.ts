@@ -39,7 +39,7 @@ export interface EngineHost {
   selectedAscension: number;
   /** For the test arena: what each hit did, and what it cost a hero. */
   onDamage?: (damage: number, source: string) => void;
-  onHurt?: (lost: number, warded: number) => void;
+  onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   selectedMission: Mission;
   players: Player[];
   room: RoomState;

@@ -1,3 +1,4 @@
+import { ENEMY_HITS, PRESSURE } from '../balance';
 import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
@@ -86,6 +87,37 @@ function canCharge(host: EngineHost, e: Enemy, target: Player): boolean {
   return isClear(host.room, { x: e.x, y: e.y, radius: 9 }, e.x + (target.x - e.x) * near, e.y + (target.y - e.y) * near, false);
 }
 
+/** From 0 to 1: how far a monster has worked itself up. */
+function frenzy(e: { awake?: number }): number {
+  return Math.max(0, Math.min(1, ((e.awake ?? 0) - PRESSURE.after) * PRESSURE.perSec));
+}
+
+function shotDamage(e: Enemy): number {
+  return (e.elite ? ENEMY_HITS.elite : ENEMY_HITS.shot) * (1 + frenzy(e) * PRESSURE.damage);
+}
+
+function touchDamage(e: Enemy): number {
+  if (e.state === 'attack' && e.kind === 'boss') return ENEMY_HITS.bossCharge;
+  const base = e.state === 'attack' && e.kind === 'brute' ? ENEMY_HITS.charge : e.elite ? ENEMY_HITS.elite : e.damage;
+  return base * (1 + frenzy(e) * PRESSURE.damage);
+}
+
+/** Rushers each come from their own side, so a crowd closes around a hero instead of trailing behind. */
+function surround(host: EngineHost, e: Enemy, target: Player, dist: number, flies: boolean): [number, number] {
+  if (dist > 36) {
+    const side = e.id * 2.4;
+    const reach = Math.min(PRESSURE.flank, dist * 0.6);
+    const x = target.x + Math.cos(side) * reach;
+    const y = target.y + Math.sin(side) * reach;
+    // Only in the open: a path of its own for each would be too slow.
+    if (isClear(host.room, e, x, y, flies)) {
+      const way = Math.hypot(x - e.x, y - e.y) || 1;
+      return [(x - e.x) / way, (y - e.y) / way];
+    }
+  }
+  return headToward(host.room, e, target.x, target.y, flies);
+}
+
 /** A practice skeleton shrugs off what hits it and walks back to its place. */
 function holdPost(host: EngineHost, e: Enemy, dt: number): void {
   const { x, y } = e.dummy!;
@@ -138,7 +170,11 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     }
 
     const target = findNearestLivingPlayer(host, e.x, e.y);
-    const slowMult = e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1;
+    // Left alive, it works itself into a frenzy. Bosses have their own.
+    if (!e.roaming && e.kind !== 'boss') e.awake = (e.awake ?? 0) + dt;
+    const fury = frenzy(e);
+    if (e.elite && fury > 0 && frenzy({ awake: (e.awake ?? 0) - dt }) === 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'FRENZY', PALETTE.CRIMSON);
+    const slowMult = (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1) * (1 + fury * PRESSURE.speed);
     const dx = target.x - e.x;
     const dy = target.y - e.y;
     const dist = Math.max(0.001, Math.hypot(dx, dy));
@@ -155,6 +191,11 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       const flies = e.kind === 'imp' || e.kind === 'shade';
       const [hx, hy] = headToward(host.room, e, target.x, target.y, flies);
       moveCircleWithCollisions(host.room, e, (hx * e.speed * roam + e.vx) * dt, (hy * e.speed * roam + e.vy) * dt, false, flies);
+    } else if (e.trait === 'mender') {
+      // It hangs back behind the others and lets them do the work.
+      const way = dist < PRESSURE.menderKeeps ? -1 : dist > PRESSURE.menderKeeps + 60 ? 1 : 0;
+      const [hx, hy] = way > 0 ? headToward(host.room, e, target.x, target.y) : [nx * way, ny * way];
+      moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
     } else if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const flies = e.kind === 'imp' || e.kind === 'shade';
@@ -164,7 +205,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         e.stateTimer -= dt;
         hopBoost = 0;
       }
-      const [hx, hy] = headToward(host.room, e, target.x, target.y, flies);
+      const [hx, hy] = surround(host, e, target, dist, flies);
       moveCircleWithCollisions(
         host.room,
         e,
@@ -193,7 +234,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
         if (e.stateTimer <= 0) {
           const ang = Math.atan2(target.y - e.y, target.x - e.x);
-          spawnEnemyProjectile(host, e.x, e.y, ang, 148, 1, PALETTE.EMBER, 'enemy_imp');
+          spawnEnemyProjectile(host, e.x, e.y, ang, 148, shotDamage(e), PALETTE.EMBER, 'enemy_imp');
           host.emitVfx('imp_cast_flare', e.x, e.y, ang, 0.85);
           e.state = 'chase';
           e.stateTimer = 1.35 + Math.random() * 0.5;
@@ -261,7 +302,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
         if (e.stateTimer <= 0) {
           const ang = Math.atan2(target.y - e.y, target.x - e.x);
-          spawnEnemyProjectile(host, e.x, e.y, ang, 138, 1, PALETTE.CRIMSON, 'enemy_skeleton');
+          spawnEnemyProjectile(host, e.x, e.y, ang, 138, shotDamage(e), PALETTE.CRIMSON, 'enemy_skeleton');
           e.state = 'chase';
           e.stateTimer = 1.6 + Math.random() * 0.6;
         }
@@ -341,7 +382,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         pl.invulnTimer <= 0 &&
         Math.hypot(pl.x - e.x, pl.y - e.y) < pl.radius + e.radius - 1
       ) {
-        damagePlayer(host, pl, e.damage, e.x, e.y);
+        damagePlayer(host, pl, touchDamage(e), e.x, e.y);
       }
     }
   }

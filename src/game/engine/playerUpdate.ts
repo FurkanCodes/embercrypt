@@ -1,3 +1,4 @@
+import { ENEMY_HITS } from '../balance';
 import { fadeWard } from './keywords';
 import { LAW_RULES } from '../balance';
 import { coolOff, keeps, reachesOverdrive } from '../laws';
@@ -472,7 +473,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.x = p.lastSafeX;
       p.y = p.lastSafeY;
       host.spawnBurst(p.x, p.y, 10, PALETTE.VIOLET, 70);
-      damagePlayer(host, p, 1, p.x, p.y);
+      damagePlayer(host, p, ENEMY_HITS.ground, p.x, p.y);
     } else if (standingTile !== 'wall' && standingTile !== 'pillar' && standingTile !== 'block' && isSafeGroundTile(host.room, curCol, curRow)) {
       p.lastSafeX = p.x;
       p.lastSafeY = p.y;

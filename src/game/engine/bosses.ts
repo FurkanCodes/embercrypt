@@ -1,3 +1,4 @@
+import { ENEMY_HITS } from '../balance';
 import { PALETTE } from '../palette';
 import { allocId, createEnemy, TILE_SIZE } from '../rooms';
 import { Enemy, Player, ProjectileStyle } from '../types';
@@ -113,7 +114,7 @@ function triggerShadePhase2(host: EngineHost, boss: Enemy, target: Player): void
       hp: 1,
       maxHp: 1,
       speed: boss.speed * 0.9,
-      damage: 1,
+      damage: ENEMY_HITS.touch,
       xpValue: 0,
       scoreValue: 0,
       state: 'chase',
@@ -205,7 +206,7 @@ export function updateSolarBeams(host: EngineHost, dt: number): void {
     for (const pl of host.players) {
       if (pl.downed || pl.dashTimer > 0 || pl.invulnTimer > 0) continue;
       if (pointToSegmentDistSq(pl.x, pl.y, beam.originX, beam.originY, ex, ey) <= hitDistSq) {
-        damagePlayer(host, pl, 1, beam.originX, beam.originY);
+        damagePlayer(host, pl, ENEMY_HITS.bossBeam, beam.originX, beam.originY);
       }
     }
   }
@@ -242,8 +243,8 @@ export function updateBossEntity(
       boss.stateTimer -= dt;
       if (boss.stateTimer <= 0) {
         const ang = Math.atan2(target.y - boss.y, target.x - boss.x);
-        spawnEnemyProj(boss.x, boss.y, ang - 0.14, 132, 1, PALETTE.VIOLET, 'enemy_shade');
-        spawnEnemyProj(boss.x, boss.y, ang + 0.14, 132, 1, PALETTE.VIOLET, 'enemy_shade');
+        spawnEnemyProj(boss.x, boss.y, ang - 0.14, 132, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
+        spawnEnemyProj(boss.x, boss.y, ang + 0.14, 132, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
         boss.state = 'chase';
         boss.stateTimer = 1.45;
       }
@@ -289,7 +290,7 @@ export function updateBossEntity(
           const count = enraged ? 12 : 8;
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           for (let k = 0; k < count; k++) {
-            spawnEnemyProj(boss.x, boss.y, baseAng + (k / count) * Math.PI * 2, 122, 1, PALETTE.EMBER, 'enemy_warden');
+            spawnEnemyProj(boss.x, boss.y, baseAng + (k / count) * Math.PI * 2, 122, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_warden');
           }
           host.emitShockwave(boss.x, boss.y, 70, 0.025, 0.28, PALETTE.EMBER);
           host.emitVfx('warden_cleave_vortex', boss.x, boss.y, baseAng, 1.15);
@@ -300,7 +301,7 @@ export function updateBossEntity(
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           for (let k = 0; k < count; k++) {
             const offset = k - (count - 1) / 2;
-            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.22, 152, 1, PALETTE.CRIMSON, 'enemy_warden');
+            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.22, 152, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_warden');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.48 : 0.7;
@@ -328,7 +329,7 @@ export function updateBossEntity(
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           const arcHalf = enraged ? 3 : 2;
           for (let k = -arcHalf; k <= arcHalf; k++) {
-            spawnEnemyProj(boss.x, boss.y, baseAng + k * 0.21, 140, 1, PALETTE.VIOLET, 'enemy_shade');
+            spawnEnemyProj(boss.x, boss.y, baseAng + k * 0.21, 140, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.55 : 0.78;
@@ -350,7 +351,7 @@ export function updateBossEntity(
           }
           const count = enraged ? 10 : 7;
           for (let k = 0; k < count; k++) {
-            spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 118, 1, PALETTE.CYAN, 'enemy_shade');
+            spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 118, ENEMY_HITS.bossShot, PALETTE.CYAN, 'enemy_shade');
           }
           boss.state = 'recover';
           boss.stateTimer = 0.7;
@@ -363,7 +364,7 @@ export function updateBossEntity(
           const spokes = enraged ? 14 : 10;
           const rot = boss.bossPatternIndex * 0.35;
           for (let k = 0; k < spokes; k++) {
-            spawnEnemyProj(boss.x, boss.y, rot + (k / spokes) * Math.PI * 2, 128, 1, PALETTE.EMBER_BRIGHT, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, rot + (k / spokes) * Math.PI * 2, 128, ENEMY_HITS.bossShot, PALETTE.EMBER_BRIGHT, 'enemy_seraph');
           }
           host.emitShockwave(boss.x, boss.y, 85, 0.032, 0.32, PALETTE.EMBER_BRIGHT);
           host.emitVfx('seraph_radiant_nova', boss.x, boss.y, rot, 1.15);
@@ -377,14 +378,14 @@ export function updateBossEntity(
           const count = enraged ? 7 : 5;
           for (let k = 0; k < count; k++) {
             const offset = k - (count - 1) / 2;
-            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.18, 162, 1, PALETTE.CRIMSON, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.18, 162, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_seraph');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.45 : 0.65;
         } else {
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2 + 0.4;
-            spawnEnemyProj(boss.x, boss.y, a, 145, 1, PALETTE.EMBER, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, a, 145, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_seraph');
           }
           boss.state = 'attack';
           boss.stateTimer = 0.34;

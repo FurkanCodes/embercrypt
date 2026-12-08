@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const showSources = process.argv.includes('--sources');
+const showHits = process.argv.includes('--hits');
 const tier = Number(args[0] ?? 3);
 const runs = Number(args[1] ?? 6);
 const only = args[2];
@@ -31,7 +32,23 @@ try {
   const silent = new Proxy({}, { get: () => () => undefined });
   await load('/src/game/skills/index.ts');
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
-  const { runArena } = await load('/src/game/arena.ts');
+  const { runArena, hitTable } = await load('/src/game/arena.ts');
+  if (showHits) {
+    // The Mage's armour and Ward as a build could have them: Dense Matter is 60, and a Vital Vessel adds 20.
+    const defences = [
+      { name: 'No defence', armour: 0, ward: 0 },
+      { name: 'Dense Matter', armour: 60, ward: 0 },
+      { name: 'Ward 30', armour: 0, ward: 30 },
+      { name: 'Both', armour: 60, ward: 30 },
+    ];
+    for (const t of [1, 3]) {
+      console.log(`\nTier ${t}: health lost to one hit`);
+      for (const { name, shares } of hitTable(() => new GameEngine(silent), t, defences)) {
+        console.log(`  ${name.padEnd(13)} ${shares.map(([k, v]) => `${k} ${Math.round(100 * v)}%`).join(', ')}`);
+      }
+    }
+    process.exit();
+  }
   const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
   const results = runArena({ engine: () => new GameEngine(silent), seed, tier, runs, only, limit: LIMIT_SEC, frame: FRAME });
   const encounters = [...new Set(results.map((r) => r.encounter))];
@@ -42,7 +59,7 @@ try {
     for (const encounter of encounters) {
       const of = results.filter((r) => r.build === build && r.encounter === encounter);
       const won = of.filter((r) => r.cleared);
-      const line = `  ${encounter.padEnd(16)} ${(won.length ? mean(won.map((r) => r.sec)).toFixed(1) : '-').padStart(6)}s  won ${`${Math.round((100 * won.length) / of.length)}%`.padStart(4)}  survived ${`${Math.round(100 * mean(of.map((r) => (r.lived ? 1 : 0))))}%`.padStart(4)}  dps ${mean(of.map((r) => r.dealt / r.sec)).toFixed(0).padStart(4)}  taken/s ${mean(of.map((r) => r.taken / r.sec)).toFixed(1)}  ward ${mean(of.map((r) => r.warded)).toFixed(0)}  burnouts ${mean(of.map((r) => r.burnouts)).toFixed(1)}`;
+      const line = `  ${encounter.padEnd(16)} ${(won.length ? mean(won.map((r) => r.sec)).toFixed(1) : '-').padStart(6)}s  won ${`${Math.round((100 * won.length) / of.length)}%`.padStart(4)}  survived ${`${Math.round(100 * mean(of.map((r) => (r.lived ? 1 : 0))))}%`.padStart(4)}  dps ${mean(of.map((r) => r.dealt / r.sec)).toFixed(0).padStart(4)}  taken/s ${mean(of.map((r) => r.taken / r.sec)).toFixed(1)}  ward ${mean(of.map((r) => r.warded)).toFixed(0)}  burnouts ${mean(of.map((r) => r.burnouts)).toFixed(1)}  lowest ${mean(of.map((r) => r.lowest)).toFixed(0)}  left ${Math.round(100 * mean(of.map((r) => r.left)))}%`;
       console.log(line);
       if (!showSources) continue;
       const sum = {};

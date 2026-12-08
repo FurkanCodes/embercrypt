@@ -100,7 +100,8 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   const overdrive = p.inOverdrive && p.burnoutTimer <= 0;
   const inDebt = keeps(p, 'thermal_debt');
   // Under Imprisonment, Heat only rises.
-  const spends = overdrive && !keeps(p, 'imprisonment');
+  // An Overburn skill gets no such relief: it adds its Heat even in Overdrive.
+  const spends = overdrive && !keeps(p, 'imprisonment') && !p.gear.gems[slot].includes('overburn');
   const cried = skill.kind === 'attack' && p.warCries > 0;
   const empowered = cried || isEmpowered(p, skill.kind);
   if (skill.kind !== 'vent') {

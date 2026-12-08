@@ -10,12 +10,21 @@ export const PACE = 1;
 const paced = (n: number) => Math.round(n * PACE);
 
 /** Hits on heroes: a monster's 1 is `hit` health. Armour takes off `a / (a + armourHalf)`. */
-export const DEFENCE = { health: 80, hit: 14, armourHalf: 100, grace: 0.6 };
+export const DEFENCE = { health: 80, armourHalf: 100, grace: 0.6 };
+
+/** What each attack takes off a hero with no armour, at tier 1. After any hit nothing else lands for `DEFENCE.grace`. */
+export const ENEMY_HITS = { touch: 7, bruteTouch: 12, shot: 10, elite: 16, charge: 28, ground: 10, bossTouch: 24, bossShot: 34, bossCharge: 44, bossBeam: 64 };
+
+/**
+ * What makes a fight dangerous besides damage. A monster left alive `after` seconds works up, by `perSec`, into a
+ * frenzy that adds `speed` and `damage`. Rushers come at a hero from up to `flank` to the side, and menders keep `menderKeeps` away.
+ */
+export const PRESSURE = { after: 8, perSec: 0.08, speed: 0.35, damage: 0.25, flank: 60, menderKeeps: 130 };
 
 /** The two difficulties of this slice, by the Ascension level that picks them. */
 export const TIERS = [
   { level: 0, name: 'Kindling', tier: 1, monsterHealth: 1, leaderHealth: 2.2, bossHealth: 2, damage: 1, speed: 1, traitChance: 0.3 },
-  { level: 2, name: 'Inferno', tier: 3, monsterHealth: 1.35, leaderHealth: 5, bossHealth: 5, damage: 1.7, speed: 1.15, traitChance: 1 },
+  { level: 2, name: 'Inferno', tier: 3, monsterHealth: 1.35, leaderHealth: 3.5, bossHealth: 4, damage: 1.2, speed: 1.15, traitChance: 1 },
 ];
 
 export function tierFor(ascension: number) {
@@ -27,12 +36,12 @@ export const KEYWORD_RULES = {
   /** Ward holds this long, then fades by `fade` a second. */
   ward: { holdSec: 4, fade: 4 },
   /** A burn does `share` of the fire hit each second. */
-  burn: { share: 0.35, kindling: 1.35, sear: 1.3, detonate: 0.6, ward: 6, spreadReach: 48, harvest: 4, harvestEvery: 0.4 },
+  burn: { share: 0.35, kindling: 1.35, sear: 1.3, detonate: 0.6, ward: 4, spreadReach: 48, harvest: 4, harvestEvery: 0.4 },
   /** Each ice hit adds `perHit` of a freeze, less on `elite`s and `boss`es. A frozen boss takes more instead of stopping. */
-  freeze: { perHit: 0.5, coldGlass: 1.4, elite: 0.6, boss: 0.3, sec: 1.8, bossTaken: 1.3, deepWinter: 0.3, ward: 12, cools: 12 },
+  freeze: { perHit: 0.5, coldGlass: 1.4, elite: 0.6, boss: 0.3, sec: 1.8, bossTaken: 1.3, deepWinter: 0.3, ward: 6, cools: 12 },
   shock: { conductor: 0.2, arc: 22, arcReach: 80 },
   /** Elites and bosses build `build` of a Compression each `every` seconds of being pulled; full, it does `crush`. */
-  pull: { sec: 2, ward: 5, crushWard: 18, heft: 1.25, crowdReach: 34, crowdEach: 0.08, crowdMax: 0.4, every: 0.25, build: 0.2, boss: 0.8, crush: 110, spreadReach: 44 },
+  pull: { sec: 2, ward: 3, crushWard: 12, heft: 1.25, crowdReach: 34, crowdEach: 0.08, crowdMax: 0.4, every: 0.25, build: 0.2, boss: 0.8, crush: 110, spreadReach: 44 },
 };
 
 /** Elites that ask something of a build (`engine/traits.ts`). */

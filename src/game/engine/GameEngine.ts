@@ -130,7 +130,7 @@ export class GameEngine implements EngineHost {
   public selectedWeapon: WeaponId = 'wand';
   public selectedAscension = 0;
   public onDamage?: (damage: number, source: string) => void;
-  public onHurt?: (lost: number, warded: number) => void;
+  public onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   public selectedMission: Mission = { kind: 'hunt', place: 1 };
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
