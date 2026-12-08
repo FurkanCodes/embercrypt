@@ -1,3 +1,4 @@
+import { ORB_SHOTS } from './orbShots';
 import { getGem } from './skills/gems';
 import { gemIcon } from './skills/icons';
 import * as THREE from 'three';
@@ -22,7 +23,7 @@ import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { EMPOWERED_COLORS } from './hd2d/emberStamps';
-import { drawFlight, drawStanding } from './hd2d/emberLooks';
+import { drawFlight, drawStanding, followWake, Wake } from './hd2d/emberLooks';
 import { drawOrbs } from './hd2d/orbRibbons';
 import { drawTide } from './hd2d/tideRender';
 import { RigPool } from './hd2d/rigAnimator';
@@ -132,14 +133,9 @@ const ORB_LOOKS: [empowered: boolean, tint: Element | undefined][] = [false, tru
 );
 
 /** The shots that are painted as fireballs, and the effect each is. */
-const FIREBALLS: Partial<Record<ProjectileStyle, string>> = {
-  orb: 'fireball_flight',
-  orb_blue: tinted('fireball_flight', undefined, true),
-  orb_ice: tinted('fireball_flight', 'ice'),
-  orb_ice_hot: tinted('fireball_flight', 'ice', true),
-  orb_storm: tinted('fireball_flight', 'lightning'),
-  orb_storm_hot: tinted('fireball_flight', 'lightning', true),
-};
+const FIREBALLS: Partial<Record<ProjectileStyle, string>> = Object.fromEntries(
+  ORB_SHOTS.map(({ style, flight, tint, empowered }) => [style, tinted(flight, tint, empowered)])
+);
 
 const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: number; width: number; color: string }>> = {
   storm: { style: 2, len: 7, width: 1.8, color: '#7fd8ff' },
@@ -176,6 +172,8 @@ export class ThreeHD2DRenderer {
   private damageMarks!: DamageMarks;
   private fxPool!: UnlitFxPool;
   private vfxPool!: ShaderVfxPool;
+  /** Where each serpent shot has been, by its id. */
+  private wakes = new Map<number, Wake>();
   private lineBatch!: FloorLineBatch;
   private hudOverlay!: HudOverlay3D;
 
@@ -1402,13 +1400,21 @@ export class ThreeHD2DRenderer {
     }
 
     // Instanced Per-Character Projectile Streaks (1 draw call)
+    const wakes = new Map<number, Wake>();
     for (const proj of engine.projectiles) {
       const ang = Math.atan2(proj.vy, proj.vx);
       const ball = proj.style && FIREBALLS[proj.style];
       if (ball !== undefined) {
         // Guests aren't told who threw it, so the nearest hero stands in.
         const flown = Math.min(...engine.players.map((p) => Math.hypot(p.x - proj.x, p.y - proj.y)));
-        drawFlight(this.vfxPool, ball, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights);
+        let wake: Wake | undefined;
+        // A serpent's body lies along where its head has been.
+        if (proj.style?.endsWith('_serpent')) {
+          wake = this.wakes.get(proj.id) ?? [];
+          followWake(wake, proj.x, proj.y);
+          wakes.set(proj.id, wake);
+        }
+        drawFlight(this.vfxPool, ball, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights, wake);
         continue;
       }
       let streakLen = proj.radius * 4.5;
@@ -1461,6 +1467,8 @@ export class ThreeHD2DRenderer {
         styleIdx
       );
     }
+    // Shots that are gone are forgotten.
+    this.wakes = wakes;
 
     // Deep Saturated Crimson / Ink-Black Slash Vortices (Guildrun Image 4 style)
     for (const ring of engine.flareRings) {

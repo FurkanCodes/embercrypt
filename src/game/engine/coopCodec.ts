@@ -1,3 +1,4 @@
+import { ORB_SHOTS } from '../orbShots';
 import type { BossSnapshot, PartyMember, WorldSnapshot } from '../net';
 import type { Enemy, EnemyKind, EnemyState, Pickup, Player, Projectile, ProjectileStyle, Prop, RoomState, Vec2 } from '../types';
 import { enemyRadius } from '../rooms';
@@ -42,11 +43,8 @@ const STYLES: (ProjectileStyle | undefined)[] = [
   'flame',
   'spear',
   'quake',
-  'orb_blue',
-  'orb_ice',
-  'orb_ice_hot',
-  'orb_storm',
-  'orb_storm_hot',
+  // The plain 'orb' is listed above.
+  ...ORB_SHOTS.map((shot) => shot.style).filter((style) => style !== 'orb'),
 ];
 const MODALS: Player['localModal'][] = ['none', 'merchant', 'shrine'];
 

@@ -19,6 +19,18 @@ export const FORMS = {
    * those pushing at the flames, each `tickSec`. The spires' effect is drawn for `radius`.
    */
   ring: { radius: 48, empoweredRadius: 60, sec: 3, damage: 20, empoweredDamage: 26, tick: 4, tickSec: 0.5 },
+  /**
+   * Fireball's forms, with `damage` and `blast` as [usual, empowered]. A shot's damage is
+   * what touching it does, and its blast does 90% of that. `blast` is how far it reaches.
+   * `radius` is the shot's own size. Serpent swings `weave.width` to each side of its
+   * course, `weave.rate` radians of its swing a second.
+   */
+  shotRadius: [7, 9],
+  serpent: { speed: 150, reach: 230, damage: [24, 34], blast: [44, 60], weave: { width: 14, rate: 8 } },
+  /** Falls `sec` after the cast. Empowered ones grow as other slams do. */
+  meteor: { sec: 0.8, reach: 230, damage: 62, radius: 66, push: 220, shake: { sec: 0.2, strength: 3 } },
+  /** Turns for home where aimed, never nearer than `least`. */
+  phoenix: { speed: 190, reach: 220, least: 90, damage: [24, 34], blast: [40, 54], wings: 9 },
 };
 
 /** How hard monsters are. 1 is normal. */

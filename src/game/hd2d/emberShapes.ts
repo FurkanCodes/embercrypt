@@ -21,6 +21,8 @@ export interface EmberShape extends EmberColors {
   hold?: number;
   /** Starts again each time it ends, without a break. */
   repeat?: boolean;
+  /** Where something long has been: the spot `back` along its way, as [forward, across]. Set by the game. */
+  path?: (back: number) => [number, number];
 }
 
 /** Puts down one dab, measured forwards, sideways and up from the middle. */
@@ -437,28 +439,103 @@ const rock: Collect = (s, _u, age, dab) => {
 };
 
 /** A snake of fire swimming through the air. `radius` is its length and `height` how high it flies. */
-const serpent: Collect = (s, _u, age, dab) => {
+/** The thickness the snake's own measures were drawn at; others scale from it. */
+const SNAKE_SIZE = 5.2;
+/** How long its body is for that thickness. */
+const SNAKE_LONG = 84;
+
+/** A spot on a snake's way: forward, across and up. */
+type Spot = [number, number, number];
+
+/**
+ * One snake of fire, the same one wherever it is drawn: in flight, or striking
+ * as the shot ends. `at` says where its body is, `back` behind its nose;
+ * `shows` leaves out what is under the ground.
+ */
+function snake(
+  age: number,
+  dab: Dab,
+  { size, long, at, gape, shows = () => true }: { size: number; long: number; at: (back: number) => Spot; gape: number; shows?: (back: number) => boolean }
+): void {
   const frame = flicker(age);
-  const sway = (back: number) => Math.sin(age * 15 - back * 0.16) * s.size * 1.5 * Math.min(1, 0.25 + back / 26);
-  const joints = Math.max(2, Math.ceil(s.radius / (s.size * 0.38)));
+  const unit = size / SNAKE_SIZE;
+  const lifted = (back: number): Spot => {
+    const [f, a, y] = at(back);
+    return [f, a, y + Math.sin((back / unit) * 0.1 - age * 8) * size * 0.3 * Math.min(1, back / unit / 20)];
+  };
+  const thick = (t: number) => size * (0.86 - 0.72 * t ** 1.25);
+
+  // The body, packed close so its outline is one smooth line, with beads of heat running down it.
+  const joints = Math.max(2, Math.ceil(long / (size * 0.24)));
   for (let k = joints; k >= 0; k--) {
     const t = k / joints;
-    const back = t * s.radius;
-    const r = s.size * (0.85 - 0.7 * t) * (1 + 0.15 * Math.sin(k * 1.3));
-    const lift = Math.cos(age * 11 - back * 0.1) * s.size * 0.4;
-    dab(-back, sway(back), s.height + lift, r, 0.9 - t * 0.6, t < 0.8);
-    // A mane of flames along its back.
-    if (k % 3 === 0) for (let n = 1; n < 4; n++) dab(-back - n * r * 0.6, sway(back), s.height + lift + n * r * 0.6, r * (0.75 - n * 0.17) * (0.8 + 0.4 * hash(k + frame * 5)), 0.6 - t * 0.3 - n * 0.06);
+    const back = t * long;
+    if (!shows(back)) continue;
+    const [f, a, y] = lifted(back);
+    const r = thick(t);
+    const bead = Math.max(0, Math.sin((back / unit) * 0.32 - age * 16));
+    dab(f, a, y, r, clamp01(0.62 - t * 0.42 + bead * 0.16), t < 0.82);
+    if (t < 0.7) dab(f, a, y + r * 0.35, r * 0.5 * (1 - t * 0.5), 0.9 - t * 0.35);
   }
-  // Open jaws and swept-back horns.
-  const x = s.size * 0.5;
-  dab(x * 0.4, sway(0), s.height + 1, s.size * 1.05, 0.95, true);
-  for (const side of [-1, 1]) {
-    for (let n = 0; n < 5; n++) {
-      dab(x + n * s.size * 0.32, sway(0) + side * s.size * (0.6 - n * 0.02), s.height + 0.5, s.size * (0.5 - n * 0.08), 0.75, true);
-      dab(-x * 0.4 - n * s.size * 0.4, sway(0) + side * s.size * (0.7 + n * 0.22), s.height + s.size * (0.7 + n * 0.2), s.size * (0.36 - n * 0.06), 1, true);
+  // A crest of small flames along its back, each leaning the way it came.
+  for (let back = size * 1.7, i = 0; back < long * 0.86; back += size * 1.35, i++) {
+    if (!shows(back)) continue;
+    const r = thick(back / long);
+    for (let n = 1; n <= 5; n++) {
+      const [f, a] = lifted(back + n * r * 0.55);
+      const waver = Math.sin(age * 18 + i * 2.1 + n) * r * 0.1 * n;
+      dab(f, a + waver, lifted(back)[2] + r * 0.45 + n * r * 0.42, r * (0.52 - n * 0.08) * (0.85 + 0.3 * hash(i * 7 + n + frame * 3)), 0.8 - n * 0.12);
     }
   }
+  // Embers it sheds, drifting up and dying.
+  for (let i = 0; i < 14; i++) {
+    const life = (age * 1.6 + hash(i + 3)) % 1;
+    const back = long * (0.15 + 0.85 * hash(i + 40));
+    if (!shows(back)) continue;
+    const [f, a, y] = lifted(back);
+    dab(f, a + (hash(i + 8) - 0.5) * size * 4 * life, y + life * size * 3, size * 0.22 * (1 - life) + 0.2 * unit, 0.75 - life * 0.6);
+  }
+  if (!shows(0)) return;
+
+  // The head, built along the way it is going.
+  const nose = at(0);
+  const neck = at(6 * unit);
+  const reach = Math.hypot(nose[0] - neck[0], nose[1] - neck[1], nose[2] - neck[2]);
+  const ahead = reach > 0.001 ? [(nose[0] - neck[0]) / reach, (nose[1] - neck[1]) / reach, (nose[2] - neck[2]) / reach] : [1, 0, 0];
+  const flat = Math.hypot(ahead[0], ahead[1]);
+  const across = flat > 0.01 ? [-ahead[1] / flat, ahead[0] / flat, 0] : [0, 1, 0];
+  const top = flat > 0.01 ? [(-ahead[0] * ahead[2]) / flat, (-ahead[1] * ahead[2]) / flat, flat] : [1, 0, 0];
+  // Bigger than the neck, so it reads as a head.
+  const u = size * 1.25;
+  const head = (fwd: number, side: number, up: number, r: number, heat: number, solid = true) => {
+    const spot = (n: number) => nose[n] + (ahead[n] * fwd + across[n] * side + top[n] * up) * u;
+    dab(spot(0), spot(1), Math.max(1, spot(2)), r * u, heat, solid);
+  };
+  // Lower jaw, throat, then skull and snout over them.
+  for (let n = 0; n < 5; n++) head(0.5 + n * 0.3, 0, -0.45 - gape * 0.1 * n, 0.5 - n * 0.065, 0.55);
+  head(0.9, 0, -0.15, 0.42, 1);
+  head(0, 0, 0.1, 1.08, 0.7);
+  head(-0.5, 0, 0.1, 0.9, 0.6);
+  for (let n = 0; n < 6; n++) head(0.6 + n * 0.26, 0, 0.3 + gape * 0.07 * n, 0.74 - n * 0.075, 0.85 - n * 0.03);
+  for (const side of [-1, 1]) {
+    // Brow, eye, and a horn sweeping back and up.
+    head(0.55, side * 0.62, 0.7, 0.42, 0.45);
+    head(0.78, side * 0.62, 0.82, 0.24, 1);
+    for (let n = 0; n < 9; n++) head(0.1 - n * 0.3, side * (0.62 + n * 0.1), 0.8 + n * 0.2 - n * n * 0.008, 0.34 - n * 0.03, 0.95 - n * 0.06);
+    // A long whisker that trails and waves.
+    for (let n = 1; n < 12; n++) head(1.5 - n * 0.32, side * (0.4 + n * 0.14 + Math.sin(age * 10 - n * 0.6 + side) * n * 0.035), 0.1 + Math.sin(age * 8 - n * 0.5) * 0.12, 0.2 - n * 0.012, 0.85 - n * 0.05, false);
+  }
+  // A forked tongue of white fire.
+  if ((age * 3) % 1 < 0.55) for (let n = 0; n < 4; n++) for (const side of [-1, 1]) head(1.7 + n * 0.28, side * Math.max(0, n - 1) * 0.16, -0.15, 0.15, 1);
+}
+
+/**
+ * The snake in flight. Its body lies along where its head has been (`path`), so
+ * it slithers instead of swinging about. Without one, as in the Forge, a wave runs down it.
+ */
+const serpent: Collect = (s, _u, age, dab) => {
+  const path = s.path ?? ((back: number): [number, number] => [-back, Math.sin(back * 0.085 - age * 9) * s.size * 1.9 * Math.min(1, back / 24)]);
+  snake(age, dab, { size: s.size, long: s.radius, at: (back) => [...path(back), s.height], gape: 0.5 + 0.5 * Math.sin(age * 7) });
 };
 
 const SKULL = ['..xxxxs..', '.xxxxxxs.', 'xxxxxxxss', 'xooxxxoos', 'xooxxxoos', 'xxxxoxxss', '.sxoxoss.', '..xxxxs..'];
@@ -677,7 +754,58 @@ const rain: Collect = (s, _u, age, dab) => {
   }
 };
 
-const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain };
+/**
+ * Snakes like the one in flight, as long for their thickness, that leap up from
+ * the edge and plunge into the middle. `count` of them, winding `spin` turns on
+ * the way, `height` at their highest.
+ */
+const dive: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const long = s.size * (SNAKE_LONG / SNAKE_SIZE);
+  const STEPS = 48;
+  for (let i = 0; i < s.count; i++) {
+    const from = Math.PI + (i / s.count) * TAU;
+    // The way from where it leaves the ground to where it strikes, and how far along each point of it is.
+    const way: Spot[] = [];
+    const gone: number[] = [];
+    for (let k = 0; k <= STEPS; k++) {
+      const t = k / STEPS;
+      const turn = from + t * (s.spin ?? 0) * TAU;
+      const out = s.radius * (1 - t * t);
+      way.push([Math.cos(turn) * out, Math.sin(turn) * out, 2 + s.height * Math.sin(Math.PI * t ** 0.85)]);
+      gone.push(k === 0 ? 0 : gone[k - 1] + Math.hypot(way[k][0] - way[k - 1][0], way[k][1] - way[k - 1][1], way[k][2] - way[k - 1][2]));
+    }
+    const whole = gone[STEPS];
+    /** The spot this far along the way; before its start and past its end it goes straight on. */
+    const spot = (far: number): Spot => {
+      let k = 1;
+      while (k < STEPS && gone[k] < far) k++;
+      const t = (far - gone[k - 1]) / Math.max(0.001, gone[k] - gone[k - 1]);
+      return [0, 1, 2].map((n) => way[k - 1][n] + (way[k][n] - way[k - 1][n]) * t) as Spot;
+    };
+    const nose = u * (whole + long);
+    const striking = clamp01((nose - whole * 0.4) / (whole * 0.3)) * (1 - clamp01((nose - whole * 0.9) / (whole * 0.1)));
+    snake(age, dab, {
+      size: s.size,
+      long,
+      at: (back) => spot(nose - back),
+      gape: 0.6 + striking * 2.2,
+      shows: (back) => nose - back >= 0 && nose - back <= whole,
+    });
+    // Where it breaks out of the ground, and where it goes into it.
+    for (const [end, burning] of [[0, nose > 0 && nose < long], [whole, nose > whole && nose < whole + long]] as const) {
+      if (!burning) continue;
+      const [f, a] = spot(end);
+      for (let n = 0; n < 10; n++) {
+        const turn = (n / 10) * TAU + hash(n + frame) * 0.6;
+        const out = s.size * (0.8 + hash(n * 3 + frame) * 1.2);
+        dab(f + Math.cos(turn) * out, a + Math.sin(turn) * out, 1 + hash(n + frame * 7) * s.size, s.size * 0.4, 0.55 + 0.35 * hash(n + 5));
+      }
+    }
+  }
+};
+
+const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 

@@ -8,7 +8,7 @@ import { destroyProps, kindleNearbyTorches } from '../engine/hazards';
 import { landGems } from '../engine/gemEffects';
 import { clamp } from '../engine/helpers';
 import { allocId } from '../rooms';
-import type { Enemy, Player, Vec2 } from '../types';
+import type { Enemy, Player, Projectile, Vec2 } from '../types';
 import type { ShotTraits } from '../gear';
 import { tinted } from '../elements';
 import { PALETTE } from '../palette';
@@ -68,7 +68,7 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
 }
 
 /** How much bigger an empowered slam is. */
-const EMPOWERED = 1.4;
+export const EMPOWERED = 1.4;
 
 /**
  * A skill lands: its effect, what it hits, its gems, and a combo if a friend's
@@ -108,11 +108,11 @@ export function pulseNear(host: EngineHost, covered: Covered[], { radius, damage
 }
 
 /** Throws a shot that flies to where the hero aims, or to the first thing it meets. */
-export function throwShot({ host, p, boost }: SkillCast, o: { speed: number; reach: number; damage: number; traits: ShotTraits; turn?: number }): void {
+export function throwShot({ host, p, boost }: SkillCast, o: { speed: number; reach: number; damage: number; traits: ShotTraits; turn?: number }): Projectile {
   const angle = p.aimAngle + (o.turn ?? 0);
   const muzzle = 9;
   const dist = clamp(Math.hypot(p.input.mouseX - p.x, p.input.mouseY - p.y) - muzzle, 12, o.reach);
-  host.projectiles.push({
+  const shot: Projectile = {
     id: allocId(),
     owner: 'player',
     ownerId: p.id,
@@ -137,5 +137,7 @@ export function throwShot({ host, p, boost }: SkillCast, o: { speed: number; rea
     isCrit: false,
     hitIds: new Set<number>(),
     trail: [],
-  });
+  };
+  host.projectiles.push(shot);
+  return shot;
 }

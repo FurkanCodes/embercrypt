@@ -126,7 +126,11 @@ Each part is its own branch; the owner plays each before the next starts.
    - Pyre Pillar: Cinder Tide (open from the start), Ember Swarm (no spire, ten orbs; 2), Pyre Ring (a ring of spires that holds what is inside; 5).
    - The owner kept the first Pyre Ring version; the other four stay as drafts in the VFX Forge (`pyre_ring`).
    - To judge by playing: the numbers in `FORMS`.
-4. The other Mage forms.
+4. The other Mage forms, one skill at a time.
+   - Fireball (built): Serpent (weaves through enemies and blows up at the end; 2 missions), Meteor (falls where aimed after a moment, bigger blast; 5), Phoenix (flies out, flares and flies back; 9).
+   - To judge by playing: the numbers in `FORMS`, and the Meteor's fall and ground mark (`fireball_meteor`, `fireball_meteor_mark`) in the VFX Forge.
+   - The Serpent ends with a great serpent diving into the blast. To pick in the VFX Forge: `fireball_blast_serpent`, with coil (the owner's pick) in game and drafts dive, twin, brood and swirl.
+   - Next: Cinder Well, then Emberstep.
 
 ### 5. Staying power
 - Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.

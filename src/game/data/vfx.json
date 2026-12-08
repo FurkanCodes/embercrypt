@@ -347,6 +347,79 @@
         {"kind":"light","delay":0,"duration":0.3,"color":"#ff6a1f","intensity":70,"distance":90,"offsetY":20}
       ]
     },
+    "fireball_flight_serpent": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind":"ember","shape":"serpent","duration":5,"radius":84,"height":11,"count":0,"size":5.2,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":5,"color":"#ff6a1f","intensity":85,"distance":125,"offsetY":12}
+      ]
+    },
+    "fireball_blast_serpent": {
+      "duration": 1.75,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.75,"radiusStart":28,"radiusEnd":54,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.75,"ease":"easeOut"},
+        {"kind":"ember","shape":"crown","delay":0,"duration":0.35,"radius":44,"height":8,"count":0,"size":2.2,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"dive","delay":0,"duration":0.96,"radius":48,"height":66,"count":1,"size":6.5,"spin":1.1,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"blast","delay":0.7,"duration":0.42,"radius":36,"height":16,"count":22,"size":8,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"crown","delay":0.7,"duration":0.5,"radius":58,"height":14,"count":0,"size":3,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"jets","delay":0.7,"duration":0.6,"radius":56,"height":34,"count":11,"size":2.8,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"sparks","delay":0.7,"duration":0.9,"radius":56,"height":38,"count":22,"size":1.6,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"licks","delay":0.8,"duration":0.9,"radius":42,"height":9,"count":9,"size":2.2,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"smoke","delay":0.82,"duration":0.85,"radius":36,"height":48,"count":12,"size":7,"colorEdge":"#241c27","colorOuter":"#46363a","colorCore":"#66544e","colorHot":"#8a7468"},
+        {"kind":"light","duration":0.7,"color":"#ff6a1f","intensity":110,"distance":160,"offsetY":30},
+        {"kind":"light","delay":0.7,"duration":0.6,"color":"#ff6a1f","intensity":190,"distance":190,"offsetY":20},
+        {"kind":"shake","delay":0.7,"intensity":3.5,"duration":0.25}
+      ]
+    },
+    "fireball_flight_phoenix": {
+      "duration": 5,
+      "loop": true,
+      "layers": [
+        {"kind":"ember","shape":"phoenix","duration":5,"radius":34,"height":12,"count":8,"size":3.6,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":5,"color":"#ff6a1f","intensity":85,"distance":125,"offsetY":12}
+      ]
+    },
+    "fireball_blast_phoenix": {
+      "duration": 1.45,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.2,"radiusStart":34,"radiusEnd":52,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.7,"ease":"easeOut"},
+        {"kind":"ember","shape":"crown","duration":0.55,"radius":58,"height":13,"count":0,"size":3,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"blast","duration":0.36,"radius":32,"height":14,"count":18,"size":7,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"phoenix","duration":1.1,"radius":34,"height":52,"count":12,"size":6,"delay":0.1,"spin":12,"upright":true,"colorEdge":"#d9481c","colorOuter":"#ffb52e","colorCore":"#fff0a0"},
+        {"kind":"ember","shape":"sparks","duration":1.2,"radius":58,"height":30,"count":26,"size":1.7,"delay":0.25,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":1,"color":"#ff6a1f","intensity":180,"distance":200,"offsetY":22},
+        {"kind":"shake","intensity":3,"duration":0.25}
+      ]
+    },
+    "fireball_meteor_mark": {
+      "duration": 0.8,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":0.8,"radiusStart":12,"radiusEnd":66,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.55,"ease":"easeIn"},
+        {"kind":"ember","shape":"gather","duration":0.8,"radius":66,"height":6,"count":9,"size":2.6,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
+      ]
+    },
+    "fireball_meteor": {
+      "duration": 0.8,
+      "layers": [
+        {"kind":"ember","shape":"comet","duration":0.8,"radius":9,"height":105,"count":3,"size":10,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":0.8,"color":"#ff6a1f","intensity":60,"distance":120,"offsetY":30}
+      ]
+    },
+    "fireball_blast_meteor": {
+      "duration": 1.9,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","duration":1.9,"radiusStart":34,"radiusEnd":58,"colorOuter":"#b83f1d","colorCore":"#ffb654","alpha":0.9,"ease":"easeOut"},
+        {"kind":"ember","shape":"smoke","duration":1.5,"radius":50,"height":58,"count":20,"size":9.5,"delay":0.2,"colorEdge":"#241c27","colorOuter":"#46363a","colorCore":"#66544e","colorHot":"#8a7468"},
+        {"kind":"ember","shape":"crown","duration":0.42,"radius":60,"height":10,"count":0,"size":3.4,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"blast","duration":0.5,"radius":48,"height":16,"count":30,"size":9,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"jets","duration":0.75,"radius":62,"height":58,"count":13,"size":3.2,"delay":0.03,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"ember","shape":"sparks","duration":1.1,"radius":70,"height":-30,"count":22,"size":3.2,"delay":0.03,"colorEdge":"#1f161c","colorOuter":"#4d3a3e","colorCore":"#80645e","colorHot":"#a88878"},
+        {"kind":"ember","shape":"licks","duration":1.6,"radius":48,"height":11,"count":11,"size":2.6,"delay":0.25,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"},
+        {"kind":"light","duration":0.9,"color":"#ff6a1f","intensity":190,"distance":200,"offsetY":22},
+        {"kind":"shake","intensity":6,"duration":0.35}
+      ]
+    },
     "pyre_ring": {
       "duration": 3.75,
       "layers": [

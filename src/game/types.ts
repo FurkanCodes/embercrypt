@@ -1,3 +1,4 @@
+import type { OrbStyle } from './orbShots';
 import type { Element } from './elements';
 import type { Gear, ShotTraits } from './gear';
 import type { Boost } from './skills/gems';
@@ -314,12 +315,7 @@ export type ProjectileStyle =
   | 'wand'
   | 'scattergun'
   | 'lance'
-  | 'orb'
-  | 'orb_blue'
-  | 'orb_ice'
-  | 'orb_ice_hot'
-  | 'orb_storm'
-  | 'orb_storm_hot'
+  | OrbStyle
   | 'storm'
   | 'moth'
   | 'slug'
@@ -363,6 +359,9 @@ export interface Projectile {
   pulseTimer?: number;
   ricochetsLeft?: number;
   returning?: boolean;
+  /** Seconds a weaving shot has flown, and the angle it is turned off its course. */
+  age?: number;
+  sway?: number;
   style?: ProjectileStyle;
   x: number;
   y: number;

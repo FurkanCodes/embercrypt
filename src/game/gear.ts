@@ -31,6 +31,8 @@ export interface ShotTraits {
   quakes?: boolean;
   /** Comes back to the hero, hitting everything again. */
   returns?: boolean;
+  /** Swings this far to each side of its course as it flies. */
+  weave?: { width: number; rate: number };
 }
 
 type WeaponStats = Partial<

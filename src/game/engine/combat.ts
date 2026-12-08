@@ -170,6 +170,8 @@ const QUAKE_SEC = 0.08;
 const RICOCHET_REACH = 120;
 /** How long a thrown spear may take to come back. */
 const RETURN_SEC = 1.6;
+/** Seconds until a weaving shot swings its full width. */
+const WEAVE_RAMP = 0.25;
 const WARD_SEC = 25;
 
 /** What worn items set off, as blast radius and share of the hero's damage. */
@@ -219,6 +221,11 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
 /** Takes a hero's shot away, with a bang if it has one. */
 function endShot(host: EngineHost, index: number): void {
   const [proj] = host.projectiles.splice(index, 1);
+  // One on its way back has had its bang.
+  if (!proj.returning) blowUp(host, proj);
+}
+
+function blowUp(host: EngineHost, proj: Projectile): void {
   const blast = proj.traits?.endBlast;
   if (!blast) return;
   const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
@@ -235,9 +242,13 @@ function endShot(host: EngineHost, index: number): void {
   if (proj.traits?.lands) landSkill(host, owner, { x, y }, reach);
 }
 
-function turnBack(proj: Projectile): void {
+/** Sends a shot home, going off where it turns if it has a blast. */
+function turnBack(host: EngineHost, proj: Projectile): void {
+  blowUp(host, proj);
   proj.returning = true;
   proj.life = RETURN_SEC;
+  // A skill's shot would shove everything onto the hero on its way home.
+  if (proj.boost) proj.knockback = 0;
   // However big the crowd, it gets back.
   proj.pierceLeft = Infinity;
   proj.hitIds.clear();
@@ -255,6 +266,21 @@ function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean
     const speed = Math.hypot(proj.vx, proj.vy);
     proj.vx = (dx / dist) * speed;
     proj.vy = (dy / dist) * speed;
+  }
+  if (traits.weave) {
+    proj.age = (proj.age ?? 0) + dt;
+    // The swing grows from nothing, so the shot leaves along the aim. This is the way it must
+    // point to be `width * ramp * sin(age * rate)` to the side of its course.
+    const { width, rate } = traits.weave;
+    const ramp = Math.min(1, proj.age / WEAVE_RAMP);
+    const growing = ramp < 1 ? Math.sin(proj.age * rate) / WEAVE_RAMP : 0;
+    const across = width * (growing + ramp * rate * Math.cos(proj.age * rate));
+    const sway = Math.atan2(across, Math.hypot(proj.vx, proj.vy));
+    const turn = sway - (proj.sway ?? 0);
+    const { vx, vy } = proj;
+    proj.vx = vx * Math.cos(turn) - vy * Math.sin(turn);
+    proj.vy = vx * Math.sin(turn) + vy * Math.cos(turn);
+    proj.sway = sway;
   }
   if (!traits.aura && !traits.quakes) return true;
   proj.pulseTimer = (proj.pulseTimer ?? 0) - dt;
@@ -443,7 +469,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
   for (let i = host.projectiles.length - 1; i >= 0; i--) {
     const proj = host.projectiles[i];
     proj.life -= dt;
-    if (proj.life <= 0 && proj.traits?.returns && !proj.returning) turnBack(proj);
+    if (proj.life <= 0 && proj.traits?.returns && !proj.returning) turnBack(host, proj);
     if (proj.life <= 0) {
       endShot(host, i);
       continue;
@@ -516,7 +542,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
 
     if (hitWall) {
       host.spawnBurst(proj.x, proj.y, 4, proj.color, 50);
-      if (proj.traits?.returns) turnBack(proj);
+      if (proj.traits?.returns) turnBack(host, proj);
       else endShot(host, i);
       continue;
     }
@@ -565,6 +591,8 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
           if (proj.boost?.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 2);
+          // Shots that fly on through do most of their harm by touch.
+          if (proj.traits?.weave || (proj.boost && proj.traits?.returns)) fuse(host, owner, enemy);
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner, false, proj.boost);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
