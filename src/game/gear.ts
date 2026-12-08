@@ -1,4 +1,5 @@
 import { MASTERY } from './balance';
+import { LawId, readLaw } from './laws';
 import { readPassives } from './passives';
 import { readForm, readSkills, readSockets } from './skills';
 import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
@@ -71,6 +72,8 @@ export interface Gear {
   power: number;
   /** Passive node ids from `passives.ts`. */
   passives?: string[];
+  /** The Law from `laws.ts` this hero keeps. */
+  law?: LawId;
 }
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armour', 'charm'];
@@ -250,6 +253,7 @@ export function readGear(value: unknown, hero: WeaponId): Gear {
   }
   gear.power = Math.min(most, Math.max(0, Math.floor(Number(raw.power)) || 0));
   gear.passives = readPassives(raw.passives, hero, MASTERY.maxLevel);
+  gear.law = readLaw(raw.law);
   return gear;
 }
 

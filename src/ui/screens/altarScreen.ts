@@ -3,6 +3,8 @@ import { auraHeat, boostFor, gemFits, getSkill, heatFactor, heatNeeded, skillsFo
 import { GemDef, getGem, GEMS, SOCKETS } from '../../game/skills/gems';
 import { elementIcon, gemIcon, penIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
+import { LAW_RULES } from '../../game/balance';
+import { keeps, LAWS } from '../../game/laws';
 import { PASSIVES } from '../../game/passives';
 import { formsFor, gearFor, gemCounts, masteryFor } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
@@ -38,7 +40,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
   card.setAttribute('role', 'tooltip');
   card.id = 'altar-card';
   let picked = { slot: 0, socket: 0 };
-  let tab: 'skills' | 'passives' = 'skills';
+  let tab: 'skills' | 'passives' | 'laws' = 'skills';
   /** Why the last click did nothing, shown on the card of what was clicked. */
   let refused = '';
 
@@ -159,7 +161,8 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       const at = Math.max(0, slot);
       if (skill.kind === 'aura') return `Burnout ${auraHeat(geared, at)} Heat sooner`;
       const need = heatNeeded(geared, at);
-      const heat = need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor(geared, at))} Heat`;
+      const inDebt = keeps(geared, 'thermal_debt');
+      const heat = inDebt ? `${Math.round(LAW_RULES.debt.cost * heatFactor(geared, at))} debt` : need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor(geared, at))} Heat`;
       return skill.cooldown > 0 ? `${heat} · ${skill.cooldown}s cooldown` : heat;
     };
     const skillTip = (skill: SkillDef, note: string): Tip => {
@@ -185,6 +188,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     const tabNames = [
       ['skills', mastery.choices.length ? 'Skills · Unlock!' : 'Skills'],
       ['passives', free > 0 ? `Passives · ${free} to spend` : 'Passives'],
+      ['laws', 'Laws'],
     ] as const;
     for (const [id, label] of tabNames) {
       const btn = button(`altar-tab-${id}`, `altar-tab${tab === id ? ' is-picked' : ''}`, label, null, () => {
@@ -237,6 +241,29 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
         tree.appendChild(column);
       }
       body.appendChild(tree);
+      settle();
+      return;
+    }
+
+    if (tab === 'laws') {
+      body.appendChild(el('p', 'altar-empty', 'A Law rewrites how Heat works for this hero. Keep one, or none. Switching is free.'));
+      const list = el('div', 'altar-laws');
+      for (const law of [undefined, ...LAWS]) {
+        const on = gear.law === law?.id;
+        const name = law?.name ?? 'No Law';
+        const btnId = `altar-law-${law?.id ?? 'none'}`;
+        const tile = button(btnId, `altar-law${on ? ' is-picked' : ''}`, `${name}${on ? ', chosen' : ''}`, null, () => {
+          engine.chooseLaw(law?.id);
+          draw(btnId);
+        });
+        tile.setAttribute('aria-pressed', String(on));
+        const words = el('span', 'altar-law-words');
+        words.append(el('span', 'altar-law-name', name), el('span', '', law?.desc ?? 'Heat as it always was: Overdrive, then Burnout.'));
+        if (law) words.appendChild(el('span', 'altar-law-play', law.play));
+        tile.append(createPixelIcon(passiveIcon(law?.id ?? 'overdrive'), 'altar-law-icon'), words);
+        list.appendChild(tile);
+      }
+      body.appendChild(list);
       settle();
       return;
     }

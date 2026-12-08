@@ -1,5 +1,6 @@
 import { DROPS, MASTERY, PRICES } from './balance';
 import { masteryLevel } from './mastery';
+import { LawId, readLaw } from './laws';
 import { readPassives } from './passives';
 import { canWear, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, MAX_RANK } from './gear';
 import { gemFits, getSkill, readForm, readSkills, readSockets, skillsFor, startingSkills } from './skills';
@@ -33,6 +34,8 @@ interface Stash {
   /** Skills still to choose: shared ones, and each hero's own. */
   picks: { shared: number } & Partial<Record<WeaponId, number>>;
   passives: Partial<Record<WeaponId, string[]>>;
+  /** The Law each hero keeps. */
+  laws: Partial<Record<WeaponId, string>>;
   /** Skill id to the missions played with it on a key. A failed one counts for part of one. */
   uses: Record<string, number>;
   /** Forms earned, as `skill/form`. Never taken back. */
@@ -51,7 +54,7 @@ export interface Find {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-const VERSION = 6;
+const VERSION = 7;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1 };
 export const SPARE_GEM_SHARDS = PRICES.spareGemShards;
@@ -68,7 +71,7 @@ let unsaved: Stash | null = null;
 
 /** Read afresh each time, because another tab may have changed it. */
 function read(): Stash {
-  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, uses: {}, opened: [], forms: {} };
+  const empty: Stash = { version: VERSION, items: {}, worn: {}, skills: {}, gems: { ...STARTER_GEMS }, sockets: {}, gold: 0, shards: 0, stock: [], xp: {}, unlocked: [], picks: { shared: 0 }, passives: {}, laws: {}, uses: {}, opened: [], forms: {} };
   if (unsaved) return unsaved;
   let raw: string | null = null;
   try {
@@ -90,6 +93,7 @@ function read(): Stash {
     }
     const xp: Stash['xp'] = {};
     const passives: Stash['passives'] = {};
+    const laws: Stash['laws'] = {};
     const picks: Stash['picks'] = { shared: nonNegInt(isRecord(saved.picks) ? saved.picks.shared : 0) };
     const forms: Stash['forms'] = {};
     const uses: Stash['uses'] = {};
@@ -103,6 +107,8 @@ function read(): Stash {
       picks[hero] = nonNegInt(isRecord(saved.picks) ? saved.picks[hero] : 0);
       const taken = isRecord(saved.passives) ? saved.passives[hero] : undefined;
       if (Array.isArray(taken)) passives[hero] = taken.filter((id): id is string => typeof id === 'string');
+      const law = isRecord(saved.laws) ? saved.laws[hero] : undefined;
+      if (typeof law === 'string') laws[hero] = law;
       const set = isRecord(saved.worn) ? saved.worn[hero] : undefined;
       if (isRecord(set)) worn[hero] = set;
       const chosen = isRecord(saved.skills) ? saved.skills[hero] : undefined;
@@ -132,6 +138,7 @@ function read(): Stash {
       unlocked: unlocked ?? [...new Set(Object.values(skills).flat())],
       picks,
       passives,
+      laws,
       uses,
       opened,
       forms,
@@ -200,6 +207,7 @@ export function gearFor(hero: WeaponId): Gear {
   const skills = readSkills(chosen[hero], hero);
   const gear: Gear = { power: 0, skills, gems: skills.map((id) => readSockets(sockets[hero]?.[id], id)), forms: skills.map((id) => chosenForm(stash, hero, id)) };
   gear.passives = readPassives(passives[hero], hero, pointsAt(xp[hero]));
+  gear.law = readLaw(stash.laws[hero]);
   for (const slot of GEAR_SLOTS) {
     const id = worn[hero]?.[slot];
     if (id === undefined || !items[id] || !canWear(getItem(id), slot, hero)) continue;
@@ -257,6 +265,14 @@ export function chooseForm(hero: WeaponId, skillId: string, id: string): boolean
   (stash.forms[hero] ??= {})[skillId] = id;
   write(stash);
   return true;
+}
+
+/** Switching is free, and so is having none. */
+export function chooseLaw(hero: WeaponId, id: LawId | undefined): void {
+  const stash = read();
+  if (id) stash.laws[hero] = id;
+  else delete stash.laws[hero];
+  write(stash);
 }
 
 /** Counts a mission for the skills that were on keys. Returns the forms it opened, in words. */

@@ -7,6 +7,7 @@ import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
+import type { LawId } from '../laws';
 import { heatLimit } from '../skills';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
@@ -59,7 +60,7 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { chooseForm, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
+import { chooseForm, chooseLaw, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -541,6 +542,12 @@ export class GameEngine implements EngineHost {
     return done;
   }
 
+  /** Chooses the Law the chosen hero keeps, or none. */
+  public chooseLaw(id: LawId | undefined): void {
+    chooseLaw(this.selectedWeapon, id);
+    this.syncHubGear();
+  }
+
   /** Puts a gem in a skill of the chosen hero, or takes one out. */
   public socketGem(skillId: string, socket: number, id: string | undefined): boolean {
     const done = socketGem(this.selectedWeapon, skillId, socket, id);
@@ -1016,6 +1023,7 @@ export class GameEngine implements EngineHost {
       p.zeal = undefined;
       p.comboRune = undefined;
       p.comboWait = {};
+      p.charge = 0;
       p.heat = Math.min(p.stats.cursedStartHeat, heatLimit(p) - 10);
       p.afterimages = [];
       p.localModal = 'none';

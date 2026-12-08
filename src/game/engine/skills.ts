@@ -1,5 +1,6 @@
 import { FORMS } from '../balance';
 import { fuse } from './passiveEffects';
+import { coolOff } from '../laws';
 import { hasCapstone } from '../passives';
 import { ELEMENT_COLORS, tinted } from '../elements';
 import { PALETTE } from '../palette';
@@ -288,7 +289,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
         p.cooldowns = p.cooldowns.map((wait, slot) => (p.gear.skills[slot] === 'aegis_parry' ? wait : 0));
         host.spawnFloatingText(p.x, p.y - 18, 'PERFECT!', PALETTE.EMBER_BRIGHT);
       }
-      p.heat = Math.max(0, p.heat - 8);
+      coolOff(p, 8, 'help');
 
       const nearest = findNearestEnemy(host, p.x, p.y, 260, new Set());
       const baseReflectAng = nearest

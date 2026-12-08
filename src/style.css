@@ -1834,11 +1834,69 @@ body {
   margin-top: 8px;
 }
 
+/* Ember Altar: Laws */
+.altar-laws {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.altar-law {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 3px solid var(--ec-iron-800);
+  background: #14101f;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.altar-law:hover {
+  filter: brightness(1.3);
+}
+
+.altar-law:focus-visible {
+  outline: 2px solid var(--ec-gold-300);
+  outline-offset: 1px;
+}
+
+.altar-law.is-picked {
+  border-color: var(--ec-gold-300);
+  background: #3a2614;
+}
+
+.altar-law-icon {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.altar-law-words {
+  display: grid;
+  gap: 3px;
+}
+
+.altar-law-name {
+  color: var(--ec-gold-300);
+  font-size: 15px;
+}
+
+.altar-law-play {
+  color: var(--muted);
+}
+
 /* Ember Altar: tabs and passive trees */
 .altar-tabs {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1.4fr 0.7fr;
   gap: 4px;
 }
 

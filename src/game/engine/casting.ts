@@ -1,4 +1,6 @@
 import { ELEMENTS } from '../elements';
+import { LAW_RULES } from '../balance';
+import { isEmpowered, keeps, reachesOverdrive, spendCharge } from '../laws';
 import { hasCapstone } from '../passives';
 import { PALETTE } from '../palette';
 import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, setElement, SLOTS, waitFor } from '../skills';
@@ -96,27 +98,33 @@ export function updateEchoes(host: EngineHost): void {
 
 function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill): void {
   const overdrive = p.inOverdrive && p.burnoutTimer <= 0;
+  const inDebt = keeps(p, 'thermal_debt');
+  // Under Imprisonment, Heat only rises.
+  const spends = overdrive && !keeps(p, 'imprisonment');
   const cried = skill.kind === 'attack' && p.warCries > 0;
+  const empowered = cried || isEmpowered(p, skill.kind);
   if (skill.kind !== 'vent') {
     if (cried) {
       p.warCries -= 1;
-    } else if (overdrive) {
+    } else if (spends) {
       p.heat = Math.max(0, p.heat - OVERDRIVE_COST * heatFactor(p, slot));
-      p.inOverdrive = p.heat >= p.stats.overdriveMin;
+      p.inOverdrive = reachesOverdrive(p);
     }
-    if (cried || overdrive) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
+    // In debt every one is, so there is no need to say so.
+    if (empowered && !inDebt) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
   }
   p.cooldowns[slot] += cooldownOf(p, slot);
   p.castDuration = p.castTimer = 0.38;
-  const empowered = cried || overdrive;
   const boost = boostFor(p, slot);
+  if (keeps(p, 'inversion') && skill.kind === 'attack' && !cried) boost.power *= spendCharge(p);
   if (boost.prism) setElement(boost, skill, ELEMENTS[p.prismTurns[slot]++ % ELEMENTS.length]);
   release(host, p, skill, empowered, boost);
   if (slot === Q_SLOT && skill.kind === 'attack' && hasCapstone(p, 'lantern')) castFromTorches(host, p, skill, empowered, boost);
   if (boost.gems.includes('echo')) {
     host.echoes.push({ at: host.time + ECHO_SEC, playerId: p.id, skillId: skill.id, empowered, boost, aim: { x: p.input.mouseX, y: p.input.mouseY } });
   }
-  if (!cried && !overdrive && skill.heat > 0) addHeat(host, p, skill.heat * heatFactor(p, slot) * p.stats.heatGainMult);
+  const heat = inDebt ? LAW_RULES.debt.cost : spends ? 0 : skill.heat;
+  if (!cried && heat > 0) addHeat(host, p, heat * heatFactor(p, slot) * p.stats.heatGainMult);
 }
 
 function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill): void {
@@ -134,6 +142,7 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
 
 /** What stops a slot from being cast right now, if anything. */
 function whyNot(p: Player, slot: number, skill: CastSkill): string | undefined {
+  if (skill.kind === 'vent' && p.burnoutTimer > 0) return 'BURNOUT';
   const need = heatNeeded(p, slot);
   const heat = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
   return heat || skill.blocked?.(p);

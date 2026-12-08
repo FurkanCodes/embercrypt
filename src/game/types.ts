@@ -174,6 +174,8 @@ export interface Player {
   wardAt: number;
   heat: number;
   burnoutTimer: number;
+  /** The Inversion Law: 0 to 100, for the next attack skill. */
+  charge: number;
   heatCoolDelay: number;
   inLightPool: boolean;
   inOverdrive: boolean;
@@ -355,6 +357,8 @@ export interface Projectile {
   traits?: ShotTraits;
   /** Set on a skill's shots. Only the host has these. */
   boost?: Boost;
+  /** Shared by the shots of one attack, for the Thermal Debt Law. Only the host has these. */
+  volley?: { paid: boolean };
   /** Until its aura burns or the ground cracks again. */
   pulseTimer?: number;
   ricochetsLeft?: number;

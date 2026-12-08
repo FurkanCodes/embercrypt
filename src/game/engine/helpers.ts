@@ -88,6 +88,7 @@ export function createInitialPlayer(
     wardAt: 0,
     heat: 0,
     burnoutTimer: 0,
+    charge: 0,
     heatCoolDelay: 0,
     inLightPool: false,
     inOverdrive: false,
@@ -188,6 +189,8 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   const fresh = createInitialPlayer(p.id, p.slot, p.name, weaponId, ascensionLevel, gear);
   // Someone else changing gear must not switch this hero's auras back on.
   if (gear.skills.join() !== p.gear.skills.join()) p.aurasOn = fresh.aurasOn;
+  // Debt, Heat and charge mean different things under another Law.
+  if (gear.law !== p.gear.law) p.heat = p.charge = p.burnoutTimer = 0;
   p.weaponId = weaponId;
   p.gear = gear;
   p.ascensionLevel = ascensionLevel;

@@ -4,6 +4,7 @@ import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
+import { isEmpowered } from '../laws';
 import { heatLimit } from '../skills';
 import { SkillBar } from './skillBar';
 import { PALETTE } from '../palette';
@@ -446,6 +447,15 @@ export class HudOverlay3D {
           ctx.strokeStyle = p.burnoutTimer > 0 || warnPulse ? PALETTE.CRIMSON : p.inOverdrive ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT;
           ctx.beginPath();
           ctx.arc(cx, cy, arcR, startAng, startAng + Math.PI * 2 * frac);
+          ctx.stroke();
+        }
+
+        // The Inversion Law's charge, in a ring of its own.
+        if (p.charge > 0) {
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 12.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * p.charge) / 100);
           ctx.stroke();
         }
 

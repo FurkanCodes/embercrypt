@@ -98,6 +98,11 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Shots painted as fire (Fireball's, the Wandering Well) are listed in `orbShots.ts`; a shot that looks different needs a style there, which is how guests see it.
 - Pyre Ring is a `PyrePillar` with `ring`; its whole look is the one effect `pyre_ring`, drawn for `FORMS.ring.radius` and timed to `ring.sec`.
 
+## Laws (prototype)
+- A Law (`laws.ts`, numbers in `LAW_RULES`) rewrites how Heat works for one hero: Thermal Debt, Imprisonment or Inversion. One at a time, free to switch at the Ember Altar, open to everyone for now. It travels as `gear.law`. Never rename an id.
+- Lower Heat with `coolOff`, never directly, and ask `isEmpowered` rather than `inOverdrive` whether a skill is empowered. Under Thermal Debt, `heat` is the debt.
+- Imprisonment's eruption borrows Meteor's blast until the Law is kept; then it needs its own five drafts.
+
 ## Elements
 - Skills have an optional `element`; left-click attacks have none. `boostFor` puts the cast's final one in `Boost.element`.
 - Pass the cast's `boost` to `damageEnemy` (or as `Strike.boost`), or the hit has no element, mark or reaction. Reactions pass none, so they can't set each other off.

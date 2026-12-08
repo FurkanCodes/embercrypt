@@ -9,6 +9,16 @@ export const PACE = 1;
 
 const paced = (n: number) => Math.round(n * PACE);
 
+/** Laws of the Crypt (`laws.ts`). */
+export const LAW_RULES = {
+  /** A skill adds `cost` debt, more with gems. A volley that lands pays `pays` of the Heat it would have added, at the `usualCooling` heroes start with. */
+  debt: { cost: 26, pays: 0.4, usualCooling: 18 },
+  /** The eruption. Its effect is drawn for a radius of `drawnFor`. */
+  imprisonment: { radius: 84, damage: 45, push: 240, drawnFor: 66 },
+  /** A full charge adds `power` times the damage. Heat cools `coolRate` times as fast, once `delay` seconds pass without an attack or skill. */
+  inversion: { power: 1.5, empoweredAt: 60, coolRate: 2, delay: 0.7 },
+};
+
 export const FORMS = {
   /** Missions with a skill on a key before its first, second and third form open. */
   missions: [paced(2), paced(5), paced(9)],

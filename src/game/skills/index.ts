@@ -1,4 +1,5 @@
 import type { Element } from '../elements';
+import { keeps } from '../laws';
 import { hasCapstone, skillBonus } from '../passives';
 import type { Player, WeaponId } from '../types';
 import { aegisParry } from './aegisParry';
@@ -166,7 +167,7 @@ export function heatFactor(p: Geared, slot: number): number {
 /** The Heat a skill needs before it can be cast. */
 export function heatNeeded(p: Geared, slot: number): number {
   const skill = getSkill(p.gear.skills[slot]);
-  if (!skill || skill.kind === 'aura' || !skill.minHeat) return 0;
+  if (!skill || skill.kind === 'aura' || !skill.minHeat || keeps(p, 'thermal_debt')) return 0;
   return skill.minHeat + gemWeight(p, slot) * 10;
 }
 

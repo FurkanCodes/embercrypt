@@ -1,5 +1,6 @@
 import type { GameEngine } from '../engine/GameEngine';
 import { PALETTE } from '../palette';
+import { isEmpowered, keeps } from '../laws';
 import { boostFor, chargesOf, cooldownOf, getSkill, heatLimit, heatNeeded, isAuraOn, SLOT_KEYS, SLOTS, waitFor } from '../skills';
 import { getGem } from '../skills/gems';
 import { skillIcon } from '../skills/icons';
@@ -162,6 +163,8 @@ export class SkillBar {
     say(`${p.hp}/${p.maxHp}`, HEALTH_X, ORB_Y + 2, 10, SHINE);
     say(`LV ${p.level}`, HEALTH_X, ORB_Y - ORB_R - 8, 8, PALETTE.GOLD);
     if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
+    else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
+    else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
     else if (p.inOverdrive) say('OVERDRIVE', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
     return H * px;
   }
@@ -190,14 +193,14 @@ export class SkillBar {
       if (!skill) return;
       const aura = skill.kind === 'aura';
       const on = aura && isAuraOn(p, slot);
-      const empowered = (skill.kind === 'attack' && p.warCries > 0) || (!aura && skill.kind !== 'vent' && p.inOverdrive);
+      const empowered = (skill.kind === 'attack' && p.warCries > 0) || (skill.kind !== 'vent' && isEmpowered(p, skill.kind));
       const whole = cooldownOf(p, slot);
       const charges = chargesOf(p, slot);
       const need = heatNeeded(p, slot);
       this.cell(slot + 1, skillIcon(skill), {
         rim: on ? PALETTE.GOLD : empowered ? PALETTE.EMBER : IRON[2],
         back: on ? '#3a1a12' : undefined,
-        dim: aura ? !on : Boolean((need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),
+        dim: aura ? !on : Boolean((skill.kind === 'vent' && p.burnoutTimer > 0) || (need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),
         wait: whole > 0 ? waitFor(p, slot) / whole : 0,
         pips: skill.kind === 'aura' ? undefined : skill.pips?.(p, p.gear.forms[slot]),
         charges: charges > 1 ? [charges - Math.ceil((p.cooldowns[slot] - 0.05) / whole), charges] : undefined,

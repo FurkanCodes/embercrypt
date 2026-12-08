@@ -1,3 +1,5 @@
+import { LAW_RULES } from '../balance';
+import { coolOff, keeps, reachesOverdrive } from '../laws';
 import { hasCapstone } from '../passives';
 import { damageEnemy } from './combat';
 import { heatLimit } from '../skills';
@@ -302,9 +304,14 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (p.heatCoolDelay > 0) {
       p.heatCoolDelay = Math.max(0, p.heatCoolDelay - dt);
     } else if (p.heat > 0) {
-      p.heat = Math.max(0, p.heat - p.stats.heatCoolRate * dt);
+      const before = p.charge;
+      coolOff(p, p.stats.heatCoolRate * dt, 'time');
+      if (before < LAW_RULES.inversion.empoweredAt && p.charge >= LAW_RULES.inversion.empoweredAt) {
+        host.emitSfx('overdriveEnter', p);
+        host.spawnFloatingText(p.x, p.y - 16, 'CHARGED!', PALETTE.CYAN);
+      }
     }
-    p.inOverdrive = p.heat >= p.stats.overdriveMin;
+    p.inOverdrive = reachesOverdrive(p);
   }
 
   if (!p.wasInOverdrive && p.inOverdrive) {
@@ -312,7 +319,9 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     host.spawnBurst(p.x, p.y, 8, PALETTE.EMBER_BRIGHT, 55);
   }
   p.wasInOverdrive = p.inOverdrive;
-  if (p.heat >= heatLimit(p) - 10 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+  // Heat that stays put warns only as it rises.
+  const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
+  if (p.heat >= heatLimit(p) - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
     host.emitSfx('overdriveWarn', p);
   }
@@ -347,7 +356,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.dashStruck = new Set();
     p.fireTimer = Math.min(p.fireTimer, 0.04);
     p.invulnTimer = Math.max(p.invulnTimer, 0.19);
-    p.heat = Math.max(0, p.heat - 10);
+    coolOff(p, 10, 'dash');
     if (len > 0) {
       p.dashDirX = ix;
       p.dashDirY = iy;

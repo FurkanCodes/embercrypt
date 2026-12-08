@@ -283,6 +283,7 @@ const HERO_NUMBERS = {
   flashTimer: 100,
   heat: 1,
   burnoutTimer: 50,
+  charge: 1,
   recoilTimer: 100,
   gold: 1,
   shards: 1,

@@ -1,3 +1,4 @@
+import { isEmpowered } from '../laws';
 import { PALETTE } from '../palette';
 import { BLAST_GEMS } from './gems';
 import { slam } from './parts';
@@ -13,7 +14,7 @@ export const bloodPact: CastSkill = {
   gems: BLAST_GEMS.filter((gem) => gem !== 'reserve'),
   cooldown: 24,
   heat: 6,
-  blocked: (p) => (p.hp <= PRICE && !p.inOverdrive ? 'TOO LITTLE HEALTH' : undefined),
+  blocked: (p) => (p.hp <= PRICE && !isEmpowered(p, 'buff') ? 'TOO LITTLE HEALTH' : undefined),
   icon: (pen) => {
     [2, 2, 4, 6, 8, 10, 12, 12, 12, 10, 6].forEach((w, i) => {
       pen(9 - w / 2, 2 + i, w, 1, PALETTE.CRIMSON_DARK);

@@ -1,4 +1,5 @@
 import { tinted } from '../elements';
+import { coolOff } from '../laws';
 import { PALETTE } from '../palette';
 import { aimPoint, later, slam } from './parts';
 import { ELEMENT_AIDS } from './gems';
@@ -36,7 +37,7 @@ export const dawnBanner: CastSkill = {
         const reach = RADIUS * c.boost.size * (c.empowered ? 1.4 : 1);
         for (const hero of host.players) {
           if (hero.downed || hero.burnoutTimer > 0 || Math.hypot(hero.x - at.x, hero.y - at.y) > reach) continue;
-          hero.heat = Math.max(0, hero.heat - COOLS);
+          coolOff(hero, COOLS, 'help');
         }
       });
     }

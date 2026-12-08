@@ -4,9 +4,10 @@ import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
+import { hasCapstone, skillBonus } from '../passives';
 import { heatLimit } from '../skills';
 import type { Boost } from '../skills/gems';
-import { drawIn, slam } from '../skills/parts';
+import { drawIn, slam, strikeArea } from '../skills/parts';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
@@ -21,7 +22,8 @@ import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { dropBossGems, dropFinds } from './loot';
 import { applyElement } from './reactions';
-import { ELEMENT_RULES } from '../balance';
+import { ELEMENT_RULES, LAW_RULES } from '../balance';
+import { keeps, payDebt } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
 
@@ -42,7 +44,8 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
   const radius = (52 + heatRatio * 42) * p.stats.flareRadius * boost.size;
   const dmg = Math.round(p.stats.damage * (1.5 + heatRatio * 1.4) * boost.power * p.stats.cursedDamageMult);
 
-  p.heat = 0;
+  // It lets out Heat, but pays no debts.
+  if (!keeps(p, 'thermal_debt')) p.heat = 0;
   p.inOverdrive = false;
   p.castDuration = 0.38;
   p.castTimer = 0.38;
@@ -215,6 +218,7 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
     fuse(host, owner, enemy);
     damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner, false, proj.boost);
   }
+  if (hit.length > 0) payDebt(owner, proj.volley);
   return hit;
 }
 
@@ -349,12 +353,29 @@ function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Pla
   }
 }
 
+/** Burnout under the Imprisonment Law: the ground takes the Heat and throws it back up. */
+function erupt(host: EngineHost, p: Player): void {
+  const { radius, damage, push, drawnFor } = LAW_RULES.imprisonment;
+  const reach = radius * skillBonus(p, 'size');
+  p.heat = 0;
+  p.inOverdrive = false;
+  // Furnace's rage is worth having, so it still comes.
+  if (hasCapstone(p, 'furnace')) p.burnoutTimer = 2;
+  host.emitSfx('barrelExplode', p);
+  host.emitVfx('fireball_blast_meteor', p.x, p.y, 0, reach / drawnFor);
+  host.addShake(0.22, 3.2, p);
+  host.spawnFloatingText(p.x, p.y - 14, 'ERUPTION!', PALETTE.EMBER_BRIGHT);
+  strikeArea(host, p, p, { radius: reach, damage: damage * skillBonus(p, 'power'), push });
+  if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
+}
+
 /** Heats a hero up, into Burnout if it is too much. */
 export function addHeat(host: EngineHost, p: Player, amount: number): void {
   if (p.burnoutTimer > 0) return;
   p.heat += amount;
-  p.heatCoolDelay = 0.3;
+  p.heatCoolDelay = keeps(p, 'inversion') ? LAW_RULES.inversion.delay : 0.3;
   if (p.heat >= heatLimit(p)) {
+    if (keeps(p, 'imprisonment')) return erupt(host, p);
     // Burning out always costs the full wait, however low the limit.
     p.heat = 100;
     p.burnoutTimer = 2.0;
@@ -388,7 +409,9 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   const traits = special?.shot;
   p.shotCount += 1;
 
-  addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
+  // Attacks pay debt instead of adding to it.
+  const volley = keeps(p, 'thermal_debt') ? { paid: false } : undefined;
+  if (!volley) addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
   p.recoilTimer = 0.12;
   p.attackAnimDuration = p.weaponId === 'scattergun' ? 0.28 : p.weaponId === 'lance' ? 0.26 : 0.22;
   p.attackAnimTimer = p.attackAnimDuration;
@@ -406,6 +429,7 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   const swingDamage = p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult;
   if (special?.spin) spinGlaive(host, p, swept, swingDamage * SPIN_DAMAGE, special.spin + p.stats.extraProjectiles * 8);
   else if (p.weaponId === 'lance' && !traits) sweepLance(host, p, swept, swingDamage * SWEEP_DAMAGE);
+  if (swept.size > 0) payDebt(p, volley);
   const aimDist = Math.hypot(p.input.mouseX - p.x, p.input.mouseY - p.y);
   for (let i = 0; i < total; i++) {
     const offsetIndex = i - (total - 1) / 2;
@@ -421,6 +445,7 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
       id: allocId(),
       owner: 'player',
       ownerId: p.id,
+      volley,
       blast: p.weaponId === 'wand' && !traits ? BOLT_BLAST : undefined,
       reach: traits ? traits.reach : p.weaponId === 'lance' ? 4 : undefined,
       traits,
@@ -594,6 +619,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         if (!enemy || enemy.state === 'spawning' || proj.hitIds.has(enemy.id)) continue;
         if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < enemy.radius + reach) {
           proj.hitIds.add(enemy.id);
+          payDebt(owner, proj.volley);
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
