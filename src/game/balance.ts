@@ -31,6 +31,17 @@ export const FORMS = {
   meteor: { sec: 0.8, reach: 230, damage: 62, radius: 66, push: 220, shake: { sec: 0.2, strength: 3 } },
   /** Turns for home where aimed, never nearer than `least`. */
   phoenix: { speed: 190, reach: 220, least: 90, damage: [24, 34], blast: [40, 54], wings: 9 },
+  /**
+   * Cinder Well's forms. An open well drags in what is near and hurts it for `tick`,
+   * every `wellTickSec`. All three end in a blast whose effect is drawn for a radius of 56.
+   */
+  wellTickSec: 0.25,
+  /** Pulls for `sec`, then bursts. */
+  collapse: { sec: 1.2, radius: 56, tick: 3, damage: 36, push: 220 },
+  /** Drifts `reach` from the hero, with `radius` and `damage` as [usual, empowered]. */
+  wander: { speed: 60, reach: 190, radius: [44, 56], damage: [14, 19], tick: 4, blast: [40, 52] },
+  /** Two wells `apart` to each side of the aim rush together over `sec` and clash. */
+  twin: { sec: 0.9, apart: 48, radius: 40, tick: 3, damage: 40, blast: 56, push: 160 },
 };
 
 /** How hard monsters are. 1 is normal. */

@@ -33,6 +33,8 @@ export interface ShotTraits {
   returns?: boolean;
   /** Swings this far to each side of its course as it flies. */
   weave?: { width: number; rate: number };
+  /** Drags in everything this near as it goes, hurting it a little. */
+  drag?: { radius: number; damage: number };
 }
 
 type WeaponStats = Partial<

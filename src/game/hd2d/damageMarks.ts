@@ -17,6 +17,7 @@ const BLASTS: Record<string, { reach: number; power: number }> = {
   fireball_blast_serpent: { reach: 56, power: 1 },
   fireball_blast_phoenix: { reach: 56, power: 1 },
   fireball_blast_meteor: { reach: 66, power: 1.5 },
+  cinder_well_burst: { reach: 56, power: 1 },
   pyre_eruption: { reach: 44, power: 1 },
   pyre_ring: { reach: 58, power: 1 },
   cinder_finale: { reach: 62, power: 1.5 },

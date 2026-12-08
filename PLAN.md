@@ -130,7 +130,9 @@ Each part is its own branch; the owner plays each before the next starts.
    - Fireball (built): Serpent (weaves through enemies and blows up at the end; 2 missions), Meteor (falls where aimed after a moment, bigger blast; 5), Phoenix (flies out, flares and flies back; 9).
    - To judge by playing: the numbers in `FORMS`, and the Meteor's fall and ground mark (`fireball_meteor`, `fireball_meteor_mark`) in the VFX Forge.
    - The Serpent ends with a great serpent diving into the blast. To pick in the VFX Forge: `fireball_blast_serpent`, with coil (the owner's pick) in game and drafts dive, twin, brood and swirl.
-   - Next: Cinder Well, then Emberstep.
+   - Cinder Well (built): Collapse (stays open dragging enemies in, then bursts; 2 missions), Wandering Well (drifts the way you aim, then bursts; 5), Twin Wells (two rush together and clash; 9).
+   - To judge by playing: the numbers in `FORMS`, and `cinder_well_collapse`, `cinder_well_twin`, `cinder_well_flight` and `cinder_well_burst` in the VFX Forge. The owner picked drain (Collapse, Wandering Well) and drains (Twin Wells); the other drafts stay there.
+   - Next: Emberstep.
 
 ### 5. Staying power
 - Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.

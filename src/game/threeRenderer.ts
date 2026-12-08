@@ -132,7 +132,7 @@ const ORB_LOOKS: [empowered: boolean, tint: Element | undefined][] = [false, tru
   [undefined, ...ELEMENTS].map((tint): [boolean, Element | undefined] => [empowered, tint])
 );
 
-/** The shots that are painted as fireballs, and the effect each is. */
+/** The shots that are painted as fire, and the effect each is. */
 const FIREBALLS: Partial<Record<ProjectileStyle, string>> = Object.fromEntries(
   ORB_SHOTS.map(({ style, flight, tint, empowered }) => [style, tinted(flight, tint, empowered)])
 );
@@ -1414,7 +1414,9 @@ export class ThreeHD2DRenderer {
           followWake(wake, proj.x, proj.y);
           wakes.set(proj.id, wake);
         }
-        drawFlight(this.vfxPool, ball, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights, wake);
+        // A well turns on the spot it has got to, with no tail to cut short.
+        if (proj.style?.endsWith('_well')) drawStanding(this.vfxPool, ball, proj.x, proj.y, engine.time, { scale: proj.radius / 7, lights: vfxLights });
+        else drawFlight(this.vfxPool, ball, proj.x, proj.y, ang, proj.radius / 7, flown, engine.time, vfxLights, wake);
         continue;
       }
       let streakLen = proj.radius * 4.5;

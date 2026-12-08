@@ -5,7 +5,7 @@ import { damageEnemy } from '../engine/combat';
 import { landSkill } from '../engine/combos';
 import type { EngineHost } from '../engine/EngineContext';
 import { destroyProps, kindleNearbyTorches } from '../engine/hazards';
-import { landGems } from '../engine/gemEffects';
+import { landGems, SLIDE } from '../engine/gemEffects';
 import { clamp } from '../engine/helpers';
 import { allocId } from '../rooms';
 import type { Enemy, Player, Projectile, Vec2 } from '../types';
@@ -65,6 +65,29 @@ export function strikeArea(host: EngineHost, p: Player, { x, y }: Vec2, { radius
   destroyProps(host, (prop) => prop.kind === 'barrel' && Math.hypot(prop.x - x, prop.y - y) <= radius + prop.radius, p);
   damageSceneryNear(host, x, y, radius);
   return hit;
+}
+
+/** An open well drags a monster this share of the way to its middle. */
+const WELL_GRIP = 0.7;
+
+/**
+ * One tick of an open well: everything near is dragged to the middle and hurt a
+ * little. Bosses stand their ground. It is hit often, so it is quiet.
+ */
+export function drawIn(host: EngineHost, p: Player, { x, y }: Vec2, radius: number, damage: number, boost?: Boost): void {
+  const crush = hasCapstone(p, 'gravity') ? CRUSH : 1;
+  for (const enemy of [...host.enemies]) {
+    const dx = x - enemy.x;
+    const dy = y - enemy.y;
+    if (enemy.hp <= 0 || enemy.state === 'spawning' || Math.hypot(dx, dy) > radius + enemy.radius) continue;
+    if (enemy.kind !== 'boss') {
+      const grip = SLIDE * WELL_GRIP * (enemy.kind === 'brute' ? 0.5 : 1);
+      enemy.vx = dx * grip;
+      enemy.vy = dy * grip;
+    }
+    fuse(host, p, enemy);
+    damageEnemy(host, enemy, damage * crush * p.stats.cursedDamageMult, 0, 0, false, p, true, boost);
+  }
 }
 
 /** How much bigger an empowered slam is. */

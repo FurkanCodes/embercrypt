@@ -162,7 +162,7 @@ const NEW_EMBER_LAYER: VfxEmberLayer = {
   colorCore: '#ffc04a',
 };
 
-const EMBER_SLIDERS: [label: string, key: 'delay' | 'duration' | 'radius' | 'height' | 'count' | 'size' | 'spin', min: number, max: number, step: number][] = [
+const EMBER_SLIDERS: [label: string, key: 'delay' | 'duration' | 'radius' | 'height' | 'count' | 'size' | 'spin' | 'apart', min: number, max: number, step: number][] = [
   ['Delay (s)', 'delay', 0, 2, 0.02],
   ['Duration (s)', 'duration', 0.1, 8, 0.02],
   ['Reach', 'radius', 2, 160, 1],
@@ -170,6 +170,8 @@ const EMBER_SLIDERS: [label: string, key: 'delay' | 'duration' | 'radius' | 'hei
   ['Count', 'count', 0, 40, 1],
   ['Thickness', 'size', 0.5, 16, 0.1],
   ['Spin', 'spin', -24, 24, 0.5],
+  // Two of it, this far to each side, closing to meet as it ends. 0 for one.
+  ['Apart', 'apart', 0, 120, 1],
 ];
 
 const EMBER_COLORS: [label: string, key: 'colorEdge' | 'colorOuter' | 'colorCore'][] = [

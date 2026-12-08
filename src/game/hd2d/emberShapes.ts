@@ -23,6 +23,8 @@ export interface EmberShape extends EmberColors {
   repeat?: boolean;
   /** Where something long has been: the spot `back` along its way, as [forward, across]. Set by the game. */
   path?: (back: number) => [number, number];
+  /** Painted twice, this far to each side across the way it faces, mirrored so they turn against each other. They close in as u cubed and meet as it ends. */
+  apart?: number;
 }
 
 /** Puts down one dab, measured forwards, sideways and up from the middle. */
@@ -805,7 +807,265 @@ const dive: Collect = (s, u, age, dab) => {
   }
 };
 
-const SHAPES = { blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
+/** 0 to 1 between `a` and `b`, eased at both ends. */
+const smooth = (a: number, b: number, n: number) => {
+  const t = clamp01((n - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+/** Grows in at the start of a run and shrinks away at its end, so a dab that starts again doesn't pop. */
+const ends = (t: number, grow = 0.12, shrink = 0.12) => smooth(0, grow, t) * (1 - smooth(1 - shrink, 1, t));
+/** For a held shape, a rate that goes a whole number of times into its duration, so the Forge's loop has no seam. */
+const looped = (s: EmberShape, perSec: number) => (s.hold === undefined ? perSec : Math.max(1, Math.round(perSec * s.duration)) / s.duration);
+/** Its own clock, which runs `faster` times quicker by the end, unless it is held. */
+const pace = (s: EmberShape, age: number, faster: number) => (s.hold === undefined && !s.repeat ? age + (faster * age * age) / (2 * s.duration) : age);
+/** How open a well is, and how far it has closed on itself at its end. Held ones never close; paired ones only as they meet. */
+function wellLife(s: EmberShape, u: number): [open: number, shut: number] {
+  const open = easeOut(u / 0.16);
+  if (s.hold !== undefined || s.repeat) return [open, 0];
+  const from = s.apart ? 0.9 : 0.68;
+  return [open, clamp01((u - from) / (1 - from)) ** 2];
+}
+
+/**
+ * A whirlpool of fire. Arms of flame run in along the ground and climb as they
+ * near the eye, where a twisting column rises; short flames stand round the rim,
+ * leaning in. Unless held, it speeds up and closes on itself at the end. `height`
+ * is the column's, `spin` how far the arms curl.
+ */
+const maelstrom: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const [open, shut] = wellLife(s, u);
+  const time = pace(s, age, 2.5);
+  const reach = s.radius * (0.45 + 0.55 * open) * (1 - 0.88 * shut);
+  const turn0 = TAU * looped(s, 0.4) * time;
+  const flow = looped(s, 0.7) * time;
+  const spin = s.spin ?? 3;
+  // Enough dabs that an arm is one unbroken ribbon.
+  const ARM = Math.ceil((s.radius * (1 + spin * 0.45)) / (s.size * 0.62));
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < ARM; k++) {
+      // 0 at the rim, 1 in the eye; each dab runs in and starts again, too small to see.
+      const t = (k / ARM + flow + i * 0.13) % 1;
+      const fade = ends(t, 0.2, 0.25) * open;
+      const turn = (i / s.count) * TAU + turn0 + spin * t ** 1.25;
+      const out = reach * (1 - t) ** 0.9 + s.size * 0.4;
+      const x = Math.cos(turn) * out;
+      const z = Math.sin(turn) * out;
+      const y = 1 + s.height * 0.3 * t ** 2;
+      const r = s.size * (0.75 + 0.6 * (1 - t)) * fade * (0.9 + 0.2 * hash(k * 3 + i * 17 + frame * 7));
+      const heat = clamp01(0.14 + 0.5 * t + shut * 0.35);
+      dab(x, z, y, r, heat);
+      // A hotter seam along its top.
+      if (k % 2 === 0) dab(x, z, y + r * 0.45, r * 0.6, clamp01(heat + 0.42));
+      // Flames lick up off the arm, leaning back the way it turns.
+      if ((k + i * 2) % 4) continue;
+      const lick = 0.7 + 0.6 * hash(k * 5 + i + frame * 3);
+      for (let n = 1; n <= 4; n++) {
+        const lean = n * r * 0.4;
+        dab(x + Math.sin(turn) * lean, z - Math.cos(turn) * lean, y + n * r * (0.5 + 0.7 * t) * lick, r * (0.95 - n * 0.2), clamp01(heat + 0.25 - n * 0.08));
+      }
+    }
+  }
+  // The column rising out of the eye: two strands twisting round each other.
+  const tall = s.height * (0.55 + 0.45 * open) * (1 + 0.6 * shut);
+  const PUFFS = Math.max(8, Math.ceil(tall / (s.size * 0.5)));
+  const rise = looped(s, 1.2) * time;
+  for (let j = 0; j < PUFFS; j++) {
+    const t = (j / PUFFS + rise) % 1;
+    const fade = ends(t, 0.08, 0.4) * open;
+    const twist = TAU * looped(s, 1.1) * time + t * 6;
+    const wide = s.size * (0.6 + t * 1.6) * (1 - shut * 0.5);
+    for (const side of [0, Math.PI]) {
+      dab(Math.cos(twist + side) * wide, Math.sin(twist + side) * wide, 2 + t * tall, s.size * (1.5 - t * 0.8) * fade, clamp01(1 - t * 0.7 + shut * 0.3), t < 0.25);
+    }
+  }
+  dab(0, 0, 2.5, s.size * (1.6 + shut * 1.2) * open, 1, true);
+  // The rim: a low ragged wall of flame, leaning in as if pulled.
+  const RIM = Math.max(16, Math.round((TAU * s.radius) / (s.size * 1.4)));
+  const beat = TAU * looped(s, 0.8) * time;
+  // Held, the rim and the embers stay put, as a slow turn can't come round in time for the Forge's loop.
+  const slow = s.hold === undefined ? turn0 : 0;
+  for (let c = 0; c < RIM; c++) {
+    const turn = (c / RIM) * TAU + slow * 0.25;
+    const ragged = 0.55 + 0.25 * Math.sin(turn * 5 + beat) + 0.2 * Math.sin(turn * 11 - beat * 2 + 1);
+    const high = s.size * (0.8 + 3 * ragged) * (1 - shut * 0.6);
+    for (let n = 0; n < 3; n++) {
+      const out = reach + s.size * 0.5 - n * high * 0.28;
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 1 + n * high * 0.42, s.size * (0.95 - n * 0.25) * open, clamp01(0.18 + n * 0.22 * ragged + shut * 0.3));
+    }
+  }
+  // Embers drawn in from beyond the rim.
+  for (let j = 0; j < 12; j++) {
+    const t = (j / 12 + looped(s, 0.55) * time + hash(j) * 0.5) % 1;
+    const turn = j * 2.4 + slow * 0.6 + t * 1.4;
+    const out = reach * (1.55 - 0.55 * t);
+    dab(Math.cos(turn) * out, Math.sin(turn) * out, 2 + hash(j + 4) * s.size * 2, s.size * 0.45 * ends(t, 0.3, 0.3) * open, 0.75);
+  }
+};
+
+/**
+ * A fire tornado: a throat that widens as it climbs, its bands of heat winding
+ * up it as it turns, fed by arms that run in along the ground. Unless held, it
+ * pulls tighter and taller at the end. `count` is the arms, `spin` how steep the bands wind.
+ */
+const funnel: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const [open, shut] = wellLife(s, u);
+  const time = pace(s, age, 2);
+  const reach = s.radius * (0.4 + 0.6 * open) * (1 - 0.85 * shut);
+  const tall = s.height * (0.3 + 0.7 * open) * (1 + 0.4 * shut);
+  const turn0 = TAU * looped(s, 0.9) * time;
+  const neck = s.size * 1.2;
+  const mouth = (s.size * 1.6 + s.height * 0.24) * (0.6 + 0.4 * open) * (1 - shut * 0.45);
+  const rows = Math.max(6, Math.ceil(s.height / s.size));
+  const ring = Math.max(8, Math.ceil((TAU * (s.size * 1.6 + s.height * 0.24)) / (s.size * 1.5)));
+  const rise = looped(s, 0.9) * time;
+  for (let j = 0; j < rows; j++) {
+    // Rows climb, swelling in at the foot and thinning away at the top.
+    const t = (j / rows + rise) % 1;
+    const fade = ends(t, 0.06, 0.3) * open;
+    const wide = neck + (mouth - neck) * t ** 1.4 + Math.sin(t * 7 - turn0 * 0.5) * s.size * 0.35 * t;
+    const sway = Math.sin(t * 4 + turn0 * 0.5) * s.size * 1.2 * t;
+    const r = s.size * (0.75 + 0.5 * t) * fade;
+    for (let m = 0; m < ring; m++) {
+      const a = (m / ring) * TAU + turn0 + t * 2;
+      // Bands of heat wound round it, and the side towards the light brighter.
+      const band = Math.max(0, Math.sin(a * 2 - t * (s.spin ?? 7))) ** 4;
+      const lit = 0.5 - 0.5 * Math.cos(a);
+      const heat = clamp01(0.08 + 0.2 * lit + 0.85 * band * (1 - t * 0.3) + shut * 0.25);
+      dab(Math.cos(a) * wide + sway, Math.sin(a) * wide, 2 + t * tall + hash(m + j * 7 + frame * 3) * s.size * 0.5, r, heat, t < 0.75);
+    }
+  }
+  // Arms running in along the ground to its foot.
+  const ARM = Math.ceil((s.radius * 1.6) / (s.size * 0.55));
+  const flow = looped(s, 0.8) * time;
+  for (let i = 0; i < s.count; i++) {
+    for (let k = 0; k < ARM; k++) {
+      const t = (k / ARM + flow + i * 0.17) % 1;
+      const turn = (i / s.count) * TAU + turn0 * 0.5 + 2.6 * t ** 1.3;
+      const out = neck + (reach - neck) * (1 - t) ** 1.2;
+      const r = s.size * (0.55 + 0.5 * (1 - t)) * ends(t, 0.2, 0.15) * open;
+      dab(Math.cos(turn) * out, Math.sin(turn) * out, 1 + t * 2.5, r, clamp01(0.15 + 0.55 * t + shut * 0.3));
+      if (k % 2 === 0) dab(Math.cos(turn) * out, Math.sin(turn) * out, 1.4 + t * 2.5 + r * 0.4, r * 0.55, clamp01(0.55 + 0.4 * t));
+    }
+  }
+  dab(0, 0, 2, s.size * 1.5 * open, 1, true);
+};
+
+/**
+ * Flames stand up round the rim, then are torn off one at a time and dragged in,
+ * curling, to vanish in the eye. `count` is how many, `spin` how far they curl.
+ */
+const drain: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const [open, shut] = wellLife(s, u);
+  const time = pace(s, age, 3);
+  const reach = s.radius * (0.5 + 0.5 * open) * (1 - 0.85 * shut);
+  // Held, it stays put, as a slow turn can't come round in time for the Forge's loop.
+  const turn0 = s.hold === undefined ? TAU * 0.15 * time : 0;
+  const go = looped(s, 0.8) * time;
+  const waver = TAU * looped(s, 3) * time;
+  const TAIL = 16;
+  for (let i = 0; i < s.count; i++) {
+    const p = (go + (i * 0.618) % 1) % 1;
+    const home = (i / s.count) * TAU + hash(i + 5) * 0.4 + turn0;
+    // It stands and grows, then goes: q is below 0 while it stands.
+    const q = (p - 0.35) / 0.65;
+    const grow = smooth(0, 0.35, p);
+    const high = s.size * (2.5 + s.height / s.size * 0.25) * grow * (0.85 + 0.3 * hash(i + 9));
+    // n runs from its tip, which leads, to its foot, which is widest.
+    for (let n = 0; n < TAIL; n++) {
+      const along = n / (TAIL - 1);
+      const x = q - n * 0.03;
+      const travel = clamp01(x) ** 1.4;
+      const turn = home + (s.spin ?? 2.5) * travel;
+      // Standing, its tip already leans in towards the eye.
+      const out = reach * (1 - travel * 0.97) - high * 0.45 * (1 - along) * (1 - travel);
+      const wave = Math.sin(waver + n * 0.9 + i * 2) * s.size * 0.45 * (1 - along);
+      const y = 1 + high * (1 - along) * (1 - travel * 0.75);
+      const r = s.size * (0.35 + 0.85 * along ** 0.7) * grow * (1 - smooth(0.75, 1, x)) * open * (0.9 + 0.2 * hash(n + i * 5 + frame * 3));
+      dab(Math.cos(turn) * out - Math.sin(turn) * wave, Math.sin(turn) * out + Math.cos(turn) * wave, y, r, clamp01(0.3 + 0.35 * (1 - along) + 0.4 * travel + shut * 0.3));
+    }
+  }
+  dab(0, 0, 2.5, s.size * (1.4 + shut * 1.3) * open, 1, true);
+  dab(0, 0, 2 + s.size * 1.5, s.size * 1.1 * open, 0.85);
+};
+
+/**
+ * Rings of flame that close on the middle one after another, slow then fast,
+ * leaning in and burning hotter as they go, while the middle swells. `count` is the rings.
+ */
+const implode: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const rings = Math.max(1, s.count);
+  const columns = Math.max(16, Math.ceil((TAU * s.radius) / (s.size * 1.4)));
+  for (let k = 0; k < rings; k++) {
+    // Each ring starts a little after the one before, and all of them arrive at the end.
+    const start = (k / rings) * 0.55;
+    const t = clamp01((u - start) / (1 - start));
+    if (t <= 0) continue;
+    const near = t ** 2.4;
+    const out = s.radius * (1 - near) + s.size * 0.5;
+    const show = smooth(0, 0.12, t) * (1 - smooth(0.92, 1, t));
+    const high = s.height * (0.15 + 0.35 * near) * (1 - k * 0.12);
+    const twist = (k % 2 ? -1 : 1) * near * 1.2 + k * 0.7;
+    for (let c = 0; c < columns; c++) {
+      const turn = (c / columns) * TAU + twist;
+      const ragged = 0.6 + 0.25 * Math.sin(turn * 6 + k * 2 + frame * 0.7) + 0.15 * Math.sin(turn * 13 - frame * 1.3);
+      const h = high * ragged;
+      for (let n = 0; n < 3; n++) {
+        const at = Math.max(0, out - n * h * 0.25);
+        dab(Math.cos(turn) * at, Math.sin(turn) * at, 1 + n * h * 0.45, s.size * (1 - n * 0.25) * show, clamp01(0.2 + 0.5 * near + n * 0.12));
+      }
+    }
+  }
+  // What repeats keeps its middle the same, so it doesn't jump when it starts again.
+  const swell = s.repeat ? 0.6 : u * u;
+  dab(0, 0, 2 + s.size, s.size * (0.6 + 2.2 * swell), clamp01(0.6 + swell), true);
+};
+
+/** Arms of flame flung out from the middle in a spiral, climbing and burning out: a well undone. */
+const unwind: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const head = easeOut(u * 1.5);
+  const N = 26;
+  for (let i = 0; i < s.count; i++) {
+    for (let j = 0; j < N; j++) {
+      const t = j / (N - 1);
+      const at = head - t * 0.5;
+      if (at < 0) continue;
+      const turn = (i / s.count) * TAU + (s.spin ?? 2.5) * at;
+      const out = s.radius * at;
+      const x = Math.cos(turn) * out;
+      const z = Math.sin(turn) * out;
+      const y = 2 + s.height * Math.sin(at * 2.2) * 0.7 + u * u * s.height * 0.4;
+      const left = clamp01((1 - u) * 1.8 - t * 0.5);
+      const r = s.size * (1.1 - t * 0.7) * Math.sqrt(left) * (0.85 + 0.3 * hash(j * 3 + i * 11 + frame * 5));
+      const heat = clamp01(1.15 - u * 1.2 - t * 0.55);
+      dab(x, z, y, r, heat, t < 0.3 && u < 0.4);
+      if (j % 3 || left < 0.3) continue;
+      for (let n = 1; n <= 2; n++) dab(x, z, y + n * r * 0.6, r * (0.7 - n * 0.2), heat * 0.9);
+    }
+  }
+};
+
+/** A rope of fire arched between two points `radius` to each side, that close in as u cubed. Heat runs down it to the middle. */
+const tether: Collect = (s, u, age, dab) => {
+  const gap = s.radius * (1 - u ** 3);
+  const show = easeOut((u - 0.08) / 0.3);
+  if (show <= 0 || gap < 1) return;
+  const steps = Math.max(4, Math.ceil((gap * 2) / (s.size * 0.7)));
+  const run = TAU * looped(s, 2.5) * age;
+  for (let k = 0; k <= steps; k++) {
+    const side = (k / steps) * 2 - 1;
+    const bead = Math.max(0, Math.sin(Math.abs(side) * 9 + run));
+    const arch = s.height * (gap / s.radius) * (1 - side * side);
+    const sway = Math.sin(side * 4 - run * 0.7) * s.size * 0.5 * (1 - side * side);
+    dab(sway, side * gap, 3 + arch, s.size * (0.55 + 0.45 * bead) * show * (0.7 + 0.3 * (1 - side * side)), 0.5 + 0.5 * bead);
+  }
+};
+
+const SHAPES = { maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 
@@ -817,8 +1077,14 @@ export function collectEmberShape(stamps: Stamp[], s: EmberShape, x: number, z: 
   if (u < 0 || u > 1) return;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  SHAPES[s.shape](s, u, age, (forward, across, y, r, heat, solid) => {
+  const put: Dab = (forward, across, y, r, heat, solid) => {
     if (r < 0.25) return;
     stamps.push({ x: x + (cos * forward - sin * across) * scale, y: y * scale, z: z + (sin * forward + cos * across) * scale, r: r * scale, heat, solid });
-  });
+  };
+  if (!s.apart) {
+    SHAPES[s.shape](s, u, age, put);
+    return;
+  }
+  const gap = s.apart * (1 - u ** 3);
+  for (const side of [-1, 1]) SHAPES[s.shape](s, u, age, (forward, across, y, r, heat, solid) => put(forward, gap * side + across * side, y, r, heat, solid));
 }

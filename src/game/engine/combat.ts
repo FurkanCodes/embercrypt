@@ -1,12 +1,12 @@
 import { fuse, passiveDamage, popFused } from './passiveEffects';
-import { DROPS } from '../balance';
+import { DROPS, FORMS } from '../balance';
 import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { heatLimit } from '../skills';
 import type { Boost } from '../skills/gems';
-import { slam } from '../skills/parts';
+import { drawIn, slam } from '../skills/parts';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
@@ -281,6 +281,13 @@ function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean
     proj.vx = vx * Math.cos(turn) - vy * Math.sin(turn);
     proj.vy = vx * Math.sin(turn) + vy * Math.cos(turn);
     proj.sway = sway;
+  }
+  if (traits.drag) {
+    proj.pulseTimer = (proj.pulseTimer ?? FORMS.wellTickSec) - dt;
+    if (proj.pulseTimer > 0) return true;
+    proj.pulseTimer = FORMS.wellTickSec;
+    drawIn(host, owner, proj, traits.drag.radius, traits.drag.damage, proj.boost);
+    return true;
   }
   if (!traits.aura && !traits.quakes) return true;
   proj.pulseTimer = (proj.pulseTimer ?? 0) - dt;
@@ -592,7 +599,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           const kbY = (proj.vy / spd) * proj.knockback;
           if (proj.boost?.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 2);
           // Shots that fly on through do most of their harm by touch.
-          if (proj.traits?.weave || (proj.boost && proj.traits?.returns)) fuse(host, owner, enemy);
+          if (proj.traits?.weave || proj.traits?.drag || (proj.boost && proj.traits?.returns)) fuse(host, owner, enemy);
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner, false, proj.boost);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
