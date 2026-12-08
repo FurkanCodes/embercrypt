@@ -142,7 +142,7 @@ export function boostFor(p: Player, slot: number): Boost {
   const dawn = skill?.kind === 'aura' && hasCapstone(p, 'dawn');
   const boost: Boost = {
     slot,
-    power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER) * skillBonus(p, 'power') * (dawn ? 1.5 : 1),
+    power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER * (p.relicPower ?? 1)) * skillBonus(p, 'power') * (dawn ? 1.5 : 1),
     size: skillBonus(p, 'size') * (dawn ? 2 : 1),
     gems,
     fed: { sec: 0 },

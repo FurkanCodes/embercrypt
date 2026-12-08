@@ -1,4 +1,4 @@
-import { ENEMY_HITS, PRESSURE, RAMP } from '../balance';
+import { ENEMY_HITS, MODES, PRESSURE, RAMP } from '../balance';
 import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
@@ -111,7 +111,7 @@ function touchDamage(e: Enemy): number {
 function surround(host: EngineHost, e: Enemy, target: Player, dist: number, flies: boolean): [number, number] {
   if (dist > 36) {
     const side = e.id * 2.4;
-    const reach = Math.min(PRESSURE.flank, dist * 0.6);
+    const reach = Math.min(PRESSURE.flank, dist * 0.6) * MODES[host.room.mission?.kind ?? 'descent'].flank;
     const x = target.x + Math.cos(side) * reach;
     const y = target.y + Math.sin(side) * reach;
     // Only in the open: a path of its own for each would be too slow.
@@ -176,7 +176,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
 
     const target = findNearestLivingPlayer(host, e.x, e.y);
     // Left alive, it works itself into a frenzy. Bosses have their own.
-    if (!e.roaming && e.kind !== 'boss') e.awake = (e.awake ?? 0) + dt;
+    if (!e.roaming && e.kind !== 'boss' && MODES[host.room.mission?.kind ?? 'descent'].frenzy) e.awake = (e.awake ?? 0) + dt;
     const fury = frenzy(e);
     if (e.elite && fury > 0 && frenzy({ awake: (e.awake ?? 0) - dt, menace: e.menace }) === 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'FRENZY', PALETTE.CRIMSON);
     const slowMult = (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1) * (1 + fury * PRESSURE.speed);

@@ -187,6 +187,8 @@ export interface Player {
   inOverdrive: boolean;
   runTime: number;
   ascensionLevel: number;
+  /** How much more relics give in this mission. Unset is 1. */
+  relicPower?: number;
   rerolls: number;
   // Co-op fields
   downed: boolean;

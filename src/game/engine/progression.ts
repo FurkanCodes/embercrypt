@@ -1,3 +1,4 @@
+import { MODES } from '../balance';
 import { wears } from '../gear';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
@@ -16,8 +17,22 @@ export function syncLocalModalToScreenMode(host: EngineHost): void {
   else if (host.mode === 'merchant' || host.mode === 'shrine') host.setMode('playing');
 }
 
-export function grantRelic(p: Player, choice: UpgradeDef): void {
+/** Gains grow by the mission's relic power. Above 1, a relic costs no damage either. */
+function applyRelic(p: Player, choice: UpgradeDef): void {
+  const power = p.relicPower ?? 1;
+  const before = { ...p.stats };
   choice.apply(p);
+  if (power === 1) return;
+  const s = p.stats;
+  for (const key of ['damage', 'fireRate', 'cursedDamageMult'] as const) {
+    s[key] = before[key] * (s[key] > before[key] ? 1 + (s[key] / before[key] - 1) * power : 1);
+  }
+  s.critChance = Math.min(0.85, before.critChance + (s.critChance - before.critChance) * power);
+  for (const key of ['pierce', 'bounces', 'chainTargets'] as const) s[key] = before[key] + (s[key] - before[key]) * Math.floor(power);
+}
+
+export function grantRelic(p: Player, choice: UpgradeDef): void {
+  applyRelic(p, choice);
   p.relics[choice.id] = (p.relics[choice.id] ?? 0) + 1;
   if (!p.relicOrder.includes(choice.id)) {
     p.relicOrder.push(choice.id);
@@ -118,7 +133,9 @@ export function checkLevelUp(host: EngineHost): void {
       pl.xp = host.partyXp;
       pl.xpToNext = host.partyXpToNext;
     }
-    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC`, false);
+    const power = MODES[host.room.mission?.kind ?? 'descent'].relicPower;
+    const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
+    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
 }
 

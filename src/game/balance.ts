@@ -28,19 +28,75 @@ export const TIERS = [
 ];
 
 /**
- * A mission opens gently and grows dangerous. A pack's strength (`power`) from `from` to `full` takes its menace from
+ * Each mission type is its own kind of hard. A last stand is for growing strong and mowing down crowds; hunts and the
+ * Descent are for a good build and good play. Skills, items and damage rules are the same in all three.
+ */
+export interface ModeProfile {
+  /** The pack strength (`power`) where danger starts to grow, and where it is full. */
+  from: number;
+  full: number;
+  /** What every blow on a hero, and every monster's health, is multiplied by. */
+  damage: number;
+  health: number;
+  /** How many are up in a last stand. */
+  crowd: number;
+  /** The share of the tier's elite traits. With `traitsOneByOne`, armoured comes first, then warded, then menders. */
+  traits: number;
+  traitsOneByOne: boolean;
+  /** How far a crowd spreads to surround. */
+  flank: number;
+  /** Whether monsters left alive work themselves up. */
+  frenzy: boolean;
+  /** How many times as much a relic's damage, speed, crit, pierce, bounce and arc gains give. Above 1 they cost no damage. */
+  relicPower: number;
+  /** What levels cost: this much of the usual, and this much more each level. */
+  levelCost: { first: number; perLevel: number };
+  /** Every `everySec`, living heroes get this share of their health back. */
+  mend?: { everySec: number; share: number };
+  /** The part of the usual gold and hearts the small ones give. */
+  gold: number;
+  hearts: number;
+}
+
+const BUILD_TEST = { health: 1, crowd: 1, traits: 1, traitsOneByOne: false, flank: 1, frenzy: true, relicPower: 1, levelCost: { first: 1, perLevel: 0 }, gold: 1, hearts: 1 };
+
+export const MODES: Record<'survive' | 'hunt' | 'descent', ModeProfile> = {
+  survive: {
+    from: 1.6,
+    full: 2.9,
+    damage: 0.6,
+    health: 0.8,
+    crowd: 1.25,
+    traits: 0.3,
+    traitsOneByOne: true,
+    flank: 0.3,
+    frenzy: false,
+    relicPower: 2.5,
+    levelCost: { first: 1.1, perLevel: 0.22 },
+    mend: { everySec: 45, share: 0.2 },
+    gold: 0.35,
+    hearts: 0.8,
+  },
+  hunt: { ...BUILD_TEST, from: 1.1, full: 1.9, damage: 1.15 },
+  descent: { ...BUILD_TEST, from: 1.1, full: 2.2, damage: 1.1 },
+};
+export type ModeKind = keyof typeof MODES;
+
+/**
+ * A mission opens gently and grows dangerous. Its mode's `from` to `full` takes its menace from
  * the tier's starting `menace` to 1. At 0 its leaders have no traits or extra health, nobody frenzies, and monsters hit
  * only `softest` as hard and run only `slowest` as fast.
  */
-export const RAMP = { from: 1.4, full: 2.4, softest: 0.55, slowest: 0.75 };
+export const RAMP = { softest: 0.55, slowest: 0.75 };
 
 /** How far a pack of this strength is along the ramp, 0 to 1. Traits go by this alone, so no tier opens with them. */
-export function grownFor(power: number): number {
-  return Math.max(0, Math.min(1, (power - RAMP.from) / (RAMP.full - RAMP.from)));
+export function grownFor(power: number, kind: ModeKind): number {
+  const { from, full } = MODES[kind];
+  return Math.max(0, Math.min(1, (power - from) / (full - from)));
 }
 
-export function menaceFor(power: number, ascension: number): number {
-  return tierFor(ascension).menace + (1 - tierFor(ascension).menace) * grownFor(power);
+export function menaceFor(power: number, ascension: number, kind: ModeKind): number {
+  return tierFor(ascension).menace + (1 - tierFor(ascension).menace) * grownFor(power, kind);
 }
 
 export function tierFor(ascension: number) {
@@ -148,8 +204,6 @@ export const LEVELS = {
   perLevel: 26,
   /** The share of its cost each of the first levels takes, so a hero grows fast at the start of a mission. */
   early: [0.3, 0.45, 0.6, 0.75, 0.9],
-  /** A last stand has far more to kill, so levels cost this much more, growing each level. */
-  survive: { first: 1.7, perLevel: 0.35 },
 };
 
 /** What the blacksmith and merchant charge. */
@@ -171,8 +225,6 @@ export const PRICES = {
 
 /** What monsters and furniture drop. Chances are 0 to 1. */
 export const DROPS = {
-  /** In a last stand the small ones give this part of the gold and hearts. */
-  surviveShare: 0.35,
   goldChance: { minor: 0.05, soldier: 0.12, elite: 0.8, other: 0.58 },
   heartChance: { minor: 0.015, soldier: 0.035, elite: 0.3, other: 0.12 },
   bossGold: 15,

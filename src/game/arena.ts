@@ -1,4 +1,5 @@
-import { headToward } from './engine/pathing';
+import { headToward, tilesBySteps } from './engine/pathing';
+import type { MissionKind } from './missions';
 import { ENEMY_HITS } from './balance';
 import { damagePlayer } from './engine/combat';
 import { TRAIT_RULES } from './balance';
@@ -102,7 +103,7 @@ function enter(engine: GameEngine, build: TestBuild, encounter: string, tier: nu
   const middle = { x: (ROOM_COLS / 2) * TILE_SIZE, y: (ROOM_ROWS / 2) * TILE_SIZE };
   const pack = (size: number, power: number, stage = 1): Enemy[] => {
     const places = Array.from({ length: size }, (_, i) => ({ x: middle.x - 130 + (i % 10) * 28, y: middle.y - 130 + Math.floor(i / 10) * 18 }));
-    return buildPack(hall.room.tiles, places, { theme: 'crypt', stage, variety: 0, power, ascension: tier - 1, players: 1, pack: 1, rnd: Math.random });
+    return buildPack(hall.room.tiles, places, { theme: 'crypt', stage, variety: 0, power, ascension: tier - 1, kind: 'hunt', players: 1, pack: 1, rnd: Math.random });
   };
   nextWave = () => around(pack(14, 2), middle).map((e) => Object.assign(e, { asleep: false, roaming: false, xpValue: 0 }));
   let foes: Enemy[];
@@ -349,6 +350,8 @@ export interface MissionResult {
   warded: number;
   revived: number;
   taken_relics: number;
+  /** Seconds until the first level. */
+  firstLevel: number;
   killedBy: string;
   sources: Record<string, number>;
 }
@@ -363,8 +366,8 @@ function hitName(engine: GameEngine, x: number, y: number): string {
   return `${e.champion ? 'seal bearer' : e.elite ? 'elite' : 'ordinary'} ${e.kind}`;
 }
 
-/** A whole Boss Hunt in the Crypt, from the door to the boss, with the same simple bot. */
-export function runMission(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; run: number; build: string; relics: boolean; limit: number; frame: number }): MissionResult {
+/** A whole mission in the Crypt, from the door to the boss, with the same simple bot. */
+export function runMission(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; run: number; build: string; relics: boolean; kind?: MissionKind; limit: number; frame: number }): MissionResult {
   o.seed(o.run * 100 + 11);
   const build = o.build === 'Random builds' ? randomBuild() : TEST_BUILDS.find((b) => b.name === o.build)!;
   o.seed(o.run * 100 + 13);
@@ -372,13 +375,13 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
   const engine = o.engine();
   engine.selectedWeapon = 'wand';
   engine.selectedAscension = o.tier - 1;
-  engine.selectedMission = { kind: 'hunt', place: 1 };
+  engine.selectedMission = { kind: o.kind ?? 'hunt', place: 1 };
   engine.startNewRun();
   const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, 'wand');
   const p = createInitialPlayer('p1', 0, 'P1', 'wand', o.tier - 1, gear);
   Object.assign(p, { x: engine.players[0].x, y: engine.players[0].y, lastSafeX: engine.players[0].x, lastSafeY: engine.players[0].y });
   engine.players = [p];
-  const r: MissionResult = { build: build.name, relics: o.relics, won: false, sec: 0, seals: 0, boss: false, bossLeft: 1, lowest: p.maxHp, taken: 0, warded: 0, revived: 0, taken_relics: 0, killedBy: '', sources: {} };
+  const r: MissionResult = { build: build.name, relics: o.relics, won: false, sec: 0, seals: 0, boss: false, bossLeft: 1, lowest: p.maxHp, taken: 0, warded: 0, revived: 0, taken_relics: 0, firstLevel: 0, killedBy: '', sources: {} };
   let last = '';
   engine.onDamage = (dmg, source) => (r.sources[source] = (r.sources[source] ?? 0) + dmg);
   engine.onHurt = (lost, warded, x, y) => {
@@ -386,12 +389,15 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
     r.warded += warded;
     last = hitName(engine, x, y);
   };
+  let roam = { x: p.x, y: p.y };
+  let roamAt = 0;
   const held = [0];
   const revives = p.selfRevives;
   let still = { x: p.x, y: p.y, at: 0 };
   while (r.sec < o.limit) {
     if (engine.mode === 'victory' || engine.mode === 'gameover') break;
     if (engine.mode === 'draft') {
+      r.firstLevel ||= Math.round(r.sec);
       if (o.relics) {
         engine.pickUpgrade(Math.floor(Math.random() * p.draftChoices.length));
         r.taken_relics++;
@@ -403,7 +409,14 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
     const mission = engine.room.mission;
     const marks = [...(mission?.marks ?? [])].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
     const door = engine.room.doors[0]?.rect;
-    const goal = engine.room.area ? marks[0] ?? (door && { x: door.x + door.w / 2, y: door.y + 4 }) : undefined;
+    // In a last stand there is nowhere to go, so it wanders.
+    if (o.kind === 'survive' && engine.room.area && r.sec >= roamAt) {
+      roamAt = r.sec + 4;
+      const near = tilesBySteps(engine.room, p.x, p.y, 10, 20);
+      const [c, row] = near[Math.floor(Math.random() * near.length)] ?? [0, 0];
+      if (near.length) roam = { x: c * TILE_SIZE + 8, y: row * TILE_SIZE + 8 };
+    }
+    const goal = o.kind === 'survive' ? roam : engine.room.area ? marks[0] ?? (door && { x: door.x + door.w / 2, y: door.y + 4 }) : undefined;
     if (engine.room.isBossRoom) r.boss = true;
     play(engine, p, build, held, goal);
     // Stuck on a corner, which a person would not be: put the bot a little way on.

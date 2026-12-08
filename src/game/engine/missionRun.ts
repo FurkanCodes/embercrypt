@@ -1,4 +1,4 @@
-import { DROPS, menaceFor } from '../balance';
+import { DROPS, menaceFor, MODES } from '../balance';
 import { LAVA } from '../floorKinds';
 import { buildPack, hordeTotal, openTilesAround } from '../hordes';
 import { SEALS, SURVIVE_SEC } from '../missions';
@@ -25,7 +25,7 @@ const FINALE_CROWD = 1.25;
 const CROWD_PER_FRIEND = 0.3;
 /** Most monsters in a last stand at once, whatever the party. */
 const CROWD_MAX = 170;
-const CALM_SEC = 5;
+const CALM_SEC = 2;
 const SPAWN_EVERY = 0.5;
 /** They rise this many walking steps away. */
 const SPAWN_NEAR = 24;
@@ -75,6 +75,7 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     variety: pack,
     power,
     ascension: host.players[0].ascensionLevel,
+    kind: room.mission?.kind ?? 'descent',
     players: host.players.length,
     pack,
     rnd: Math.random,
@@ -109,7 +110,7 @@ function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
     if (!e.champion) continue;
     e.maxHp = Math.round(e.maxHp * BEARER_GROWTH);
     e.hp = Math.round(e.hp * BEARER_GROWTH);
-    e.menace = menaceFor(RISE_POWER[SEALS - marks.length - 1], host.players[0].ascensionLevel);
+    e.menace = menaceFor(RISE_POWER[SEALS - marks.length - 1], host.players[0].ascensionLevel, 'hunt');
   }
   host.addShake(0.4, 3);
   if (marks.length === 0) {
@@ -129,6 +130,17 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   if (due !== undefined) host.room.mission!.owed = (host.room.mission!.owed ?? 0) + 1;
   if (time >= SURVIVE_SEC - FINALE_SEC && last < SURVIVE_SEC - FINALE_SEC) host.showBanner('ONE MINUTE TO DAWN', 2.6);
 
+  const { mend, crowd: denser, relicPower } = MODES.survive;
+  // Set here so those who join late get it too.
+  for (const pl of host.players) pl.relicPower = relicPower;
+  if (mend && Math.floor(time / mend.everySec) > Math.floor(last / mend.everySec)) {
+    for (const pl of host.players) {
+      if (pl.downed || pl.hp >= pl.maxHp) continue;
+      pl.hp = Math.min(pl.maxHp, pl.hp + Math.round(pl.maxHp * mend.share));
+      host.spawnFloatingText(pl.x, pl.y - 14, 'THE EMBERS MEND YOU', PALETTE.SLIME);
+    }
+  }
+
   spawnTimer -= dt;
   if (spawnTimer > 0 || time < CALM_SEC) return;
   spawnTimer = SPAWN_EVERY;
@@ -136,7 +148,7 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
 
   const progress = Math.min(1, time / SURVIVE_SEC);
   const power = 1 + progress * 1.9;
-  const crowd = (CROWD_START + (CROWD_END - CROWD_START) * progress) * (time > SURVIVE_SEC - FINALE_SEC ? FINALE_CROWD : 1);
+  const crowd = denser * (CROWD_START + (CROWD_END - CROWD_START) * progress) * (time > SURVIVE_SEC - FINALE_SEC ? FINALE_CROWD : 1);
   const heroes = host.players.filter((pl) => !pl.downed);
   for (const pl of heroes) {
     if (host.enemies.length >= CROWD_MAX) return;

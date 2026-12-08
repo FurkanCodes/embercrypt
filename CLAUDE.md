@@ -6,7 +6,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
 - `npm run build`: type check plus build. It must pass. There are no automated tests.
 - `node scripts/arena.mjs [tier] [runs] [build] [--sources]`: Mage builds (`arena.ts`) fight set encounters with a simple bot; `--hits` shows what one blow of each kind takes off. Run it after changing combat numbers. It compares builds; it can't say how hard the game feels.
-- `node scripts/mission.mjs [tier] [runs] [build]`: the same builds play whole Crypt boss hunts, with relics and without.
+- `node scripts/mission.mjs [tier] [runs] [build]`: the same builds play whole Crypt boss hunts (`--survive`, `--descent` for the others), with relics and without. Slow: keep runs few.
 - `node scripts/balance.mjs [log.json]`: hours that `balance.ts` adds up to; the log comes from the Records screen.
 - `node scripts/check-areas.mjs 500`: checks that everything in 500 generated areas per theme can be reached. Run it after changing area pieces or the joiner.
 - `node scripts/area-pieces/build.mjs [theme or piece name]`: writes `areaPieces.json` from the drawings beside it and reports anything cut off or that doesn't fit. Never edit the JSON by hand.
@@ -112,6 +112,8 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - A hero has health (80), armour and Ward. What each attack takes is in `ENEMY_HITS`; what else makes fights dangerous (frenzy, flanking, menders hanging back) is in `PRESSURE`.
 - An Overburn skill adds Heat even in Overdrive, or its cost would be a bonus.
 - Missions open like Vampire Survivors: weak crowds first, the hard things once the hero has grown. Anything that makes monsters harder goes by their pack's `menace` (`RAMP`), never full from the start. Tiers 1 and 3 (`TIERS`) are saved as `ascension` 0 and 2.
+- Each mission type has a profile in `MODES` (`balance.ts`): damage, health, crowd size, traits, relic power, level cost, healing and drops. Last Stand is a power fantasy; hunts and the Descent test the build. Skills, items and damage rules stay the same in all three.
+- Last Stand multiplies relics by `Player.relicPower` (`applyRelic` in `engine/progression.ts`, `boostFor`). A relic that changes a new stat needs a line there.
 - Damage a keyword does itself is `pure` in `damageEnemy`: armour doesn't stop it and it sets nothing off.
 - The Mage's tree is keyword rules, looked up with `hasNode`. Other heroes' trees are unchanged.
 

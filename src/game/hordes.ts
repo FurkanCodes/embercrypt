@@ -1,4 +1,4 @@
-import { DIFFICULTY, grownFor, menaceFor, RAMP, tierFor, TRAIT_RULES } from './balance';
+import { DIFFICULTY, grownFor, menaceFor, ModeKind, MODES, RAMP, tierFor, TRAIT_RULES } from './balance';
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
 import type { BiomeId, Enemy, EnemyKind, Prop, TileKind, Vec2 } from './types';
@@ -85,6 +85,8 @@ interface PackPlan {
   /** How strong: 1 is right for a new hero, 3 for one at the end of a mission. */
   power: number;
   ascension: number;
+  /** The mission it is for. */
+  kind: ModeKind;
   players: number;
   pack: number;
   rnd: () => number;
@@ -92,12 +94,12 @@ interface PackPlan {
 
 /** A crowd of weak monsters around one or two tough ones, asleep. */
 export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
-  const { theme, stage, variety, power, ascension, players, pack, rnd } = plan;
+  const { theme, stage, variety, power, ascension, kind: mode, players, pack, rnd } = plan;
   const { weak, leaders } = HORDES[theme];
   // Relics make heroes stronger all run long, so health climbs to keep up.
   const tier = tierFor(ascension);
-  const ascHp = tier.monsterHealth;
-  const menace = menaceFor(power, ascension);
+  const ascHp = tier.monsterHealth * MODES[mode].health;
+  const menace = menaceFor(power, ascension, mode);
   const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
   const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
@@ -117,9 +119,10 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
     Object.assign(enemy, { menace, state: 'chase', asleep: true, pack, facing: rnd() < 0.5 ? 1 : -1 });
     if (leads) {
       enemy.elite = true;
-      enemy.hp = enemy.maxHp = Math.round(enemy.hp * (kind === 'brute' ? 2.2 : 3.2) * leaderHp * (1 + (tier.leaderHealth - 1) * menace));
-      if (rnd() < tier.traitChance * grownFor(power)) {
-        enemy.trait = (['armoured', 'warded', 'mender'] as const)[Math.floor(rnd() * 3)];
+      enemy.hp = enemy.maxHp = Math.round(enemy.hp * MODES[mode].health * (kind === 'brute' ? 2.2 : 3.2) * leaderHp * (1 + (tier.leaderHealth - 1) * menace));
+      if (rnd() < tier.traitChance * MODES[mode].traits * grownFor(power, mode)) {
+        const known = MODES[mode].traitsOneByOne ? 1 + Math.floor(grownFor(power, mode) * 2.5) : 3;
+        enemy.trait = (['armoured', 'warded', 'mender'] as const)[Math.floor(rnd() * Math.min(3, known))];
         if (enemy.trait === 'warded') enemy.barrier = enemy.maxHp * TRAIT_RULES.warded.share;
       }
       enemy.xpValue = 14 + Math.round(power);
@@ -154,7 +157,8 @@ export function layHordes(
   rnd: () => number,
   powerAt: (stage: number) => number,
   ascension: number,
-  players: number
+  players: number,
+  kind: ModeKind
 ): { enemies: Enemy[]; stages: Map<number, number> } {
   const keepClear: [col: number, row: number, tiles: number][] = [];
   for (const { piece, col, row } of plan.placed) {
@@ -184,7 +188,7 @@ export function layHordes(
     for (const [c, r] of places) taken.add(at(c, r));
     stages.set(i + 1, spot.stage);
     const spots = places.map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }));
-    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, players, pack: i + 1, rnd }));
+    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, rnd }));
   });
   return { enemies, stages };
 }

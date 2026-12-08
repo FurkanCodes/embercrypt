@@ -1,7 +1,7 @@
 /**
- * Plays whole Crypt boss hunts with the arena's builds and bot, with relics and without.
+ * Plays whole missions (boss hunts unless told otherwise) with the arena's builds and bot, with relics and without.
  * The bot is simple: it compares builds, and says nothing about how hard a person will find it.
- * Usage: node scripts/mission.mjs [tier] [runs] [build name] [--sources]
+ * Usage: node scripts/mission.mjs [tier] [runs] [build name] [--survive or --descent] [--sources]
  */
 import { createServer } from 'vite';
 
@@ -10,7 +10,8 @@ const tier = Number(args[0] ?? 1);
 const runs = Number(args[1] ?? 4);
 const only = args[2];
 const showSources = process.argv.includes('--sources');
-const BUILDS = ['Random builds', 'All damage', 'All defence', 'Attack speed', 'Wildfire', 'Shatter', 'Singularity', 'Frozen Furnace'];
+const kind = process.argv.includes('--survive') ? 'survive' : process.argv.includes('--descent') ? 'descent' : 'hunt';
+const BUILDS = ['No build', 'Random builds', 'All damage', 'All defence', 'Attack speed', 'Wildfire', 'Shatter', 'Singularity', 'Frozen Furnace'];
 
 function seed(n) {
   let s = (n * 2654435761) >>> 0;
@@ -30,11 +31,11 @@ try {
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
   const { runMission } = await load('/src/game/arena.ts');
   const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-  console.log(`Tier ${tier} Boss Hunt, ${runs} runs each, 900 seconds at most.`);
+  console.log(`Tier ${tier} ${kind}, ${runs} runs each.`);
   for (const build of BUILDS) {
     if (only && !build.toLowerCase().includes(only.toLowerCase())) continue;
     for (const relics of [false, true]) {
-      const of = Array.from({ length: runs }, (_, run) => runMission({ engine: () => new GameEngine(silent), seed, tier, run, build, relics, limit: 900, frame: 1 / 60 }));
+      const of = Array.from({ length: runs }, (_, run) => runMission({ engine: () => new GameEngine(silent), seed, tier, run, build, relics, kind, limit: kind === 'descent' ? 1500 : 900, frame: 1 / 60 }));
       const won = of.filter((r) => r.won);
       const causes = of.filter((r) => !r.won).map((r) => r.killedBy);
       console.log(

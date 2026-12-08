@@ -429,7 +429,7 @@ export function generateArea(
   if (kind === 'survive') return { room: { ...room, mission: { kind, marks: [] } }, props, enemies: [] };
   // Missions start heroes from nothing wherever they are, so strength goes by how far in a pack is.
   const last = plan.placed.length - 1;
-  const { enemies, stages } = layHordes(plan, biome, tiles, props, rnd, (stage) => (kind === 'hunt' ? 1 + (stage / last) * 0.8 : floor), ascension, players);
+  const { enemies, stages } = layHordes(plan, biome, tiles, props, rnd, (stage) => (kind === 'hunt' ? 1 + (stage / last) * 0.8 : floor + (stage / last) * 0.5), ascension, players, kind);
   if (kind === 'hunt') {
     pickSealBearers(enemies, stages);
     room.mission = { kind, marks: enemies.filter((e) => e.champion).map(({ x, y }) => ({ x, y })) };

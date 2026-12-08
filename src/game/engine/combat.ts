@@ -22,7 +22,7 @@ import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { dropBossGems, dropFinds } from './loot';
 import { applyElement } from './reactions';
-import { DEFENCE, LAW_RULES, tierFor } from '../balance';
+import { DEFENCE, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, keywordDamage, onKeywordKill, onSkillHit } from './keywords';
 import { throughArmour, throughBarrier } from './traits';
 import { keeps, payDebt } from '../laws';
@@ -887,7 +887,8 @@ export function onEnemyKilled(
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
   const heart = DROPS.heartChance;
-  const heartChance = enemy.minor ? heart.minor * fewer : enemy.soldier ? heart.soldier * fewer : enemy.elite ? heart.elite * fewer : heart.other;
+  const { hearts } = MODES[host.room.mission?.kind ?? 'descent'];
+  const heartChance = hearts * (enemy.minor ? heart.minor : enemy.soldier ? heart.soldier : enemy.elite ? heart.elite : heart.other);
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
     host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }
@@ -972,7 +973,7 @@ export function damagePlayer(
   }
 
   // The harder the tier, the harder everything hits. Armour first, then Ward.
-  const raw = amount * tierFor(p.ascensionLevel).damage;
+  const raw = amount * tierFor(p.ascensionLevel).damage * MODES[host.room.mission?.kind ?? 'descent'].damage;
   const hit = Math.max(1, Math.round((raw * DEFENCE.armourHalf) / (DEFENCE.armourHalf + p.armour)));
   const warded = Math.min(p.ward, hit);
   p.ward -= warded;
