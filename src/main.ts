@@ -213,6 +213,7 @@ function renderHubStation(kind: HubStationKind): void {
 }
 
 function openHubStation(kind: HubStationKind): void {
+  heldMoveKeys.clear();
   engine.input.up = false;
   engine.input.down = false;
   engine.input.left = false;
@@ -299,6 +300,7 @@ function isTypingTarget(el: EventTarget | null): boolean {
 
 /** Lets go of everything held. For whenever the browser may have kept a release to itself. */
 function releaseInput(): void {
+  heldMoveKeys.clear();
   engine.input.up = false;
   engine.input.down = false;
   engine.input.left = false;
@@ -343,27 +345,30 @@ const PLAYING_CTRL_CODES = new Set([
   'ArrowRight',
 ]);
 
+const MOVE_KEYS: Record<string, 'up' | 'down' | 'left' | 'right'> = {
+  KeyW: 'up',
+  ArrowUp: 'up',
+  KeyS: 'down',
+  ArrowDown: 'down',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+};
+/** Movement keys physically down. Directions are worked out from this, so W and Up can share one. */
+const heldMoveKeys = new Set<string>();
+
+function syncMoveInput(): void {
+  engine.input.up = engine.input.down = engine.input.left = engine.input.right = false;
+  for (const code of heldMoveKeys) engine.input[MOVE_KEYS[code]] = true;
+}
+
 function setMoveKey(code: string, pressed: boolean): boolean {
-  switch (code) {
-    case 'KeyW':
-    case 'ArrowUp':
-      engine.input.up = pressed;
-      return true;
-    case 'KeyS':
-    case 'ArrowDown':
-      engine.input.down = pressed;
-      return true;
-    case 'KeyA':
-    case 'ArrowLeft':
-      engine.input.left = pressed;
-      return true;
-    case 'KeyD':
-    case 'ArrowRight':
-      engine.input.right = pressed;
-      return true;
-    default:
-      return false;
-  }
+  if (!(code in MOVE_KEYS)) return false;
+  if (pressed) heldMoveKeys.add(code);
+  else heldMoveKeys.delete(code);
+  syncMoveInput();
+  return true;
 }
 
 /** Keys for the skill slots. The first slot is the right mouse button. */
@@ -576,6 +581,12 @@ window.addEventListener(
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseInput();
 });
+
+// A native menu, a browser mouse gesture or another window can take the keyboard without a blur,
+// and then the key releases go to them. The page has lost focus whenever that happens, so let go.
+setInterval(() => {
+  if (!document.hasFocus() && (heldMoveKeys.size > 0 || engine.input.firing)) releaseInput();
+}, 100);
 
 window.addEventListener('focus', releaseInput);
 window.addEventListener('blur', () => {
