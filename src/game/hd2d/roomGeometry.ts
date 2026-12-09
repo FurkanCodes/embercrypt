@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import { SpriteBank } from '../sprites';
 import { AreaInfo, FloorHazard, RoomState, TileKind } from '../types';
 import { BiomeLightSpot, bakeHD2DRoomSurfaces, paintMinimap, ThreeTextureCache } from './textures';

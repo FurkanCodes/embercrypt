@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import type { AtlasRect, MasonryAtlas, MasonryPart } from './pixelArt';
 
 export type Vec3 = [number, number, number];

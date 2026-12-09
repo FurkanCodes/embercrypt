@@ -1,7 +1,7 @@
-import { CRYPT_MASTERY } from './balance';
+import { CRYPT_MASTERY, TRAIT_RULES } from './balance';
 import type { Materials } from './materials';
 import type { MissionKind } from './missions';
-import type { WeaponId } from './types';
+import type { Enemy, WeaponId } from './types';
 
 export type GateModifierId =
   | 'volatile_dead'
@@ -85,6 +85,32 @@ export function gateRewardMult(modifiers: readonly GateModifierId[] | undefined)
     if (def) bonus += def.rewardBonus;
   }
   return Math.round((1 + bonus) * 100) / 100;
+}
+
+/** Applies active Crypt Mastery Gate Modifiers (`ironclad_elites`, `relentless_horde`, `frenzied_bosses`) to a spawned enemy. */
+export function applyGateModifiersToEnemy(e: Enemy, modifiers: readonly GateModifierId[]): void {
+  if (modifiers.length === 0) return;
+  if (e.kind === 'boss') {
+    if (modifiers.includes('frenzied_bosses')) {
+      e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * CRYPT_MASTERY.modifiers.frenzied_bosses.bossHpMult));
+    }
+    return;
+  }
+  if (modifiers.includes('relentless_horde')) {
+    const rh = CRYPT_MASTERY.modifiers.relentless_horde;
+    e.speed *= rh.speedMult;
+    e.damage = Math.max(1, Math.round(e.damage * rh.damageMult));
+  }
+  if (modifiers.includes('ironclad_elites') && (e.elite || e.champion)) {
+    const ie = CRYPT_MASTERY.modifiers.ironclad_elites;
+    if (!e.trait) {
+      e.trait = 'armoured';
+    }
+    e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * ie.eliteHpMult));
+    if (e.trait === 'warded' && !e.barrier) {
+      e.barrier = Math.round(e.maxHp * TRAIT_RULES.warded.share);
+    }
+  }
 }
 
 export type CosmeticId =

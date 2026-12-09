@@ -12,7 +12,7 @@ import { isEmpowered } from '../laws';
 import { heatLimit } from '../skills';
 import { SkillBar } from './skillBar';
 import { PALETTE } from '../palette';
-import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../rooms';
+import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../roomSize';
 import { SpriteBank } from '../sprites';
 import { getWallet } from '../stash';
 import { getUpgradeById } from '../upgrades';

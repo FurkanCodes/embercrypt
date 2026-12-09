@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAVA, WATER } from '../floorKinds';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import type { SpriteBank } from '../sprites';
 import type { BiomeId, RoomState } from '../types';
 import { CORNERS, cutFaces, Face, fillFaces, hasSea, isCut, SEA_Y, SECTION_TILES, straightFaces } from './areaShape';

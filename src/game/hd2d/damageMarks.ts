@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import { SCENERY_CRACK, WALL_HIT, type RoomState, type SceneryKind, type VfxSpawnEvent } from '../types';
 import type { Debris } from './debris';
 import { hash } from './emberStamps';

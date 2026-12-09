@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GameEngine } from '../engine';
 import { isNearView } from '../engine/helpers';
 import { PALETTE } from '../palette';
-import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../rooms';
+import { CANVAS_H, CANVAS_W, WORLD_H, WORLD_W } from '../roomSize';
 import { BiomeId, Prop } from '../types';
 import { BiomeLightSpot } from './textures';
 import { VfxDynamicLight } from './vfxRecipes';

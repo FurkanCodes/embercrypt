@@ -1,4 +1,4 @@
-import { CRYPT_MASTERY, DEFENCE, LEVELS, TRAIT_RULES } from '../balance';
+import { CRYPT_MASTERY, DEFENCE, LEVELS } from '../balance';
 import type { GateModifierId } from '../cryptMastery';
 import { applyPassives } from '../passives';
 import { applyForged } from '../forge';
@@ -6,8 +6,8 @@ import { Gear, getItem, readGear } from '../gear';
 import { SLOTS, startingAuras } from '../skills';
 import { hordeTotal } from '../hordes';
 import { MissionKind, xpCost } from '../missions';
-import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
-import { Enemy, InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
+import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../roomSize';
+import { InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
 
 export const SAVE_STORAGE_KEY = 'embercrypt_records_v2';
@@ -229,32 +229,6 @@ export function applyGateModifiersToPlayer(p: Player, modifiers: readonly GateMo
     const oc = CRYPT_MASTERY.modifiers.overheated_crypt;
     p.stats.heatGainMult *= oc.heatGainMult;
     p.stats.overdriveMin = Math.max(20, p.stats.overdriveMin - oc.overdriveShift);
-  }
-}
-
-/** Applies active Crypt Mastery Gate Modifiers (`ironclad_elites`, `relentless_horde`, `frenzied_bosses`) to a spawned enemy. */
-export function applyGateModifiersToEnemy(e: Enemy, modifiers: readonly GateModifierId[]): void {
-  if (modifiers.length === 0) return;
-  if (e.kind === 'boss') {
-    if (modifiers.includes('frenzied_bosses')) {
-      e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * CRYPT_MASTERY.modifiers.frenzied_bosses.bossHpMult));
-    }
-    return;
-  }
-  if (modifiers.includes('relentless_horde')) {
-    const rh = CRYPT_MASTERY.modifiers.relentless_horde;
-    e.speed *= rh.speedMult;
-    e.damage = Math.max(1, Math.round(e.damage * rh.damageMult));
-  }
-  if (modifiers.includes('ironclad_elites') && (e.elite || e.champion)) {
-    const ie = CRYPT_MASTERY.modifiers.ironclad_elites;
-    if (!e.trait) {
-      e.trait = 'armoured';
-    }
-    e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * ie.eliteHpMult));
-    if (e.trait === 'warded' && !e.barrier) {
-      e.barrier = Math.round(e.maxHp * TRAIT_RULES.warded.share);
-    }
   }
 }
 

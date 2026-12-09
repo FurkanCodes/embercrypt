@@ -1,4 +1,4 @@
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import type { Prop, PropKind, RoomState } from '../types';
 import type { UnlitFxPool } from './billboardPool';
 import type { PieceKind, SolidPropPool } from './solidProps';

@@ -1,6 +1,5 @@
 import { ENEMY_HITS, tierFor, DIFFICULTY } from './balance';
-import { applyGateModifiersToEnemy } from './engine/helpers';
-import type { GateModifierId } from './cryptMastery';
+import { applyGateModifiersToEnemy, type GateModifierId } from './cryptMastery';
 export * from './roomSize';
 import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
 import { getDescentFloor } from './descent';

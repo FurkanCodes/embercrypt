@@ -1,4 +1,4 @@
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import type { RoomState } from '../types';
 import { hash } from './emberStamps';
 

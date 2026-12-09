@@ -1,6 +1,6 @@
 import type { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 
 /** The most room the map may take on the HUD. */
 const MAX_W = 62;

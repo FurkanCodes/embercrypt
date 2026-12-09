@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAVA, WATER } from '../floorKinds';
-import { TILE_SIZE } from '../rooms';
+import { TILE_SIZE } from '../roomSize';
 import { SCENERY } from '../scenery';
 import type { RoomState, SceneryKind } from '../types';
 import { hash } from './emberStamps';
