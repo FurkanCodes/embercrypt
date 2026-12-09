@@ -27,19 +27,6 @@ export const BRANCH_LENGTH = 8;
 
 type Effect = Pick<PassiveNode, 'desc' | 'icon' | 'apply' | 'skill'>;
 
-const damage = (n: number): Effect => ({ icon: 'damage', desc: `+${n}% weapon damage.`, apply: (p) => void (p.stats.damage *= 1 + n / 100) });
-const attackSpeed = (n: number): Effect => ({ icon: 'attackSpeed', desc: `+${n}% attack speed.`, apply: (p) => void (p.stats.fireRate *= 1 + n / 100) });
-const crit = (n: number): Effect => ({ icon: 'crit', desc: `+${n}% critical chance.`, apply: (p) => void (p.stats.critChance += n / 100) });
-const health = (n: number): Effect => ({ icon: 'health', desc: `+${n} health.`, apply: (p) => void (p.hp = p.maxHp += n) });
-const speed = (n: number): Effect => ({ icon: 'speed', desc: `+${n}% movement speed.`, apply: (p) => void (p.stats.moveSpeed *= 1 + n / 100) });
-const dash = (n: number): Effect => ({ icon: 'dash', desc: `Dash comes back ${n}% sooner.`, apply: (p) => void (p.stats.dashCooldown *= 1 - n / 100) });
-const heatGain = (n: number): Effect => ({ icon: 'heatGain', desc: `Gain ${n}% less Heat.`, apply: (p) => void (p.stats.heatGainMult *= 1 - n / 100) });
-const cooling = (n: number): Effect => ({ icon: 'cooling', desc: `Heat cools ${n}% faster.`, apply: (p) => void (p.stats.heatCoolRate *= 1 + n / 100) });
-const overdrive = (n: number): Effect => ({ icon: 'overdrive', desc: `Overdrive starts ${n} Heat sooner.`, apply: (p) => void (p.stats.overdriveMin -= n) });
-const knockback = (n: number): Effect => ({ icon: 'knockback', desc: `+${n}% knockback.`, apply: (p) => void (p.stats.knockback *= 1 + n / 100) });
-const range = (n: number): Effect => ({ icon: 'range', desc: `+${n}% attack range.`, apply: (p) => void (p.stats.weaponRange *= 1 + n / 100) });
-const power = (n: number): Effect => ({ icon: 'power', desc: `Skills hit ${n}% harder.`, skill: { power: 1 + n / 100 } });
-const size = (n: number): Effect => ({ icon: 'size', desc: `Skills reach ${n}% wider.`, skill: { size: 1 + n / 100 } });
 const recharge = (n: number): Effect => ({ icon: 'recharge', desc: `Skills come back ${n}% sooner.`, skill: { cooldown: 1 - n / 100 } });
 
 function branch(id: string, name: string, nodes: [string, Effect][]): Branch {
@@ -86,66 +73,66 @@ export const PASSIVES: Record<WeaponId, Branch[]> = {
   ],
   scattergun: [
     branch('powder', 'Powder', [
-      ['Black Powder', power(6)],
-      ['Packed Charge', size(8)],
-      ['Short Fuse', recharge(6)],
-      ['Hot Barrel', damage(6)],
-      ['Big Keg', size(8)],
-      ['Saltpetre', power(8)],
-      ['Fuse Master', recharge(8)],
-      ['Powder', capstone('powder', 'Enemies caught in your blasts often set off another when they die.')],
+      ['Black Powder', { icon: 'size', desc: 'Your blasts and skills reach 12% wider and apply 30% hotter Burns.', skill: { size: 1.12 } }],
+      ['Shrapnel Ward', rule('health', 'Hitting enemies with blasts or skills grants 3 Ward per hit (short cooldown).')],
+      ['Shock Charge', rule('crit', 'Blast Keg, Breach Charge, and Powder Trail hit Burning foes 25% harder and Shock nearby enemies.')],
+      ['Sapper Plate', { icon: 'health', desc: '+55 armour.', apply: (p) => void (p.armour += 55) }],
+      ['Flashbang', rule('damage', 'Your hits strip 35% extra enemy barrier and build Compression 50% faster.')],
+      ['Chain Fuse', rule('recharge', 'Killing a Burning or Fused enemy trims Blast Keg, Breach Charge, and Powder Trail cooldowns by 0.6s.')],
+      ['Big Keg', { icon: 'power', desc: '+20% skill blast radius and +12% skill power.', skill: { size: 1.2, power: 1.12 } }],
+      ['Powder', capstone('powder', 'Enemies caught in your blasts often set off another burning explosion when they die.')],
     ]),
     branch('scrapper', 'Scrapper', [
-      ['Thick Skin', health(10)],
-      ['Heavy Shot', damage(6)],
-      ['Shove', knockback(15)],
-      ['Footwork', speed(5)],
-      ['Scar Tissue', health(10)],
-      ['Pump Action', attackSpeed(8)],
-      ['Low Blow', crit(6)],
+      ['Point Blank', { icon: 'health', desc: '+20 Max HP, and hits within 85 units deal 20% more damage.', apply: (p) => void (p.hp = p.maxHp += 20) }],
+      ['Iron Grit', { icon: 'health', desc: '+60 armour.', apply: (p) => void (p.armour += 60) }],
+      ['Buckshot Impact', { icon: 'knockback', desc: '+30% knockback; close-range hits apply Pull and build Compression.', apply: (p) => void (p.stats.knockback *= 1.3) }],
+      ["Brawler's Ward", rule('magnet', 'Hitting a Pulled or close-range enemy grants 4 Ward (0.45s cooldown).')],
+      ['Breach Reload', rule('dash', 'Dashing reloads immediately and empowers your next volley with +2 Shocking shots.')],
+      ['Cold Iron', rule('cooling', 'Close-range skill blasts chill enemies, and you hit Frozen or Pulled foes 25% harder.')],
+      ['Pump Action', { icon: 'attackSpeed', desc: '+18% attack speed and 15% faster dash recovery.', apply: (p) => { p.stats.fireRate *= 1.18; p.stats.dashCooldown *= 0.85; } }],
       ['Scrapper', capstone('scrapper', 'The closer the enemy, the harder you hit: up to 40% more.')],
     ]),
     branch('furnace', 'Furnace', [
-      ['Bellows', cooling(10)],
-      ['Early Fire', overdrive(5)],
-      ['Asbestos', heatGain(8)],
-      ['Stoked', damage(6)],
-      ['Iron Gut', health(10)],
-      ['Draught', cooling(12)],
-      ['Roar', attackSpeed(8)],
+      ['Stoked Barrel', { icon: 'overdrive', desc: 'Overdrive starts 10 Heat sooner, and weapon attacks in Overdrive ignite Burn.', apply: (p) => void (p.stats.overdriveMin -= 10) }],
+      ['Heat Shield', rule('health', 'Entering Overdrive grants 18 Ward; while in Overdrive or Burnout, gain +40 armour.')],
+      ['Asbestos', { icon: 'heatGain', desc: 'Gain 15% less Heat and +20 Max HP.', apply: (p) => { p.stats.heatGainMult *= 0.85; p.hp = p.maxHp += 20; } }],
+      ['Thermal Vent', rule('speed', 'Killing a Burning enemy cools 7 Heat and grants +12% move speed for 2s.')],
+      ['Overheated', rule('damage', 'Deal 25% more damage to Burning enemies above 50 Heat or during Burnout.')],
+      ['Draught', { icon: 'cooling', desc: 'Heat cools 25% faster; Burnout ends sooner unless Furnace rage is active (lasting 0.6s longer).', apply: (p) => void (p.stats.heatCoolRate *= 1.25) }],
+      ['White-Hot', rule('power', 'Entering Burnout unleashes a 75-unit fire wave that ignites enemies and grants 16 Ward.')],
       ['Furnace', capstone('furnace', 'Burnout is a rage: you attack faster, run faster and hit 50% harder.')],
     ]),
   ],
   lance: [
     branch('oath', 'Oath', [
-      ['Plate', health(10)],
-      ['Steady Arm', knockback(15)],
-      ['Discipline', recharge(6)],
-      ['Resolve', heatGain(8)],
-      ['Judgement', power(8)],
-      ['Second Plate', health(10)],
-      ['Devotion', recharge(8)],
-      ['Oath', capstone('oath', 'A parry raised just as a shot arrives readies your other skills.')],
+      ['Oathplate', { icon: 'health', desc: '+65 armour.', apply: (p) => void (p.armour += 65) }],
+      ['Aegis Bulwark', rule('magnet', 'Raising Aegis Parry grants 14 Ward; parrying a hit grants +12 Ward and Shocks nearby foes.')],
+      ['Riposte', rule('crit', 'Reflected shots and parry counters hit 35% harder and chill struck enemies.')],
+      ['Vow of Resolve', { icon: 'heatGain', desc: 'Gain 12% less Heat, and while holding Ward gain +45 armour.', apply: (p) => void (p.stats.heatGainMult *= 0.88) }],
+      ['Judgement', rule('power', 'Oath Seal and Sunfall hit Shocked or Frozen foes 30% harder and apply double Compression.')],
+      ['Second Plate', { icon: 'recharge', desc: '+25 Max HP and 15% faster skill cooldowns.', apply: (p) => void (p.hp = p.maxHp += 25), skill: { cooldown: 0.85 } }],
+      ['Retribution', rule('knockback', 'Parrying or blocking a blow unleashes a 70-unit shockwave that shoves and Shocks foes.')],
+      ['Oath', capstone('oath', 'A perfect parry (shot or melee) resets your other skill cooldowns.')],
     ]),
     branch('dawn', 'Dawn', [
-      ['First Light', size(8)],
-      ['Warmth', cooling(10)],
-      ['Radiance', power(6)],
-      ['Hearth', health(10)],
-      ['Long Shadow', size(8)],
-      ['Sunrise', overdrive(5)],
-      ['Zenith', power(8)],
-      ['Dawn', capstone('dawn', 'Your auras reach twice as far and hit harder.')],
+      ['First Light', { icon: 'size', desc: '+18% aura and skill reach, and Heat cools 20% faster.', skill: { size: 1.18 }, apply: (p) => void (p.stats.heatCoolRate *= 1.2) }],
+      ['Sanctuary Aura', rule('health', 'Every aura pulse grants 4 Ward to you and all covered allies.')],
+      ['Solar Brand', rule('power', 'Burns are 35% hotter, Ice Freezes 35% faster, and Shocked foes take +20% damage.')],
+      ['Hearthguard', { icon: 'health', desc: '+45 armour and +15 Max HP.', apply: (p) => { p.armour += 45; p.hp = p.maxHp += 15; } }],
+      ['Radiant Conduit', rule('cooling', 'While running an aura, elemental reactions hit 40% harder and cool 5 Heat.')],
+      ['Sunrise', { icon: 'overdrive', desc: 'Overdrive starts 8 Heat sooner, and empowered skills grant 10 Ward to nearby allies.', apply: (p) => void (p.stats.overdriveMin -= 8) }],
+      ['Zenith', { icon: 'power', desc: '+20% skill power, and Dawn Banner pulses grant 6 Ward to heroes inside.', skill: { power: 1.2 } }],
+      ['Dawn', capstone('dawn', 'Your auras reach twice as far and hit 50% harder.')],
     ]),
     branch('lancer', 'Lancer', [
-      ['Reach', range(10)],
-      ['Sprint', speed(5)],
-      ['Keen Point', crit(4)],
-      ['Momentum', dash(10)],
-      ['Drive', damage(8)],
-      ['Flurry', attackSpeed(8)],
-      ['Second Wind', dash(10)],
-      ['Lancer', capstone('lancer', 'Dashing through enemies strikes them.')],
+      ['Keen Point', { icon: 'crit', desc: '+10% critical chance, +15% range, and critical hits apply Shock.', apply: (p) => { p.stats.critChance += 0.1; p.stats.weaponRange *= 1.15; } }],
+      ['Vanguard Stride', { icon: 'dash', desc: 'Dashing grants 12 Ward and recharges 15% sooner.', apply: (p) => void (p.stats.dashCooldown *= 0.85) }],
+      ['Impaling Thrust', rule('damage', 'Piercing weapon hits Pull enemies and hit Shocked or Pulled foes 25% harder.')],
+      ['Momentum', { icon: 'speed', desc: '+12% move speed, 15% faster dash, and your next weapon attack after dashing crits.', apply: (p) => { p.stats.moveSpeed *= 1.12; p.stats.dashCooldown *= 0.85; } }],
+      ['Stormwake', rule('cooling', 'Dashing cools 6 Heat and Shocks enemies you pass through.')],
+      ['Flurry', { icon: 'attackSpeed', desc: '+18% attack speed and +40 armour.', apply: (p) => { p.stats.fireRate *= 1.18; p.armour += 40; } }],
+      ['Second Wind', { icon: 'dash', desc: '+1 dash charge.', apply: (p) => { p.maxDashCharges += 1; p.dashCharges = p.maxDashCharges; } }],
+      ['Lancer', capstone('lancer', 'Dashing through enemies strikes them critically and applies Pull.')],
     ]),
   ],
 };

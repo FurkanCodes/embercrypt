@@ -16,6 +16,8 @@ export type ScreenMode =
   | 'draft'
   | 'merchant'
   | 'shrine'
+  | 'checkpoint'
+  | 'extraction'
   | 'paused'
   | 'victory'
   | 'gameover';
@@ -153,7 +155,6 @@ export interface Player {
   xpToNext: number;
   level: number;
   gold: number;
-  shards: number;
   kills: number;
   vampiricCounter: number;
   score: number;
@@ -171,6 +172,8 @@ export interface Player {
   matFinds: Materials;
   /** Gems from bosses, which are the only ones that can be rare. */
   bossGemFinds: number;
+  /** Boss kills per variant this run so each player resolves their own pity locally. */
+  bossKills: Record<BossVariant, number>;
   /** How many casts each slot's Prism gem has made. Host only. */
   prismTurns: number[];
   /** Run time at which Warden's Plate can block again. */
@@ -253,6 +256,18 @@ export interface Player {
   aegisEmpowered: boolean;
   aegisReflectCount: number;
   aegisBoost?: Boost;
+  /** Last unlocked Descent floor vote and whether this hero extracted to spectate teammates. */
+  extracted?: boolean;
+  descentVote?: 'pending' | 'continue' | 'extract';
+  /** Runtime-only Forge cooldowns & transient combat states (never persisted). */
+  forgeIcd?: Record<string, number>;
+  spearCharged?: boolean;
+  flameHits?: Map<number, number>;
+  forgeSpeedTimer?: number;
+  forgeWardFrac?: number;
+  aegisStartedAt?: number;
+  scrapperLoaded?: boolean;
+  lancerCrit?: boolean;
   stats: PlayerStats;
   relics: Record<string, number>;
   relicOrder: string[];
@@ -330,6 +345,8 @@ export interface Enemy {
   soldier?: boolean;
   /** A leader worth hunting: a seal bearer, or one a last stand sends. */
   champion?: boolean;
+  /** Last Stand Extinction Overtime Champion: drops bonus bounty materials & items on kill. */
+  overtimeChampion?: boolean;
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */
@@ -338,6 +355,16 @@ export interface Enemy {
   rushes?: boolean;
   /** Stands in the hub to be hit. Never fights and never dies. */
   dummy?: Vec2;
+  /** 3-State Boss cycle (`assault` -> `exposure` -> `broken`). */
+  bossCycleState?: 'assault' | 'exposure' | 'broken';
+  /** Current accumulated Break damage during `exposure`. */
+  bossBreak?: number;
+  /** Break bar capacity required to stagger the boss into `broken`. */
+  bossBreakMax?: number;
+  /** Visual ground telegraph shape during boss `windup`. */
+  telegraphKind?: 'ring' | 'line' | 'target_ring' | 'channel';
+  /** Ground telegraph radius in world units. */
+  telegraphRadius?: number;
 }
 
 export type ProjectileStyle =
@@ -376,12 +403,18 @@ export interface Projectile {
   owner: 'player' | 'enemy';
   /** The hero who fired it. */
   ownerId?: string;
+  /** True when fired by a boss or boss decoy. */
+  fromBoss?: boolean;
+  /** Display name of the enemy or hazard that spawned it. */
+  sourceName?: string;
   /** Bursts on the first enemy it hits, this far. */
   blast?: number;
   /** Extra width, against enemies only. */
   reach?: number;
   /** Set on a special weapon's shots. Only the host has these. */
   traits?: ShotTraits;
+  /** Runtime tag for special Forge Ascension or passive shots. */
+  forgeTag?: 'focus' | 'impaled' | 'riposte' | 'scrapper_shock';
   /** Set on a skill's shots. Only the host has these. */
   boost?: Boost;
   /** Shared by the shots of one attack, for the Thermal Debt Law. Only the host has these. */
@@ -599,7 +632,7 @@ export interface BossIntroState {
   bossY: number;
 }
 
-export type PickupKind = 'xp' | 'gold' | 'heart' | 'shard' | 'gem' | DroppedId;
+export type PickupKind = 'xp' | 'gold' | 'heart' | 'gem' | DroppedId;
 
 export interface Pickup {
   id: number;
@@ -810,5 +843,6 @@ export interface SaveRecords {
   bestFloor: number;
   winsByWeapon: Record<WeaponId, number>;
   fastestClearSec: number | null;
+  bestSurviveSec?: number;
   unlockedAscension: number;
 }

@@ -14,7 +14,7 @@ const paced = (n: number) => Math.round(n * PACE);
 export const DEFENCE = { health: 80, armourHalf: 100, grace: 0.6 };
 
 /** What each attack takes off a hero with no armour, at tier 1. After any hit nothing else lands for `DEFENCE.grace`. */
-export const ENEMY_HITS = { touch: 7, bruteTouch: 12, shot: 10, elite: 16, charge: 28, ground: 10, bossTouch: 24, bossShot: 34, bossCharge: 44, bossBeam: 64 };
+export const ENEMY_HITS = { touch: 7, bruteTouch: 12, shot: 10, elite: 16, charge: 28, ground: 10, bossTouch: 24, bossShot: 34, bossCharge: 44, bossSlam: 54, bossUltimate: 62, bossBeam: 64 };
 
 /**
  * What makes a fight dangerous besides damage. A monster left alive `after` seconds works up, by `perSec`, into a
@@ -63,18 +63,17 @@ const BUILD_TEST = { health: 1, crowd: 1, traits: 1, traitsOneByOne: false, flan
 
 export const MODES: Record<'survive' | 'hunt' | 'descent', ModeProfile> = {
   survive: {
-    from: 1.6,
-    full: 2.9,
-    damage: 0.6,
-    health: 0.8,
+    from: 1.4,
+    full: 2.7,
+    damage: 0.85,
+    health: 1.0,
     crowd: 1.25,
-    traits: 0.3,
+    traits: 0.6,
     traitsOneByOne: true,
-    flank: 0.3,
-    frenzy: false,
+    flank: 0.7,
+    frenzy: true,
     relicPower: 2.5,
-    levelCost: { first: 1.1, perLevel: 0.22 },
-    mend: { everySec: 45, share: 0.2 },
+    levelCost: { first: 0.72, perLevel: 0.2 },
     gold: 0.35,
     hearts: 0.8,
   },
@@ -207,36 +206,31 @@ export const LEVELS = {
   early: [0.3, 0.45, 0.6, 0.75, 0.9],
 };
 
-/** What the blacksmith and merchant charge. */
+/** What the Hub Merchant charges. Gold stays for in-run shops & Hub Merchant; Forge runs on the 5 materials. */
 export const PRICES = {
-  /** By the item's current rank. */
-  upgrade: {
-    1: { gold: paced(40), shards: paced(4) },
-    2: { gold: paced(80), shards: paced(8) },
-    3: { gold: paced(140), shards: paced(14) },
-    4: { gold: paced(220), shards: paced(22) },
-  } as Record<number, { gold: number; shards: number }>,
-  forgeMystery: { gold: paced(60), shards: paced(10) },
-  shardBundle: { shards: 5, gold: paced(45) },
+  dustBundle: { dust: 18, gold: paced(45) },
   merchantRefresh: paced(25),
-  merchant: { spareCopy: paced(50), weapon: paced(75), other: paced(65) },
-  /** What a fifth copy of a gem is worth, in shards. */
-  spareGemShards: 6,
+  merchant: { weapon: paced(75), other: paced(65) },
+  /** What a fifth copy of a gem is worth, in Ember Dust. */
+  spareGemDust: 15,
 };
 
-/** Materials for the forge, paid when a mission ends, won or lost. A step is a broken seal, five minutes of a last stand, or a Descent floor. */
+/**
+ * Materials for the forge, paid when a mission ends, won or lost. A step is a broken seal, five minutes of a last stand,
+ * or a Descent floor. Every mode pays all 5 materials so no mode is compulsory.
+ */
 export const MATERIAL_REWARDS: Record<'survive' | 'hunt' | 'descent', Record<'perMinute' | 'perStep' | 'won', Materials>> & {
   surviveStepSec: number;
   countedSec: number;
   hardTier: number;
   leastSec: number;
 } = {
-  survive: { perMinute: { dust: 5, iron: 1.5 }, perStep: { soul: 1 }, won: { dust: 20, soul: 1 } },
-  hunt: { perMinute: { dust: 4, iron: 1 }, perStep: { dust: 4, iron: 3 }, won: { iron: 3, soul: 3, heart: 1 } },
-  descent: { perMinute: { dust: 4, iron: 1 }, perStep: { iron: 4, soul: 1, sigil: 1 }, won: { heart: 1, sigil: 2 } },
-  surviveStepSec: 300,
-  /** Minutes past this pay nothing, so waiting somewhere safe isn't worth it. */
-  countedSec: 900,
+  survive: { perMinute: { dust: 5, iron: 1.5 }, perStep: { soul: 2 }, won: { dust: 25, soul: 2, heart: 1, sigil: 1 } },
+  hunt: { perMinute: { dust: 4, iron: 1 }, perStep: { dust: 4, iron: 3, soul: 1 }, won: { iron: 4, soul: 3, heart: 2, sigil: 1 } },
+  descent: { perMinute: { dust: 4, iron: 1.5 }, perStep: { iron: 5, soul: 1, sigil: 1 }, won: { heart: 2, sigil: 3 } },
+  surviveStepSec: 180,
+  /** Minutes past 12:00 pay no AFK time-based materials; Extinction bonus comes strictly from Overtime Champions. */
+  countedSec: 720,
   /** Tier 3 gives this many times as much. */
   hardTier: 1.5,
   /** A death after this long always gives at least one Ember Dust. */
@@ -244,25 +238,55 @@ export const MATERIAL_REWARDS: Record<'survive' | 'hunt' | 'descent', Record<'pe
 };
 
 /**
- * What the blacksmith takes in materials: to craft an item the player doesn't own, and for a bonus on one
- * (`forge.ts`). Changing an item's bonus costs the same as adding one. An armour or charm is about two failed runs.
+ * What the Ember Forge charges in materials:
+ * - `craft.foundation`: missing foundation gear (about 1–2 failed missions for armour/charm).
+ * - `craft.boss`: deterministic Boss Heart craft for targeted boss items (alternative to boss pity).
+ * - `unlock`: one-time cost to unlock a Stage I/II/III modifier on an item; switching unlocked mods is free.
  */
-export const FORGE: Record<'craft' | 'add' | 'greater', Record<'weapon' | 'armour' | 'charm', Materials>> = {
+export const FORGE: {
+  craft: Record<'foundation' | 'boss', Record<'weapon' | 'armour' | 'charm', Materials>>;
+  unlock: Record<'foundation' | 'synergy' | 'ascension', Record<'weapon' | 'armour' | 'charm', Materials>>;
+} = {
   craft: {
-    weapon: { dust: 70, iron: 22 },
-    armour: { dust: 30, iron: 8 },
-    charm: { dust: 30, iron: 8 },
+    foundation: {
+      weapon: { dust: 55, iron: 18 },
+      armour: { dust: 28, iron: 8 },
+      charm: { dust: 28, iron: 8 },
+    },
+    boss: {
+      weapon: { dust: 60, iron: 18, soul: 4, heart: 2 },
+      armour: { dust: 45, iron: 16, soul: 3, heart: 2 },
+      charm: { dust: 45, soul: 4, heart: 2 },
+    },
   },
-  add: {
-    weapon: { dust: 25, iron: 8, soul: 2 },
-    armour: { dust: 20, iron: 8 },
-    charm: { dust: 30, soul: 2 },
+  unlock: {
+    foundation: {
+      weapon: { dust: 20, iron: 6 },
+      armour: { dust: 18, iron: 6 },
+      charm: { dust: 22, soul: 1 },
+    },
+    synergy: {
+      weapon: { dust: 35, soul: 3, heart: 1 },
+      armour: { iron: 16, soul: 3, heart: 1 },
+      charm: { dust: 35, soul: 3, heart: 1 },
+    },
+    ascension: {
+      weapon: { dust: 50, soul: 4, heart: 1, sigil: 2 },
+      armour: { iron: 22, soul: 4, heart: 1, sigil: 2 },
+      charm: { dust: 50, soul: 4, heart: 1, sigil: 2 },
+    },
   },
-  greater: {
+};
+
+/** One-time compensation when migrating pre-v11 saves (Ember Shards, item Ranks > 1, Greater Forge bonuses). */
+export const MIGRATION_REFUNDS = {
+  dustPerShard: 3,
+  perRemovedRank: { dust: 18, iron: 5 } as Materials,
+  greaterBySlot: {
     weapon: { dust: 40, soul: 4, heart: 1 },
     armour: { iron: 20, soul: 3, heart: 1 },
     charm: { dust: 40, soul: 3, sigil: 2 },
-  },
+  } as Record<'weapon' | 'armour' | 'charm', Materials>,
 };
 
 /** What monsters and furniture drop. Chances are 0 to 1. */
@@ -276,15 +300,18 @@ export const DROPS = {
     champion: { dust: 4, iron: 3 } as Materials,
     boss: { dust: 8, iron: 5, soul: 1 } as Materials,
   },
-  shards: { huntBoss: 4, boss: 5, champion: 2, elite: 1, eliteChance: 0.5 },
-  /** Items each player gets. A mission should give 3-6. */
+  /** Items each player gets. */
   items: { huntBoss: 1, boss: 2, champion: 1 },
+  /** Per-boss persistent personal pity across eligible kills without an unowned drop (25% → 50% → 75% → 100%). */
+  bossPity: [0.25, 0.5, 0.75, 1] as const,
+  /** Materials awarded when an item drop or boss roll converts because of duplicates or a pity miss. */
+  duplicateMaterials: { dust: 16, iron: 5, soul: 1 } as Materials,
   /** Gems each player gets, about 1.5 in a won hunt. Bosses and dawn always give one. */
   gems: { boss: 1, dawn: 1, championChance: 0.1 / PACE, eliteChance: 0.008 / PACE, tombChance: 0.1 / PACE },
   /** The share of a boss's gems that are rare ones. Nothing else drops those. */
   rareGemShare: 0.08,
   /** The prize at the end of an area's side path. */
-  tomb: { coins: 3, gold: 4, shards: 2, hearts: 2, itemChance: 0.35 },
+  tomb: { coins: 3, gold: 4, dust: 8, iron: 3, hearts: 2, itemChance: 0.35 },
 };
 
 /** Elements: what weakness and resistance do, and the marks skill hits leave. */
@@ -314,4 +341,108 @@ export const REACTIONS = {
   wait: 1,
   /** Most waiting to go off at once, so a horde can't chain without end. */
   max: 6,
+};
+
+/**
+ * Last Stand Warframe-style checkpoints, Tier 1 wave escalation, and Extinction Overtime tuning.
+ */
+export const LAST_STAND = {
+  /** Zero-loss extract-or-continue checkpoints in seconds (3:00 / 6:00 / 9:00 / 12:00). */
+  checkpoints: [180, 360, 540, 720] as const,
+  /** Share of the mission completion bonus paid when extracting at checkpoints 1..4. */
+  checkpointWinShare: [0.25, 0.5, 0.75, 1] as const,
+  /** HP share restored to living heroes upon continuing past a checkpoint. */
+  continueHealShare: 0.3,
+  /** Scheduled Champions before Extinction (in seconds). */
+  championsAt: [135, 270, 330, 420, 500, 600, 675] as const,
+  /** First Overtime Champion arrival after entering Extinction (12:00+) and interval thereafter. */
+  overtimeFirstSec: 765,
+  overtimeEverySec: 60,
+  /** Per-wave HP, damage, and speed multipliers at 0:00, 3:00, 6:00, 9:00, and 12:00. */
+  waveHpMult: [1.0, 2.2, 4.5, 8.5, 14.0] as const,
+  waveDamageMult: [0.85, 1.35, 1.95, 2.65, 3.4] as const,
+  waveSpeedMult: [0.92, 1.04, 1.16, 1.28, 1.38] as const,
+  /** Monster power slope added per minute past 12:00 during Extinction. */
+  extinctionPowerPerMin: 0.25,
+  /** Compounding Extinction scaling per minute past 12:00. */
+  extinctionHpMultPerMin: 1.32,
+  extinctionDamageAddPerMin: 0.45,
+  extinctionSpeedAddPerMin: 0.06,
+  maxWaveSpeedMult: 1.75,
+  /** Active material bonus granted per Overtime Champion slain (never AFK time). */
+  overtimeChampionBonus: { dust: 6, soul: 2 } as Materials,
+};
+
+/**
+ * Boss Hunt pre-boss elite pacing, Seal Bearer recovery breathers, and 3-State Boss cycle tuning.
+ */
+export const BOSS_HUNT = {
+  /** Curated pre-boss pack population share relative to standard hordeTotal. */
+  packTotalShare: 0.42,
+  /** Tactical elite escort reinforcement on seal break (replaces old 65% map-wide horde refills). */
+  sealRefillShare: [0.12, 0.12, 0] as const,
+  sealRefillPower: [1.65, 2.1, 2.4] as const,
+  /** Remaining Seal Bearers grow by this factor when another falls. */
+  bearerGrowth: 1.35,
+  /** Recovery breather granted to living heroes when a Seal Bearer is slain. */
+  sealHealShare: 0.35,
+  sealWardGrant: 24,
+  sealCoolHeat: 35,
+  /** 3-State Boss rhythm: Assault (100% dmg) -> Exposure (100% dmg + Break bar) -> Broken (175% dmg). */
+  bossCycle: {
+    patternsPerCycle: 3,
+    assaultWindup: { base: 0.95, enraged: 0.8 },
+    exposureSec: 4.0,
+    brokenSec: 2.8,
+    brokenDmgMult: 1.75,
+    breakBarShare: 0.14,
+    freezeBreakFill: 0.35,
+    shockBreakBonus: 1.25,
+    crushBreakFill: 0.4,
+    parryBreakFill: 0.35,
+  },
+};
+
+/**
+ * Descent Extraction Expedition: 5 shorter procedural floors with Safe Pocket, Vaults & Depth Multiplier.
+ */
+export const DESCENT = {
+  totalFloors: 5,
+  floors: [
+    { floor: 1, name: 'Outer Crypt', biome: 'crypt' as const, boss: 'warden' as const, bossName: 'The Cinder Warden', depthMult: 1.0, vaultBonus: false, threatHpMult: 1.0, threatDmgMult: 1.0 },
+    { floor: 2, name: 'Burial Chambers', biome: 'catacombs' as const, boss: 'shade' as const, bossName: 'The Dread Shade', depthMult: 1.35, vaultBonus: false, threatHpMult: 1.18, threatDmgMult: 1.12 },
+    { floor: 3, name: 'Forbidden Vault', biome: 'crypt' as const, boss: 'warden' as const, bossName: 'Vault Warden', depthMult: 1.75, vaultBonus: true, threatHpMult: 1.38, threatDmgMult: 1.25 },
+    { floor: 4, name: 'Sealed Sanctum', biome: 'sanctum' as const, boss: 'seraph' as const, bossName: 'The Pyre Seraph', depthMult: 2.25, vaultBonus: false, threatHpMult: 1.62, threatDmgMult: 1.38 },
+    { floor: 5, name: 'The Abyss', biome: 'catacombs' as const, boss: 'seraph' as const, bossName: 'Abyssal Seraph', depthMult: 3.0, vaultBonus: true, threatHpMult: 1.9, threatDmgMult: 1.55 },
+  ],
+  endlessMultStep: 0.5,
+  /** Compact procedural floor sizing (3-5 min per floor). */
+  pathCount: 2,
+  sideCount: 1,
+  vaultSideCount: 2,
+  minFloorTiles: 2600,
+  packTotalShare: 0.62,
+  /** At-Risk bonus per floor cleared (multiplied by active Depth Multiplier). */
+  atRiskPerFloor: { iron: 2, sigil: 1 } as Materials,
+  vaultAtRiskBonus: { dust: 5, iron: 3, soul: 1, sigil: 1 } as Materials,
+  /** HP share restored to living players who push deeper past an Extraction boundary. */
+  pushHealShare: 0.35,
+};
+
+/**
+ * Crypt Mastery Horizontal Endgame: mix-and-match Gate Modifiers and one-time Trial Triumph Caches.
+ */
+export const CRYPT_MASTERY = {
+  modifiers: {
+    volatile_dead: { rewardBonus: 0.2, delaySec: 0.45, radius: 34, damage: 10 },
+    overheated_crypt: { rewardBonus: 0.2, heatGainMult: 1.35, overdriveShift: 10, overdriveDmgBonus: 0.2 },
+    relentless_horde: { rewardBonus: 0.2, speedMult: 1.18, damageMult: 1.2 },
+    ironclad_elites: { rewardBonus: 0.2, eliteHpMult: 1.3 },
+    frenzied_bosses: { rewardBonus: 0.25, bossHpMult: 1.25, bossBreakMult: 1.25, windupMult: 0.85 },
+    glass_covenant: { rewardBonus: 0.25, hpMult: 0.75, damageMult: 1.25, bonusRerolls: 1 },
+  },
+  trialCaches: {
+    glassVictor: { dust: 40, iron: 15, soul: 4, sigil: 2 } as Materials,
+    threeHeroes: { dust: 50, iron: 20, soul: 5, heart: 2, sigil: 2 } as Materials,
+  },
 };

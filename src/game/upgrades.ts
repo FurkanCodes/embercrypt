@@ -1,4 +1,4 @@
-import { getSkillRelic, rollSkillRelic } from './skills/relics';
+import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -235,8 +235,14 @@ export function rollUpgradeChoices(
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   const choices = pool.slice(0, count);
-  const skillRelic = count === 3 ? rollSkillRelic(player) : undefined;
-  if (skillRelic) choices.splice(Math.floor(Math.random() * count), choices.length < count ? 0 : 1, skillRelic);
+  if (count === 3) {
+    const evoChoices = rollEvolutionBranchChoices(player);
+    if (evoChoices.length >= 2) {
+      return [evoChoices[0], evoChoices[1], ...choices].slice(0, 3);
+    }
+    const skillRelic = rollSkillRelic(player);
+    if (skillRelic) choices.splice(Math.floor(Math.random() * count), choices.length < count ? 0 : 1, skillRelic);
+  }
   return choices;
 }
 

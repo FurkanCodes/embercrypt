@@ -4,7 +4,14 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 
 ## Commands
 - `npm run dev`: game at `/`, studio at `/studio.html` (Rig Animator, VFX Forge, Level Designer at `?tab=level`, Prop Viewer at `?tab=props`). Check new props in the Prop Viewer.
-- `npm run build`: type check plus build. It must pass. There are no automated tests.
+- `npm run build`: type check plus build. It must pass.
+- `npm run test:economy`: runs the Phase 1 economy, migration, boss pity, and Ember Forge regression suite.
+- `npm run test:heroes`: runs the Phase 2 Ash Marauder & Solarian Knight parity regression suite.
+- `npm run test:phase3`: runs the Phase 3 Post-Death Diagnostics, Smart Forge Callout, and Saved Loadouts regression suite.
+- `npm run test:phase4`: runs the Phase 4 Last Stand Checkpoints, Extinction Overtime, and Branching Skill Evolutions regression suite.
+- `npm run test:phase5`: runs the Phase 5 Boss Hunt curated elite pacing, Seal Bearer breathers, and 3-state deadly boss Break bar suite.
+- `npm run test:phase6`: runs the Phase 6 Descent 5-floor progression, Safe Pocket protection, Depth Multiplier, and Co-op Individual Bank & Spectate suite.
+- `npm run test:phase7`: runs the Phase 7 Crypt Mastery Gate Modifiers, Cross-Mode Reward Scaling, Mastery Trials, and VFX Cosmetics suite.
 - `node scripts/arena.mjs [tier] [runs] [build] [--sources]`: Mage builds (`arena.ts`) fight set encounters with a simple bot; `--hits` shows what one blow of each kind takes off. Run it after changing combat numbers. It compares builds; it can't say how hard the game feels.
 - `node scripts/mission.mjs [tier] [runs] [build]`: the same builds play whole Crypt boss hunts (`--survive`, `--descent` for the others), with relics and without. Slow: keep runs few.
 - `node scripts/balance.mjs [log.json]`: hours that `balance.ts` adds up to; the log comes from the Records screen.
@@ -77,15 +84,16 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
 
 ## Items
-- A mission gives each player 3-6. The host only counts drops (`Player.finds`); each player's own game picks the item, because only it knows what they own.
-- Never rename an item's id, and raise `VERSION` in `stash.ts` if the saved shape changes: players' saves depend on both.
-- Special weapons change how a hero attacks, through `ShotTraits`. Ranks add only 1.5% damage each, and in co-op everyone gets the best in the party.
+- Single-copy catalog (`gear.ts`, `source: 'foundation' | BossVariant`): players own one copy of each item; duplicate drops convert into materials (`DROPS.duplicateMaterials`).
+- `findItem` draws from unowned Foundation items; targeted boss catalogs (`warden`, `shade`, `seraph`) drop via `resolveBossDrop` with persistent personal 4-kill pity (`DROPS.bossPity`: 25/50/75/100%) or direct Boss Heart crafting.
+- Never rename an item's id, and raise `STASH_VERSION` in `stash.ts` (adding idempotent logic to `migrateStash`) if the saved shape changes: players' saves depend on both.
+- Special weapons change how a hero attacks, through `ShotTraits`.
 
-## Materials
-- `materials.ts` lists them, `MATERIAL_REWARDS` (`balance.ts`) says what a mission pays, won or lost; leaving early pays nothing.
+## Materials & Ember Forge
+- `materials.ts` lists the 5 materials (`dust`, `iron`, `soul`, `heart`, `sigil`), `MATERIAL_REWARDS` (`balance.ts`) says what each mission pays, won or lost; all 5 are obtainable in every mode. Leaving early pays nothing for end-of-run payouts.
 - Dust, Iron and Soul Crystals also fall from leaders, champions and bosses (`DROPS.materials`). Those are saved when picked up (`Player.matFinds`) and kept even on leaving. Never from minors or soldiers, or saving would slow hordes. Each player's own game works it out and saves it. Never rename an id.
-- The blacksmith crafts any item the player doesn't own (`FORGE.craft`), so a failed run still leads to gear. Failed runs should pay enough for an armour or charm in about two.
-- It also spends them on one chosen bonus for each item (`forge.ts`, prices in `FORGE`), never rolled. Level 2 is "greater". A bonus travels as `gear.forged`, by slot. Never rename a bonus's id.
+- Horizontal 3-stage Ember Forge (`forge.ts`, costs in `FORGE`): Stage I Foundation, Stage II Synergy, Stage III Branching Ascension (27 bespoke weapon Ascensions + 3 starter weapon Ascensions + 6 shared armour/charm Ascensions). Pay materials once to unlock any modifier on an item (including starter weapons), then switch freely at the Hub. Only one active modifier per stage per item. Never rename a modifier's id.
+- Foundation gear can be crafted early from Ember Dust + Crypt Iron (`FORGE.craft.foundation`), and boss items can be crafted directly with Boss Hearts (`FORGE.craft.boss`). Gold remains for in-run shops/shrines/rerolls and the Hub Merchant (Foundation items + Dust bundles).
 
 ## Skills
 - Skill damage should call `fuse` (`engine/passiveEffects.ts`) before `damageEnemy`, for the Inferno and Powder passives.
@@ -121,7 +129,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Each mission type has a profile in `MODES` (`balance.ts`): damage, health, crowd size, traits, relic power, level cost, healing and drops. Last Stand is a power fantasy; hunts and the Descent test the build. Skills, items and damage rules stay the same in all three.
 - Last Stand multiplies relics by `Player.relicPower` (`applyRelic` in `engine/progression.ts`, `boostFor`). A relic that changes a new stat needs a line there.
 - Damage a keyword does itself is `pure` in `damageEnemy`: armour doesn't stop it and it sets nothing off.
-- The Mage's tree is keyword rules, looked up with `hasNode`. Other heroes' trees are unchanged.
+- All three heroes (`wand`, `scattergun`, `lance`) use keyword-driven passive trees in `passives.ts` (never rename branch ids). Other classes participate in Burn, Freeze, Shock, Pull, Ward, Armour, and Boss Break while keeping distinct identities.
 
 ## Elements
 - Skills have an optional `element`; left-click attacks have none. `boostFor` puts the cast's final one in `Boost.element`.

@@ -20,7 +20,7 @@ export interface MissionRecord {
   seals?: number;
   /** What came home. */
   gold: number;
-  shards: number;
+  shards?: number;
   items: number;
   itemsLost: number;
 }

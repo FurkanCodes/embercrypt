@@ -2,6 +2,8 @@ import { TIERS, tierFor } from '../../game/balance';
 import { weaponName } from '../../game/gear';
 import { missionName } from '../../game/missions';
 import { readMissionLog } from '../../game/missionLog';
+import { TRIALS } from '../../game/cryptMastery';
+import { getCryptMasteryState } from '../../game/stash';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
 import { gearFor } from '../../game/stash';
@@ -399,6 +401,8 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
   stats.className = 'stats-row';
   const fastestStr =
     engine.records.fastestClearSec !== null ? formatTime(engine.records.fastestClearSec) : '--:--';
+  const surviveStr =
+    (engine.records.bestSurviveSec ?? 0) > 0 ? formatTime(engine.records.bestSurviveSec!) : '--:--';
   const totalWins =
     (engine.records.winsByWeapon.wand ?? 0) +
     (engine.records.winsByWeapon.scattergun ?? 0) +
@@ -408,7 +412,8 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
     <div class="stat-item"><span class="stat-label">Best Floor</span><span class="stat-value">${engine.records.bestFloor}</span></div>
     <div class="stat-item"><span class="stat-label">High Score</span><span class="stat-value">${engine.records.bestScore}</span></div>
     <div class="stat-item"><span class="stat-label">Victories</span><span class="stat-value">${totalWins}</span></div>
-    <div class="stat-item"><span class="stat-label">Fastest Clear</span><span class="stat-value">${fastestStr}</span></div>
+    <div class="stat-item"><span class="stat-label">Fastest Descent</span><span class="stat-value">${fastestStr}</span></div>
+    <div class="stat-item"><span class="stat-label">Best Last Stand</span><span class="stat-value">${surviveStr}</span></div>
   `;
 
   const grid = document.createElement('div');
@@ -432,6 +437,34 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
   });
 
   panel.appendChild(stats);
+
+  // Horizontal Mastery Trials Progress
+  {
+    const { trials: doneIds } = getCryptMasteryState();
+    const trialHead = document.createElement('h3');
+    trialHead.className = 'gear-slot-title';
+    trialHead.textContent = `Crypt Mastery Trials (${doneIds.length}/${TRIALS.length})`;
+    const tGrid = document.createElement('div');
+    tGrid.className = 'trial-grid';
+    for (const trial of TRIALS) {
+      const done = doneIds.includes(trial.id);
+      const card = document.createElement('div');
+      card.className = `codex-card trial-card${done ? ' is-done' : ''}`;
+      const head = document.createElement('div');
+      head.className = 'codex-card-head';
+      const name = document.createElement('span');
+      name.className = 'codex-card-name';
+      name.textContent = `${trial.name} · ${done ? 'Completed' : 'Locked'}`;
+      head.appendChild(name);
+      const desc = document.createElement('div');
+      desc.className = 'codex-card-desc';
+      desc.textContent = `${trial.desc} — Reward: ${trial.rewardLabel}`;
+      card.append(head, desc);
+      tGrid.appendChild(card);
+    }
+    panel.append(trialHead, tGrid);
+  }
+
   panel.appendChild(grid);
   const footer = document.createElement('div');
   footer.className = 'sticky-panel-footer';

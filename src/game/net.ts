@@ -1,4 +1,5 @@
 import { Gear, readGear } from './gear';
+import { readModifiers } from './cryptMastery';
 import type { Mission } from './missions';
 import type { DataConnection, Peer } from 'peerjs';
 import type {
@@ -48,6 +49,7 @@ export interface PartyMember
     | 'gemFinds'
     | 'matFinds'
     | 'bossGemFinds'
+    | 'bossKills'
     | 'maxDashCharges'
     | 'rerolls'
     | 'selfRevives'
@@ -89,6 +91,11 @@ export type BossSnapshot = Pick<
   | 'mark'
   | 'isDecoy'
   | 'frozen'
+  | 'bossCycleState'
+  | 'bossBreak'
+  | 'bossBreakMax'
+  | 'telegraphKind'
+  | 'telegraphRadius'
 >;
 
 /** The room's layout. Sent once per room (and when a boss reshapes it), not with every snapshot. */
@@ -138,6 +145,10 @@ export interface WorldSnapshot {
   solarBeams: SolarBeam[];
   bossIntro: BossIntroState | null;
   fx: FxBatch | null;
+  checkpoint?: number;
+  overtimeKills?: number;
+  descentFloorCleared?: number;
+  descentVotes?: Record<string, 'pending' | 'continue' | 'extract'>;
 }
 
 /** Effects that started since the last batch. Guests play them out locally. */
@@ -162,6 +173,8 @@ export type ClientAction =
   | { type: 'buy_merchant'; index: number }
   | { type: 'choose_shrine'; index: number }
   | { type: 'close_local_modal' }
+  | { type: 'checkpoint_choice'; action: 'extract' | 'continue' }
+  | { type: 'descent_choice'; action: 'extract' | 'continue' }
   | { type: 'request_restart' };
 
 interface LobbyState {
@@ -205,7 +218,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v22-';
+const PEER_PREFIX = 'embercrypt-v27-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -317,7 +330,8 @@ export class NetClient {
           this.started = true;
           this.inHub = true;
           const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, gear, isHost: true };
-          this.lobby = { code, mission, ascensionLevel, members: [self] };
+          const cleanMission = { ...mission, modifiers: readModifiers(mission.modifiers) };
+          this.lobby = { code, mission: cleanMission, ascensionLevel, members: [self] };
           this.startPings();
           settle();
           this.onRoomJoined?.({ ...this.lobby, playerId: 'p1', slot: 0, isHost: true });
@@ -397,7 +411,7 @@ export class NetClient {
 
   public updateMission(mission: Mission): void {
     if (this.role !== 'host') return;
-    this.lobby.mission = mission;
+    this.lobby.mission = { ...mission, modifiers: readModifiers(mission.modifiers) };
     this.publishLobby();
   }
 

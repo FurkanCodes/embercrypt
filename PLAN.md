@@ -1,145 +1,102 @@
-# Embercrypt plan: missions, hordes and loot
+# Embercrypt Master Design Contract (v2)
 
-Agreed with the owner on 2026-12-07. Steps 1, 2 and 3 are built.
+**Identity:** *Three ways to play. One persistent character. Endless ways to build.*
+- **Last Stand** — *Vampire Survivors*: escalating power fantasy (~25% permanent / ~75% in-mission)
+- **Boss Hunt** — *Path of Exile 2*: mechanical build test (~75% permanent / ~25% in-mission)
+- **Descent** — *Dungeon Crawlers & Extraction*: endurance, risk, and depth tension (~60% permanent / ~40% in-mission)
+- **Persistent Progression** — *Warframe & Lost Ark*: single-copy equipment with deep horizontal Forge & saved loadouts (zero duplicate-item clutter)
 
-## Goal
+Agreed and locked on `buildcrafting-slice` (2026-12-09). Keep all balance numbers configurable in `src/game/balance.ts` and treat initial values as hypotheses until playtested. Do not merge or deploy live until validated.
 
-A game friends replay for a long time without getting bored, and that is just as playable alone. Usually 2-3 friends for 1-2 hours.
+---
 
-- **Warframe leads:** meet in a hub, play a 10-15 minute mission, come home with loot, go again.
-- **From Vampire Survivors:** start each mission weak, end it wiping out whole screens.
-- **From Path of Exile 2:** explorable maps, items that change how you attack, harder tiers.
-- **Left out:** daily chores, timers, piles of junk, huge skill trees (small ones are fine), trading.
+## Non-Negotiable Constraints
 
-## Rules
+### 1. Single-Copy Equipment & Clean 5-Material Economy
+- Own **one copy** of each named item (`src/game/gear.ts`). No inventory bags of rolled duplicates; duplicate drops convert into Forge Materials.
+- **Five Forge Materials only:** `Ember Dust`, `Crypt Iron`, `Soul Crystal`, `Boss Heart`, `Ancient Sigil`.
+- **Retired legacy economy:** `Ember Shards`, `Mystery Forge`, flat `Rank 1–5`, and vertical `Level 1 → Greater` are removed. Gold remains for in-run shops/shrines/rerolls and the Hub Merchant (Foundation gear + Dust bundles).
+- **Non-monopolized availability:** All 5 materials are obtainable in every mode so no player is forced into a mode they dislike:
+  - **Last Stand:** Primary Dust & Soul Crystals · Regular Crypt Iron · Rare Boss Heart & Ancient Sigil
+  - **Boss Hunt:** Primary Boss Heart · Regular Dust, Crypt Iron, Soul Crystal, Ancient Sigil
+  - **Descent:** Primary Crypt Iron & Ancient Sigil · Regular Dust, Soul Crystal, Boss Heart
 
-- Every mission, item and tier can be beaten alone. Balance for 3 players, scale from 1 to 4.
-- Permanent: gear, skills, gold, materials. Reset each mission: relics and levels.
-- Gear mostly adds new ways to play, with only a small power gain. Weaker players get a boost to match the team.
-- Everyone gets their own drops.
-- Co-op never stops for a menu or a level-up. Solo may pause.
-- 60 fps at 4K still holds.
+### 2. Horizontal 3-Stage Ember Forge (`src/game/forge.ts`)
+- **Unlocking is progression. Equipping is experimentation.**
+- Pay materials **once** to unlock any modifier on an item (including each hero's starter weapon); **switch freely** among unlocked modifiers at the Hub. Only **1 modifier per stage** may be active on an item at once.
+- **Stage I — Foundation** (shared slot pools): targeted stat/keyword fixes (also reachable in 1–2 failed runs).
+- **Stage II — Synergy** (shared slot pools): mechanical keyword triggers & interactions.
+- **Stage III — Branching Ascension:**
+  - **27 bespoke Weapon Ascensions** (3 per each of the 9 special weapons) + **3 Starter Weapon Ascensions**
+  - **6 shared Armour/Charm Ascensions** (3 per slot)
+- **Transformative rule:** Every Ascension must answer *"How does equipping this change the way I play?"* Never just "+X% damage". Starter/Foundation gear must remain endgame-viable; Uniques enable alternate strategies rather than strictly replacing Foundation gear.
 
-## Pace: 20 hours
-Agreed on 2026-12-08. One player should keep finding something new for about 20 hours (about 100 missions of 12 minutes). The balance file can stretch this to 40 later, once there is more content.
+### 3. Targeted Boss Loot & Bad-Luck Protection
+- **Foundation gear** is craftable early with Ember Dust + Crypt Iron (affordable after 1–2 meaningful failed runs).
+- **Targeted Boss Catalogs** (`warden`, `shade`, `seraph`) drop in both Boss Hunt and Descent, and can also be directly crafted with Boss Hearts at the Ember Forge. All items are obtainable solo.
+- **Per-boss persistent personal pity (`DROPS.bossPity`):** `25% → 50% → 75% → 100%` across kills 1–4 without an unowned drop from that boss's catalog.
+  - Persistent, personal, independent per boss, shared across eligible modes, never reset by mission failure, resets only when an unowned catalog item drops from that boss's eligible roll.
+  - Once a boss's catalog for the hero is complete, rolls convert into Forge Materials.
 
-| Hours | What pulls them on |
-|---|---|
-| 0-5 | First hero to mastery 12: skills, gems, passives |
-| 5-15 | The other two heroes |
-| 15-20 | Harder tiers, finding and upgrading items |
+### 4. Architecture Separation
+1. **Persistent Ownership (`stash.ts`):** Owned items, materials, unlocked Forge choices, mastery XP, boss pity counters, saved loadouts.
+2. **Character Configuration (`Gear` / `Forge` / Armory loadouts):** Equipped items, active Forge choices, passives, skills, gems, forms, Law.
+3. **Resolved Mission Build:** Immutable snapshot at mission entry (validated modifiers, mode balance profile, capabilities).
+4. **Temporary Mission State (`engine/`):** Heat, HP, Ward, relics, temporary skill evolutions, unsecured extraction loot. Never leak temporary mission state into persistent saves.
 
-Someone who sticks to one hero reaches tiers after 5 hours, so tiers must be worth far more than 5 hours to them.
+---
 
-**Balance file**
-- One file holds what decides length and difficulty: mastery XP and reward track, level costs, drop rates, forge and merchant prices, monster strength, tiers.
-- One pace number stretches or shrinks the whole game. Finer numbers sit under it.
-- A script prints the result: hours to mastery 12, to every unlock, to a fully upgraded item.
-- Saves store total XP, and nothing unlocked is ever taken back when numbers change.
-- The game keeps a small log of each mission on the player's computer (length, result, level, where they died, what they earned), so tuning uses real evenings.
+## Mode Designs
 
-No daily chores or timers.
+### Last Stand (Power Fantasy — 25% Perm / 75% Run)
+- **Explicit Tier 1 pacing:** `0–3 min` relaxing even in starter gear (level-up in 20–30s) → `3–6 min` first evolution → `6–9 min` power fantasy → `9–12 min` serious pressure → `12+ min` Extinction survival record.
+- **Warframe-style checkpoints:** `3:00 / 6:00 / 9:00 / 12:00` zero-loss extract-or-continue checkpoints, then uninterrupted Extinction past `12:00` (Overtime rewards tied to Overtime Champions/kills, never AFK time).
+- **Branching Skill Evolutions:** 2 compatible skill relics unlock branching keyword/tag-driven evolutions (shared mechanical rules rather than hardcoded per-form bloat).
 
-## Steps
+### Boss Hunt (Build Test — 75% Perm / 25% Run)
+- **Pacing:** Curated elite packs + 3 Seal Bearers (no 65% map-wide horde refills), dropping recovery pulses + loot breathers between encounters.
+- **Deadly 3-State Bosses (`Warden`, `Shade`, `Seraph`):**
+  - **Assault (100% dmg):** Crisp `0.8–1.2s` telegraphed lethal patterns.
+  - **Exposure (100% dmg):** Interruptible channel with visible Break bar fed by heavy hits, Freeze, Shock, Compression, and Parries.
+  - **Broken (150–200% dmg):** `2.5–3s` punish window before the next cycle. Bosses always take damage outside Broken—never a waiting game.
 
-Each step is its own branch and is playable when done.
+### Descent (Extraction Expedition — 60% Perm / 40% Run)
+- **5 shorter procedural floors (`3–5 min` each):** Outer Crypt → Burial Chambers → Forbidden Vault → Sealed Sanctum → The Abyss *(using current biomes + atmospheric variants, ready for additional biomes)*.
+- **Extraction Tension:** Clear **Secured** (base materials + cleared-floor mats + 1 Safe Pocket for rarest drop; already-discovered Uniques are never lost) vs. **At-Risk** (bonus Sigils, extra drops, stacking Depth Multiplier) screen between floors.
+- **Co-op Individual Extraction:** Bank & Spectate at floor boundaries (even if the host extracts, host simulation continues cleanly for remaining teammates without dropping the PeerJS room).
 
-### 1. Hordes together (done)
-- Send guests only nearby, awake monsters, in a small format. Today every monster's full details go out 30 times a second.
-- Big maps in co-op. Players may split up; only the boss arena locks, once everyone is in.
-- About 150 monsters per map solo, up to 300 with four players. Packs of 8-20, mostly weak, led by elites.
-- Basic attacks that hit groups, for all three classes.
-- Level-up picks wait in a corner in co-op. 10-12 level-ups per mission.
-- Solo: one free self-revive per mission.
+---
 
-Test before building the rest: frame time with 40-60 and then 100 monsters awake, and network use with 300 on the map. If either fails, lower the numbers.
+## Implementation Roadmap & Human Playtest Gates
 
-**Done when** the owner has played an evening with friends and says killing hordes is fun without loot. If not, fix that before step 2.
+| Phase | Scope | Playtest Question |
+|---|---|---|
+| **0** | Mode separation verification & early Last Stand tuning | Is Last Stand enjoyable from the first minute? |
+| **1** | Economy cleanup, v11 idempotent save migration, 3-stage horizontal Ember Forge, targeted boss loot & 4-kill pity | Does returning to the Hub after dying feel rewarding? |
+| **2** | Early Hero Parity: Ash Marauder & Solarian Knight keyword/Armour/Ward/Break passive trees + co-op verification | Are all three heroes enjoyable and mechanically distinct? |
+| **3** | Post-Death Diagnostics + Smart Forge Callout + Armory Saved Loadouts (3 slots/hero, 1-click Mission Gate switch) | Can I understand my failures and improve my build? |
+| **4** | Full Last Stand Overhaul: 3-min Warframe checkpoints, branching skill evolutions, Overtime Champions & Extinction | Does Last Stand deliver an escalating power fantasy? |
+| **5** | Boss Hunt Overhaul: curated elite packs, recovery breathers, 3-state deadly Warden/Shade/Seraph + Break bar | Does defeating a difficult boss feel earned? |
+| **6** | Descent Overhaul: 5 procedural floors, Vaults, Safe Pocket, Depth Multiplier, Individual Bank & Spectate | Is continuing deeper a genuinely difficult decision? |
+| **7** | Crypt Mastery Horizontal Endgame (Mix-and-match Gate Modifiers, Trials, VFX cosmetics, cross-mode tuning) | Do I still want to experiment after owning most equipment? |
 
-### 2. Missions (done)
-- One map and its ending, 10-15 minutes. Two kinds: boss hunt and survive a growing horde.
-- Pick a mission from a simple menu until the hub exists.
-- The three-floor run stays as a longer special mission.
+---
 
-### 3. Loot and hub (done)
-In three parts: items and saves (done), spending gold and materials (merchant, blacksmith — done), then the walkable hub (done).
+## Phase 1 Acceptance Criteria
+- [x] Existing saves migrate without losing equipment or previously earned progression.
+- [x] Migration is idempotent; loading twice never duplicates materials.
+- [x] Removed rank investments and purchased Greater upgrades receive appropriate compensation.
+- [x] Duplicate equipment drops convert correctly.
+- [x] Foundation gear is affordable after one or two meaningful failed missions.
+- [x] Every Forge modification displays its effect and cost before purchase.
+- [x] Unlocked modifications can be switched freely.
+- [x] Only one modifier per Forge stage is active on each item.
+- [x] Boss pity persists across missions and application restarts.
+- [x] Crafting and mission reward settlement cannot accidentally award resources twice.
+- [x] Forge modifiers interact correctly with existing Laws, gems and passives.
+- [x] Production build passes (`npm run build`), with regression tests (`npm run test:economy`) for the new economy.
+- [x] Live deployment (`main`) remains unchanged.
 
-- Three slots: weapon, armour, charm. 3-6 real items per mission. Gold and materials are picked up automatically.
-- Weapons belong to a class. Start with 3 special ones per class, grow to about 8.
-- If a mission fails (everyone down): keep gear and gold, lose half the items found in it.
-- A small walkable hub, shared in co-op: merchant, blacksmith, chest, mission gate.
-- Saved on each player's computer, with a version number so later changes don't wipe saves. Guests bring their own gear.
+---
 
-### 4. Skills (in progress)
-Agreed on 2026-12-07. It replaces "four skills per class, two equipped" and allows a small passive tree.
-
-**How it plays**
-- Left click is always the weapon's attack: no other skill, no gems. Four more slots take any skill: right click, Q, E and F. Interact is G.
-- Attack skills belong to a class. Auras, buffs and Flare Nova are shared.
-- Heat is the only resource. Below Overdrive a skill adds Heat; in Overdrive it is empowered and spends it. Cooldowns stay.
-- Each aura that is on makes Burnout come 15 Heat sooner. Two at most. Auras help friends nearby; two of the same don't stack.
-- Area skills from two classes landing together set off that pair's combo, once every 8 seconds per pair.
-- Own any number of skills. The setup is locked during a mission.
-- One file per skill, built from shared parts, so new ones are easy to add. The owner brings videos of skills they like; redraw the idea in our style.
-
-**Gems** (support gems only; they change how a skill behaves)
-- Two sockets per skill. Each gem makes its skill cost more Heat. A gem fits only skills it makes sense on.
-- First ten: Split, Echo, Widen, Vacuum, Scorch, Frost, Storm, Reserve, Soulfeed, Overburn.
-- No ranks. A copy fills one socket per hero; after four copies, extras become Ember Shards.
-- Gems are found in the world: bosses and surviving a Last Stand always give one; seal bearers, elites and side-path tombs sometimes do (2026-12-08).
-
-**Mastery**
-- Each hero has a permanent level, earned in missions (failed ones count half). About 25 missions to reach 12.
-- Levels 1-12 each give a passive point and one reward from a track in the balance file. There are not enough skills for one per level: each hero has only 2 locked class skills, plus 5 shared ones (War Cry, Ash Skin, Blood Pact, Rime and Zeal auras).
-- Proposed track: a shared skill at 2, 4 and 8 (the player's choice; a gem if none are left), a class skill at 3 and 6, a special weapon at 10, gems at the other levels. Shared skills unlock for every hero.
-- Start with the hero's two built skills, Flare Nova and Cinder aura.
-- Passive tree: three branches of eight nodes per hero, 12 points, free resets in the hub. Last nodes:
-  - Mage: Inferno (burning enemies explode), Gravity (pulled enemies are crushed), Lantern (lit torches cast your Q too).
-  - Marauder: Powder (blasts set off more blasts), Scrapper (closer hits harder), Furnace (Burnout is a rage).
-  - Knight: Oath (a perfect parry resets skills), Dawn (auras reach twice as far and hit harder), Lancer (dashing through enemies strikes them).
-
-**Ember Altar:** a hub station with Skills and Passives tabs and a live preview. Everyone can use it at once.
-
-**Relics:** one of the three level-up choices is always about an equipped skill.
-
-**HUD:** health orb left, Heat orb right, slots between, at most 12% of the screen height. Keep the Heat ring at the crosshair; show the bar over the hero only when hurt.
-
-**Parts**
-1. Skill system, existing skills moved in, Fireball, Cinder aura, War Cry, new HUD.
-2. Gems and the Ember Altar.
-3. a. Balance file, calculator script and mission log. b. Mastery and passive trees, with a testing switch that unlocks everything. Everyone keeps the skills they have equipped. (a and b built; the testing switch is `?unlock` in the address.)
-4. Harder tiers (moved up from step 5).
-5. The owner's video skills, then the loot table.
-
-Done before part 3: the nine backup skills (Emberstep, Powder Trail, Chain Hook, Sunfall, Dawn Banner, Rime Aura, Zeal Aura, Ash Skin, Blood Pact), and painted fire for every skill and gem.
-
-### Next: elements and skill forms (agreed 2026-12-08)
-Each part is its own branch; the owner plays each before the next starts.
-1. New Ember Altar and gem drops (built).
-2. Elements, resistances by place, three reactions, six new gems (built).
-   - Fire, ice and lightning; left click has none. Weak +30%, resisted -30%, no immunity; the horde's small ones ignore elements. Crypt: weak fire, resists lightning. Catacombs: weak lightning, resists ice. Sanctum: weak ice, resists fire.
-   - Skill hits mark for 3 s (burning, chilled, shocked). Another element uses the mark: Steam Burst (fire + ice), Shatter (ice + lightning), Overload (fire + lightning). Friends' marks count.
-   - Frost and Storm now change the element. One element gem per skill. New gems: Ember, Pierce, Catalyst, Linger, and from bosses only, Prism and Reflex.
-   - To judge by playing: the numbers in `ELEMENT_RULES` and `REACTIONS`, and the three reaction effects in the VFX Forge.
-3. Skill forms (three per skill, opened by using it), starting with Pyre Pillar (built).
-   - A hero picks one form per skill at the Ember Altar, or none; switching is free. Forms open after about 2, 5 and 9 missions with the skill on a key (`FORMS` in `balance.ts`); a failed mission counts for less. Missions are counted for every skill from now on.
-   - Pyre Pillar: Cinder Tide (open from the start), Ember Swarm (no spire, ten orbs; 2), Pyre Ring (a ring of spires that holds what is inside; 5).
-   - The owner kept the first Pyre Ring version; the other four stay as drafts in the VFX Forge (`pyre_ring`).
-   - To judge by playing: the numbers in `FORMS`.
-4. The other Mage forms, one skill at a time.
-   - Fireball (built): Serpent (weaves through enemies and blows up at the end; 2 missions), Meteor (falls where aimed after a moment, bigger blast; 5), Phoenix (flies out, flares and flies back; 9).
-   - To judge by playing: the numbers in `FORMS`, and the Meteor's fall and ground mark (`fireball_meteor`, `fireball_meteor_mark`) in the VFX Forge.
-   - The Serpent ends with a great serpent diving into the blast. To pick in the VFX Forge: `fireball_blast_serpent`, with coil (the owner's pick) in game and drafts dive, twin, brood and swirl.
-   - Cinder Well (built): Collapse (stays open dragging enemies in, then bursts; 2 missions), Wandering Well (drifts the way you aim, then bursts; 5), Twin Wells (two rush together and clash; 9).
-   - To judge by playing: the numbers in `FORMS`, and `cinder_well_collapse`, `cinder_well_twin`, `cinder_well_flight` and `cinder_well_burst` in the VFX Forge. The owner picked drain (Collapse, Wandering Well) and drains (Twin Wells); the other drafts stay there.
-   - Emberstep (built): Afterimage (a burning copy drags enemies in, then blows up; 2 missions), Firewalk (the way crossed stays burning; 5), Recall (press again within 3 s to step back; 9).
-   - To judge by playing: the numbers in `FORMS`, and the takes of `emberstep_afterimage`, `emberstep_firewalk` and `emberstep_anchor` in the VFX Forge.
-
-### 5. Staying power
-- Tiers (now step 4, part 4): five, each opened by winning the one before, adding random twists ("monsters explode", "the lights are out", "two bosses") and better rewards. They replace Ascension.
-- More map pieces: 4-6 per theme.
-- More missions: defend, steal and escape.
-
-## Open until step 1 is played
-
-Upgrade costs, drop rates, tier count, and which special weapons come first.
+*(Archived v1 notes: Steps 1–4 — Hordes, Missions, Hub, Skills, Gems, Elements, Reactions, and Mage Skill Forms — were completed on 2026-12-07/08 prior to the v2 design contract.)*

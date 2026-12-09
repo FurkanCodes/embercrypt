@@ -1,8 +1,9 @@
-import { ENEMY_HITS } from './balance';
-import { tierFor } from './balance';
+import { ENEMY_HITS, tierFor, DIFFICULTY } from './balance';
+import { applyGateModifiersToEnemy } from './engine/helpers';
+import type { GateModifierId } from './cryptMastery';
 export * from './roomSize';
-import { DIFFICULTY } from './balance';
 import { CraftedRoom, layCraftedRoom, pickCraftedRoom } from './craftedRooms';
+import { getDescentFloor } from './descent';
 import { BIOMES, PALETTE } from './palette';
 import { PLAYER_SPAWN_X, PLAYER_SPAWN_Y, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './roomSize';
 import { placeScenery } from './scenery';
@@ -241,9 +242,12 @@ export function generateRoom(
   ascensionLevel: number,
   playerCount = 1,
   isTitlePreview = false,
-  isHunt = false
+  isHunt = false,
+  isDescent = false,
+  modifiers: readonly GateModifierId[] = []
 ): GeneratedRoom {
-  const biome = getBiomeForFloor(floor);
+  const descentInfo = isDescent ? getDescentFloor(floor) : undefined;
+  const biome = descentInfo ? descentInfo.biome : getBiomeForFloor(floor);
   const biomeInfo = BIOMES[biome];
   const isBossRoom = roomIndex === 3 || roomType === 'boss';
   const effectiveType: RoomType = isBossRoom ? 'boss' : roomType;
@@ -601,7 +605,9 @@ export function generateRoom(
     }
   }
 
-  const bossInfo = getBossForFloor(floor);
+  const bossInfo = descentInfo
+    ? { variant: descentInfo.boss, name: descentInfo.bossName }
+    : getBossForFloor(floor);
   const enemies: Enemy[] = [];
   const waves: Enemy[][] = [];
   const ascHpScale = tierFor(ascensionLevel).bossHealth;
@@ -613,7 +619,9 @@ export function generateRoom(
   if (!isTitlePreview) {
     if (isBossRoom) {
       const baseHp = bossInfo.variant === 'warden' ? 1150 : bossInfo.variant === 'shade' ? 1650 : 2500;
-      const bossHp = Math.round(((isHunt ? HUNT_BOSS_HP : baseHp) + Math.max(0, floor - 3) * 600) * ascHpScale * coopBossScale * DIFFICULTY.bossHealth);
+      const descentHpFactor = descentInfo ? descentInfo.threatHpMult : 1;
+      const extraFloorHp = descentInfo ? 0 : Math.max(0, floor - 3) * 600;
+      const bossHp = Math.round(((isHunt ? HUNT_BOSS_HP : baseHp) * descentHpFactor + extraFloorHp) * ascHpScale * coopBossScale * DIFFICULTY.bossHealth);
       enemies.push({
         id: allocId(),
         kind: 'boss',
@@ -627,7 +635,7 @@ export function generateRoom(
         hp: bossHp,
         maxHp: bossHp,
         speed: (42 + (floor - 1) * 4) * tierFor(ascensionLevel).speed,
-        damage: ENEMY_HITS.bossTouch,
+        damage: Math.round(ENEMY_HITS.bossTouch * (descentInfo ? descentInfo.threatDmgMult : 1)),
         xpValue: 40 + floor * 12,
         scoreValue: 600 * floor,
         state: 'spawning',
@@ -676,6 +684,10 @@ export function generateRoom(
   }
 
   const doors = buildDoorsForRoom(floor, roomIndex);
+  for (const e of enemies) applyGateModifiersToEnemy(e, modifiers);
+  for (const wave of waves) {
+    for (const e of wave) applyGateModifiersToEnemy(e, modifiers);
+  }
   const merchantItems =
     effectiveType === 'merchant' ? rollMerchantInventory(player, floor) : [];
 
@@ -683,7 +695,7 @@ export function generateRoom(
     floor,
     roomIndex,
     biome,
-    biomeName: biomeInfo.name,
+    biomeName: descentInfo ? descentInfo.name : biomeInfo.name,
     roomType: effectiveType,
     isBossRoom,
     templateName,

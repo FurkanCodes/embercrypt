@@ -163,6 +163,20 @@ export function handlePlayerAction(
     return;
   }
 
+  if (action.type === 'checkpoint_choice') {
+    if (host.mode === 'checkpoint' && playerId === host.localPlayerId) {
+      host.resolveCheckpoint(action.action);
+    }
+    return;
+  }
+
+  if (action.type === 'descent_choice') {
+    if (host.mode === 'extraction') {
+      host.resolveDescentChoice(action.action, playerId);
+    }
+    return;
+  }
+
   if (action.type === 'close_local_modal') {
     p.localModal = 'none';
     if (p.id === host.localPlayerId) {
@@ -179,8 +193,14 @@ export function handlePlayerAction(
     grantRelic(p, choice);
     p.pickQueue.shift();
     offerNext(p);
-    host.emitSfx('pickupHeart', p);
-    host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
+    if (choice.id.startsWith('evo:')) {
+      host.emitSfx('levelUp', p);
+      host.emitShockwave(p.x, p.y, 110, 0.05, 0.45, PALETTE.GOLD);
+      host.spawnFloatingText(p.x, p.y - 18, `${choice.name.toUpperCase()} EVOLVED!`, PALETTE.GOLD);
+    } else {
+      host.emitSfx('pickupHeart', p);
+      host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
+    }
     showNextDraft(host);
     host.pushSnapshotNow();
     return;
@@ -252,9 +272,9 @@ export function handlePlayerAction(
 export function updateRevives(host: EngineHost, dt: number): void {
   if (host.players.length <= 1) return;
   for (const downed of host.players) {
-    if (!downed.downed) continue;
+    if (!downed.downed || downed.extracted) continue;
     const healers = host.players.filter(
-      (ally) => !ally.downed && Math.hypot(ally.x - downed.x, ally.y - downed.y) <= 28
+      (ally) => !ally.downed && !ally.extracted && Math.hypot(ally.x - downed.x, ally.y - downed.y) <= 28
     );
     if (healers.length > 0) {
       downed.reviveProgress += (dt / 2.2) * (healers.some((ally) => wears(ally, 'gravekeeper_coat')) ? 2 : 1);
@@ -280,9 +300,9 @@ export function updatePickups(host: EngineHost, dt: number): void {
     const dist = Math.hypot(dx, dy);
 
     // Nobody can walk to what fell over a drop, so it comes from further away.
-    // Gold and Ember Shards auto-collect from far away so players never backtrack for currency.
+    // Gold, gems, and materials auto-collect from far away so players never backtrack for currency.
     const overDrop = host.room.tiles[Math.floor(item.y / TILE_SIZE)]?.[Math.floor(item.x / TILE_SIZE)] === 'chasm';
-    const farPull = item.kind === 'gold' || item.kind === 'shard' || item.kind === 'gem' || isDropped(item.kind);
+    const farPull = item.kind === 'gold' || item.kind === 'gem' || isDropped(item.kind);
     const baseReach =
       farPull
         ? Math.max(140, picker.stats.magnetRadius)
@@ -299,12 +319,13 @@ export function updatePickups(host: EngineHost, dt: number): void {
     item.x = clamp(item.x + item.vx * dt, 20, host.room.worldW - 20);
     item.y = clamp(item.y + item.vy * dt, 22, host.room.worldH - 22);
 
-    if (dist < picker.radius + 7 && !picker.downed) {
+    if (dist < picker.radius + 7 && !picker.downed && !picker.extracted) {
       host.pickups.splice(i, 1);
       if (item.kind === 'xp') {
         host.emitSfx('pickupXp', picker);
         host.partyXp += item.value;
         for (const pl of host.players) {
+          if (pl.extracted) continue;
           pl.xp = host.partyXp;
           pl.score += item.value * 2;
         }
@@ -312,20 +333,14 @@ export function updatePickups(host: EngineHost, dt: number): void {
       } else if (item.kind === 'gold') {
         host.emitSfx('pickupGold', picker);
         for (const pl of host.players) {
+          if (pl.extracted) continue;
           pl.gold += item.value;
           pl.score += item.value * 15;
         }
         host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value}G`, PALETTE.GOLD);
-      } else if (item.kind === 'shard') {
-        host.emitSfx('pickupGold', picker);
-        for (const pl of host.players) {
-          pl.shards += item.value;
-          pl.score += item.value * 25;
-        }
-        host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value} SHARD`, PALETTE.EMBER_BRIGHT);
       } else if (item.kind === 'gem') {
         host.emitSfx('levelUp', picker);
-        for (const pl of host.players) pl.gemFinds += item.value;
+        for (const pl of host.players) if (!pl.extracted) pl.gemFinds += item.value;
         host.spawnFloatingText(picker.x, picker.y - 12, 'GEM', '#c9a7ff');
       } else if (isDropped(item.kind)) {
         const material = MATERIALS.find((m) => m.id === item.kind)!;
@@ -336,7 +351,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
         host.emitSfx('pickupHeart', picker);
         let receiver = picker;
         if (picker.hp >= picker.maxHp) {
-          const wounded = host.players.find((pl) => !pl.downed && pl.hp < pl.maxHp);
+          const wounded = host.players.find((pl) => !pl.downed && !pl.extracted && pl.hp < pl.maxHp);
           if (wounded) receiver = wounded;
         }
         const prev = receiver.hp;

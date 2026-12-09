@@ -1,5 +1,7 @@
 import { ELEMENT_RULES, REACTIONS } from '../balance';
+import { coolOff } from '../laws';
 import { hasNode } from '../passives';
+import { aurasRunning } from '../skills';
 import { isFrozen } from './keywords';
 import { Element, ELEMENT_COLORS } from '../elements';
 import type { Boost } from '../skills/gems';
@@ -8,6 +10,7 @@ import { findNearestEnemy } from './ai';
 import { buildJaggedArc } from './helpers';
 import { damageEnemy } from './combat';
 import type { EngineHost } from './EngineContext';
+import { onForgeReaction } from './forgeEffects';
 
 /**
  * Skill hits leave a mark of their element, and a different element uses it up.
@@ -84,13 +87,16 @@ function queue(host: EngineHost, kind: Reaction, enemy: Enemy, attacker: Player,
   waiting.push(at);
   const big = boost.gems.includes('catalyst');
   const size = big ? REACTIONS.catalyst.size : 1;
-  const power = (big ? REACTIONS.catalyst.damage : 1) * boost.power * attacker.stats.cursedDamageMult;
+  const dawnBoost = hasNode(attacker, 'dawn.5') && aurasRunning(attacker) > 0;
+  if (dawnBoost) coolOff(attacker, 5, 'help');
+  const power = (big ? REACTIONS.catalyst.damage : 1) * (dawnBoost ? 1.4 : 1) * boost.power * attacker.stats.cursedDamageMult;
   host.later.push({
     at,
     playerId: attacker.id,
     act: () => {
       const at = { x: enemy.x, y: enemy.y };
       host.spawnFloatingText(at.x, at.y - 18, NAMES[kind].text, NAMES[kind].color);
+      onForgeReaction(host, attacker, at);
       if (kind === 'steam') steam(host, at, attacker, size, power);
       else if (kind === 'shatter') shatter(host, enemy, attacker, size, power);
       else overload(host, enemy, attacker, size, power);

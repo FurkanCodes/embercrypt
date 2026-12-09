@@ -1,8 +1,7 @@
 import { headToward, tilesBySteps } from './engine/pathing';
 import type { MissionKind } from './missions';
-import { ENEMY_HITS } from './balance';
+import { ENEMY_HITS, LAST_STAND, TRAIT_RULES } from './balance';
 import { damagePlayer } from './engine/combat';
-import { TRAIT_RULES } from './balance';
 import type { GameEngine } from './engine/GameEngine';
 import { createInitialPlayer } from './engine/helpers';
 import { readGear } from './gear';
@@ -12,13 +11,14 @@ import { PASSIVES } from './passives';
 import { generateRoom, ROOM_COLS, ROOM_ROWS, TILE_SIZE } from './rooms';
 import { gemFits, getSkill, heatLimit, skillsFor, waitFor } from './skills';
 import { GEMS } from './skills/gems';
-import type { Enemy, Player } from './types';
+import type { Enemy, Player, WeaponId } from './types';
 import { getUpgradeById } from './upgrades';
 
 /** Test fights for comparing builds. Only `scripts/arena.mjs` runs this. */
 
 export interface TestBuild {
   name: string;
+  hero?: WeaponId;
   skills: string[];
   gems: string[][];
   forms?: string[];
@@ -63,6 +63,13 @@ export const TEST_BUILDS: TestBuild[] = [
   { name: 'Shatter', skills: ['fireball', 'pyre_pillar', 'cinder_well', 'rime_aura'], gems: [['frost', 'split'], ['storm', 'widen'], ['storm', 'reserve'], ['widen', 'catalyst']], passives: [...take('lantern', 7), ...take('gravity', 5)] },
   { name: 'Singularity', skills: ['cinder_well', 'pyre_pillar', 'fireball', 'emberstep'], gems: [['overburn', 'echo'], ['storm', 'widen'], ['vacuum', 'split'], ['vacuum', 'widen']], passives: [...take('gravity', 8), ...take('lantern', 4)] },
   { name: 'Frozen Furnace', skills: ['fireball', 'pyre_pillar', 'cinder_well', 'rime_aura'], gems: [['frost', 'split'], ['storm', 'overburn'], ['frost', 'overburn'], ['widen', 'overburn']], passives: [...take('lantern', 5), ...take('gravity', 7)], law: 'imprisonment' },
+  // Ash Marauder & Solarian Knight parity builds (same 12-point budget).
+  { name: 'Powder Keg', hero: 'scattergun', skills: ['blast_keg', 'breach_charge', 'powder_trail', 'flare_nova'], gems: [['widen', 'linger'], ['frost', 'widen'], ['echo', 'widen'], ['widen', 'vacuum']], passives: [...take('powder', 8), ...take('scrapper', 4)] },
+  { name: 'Scrapper Bruiser', hero: 'scattergun', skills: ['chain_hook', 'breach_charge', 'blast_keg', 'ash_skin'], gems: [['widen', 'storm'], ['frost', 'widen'], ['widen', 'reserve'], ['widen', 'reserve']], passives: [...take('scrapper', 8), ...take('powder', 4)] },
+  { name: 'Furnace Rage', hero: 'scattergun', skills: ['blast_keg', 'powder_trail', 'breach_charge', 'cinder_aura'], gems: [['overburn', 'widen'], ['overburn', 'echo'], ['overburn', 'widen'], ['widen', 'overburn']], passives: [...take('furnace', 8), ...take('powder', 4)] },
+  { name: 'Oath Parry', hero: 'lance', skills: ['aegis_parry', 'oath_seal', 'sunfall', 'zeal_aura'], gems: [['storm', 'reserve'], ['widen', 'frost'], ['widen', 'storm'], ['widen']], passives: [...take('oath', 8), ...take('dawn', 4)] },
+  { name: 'Dawn Aura', hero: 'lance', skills: ['dawn_banner', 'oath_seal', 'sunfall', 'cinder_aura'], gems: [['widen', 'frost'], ['storm', 'widen'], ['widen', 'catalyst'], ['widen', 'frost']], passives: [...take('dawn', 8), ...take('oath', 4)] },
+  { name: 'Storm Lancer', hero: 'lance', skills: ['sunfall', 'oath_seal', 'aegis_parry', 'zeal_aura'], gems: [['storm', 'widen'], ['frost', 'vacuum'], ['storm', 'reserve'], ['widen']], passives: [...take('lancer', 8), ...take('oath', 4)] },
 ];
 
 /** The bot notices this share of enemy shots in time. Nobody dodges them all. */
@@ -91,8 +98,9 @@ function randomBuild(): TestBuild {
 let nextWave: (tier: number) => Enemy[];
 
 function enter(engine: GameEngine, build: TestBuild, encounter: string, tier: number): Player {
-  const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, 'wand');
-  const p = createInitialPlayer('p1', 0, 'P1', 'wand', tier - 1, gear);
+  const hero = build.hero ?? 'wand';
+  const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
+  const p = createInitialPlayer('p1', 0, 'P1', hero, tier - 1, gear);
   for (const id of build.relics ?? []) getUpgradeById(id)!.apply(p);
   engine.players = [p];
   engine.mode = 'playing';
@@ -223,9 +231,10 @@ function play(engine: GameEngine, p: Player, build: TestBuild, held: number[], g
   // Away from everyone close, and around the middle so as not to end up in a corner.
   let mx = 0;
   let my = 0;
+  const keepDist = p.weaponId === 'scattergun' ? 60 : 95;
   for (const e of near.slice(0, 12)) {
     const d = Math.max(8, Math.hypot(e.x - p.x, e.y - p.y));
-    if (d > 95) continue;
+    if (d > keepDist) continue;
     mx += (p.x - e.x) / (d * d);
     my += (p.y - e.y) / (d * d);
   }
@@ -255,6 +264,7 @@ function play(engine: GameEngine, p: Player, build: TestBuild, held: number[], g
     const skill = getSkill(p.gear.skills[slot]);
     if (!skill || skill.kind === 'aura' || waitFor(p, slot) > 0) continue;
     if (skill.kind === 'vent' && p.heat < 70) continue;
+    if (skill.id === 'aegis_parry' && !shot && gap >= 26) continue;
     // Nobody casts into a Burnout they didn't ask for.
     if (!build.careless && p.heat > heatLimit(p) - 14 && law !== 'imprisonment' && law !== 'inversion' && skill.kind !== 'vent') continue;
     input.casts |= 1 << slot;
@@ -370,15 +380,16 @@ function hitName(engine: GameEngine, x: number, y: number): string {
 export function runMission(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; run: number; build: string; relics: boolean; kind?: MissionKind; limit: number; frame: number }): MissionResult {
   o.seed(o.run * 100 + 11);
   const build = o.build === 'Random builds' ? randomBuild() : TEST_BUILDS.find((b) => b.name === o.build)!;
+  const hero = build.hero ?? 'wand';
   o.seed(o.run * 100 + 13);
   route = undefined;
   const engine = o.engine();
-  engine.selectedWeapon = 'wand';
+  engine.selectedWeapon = hero;
   engine.selectedAscension = o.tier - 1;
   engine.selectedMission = { kind: o.kind ?? 'hunt', place: 1 };
   engine.startNewRun();
-  const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, 'wand');
-  const p = createInitialPlayer('p1', 0, 'P1', 'wand', o.tier - 1, gear);
+  const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
+  const p = createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
   Object.assign(p, { x: engine.players[0].x, y: engine.players[0].y, lastSafeX: engine.players[0].x, lastSafeY: engine.players[0].y });
   engine.players = [p];
   const r: MissionResult = { build: build.name, relics: o.relics, won: false, sec: 0, seals: 0, boss: false, bossLeft: 1, lowest: p.maxHp, taken: 0, warded: 0, revived: 0, taken_relics: 0, firstLevel: 0, killedBy: '', sources: {} };
@@ -404,6 +415,11 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
       } else {
         p.draftChoices = [];
       }
+    }
+    if (engine.mode === 'checkpoint') {
+      const cpAction = engine.activeCheckpoint >= LAST_STAND.checkpoints.length ? 'extract' : 'continue';
+      engine.resolveCheckpoint(cpAction);
+      if (cpAction === 'extract') break;
     }
     if (engine.mode !== 'playing') engine.setMode('playing');
     const mission = engine.room.mission;

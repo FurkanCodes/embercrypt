@@ -1,4 +1,4 @@
-import { ENEMY_HITS } from '../balance';
+import { BOSS_HUNT, CRYPT_MASTERY, ENEMY_HITS } from '../balance';
 import { PALETTE } from '../palette';
 import { allocId, createEnemy, TILE_SIZE } from '../rooms';
 import { Enemy, Player, ProjectileStyle } from '../types';
@@ -204,10 +204,54 @@ export function updateSolarBeams(host: EngineHost, dt: number): void {
     const hitDistSq = (beam.width * 0.5 + 4) * (beam.width * 0.5 + 4);
 
     for (const pl of host.players) {
-      if (pl.downed || pl.dashTimer > 0 || pl.invulnTimer > 0) continue;
+      if (pl.downed || pl.extracted || pl.dashTimer > 0 || pl.invulnTimer > 0) continue;
       if (pointToSegmentDistSq(pl.x, pl.y, beam.originX, beam.originY, ex, ey) <= hitDistSq) {
-        damagePlayer(host, pl, ENEMY_HITS.bossBeam, beam.originX, beam.originY);
+        damagePlayer(host, pl, ENEMY_HITS.bossBeam, beam.originX, beam.originY, { category: 'boss', name: 'Solar Beam' });
       }
+    }
+  }
+}
+
+/** Feeds the Break bar during `exposure` and shatters the boss into `broken` (175% damage taken) when full. */
+export function addBossBreak(host: EngineHost, boss: Enemy, amount: number): boolean {
+  if (boss.kind !== 'boss' || boss.isDecoy || boss.bossCycleState !== 'exposure' || (boss.bossBreakMax ?? 0) <= 0 || amount <= 0) {
+    return false;
+  }
+  boss.bossBreak = Math.min(boss.bossBreakMax!, (boss.bossBreak ?? 0) + amount);
+  if (boss.bossBreak < boss.bossBreakMax!) return false;
+
+  boss.bossCycleState = 'broken';
+  boss.state = 'recover';
+  boss.stateTimer = BOSS_HUNT.bossCycle.brokenSec;
+  boss.telegraphKind = undefined;
+  boss.telegraphRadius = undefined;
+  host.solarBeams = [];
+  for (let j = host.enemies.length - 1; j >= 0; j--) {
+    if (host.enemies[j].isDecoy) {
+      host.spawnBurst(host.enemies[j].x, host.enemies[j].y, 10, PALETTE.VIOLET, 70);
+      host.enemies.splice(j, 1);
+    }
+  }
+  host.emitSfx('pillarShatter', boss);
+  host.addShake(0.32, 4);
+  host.emitShockwave(boss.x, boss.y, 130, 0.055, 0.45, PALETTE.CYAN);
+  host.spawnBurst(boss.x, boss.y, 22, PALETTE.CYAN, 115);
+  host.spawnFloatingText(boss.x, boss.y - boss.radius - 16, 'BROKEN! 175% DMG', PALETTE.CYAN);
+  return true;
+}
+
+function hitPlayersInCircle(
+  host: EngineHost,
+  cx: number,
+  cy: number,
+  radius: number,
+  damage: number,
+  sourceName: string
+): void {
+  for (const pl of host.players) {
+    if (pl.downed || pl.extracted || pl.dashTimer > 0 || pl.invulnTimer > 0) continue;
+    if (Math.hypot(pl.x - cx, pl.y - cy) <= radius + pl.radius) {
+      damagePlayer(host, pl, damage, cx, cy, { category: 'boss', name: sourceName });
     }
   }
 }
@@ -254,6 +298,7 @@ export function updateBossEntity(
 
   const enraged = boss.hp <= boss.maxHp * 0.5;
   const variant = boss.bossVariant ?? 'warden';
+  boss.bossCycleState ??= 'assault';
 
   if (enraged && boss.bossPhase === 1) {
     boss.bossPhase = 2;
@@ -267,69 +312,173 @@ export function updateBossEntity(
     else triggerSeraphPhase2(host, boss);
   }
 
+  // 3-State Cycle: BROKEN (punish window)
+  if (boss.bossCycleState === 'broken') {
+    boss.stateTimer -= dt;
+    if (boss.stateTimer <= 0) {
+      boss.bossCycleState = 'assault';
+      boss.bossBreak = 0;
+      boss.bossBreakMax = 0;
+      boss.state = 'chase';
+      boss.stateTimer = enraged ? 0.65 : 0.9;
+    }
+    return;
+  }
+
+  // 3-State Cycle: EXPOSURE (interruptible lethal channel with visible Break bar)
+  if (boss.bossCycleState === 'exposure') {
+    boss.stateTimer -= dt;
+    if (boss.stateTimer <= 0) {
+      boss.bossCycleState = 'assault';
+      boss.bossBreak = 0;
+      boss.bossBreakMax = 0;
+      boss.telegraphKind = undefined;
+      boss.telegraphRadius = undefined;
+
+      if (variant === 'warden') {
+        hitPlayersInCircle(host, boss.x, boss.y, 130, ENEMY_HITS.bossUltimate, 'Seismic Cataclysm');
+        const count = enraged ? 16 : 12;
+        const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
+        for (let k = 0; k < count; k++) {
+          spawnEnemyProj(boss.x, boss.y, baseAng + (k / count) * Math.PI * 2, 134, ENEMY_HITS.bossShot, PALETTE.EMBER_BRIGHT, 'enemy_warden');
+        }
+        host.emitShockwave(boss.x, boss.y, 145, 0.05, 0.45, PALETTE.CRIMSON);
+        host.emitVfx('warden_cleave_vortex', boss.x, boss.y, baseAng, 1.45);
+      } else if (variant === 'shade') {
+        hitPlayersInCircle(host, boss.x, boss.y, 115, ENEMY_HITS.bossUltimate, 'Eclipse Harvest');
+        for (const pr of host.props) {
+          if (pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - boss.x, pr.y - boss.y) < 220) pr.lit = false;
+        }
+        const count = enraged ? 16 : 12;
+        for (let k = 0; k < count; k++) {
+          spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 138, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
+        }
+        host.emitShockwave(boss.x, boss.y, 130, 0.045, 0.42, PALETTE.VIOLET);
+        host.emitVfx('shade_blink_rift', boss.x, boss.y, 0, 1.35);
+      } else {
+        hitPlayersInCircle(host, boss.x, boss.y, 120, ENEMY_HITS.bossUltimate, 'Solar Convergence');
+        spawnSeraphSolarBeams(host, boss);
+        const count = enraged ? 14 : 10;
+        for (let k = 0; k < count; k++) {
+          spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 142, ENEMY_HITS.bossShot, PALETTE.EMBER_BRIGHT, 'enemy_seraph');
+        }
+        host.emitShockwave(boss.x, boss.y, 135, 0.05, 0.45, PALETTE.EMBER_BRIGHT);
+        host.emitVfx('seraph_radiant_nova', boss.x, boss.y, 0, 1.4);
+      }
+      boss.state = 'recover';
+      boss.stateTimer = 0.9;
+    }
+    return;
+  }
+
+  // 3-State Cycle: ASSAULT (crisp telegraphed lethal patterns, transitions to Exposure every 3 patterns)
   if (boss.state === 'chase') {
     boss.stateTimer -= dt;
     const spd = boss.speed * (enraged ? 1.25 : 1) * slowMult;
     moveCircleWithCollisions(host.room, boss, (nx * spd + boss.vx) * dt, (ny * spd + boss.vy) * dt, false);
     if (boss.stateTimer <= 0) {
+      if (boss.bossPatternIndex >= BOSS_HUNT.bossCycle.patternsPerCycle) {
+        boss.bossPatternIndex = 0;
+        boss.bossCycleState = 'exposure';
+        boss.state = 'windup';
+        boss.stateTimer = BOSS_HUNT.bossCycle.exposureSec;
+        boss.telegraphDuration = BOSS_HUNT.bossCycle.exposureSec;
+        boss.telegraphKind = 'channel';
+        boss.telegraphRadius = 46;
+        boss.bossBreak = 0;
+        const breakMult = host.hasModifier('frenzied_bosses') ? CRYPT_MASTERY.modifiers.frenzied_bosses.bossBreakMult : 1;
+        boss.bossBreakMax = Math.max(80, Math.round(boss.maxHp * BOSS_HUNT.bossCycle.breakBarShare * breakMult));
+        host.emitSfx('bossRoar');
+        const label =
+          variant === 'warden'
+            ? 'MOLTEN CATACLYSM · BREAK!'
+            : variant === 'shade'
+              ? 'ECLIPSE HARVEST · BREAK!'
+              : 'SOLAR CONVERGENCE · BREAK!';
+        host.spawnFloatingText(boss.x, boss.y - boss.radius - 16, label, PALETTE.GOLD);
+        return;
+      }
+
+      const baseWindup = enraged ? BOSS_HUNT.bossCycle.assaultWindup.enraged : BOSS_HUNT.bossCycle.assaultWindup.base;
+      const windup = baseWindup * (host.hasModifier('frenzied_bosses') ? CRYPT_MASTERY.modifiers.frenzied_bosses.windupMult : 1);
       boss.state = 'windup';
-      boss.stateTimer = enraged ? 0.48 : 0.62;
+      boss.stateTimer = windup;
+      boss.telegraphDuration = windup;
       boss.chargeDirX = nx;
       boss.chargeDirY = ny;
-      boss.telegraphX = boss.x + nx * 120;
-      boss.telegraphY = boss.y + ny * 120;
+
+      const pattern = boss.bossPatternIndex % 3;
+      if (pattern === 2) {
+        boss.telegraphKind = 'line';
+        boss.telegraphRadius = 44;
+        boss.telegraphX = boss.x + nx * 130;
+        boss.telegraphY = boss.y + ny * 130;
+      } else if (pattern === 0 && (variant === 'shade' || variant === 'seraph')) {
+        boss.telegraphKind = 'target_ring';
+        boss.telegraphRadius = enraged ? 68 : 58;
+        boss.telegraphX = clamp(target.x, 42, host.room.worldW - 42);
+        boss.telegraphY = clamp(target.y, 42, host.room.worldH - 42);
+      } else {
+        boss.telegraphKind = 'ring';
+        boss.telegraphRadius = pattern === 0 && variant === 'warden' ? (enraged ? 86 : 76) : 34;
+        boss.telegraphX = boss.x + nx * 80;
+        boss.telegraphY = boss.y + ny * 80;
+      }
     }
   } else if (boss.state === 'windup') {
     boss.stateTimer -= dt;
     if (boss.stateTimer <= 0) {
       const pattern = boss.bossPatternIndex % 3;
       boss.bossPatternIndex += 1;
+      const slamRadius = boss.telegraphRadius ?? 72;
+      boss.telegraphKind = undefined;
+      boss.telegraphRadius = undefined;
 
       if (variant === 'warden') {
         if (pattern === 0) {
+          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Seismic Slam');
           const count = enraged ? 12 : 8;
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           for (let k = 0; k < count; k++) {
-            spawnEnemyProj(boss.x, boss.y, baseAng + (k / count) * Math.PI * 2, 122, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_warden');
+            spawnEnemyProj(boss.x, boss.y, baseAng + (k / count) * Math.PI * 2, 126, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_warden');
           }
-          host.emitShockwave(boss.x, boss.y, 70, 0.025, 0.28, PALETTE.EMBER);
-          host.emitVfx('warden_cleave_vortex', boss.x, boss.y, baseAng, 1.15);
+          host.emitShockwave(boss.x, boss.y, slamRadius, 0.035, 0.34, PALETTE.EMBER);
+          host.emitVfx('warden_cleave_vortex', boss.x, boss.y, baseAng, 1.25);
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.55 : 0.78;
         } else if (pattern === 1) {
-          const count = enraged ? 5 : 3;
+          const count = enraged ? 7 : 5;
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           for (let k = 0; k < count; k++) {
             const offset = k - (count - 1) / 2;
-            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.22, 152, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_warden');
+            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.2, 156, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_warden');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.48 : 0.7;
         } else {
           boss.state = 'attack';
-          boss.stateTimer = 0.4;
+          boss.stateTimer = 0.42;
         }
       } else if (variant === 'shade') {
         if (pattern === 0) {
           host.spawnBurst(boss.x, boss.y, 12, PALETTE.VIOLET, 80);
-          const litTorch = host.props.find((pr) => pr.kind === 'torch' && pr.lit);
-          if (litTorch) {
-            boss.x = clamp(litTorch.x, 42, host.room.worldW - 42);
-            boss.y = clamp(litTorch.y + 18, 42, host.room.worldH - 42);
-            litTorch.lit = false;
-            host.emitSfx('torchSnuff');
-          } else {
-            boss.x = clamp(target.x + (Math.random() < 0.5 ? -68 : 68), 44, host.room.worldW - 44);
-            boss.y = clamp(target.y - 45, 44, host.room.worldH - 44);
+          boss.x = boss.telegraphX || clamp(target.x, 42, host.room.worldW - 42);
+          boss.y = boss.telegraphY || clamp(target.y, 42, host.room.worldH - 42);
+          for (const pr of host.props) {
+            if (pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - boss.x, pr.y - boss.y) < 110) {
+              pr.lit = false;
+              host.emitSfx('torchSnuff');
+            }
           }
+          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Void Ambush');
           host.emitSfx('shadeBlink');
-          host.emitShockwave(boss.x, boss.y, 75, 0.03, 0.3, PALETTE.VIOLET);
-          host.emitVfx('shade_blink_rift', boss.x, boss.y, 0, 1.05);
+          host.emitShockwave(boss.x, boss.y, slamRadius, 0.035, 0.34, PALETTE.VIOLET);
+          host.emitVfx('shade_blink_rift', boss.x, boss.y, 0, 1.15);
           host.spawnBurst(boss.x, boss.y, 14, PALETTE.CYAN, 85);
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           const arcHalf = enraged ? 3 : 2;
           for (let k = -arcHalf; k <= arcHalf; k++) {
-            spawnEnemyProj(boss.x, boss.y, baseAng + k * 0.21, 140, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
+            spawnEnemyProj(boss.x, boss.y, baseAng + k * 0.21, 142, ENEMY_HITS.bossShot, PALETTE.VIOLET, 'enemy_shade');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.55 : 0.78;
@@ -349,52 +498,55 @@ export function updateBossEntity(
             );
             if (wisp) host.enemies.push(wisp);
           }
-          const count = enraged ? 10 : 7;
+          const count = enraged ? 12 : 8;
           for (let k = 0; k < count; k++) {
-            spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 118, ENEMY_HITS.bossShot, PALETTE.CYAN, 'enemy_shade');
+            spawnEnemyProj(boss.x, boss.y, (k / count) * Math.PI * 2, 122, ENEMY_HITS.bossShot, PALETTE.CYAN, 'enemy_shade');
           }
           boss.state = 'recover';
           boss.stateTimer = 0.7;
         } else {
           boss.state = 'attack';
-          boss.stateTimer = 0.36;
+          boss.stateTimer = 0.38;
         }
       } else {
         if (pattern === 0) {
+          const tx = boss.telegraphX || boss.x;
+          const ty = boss.telegraphY || boss.y;
+          hitPlayersInCircle(host, tx, ty, slamRadius, ENEMY_HITS.bossSlam, 'Solar Judgment');
+          host.emitShockwave(tx, ty, slamRadius, 0.04, 0.36, PALETTE.EMBER_BRIGHT);
+          host.emitVfx('seraph_radiant_nova', tx, ty, 0, 1.2);
           const spokes = enraged ? 14 : 10;
           const rot = boss.bossPatternIndex * 0.35;
           for (let k = 0; k < spokes; k++) {
-            spawnEnemyProj(boss.x, boss.y, rot + (k / spokes) * Math.PI * 2, 128, ENEMY_HITS.bossShot, PALETTE.EMBER_BRIGHT, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, rot + (k / spokes) * Math.PI * 2, 132, ENEMY_HITS.bossShot, PALETTE.EMBER_BRIGHT, 'enemy_seraph');
           }
-          host.emitShockwave(boss.x, boss.y, 85, 0.032, 0.32, PALETTE.EMBER_BRIGHT);
-          host.emitVfx('seraph_radiant_nova', boss.x, boss.y, rot, 1.15);
           if (enraged && host.solarBeams.length === 0) {
             spawnSeraphSolarBeams(host, boss);
           }
           boss.state = 'recover';
-          boss.stateTimer = enraged ? 0.42 : 0.62;
+          boss.stateTimer = enraged ? 0.45 : 0.65;
         } else if (pattern === 1) {
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           const count = enraged ? 7 : 5;
           for (let k = 0; k < count; k++) {
             const offset = k - (count - 1) / 2;
-            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.18, 162, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, baseAng + offset * 0.18, 166, ENEMY_HITS.bossShot, PALETTE.CRIMSON, 'enemy_seraph');
           }
           boss.state = 'recover';
           boss.stateTimer = enraged ? 0.45 : 0.65;
         } else {
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2 + 0.4;
-            spawnEnemyProj(boss.x, boss.y, a, 145, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_seraph');
+            spawnEnemyProj(boss.x, boss.y, a, 148, ENEMY_HITS.bossShot, PALETTE.EMBER, 'enemy_seraph');
           }
           boss.state = 'attack';
-          boss.stateTimer = 0.34;
+          boss.stateTimer = 0.36;
         }
       }
     }
   } else if (boss.state === 'attack') {
     boss.stateTimer -= dt;
-    const chargeSpeed = (enraged ? 225 : 185) * slowMult;
+    const chargeSpeed = (enraged ? 235 : 195) * slowMult;
     moveCircleWithCollisions(
       host.room,
       boss,
@@ -403,6 +555,8 @@ export function updateBossEntity(
       false
     );
     if (boss.stateTimer <= 0) {
+      hitPlayersInCircle(host, boss.x, boss.y, 44, ENEMY_HITS.bossCharge, `${boss.name ?? 'Boss'} Slam`);
+      host.emitShockwave(boss.x, boss.y, 50, 0.025, 0.24, PALETTE.EMBER);
       boss.state = 'recover';
       boss.stateTimer = enraged ? 0.45 : 0.65;
     }

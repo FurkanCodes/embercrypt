@@ -2,6 +2,7 @@ import type { Element } from '../elements';
 import { keeps } from '../laws';
 import { hasCapstone, skillBonus } from '../passives';
 import type { Player, WeaponId } from '../types';
+import { evolutionForSkill } from './evolutions';
 import { aegisParry } from './aegisParry';
 import { ashSkin } from './ashSkin';
 import { blastKeg } from './blastKeg';
@@ -140,13 +141,15 @@ export function boostFor(p: Player, slot: number): Boost {
   // Only that one element gem works: a relic's takes the others' whole effect, not just their element.
   const gems = [...new Set([...(p.gear.gems[slot] as GemId[]), ...relicGems(p, id)])].filter((gem) => !ELEMENT_GEMS.includes(gem) || gem === changer?.id);
   const dawn = skill?.kind === 'aura' && hasCapstone(p, 'dawn');
+  const evolution = evolutionForSkill(p, id);
   const boost: Boost = {
     slot,
-    power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER * (p.relicPower ?? 1)) * skillBonus(p, 'power') * (dawn ? 1.5 : 1),
-    size: skillBonus(p, 'size') * (dawn ? 2 : 1),
+    power: (1 + (p.relics[`power:${id}`] ?? 0) * RELIC_POWER * (p.relicPower ?? 1)) * skillBonus(p, 'power') * (dawn ? 1.5 : 1) * (evolution === 'cataclysm' ? 1.35 : 1),
+    size: skillBonus(p, 'size') * (dawn ? 2 : 1) * (evolution === 'cataclysm' ? 1.3 : evolution === 'bastion' ? 1.4 : 1),
     gems,
     fed: { sec: 0 },
     form: p.gear.forms[slot] || undefined,
+    evolution,
   };
   boost.prism = changer?.id === 'prism';
   // Until a cast says otherwise, a Prism stands at its first element.
@@ -198,12 +201,15 @@ export function heatLimit(p: Player): number {
 export function cooldownOf(p: Player, slot: number): number {
   const skill = getSkill(p.gear.skills[slot]);
   if (!skill || skill.kind === 'aura') return 0;
-  const gems = boostFor(p, slot).gems.reduce((sum, id) => sum * (getGem(id)?.cooldown ?? 1), 1);
-  return skill.cooldown * gems * skillBonus(p, 'cooldown') * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
+  const boost = boostFor(p, slot);
+  const gems = boost.gems.reduce((sum, id) => sum * (getGem(id)?.cooldown ?? 1), 1);
+  const evoMult = boost.evolution === 'tempest' ? 0.78 : boost.evolution === 'overclock' ? 0.75 : 1;
+  return skill.cooldown * gems * skillBonus(p, 'cooldown') * evoMult * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
 }
 
 export function chargesOf(p: Player, slot: number): number {
-  return boostFor(p, slot).gems.includes('reserve') ? 2 : 1;
+  const boost = boostFor(p, slot);
+  return 1 + (boost.gems.includes('reserve') ? 1 : 0) + (boost.evolution === 'overclock' ? 1 : 0);
 }
 
 /**

@@ -11,7 +11,23 @@ const runs = Number(args[1] ?? 4);
 const only = args[2];
 const showSources = process.argv.includes('--sources');
 const kind = process.argv.includes('--survive') ? 'survive' : process.argv.includes('--descent') ? 'descent' : 'hunt';
-const BUILDS = ['No build', 'Random builds', 'All damage', 'All defence', 'Attack speed', 'Wildfire', 'Shatter', 'Singularity', 'Frozen Furnace'];
+const BUILDS = [
+  'No build',
+  'Random builds',
+  'All damage',
+  'All defence',
+  'Attack speed',
+  'Wildfire',
+  'Shatter',
+  'Singularity',
+  'Frozen Furnace',
+  'Powder Keg',
+  'Scrapper Bruiser',
+  'Furnace Rage',
+  'Oath Parry',
+  'Dawn Aura',
+  'Storm Lancer',
+];
 
 function seed(n) {
   let s = (n * 2654435761) >>> 0;

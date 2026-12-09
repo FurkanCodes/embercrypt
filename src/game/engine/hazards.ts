@@ -45,7 +45,10 @@ export function updateHazards(host: EngineHost, dt: number): void {
       if (pl.downed || pl.dashTimer > 0 || pl.hazardCooldown > 0) continue;
       if (Math.hypot(pl.x - h.x, pl.y - h.y) < 10) {
         pl.hazardCooldown = 0.65;
-        damagePlayer(host, pl, ENEMY_HITS.ground, h.x, h.y);
+        damagePlayer(host, pl, ENEMY_HITS.ground, h.x, h.y, {
+          category: 'hazard',
+          name: h.kind === 'lava_vent' ? 'Lava Vent' : 'Spike Trap',
+        });
       }
     }
 

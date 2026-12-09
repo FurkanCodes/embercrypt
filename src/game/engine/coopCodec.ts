@@ -24,7 +24,7 @@ export function isNearPlayer(room: RoomState, p: Vec2, at: Vec2): boolean {
 
 const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade'];
 const STATES: EnemyState[] = ['spawning', 'chase', 'windup', 'attack', 'recover'];
-const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'shard', 'gem', 'dust', 'iron', 'soul'];
+const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'gem', 'dust', 'iron', 'soul'];
 const STYLES: (ProjectileStyle | undefined)[] = [
   undefined,
   'wand',
@@ -167,16 +167,22 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
 export function packBoss(e: Enemy): BossSnapshot {
   const { id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration } = e;
   const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen } = e;
+  const { bossCycleState, bossBreak, bossBreakMax, telegraphKind, telegraphRadius } = e;
   return {
     id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration,
     telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen,
+    bossCycleState, bossBreak, bossBreakMax, telegraphKind, telegraphRadius,
   };
 }
 
 export function unpackBoss({ x, y, ...rest }: BossSnapshot, known: Map<number, Enemy>): Enemy {
   const old = known.get(rest.id);
-  // JSON drops an empty `mark`, so clear the old one first.
-  const e = Object.assign(old ?? newMob(rest.id, x, y), { mark: undefined }, rest);
+  // JSON drops undefined optional fields, so clear stale marks/telegraphs before assigning.
+  const e = Object.assign(
+    old ?? newMob(rest.id, x, y),
+    { mark: undefined, telegraphKind: undefined, telegraphRadius: undefined, bossCycleState: undefined, bossBreak: undefined, bossBreakMax: undefined },
+    rest
+  );
   glideTo(e, x, y, !old);
   return e;
 }
@@ -291,7 +297,6 @@ const HERO_NUMBERS = {
   ward: 1,
   recoilTimer: 100,
   gold: 1,
-  shards: 1,
   kills: 1,
   score: 1,
   reviveProgress: 100,
@@ -312,8 +317,8 @@ const HERO_NUMBERS = {
 const HERO_KEYS = Object.keys(HERO_NUMBERS) as (keyof typeof HERO_NUMBERS)[];
 
 export function packHero(p: Player): Numbers {
-  const flags = bits(p.facing < 0, p.moving, p.inLightPool, p.inOverdrive, p.downed, p.aegisEmpowered);
-  return [p.slot, flags + MODALS.indexOf(p.localModal) * 64, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key])), ...p.cooldowns.map((sec) => Math.ceil(sec * 20))];
+  const flags = bits(p.facing < 0, p.moving, p.inLightPool, p.inOverdrive, p.downed, p.aegisEmpowered, p.extracted);
+  return [p.slot, flags + MODALS.indexOf(p.localModal) * 128, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key])), ...p.cooldowns.map((sec) => Math.ceil(sec * 20))];
 }
 
 export function unpackHero([, code, ...nums]: Numbers, p: Player, instant: boolean): void {
@@ -330,7 +335,8 @@ export function unpackHero([, code, ...nums]: Numbers, p: Player, instant: boole
   p.inOverdrive = Boolean(code & 8);
   p.downed = Boolean(code & 16);
   p.aegisEmpowered = Boolean(code & 32);
-  p.localModal = MODALS[code >> 6] ?? 'none';
+  p.extracted = Boolean(code & 64);
+  p.localModal = MODALS[code >> 7] ?? 'none';
 }
 
 /** The rest about a hero: rarely changes, and must not get lost. */
@@ -346,6 +352,7 @@ export function packMember(p: Player): PartyMember {
     gemFinds: p.gemFinds,
     matFinds: p.matFinds,
     bossGemFinds: p.bossGemFinds,
+    bossKills: p.bossKills,
     maxDashCharges: p.maxDashCharges,
     dashCooldown: p.stats.dashCooldown,
     lightRadiusMult: p.stats.lightRadiusMult,

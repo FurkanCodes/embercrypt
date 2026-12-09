@@ -1,12 +1,13 @@
-import { MASTERY } from './balance';
 import { Forged, readForged } from './forge';
+import { type CosmeticId, readCosmetic } from './cryptMastery';
 import { LawId, readLaw } from './laws';
 import { readPassives } from './passives';
 import { readForm, readSkills, readSockets } from './skills';
-import type { HeroDef, Player, ProjectileStyle, WeaponId } from './types';
+import type { BossVariant, HeroDef, Player, ProjectileStyle, WeaponId } from './types';
 import { WEAPONS } from './weapons';
 
 export type GearSlot = 'weapon' | 'armour' | 'charm';
+export type ItemSource = 'foundation' | BossVariant;
 
 /** What a special weapon's shots do differently. */
 export interface ShotTraits {
@@ -46,6 +47,7 @@ type WeaponStats = Partial<
 export interface ItemDef {
   id: string;
   slot: GearSlot;
+  source: ItemSource;
   name: string;
   desc: string;
   /** Weapons belong to one hero. */
@@ -69,26 +71,36 @@ export interface Gear {
   gems: string[][];
   /** The form of each, or '' for none. */
   forms: string[];
-  /** The forge bonus on each worn item. */
+  /** Selected horizontal Forge modifiers on each worn slot (including starter weapon). */
   forged?: Partial<Record<GearSlot, Forged>>;
-  /** Ranks above the first, over everything worn. */
-  power: number;
   /** Passive node ids from `passives.ts`. */
   passives?: string[];
   /** The Law from `laws.ts` this hero keeps. */
   law?: LawId;
+  /** Unlocked prestige aura VFX cosmetic equipped for this hero. */
+  cosmetic?: CosmeticId;
 }
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armour', 'charm'];
-export const MAX_RANK = 5;
-/** Damage for each rank above the first. Small on purpose: gear is for new ways to play. */
-export const RANK_DAMAGE = 0.015;
+
+export function starterWeaponKey(hero: WeaponId): string {
+  return `starter_${hero}`;
+}
+
+export function forgeKeyFor(hero: WeaponId, slot: GearSlot, itemId?: string): string | undefined {
+  return itemId ?? (slot === 'weapon' ? starterWeaponKey(hero) : undefined);
+}
+
+export function itemSlotForKey(key: string): GearSlot | undefined {
+  return key.startsWith('starter_') ? 'weapon' : getItem(key)?.slot;
+}
 
 /** Ids are saved on players' computers, so never rename one. */
 export const ITEMS: ItemDef[] = [
   {
     id: 'smoulder_orb',
     slot: 'weapon',
+    source: 'foundation',
     hero: 'wand',
     name: 'Smouldering Orb',
     desc: 'A slow, heavy orb that drifts through crowds and burns everyone near it.',
@@ -98,6 +110,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'stormcaller',
     slot: 'weapon',
+    source: 'shade',
     hero: 'wand',
     name: 'Stormcaller',
     desc: 'Bolts no longer burst. Lightning leaps from each hit to three more enemies.',
@@ -107,6 +120,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'moth_lantern',
     slot: 'weapon',
+    source: 'seraph',
     hero: 'wand',
     name: 'Moth Lantern',
     desc: 'Frees three glowing moths at a time. They find enemies on their own.',
@@ -116,6 +130,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'rattlebones',
     slot: 'weapon',
+    source: 'foundation',
     hero: 'scattergun',
     name: 'Rattlebones',
     desc: 'Fires three bone slugs that bounce from enemy to enemy.',
@@ -125,6 +140,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'keg_mortar',
     slot: 'weapon',
+    source: 'warden',
     hero: 'scattergun',
     name: 'Keg Mortar',
     desc: 'Fires one shell that blows up where you aim, or on the first enemy it meets.',
@@ -134,6 +150,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'dragon_breath',
     slot: 'weapon',
+    source: 'seraph',
     hero: 'scattergun',
     name: "Dragon's Breath",
     desc: 'A steady stream of short-range fire that burns right through a crowd.',
@@ -143,6 +160,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'sunspear',
     slot: 'weapon',
+    source: 'foundation',
     hero: 'lance',
     name: 'Sunspear',
     desc: 'Throws the lance. It flies back to you and hits everyone again on the way.',
@@ -152,6 +170,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'halo_glaive',
     slot: 'weapon',
+    source: 'seraph',
     hero: 'lance',
     name: 'Halo Glaive',
     desc: 'Every swing cuts in a full circle. Short reach, but nothing gets behind you.',
@@ -162,6 +181,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'earthsplitter',
     slot: 'weapon',
+    source: 'warden',
     hero: 'lance',
     name: 'Earthsplitter',
     desc: 'Each thrust tears a wide crack through the crowd, with a blast at the far end.',
@@ -171,18 +191,21 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'cinder_mail',
     slot: 'armour',
+    source: 'foundation',
     name: 'Cinder Mail',
     desc: 'Being hit sets off a blast of fire around you.',
   },
   {
     id: 'warden_plate',
     slot: 'armour',
+    source: 'warden',
     name: "Warden's Plate",
     desc: 'Blocks one hit completely, every 25 seconds.',
   },
   {
     id: 'wayfarer_cloak',
     slot: 'armour',
+    source: 'shade',
     name: "Wayfarer's Cloak",
     desc: 'One more dash.',
     apply: (p) => {
@@ -193,6 +216,7 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'gravekeeper_coat',
     slot: 'armour',
+    source: 'foundation',
     name: "Gravekeeper's Coat",
     desc: '+20 Max HP, and you revive friends twice as fast.',
     apply: (p) => {
@@ -203,24 +227,28 @@ export const ITEMS: ItemDef[] = [
   {
     id: 'grave_bell',
     slot: 'charm',
+    source: 'shade',
     name: 'Grave Bell',
     desc: 'Tolls on every 40th kill, and a wave of fire bursts from you.',
   },
   {
     id: 'coal_heart',
     slot: 'charm',
+    source: 'seraph',
     name: 'Coal Heart',
     desc: 'Burnout sets off a huge blast around you.',
   },
   {
     id: 'cracked_hourglass',
     slot: 'charm',
+    source: 'foundation',
     name: 'Cracked Hourglass',
     desc: 'All your skills are ready 20% sooner.',
   },
   {
     id: 'lodestone',
     slot: 'charm',
+    source: 'foundation',
     name: 'Lodestone',
     desc: 'Gems, gold and hearts fly to you from much further away.',
     apply: (p) => {
@@ -245,20 +273,18 @@ export function readGear(value: unknown, hero: WeaponId): Gear {
   const skills = readSkills(raw.skills, hero);
   const sockets: unknown[] = Array.isArray(raw.gems) ? raw.gems : [];
   const forms: unknown[] = Array.isArray(raw.forms) ? raw.forms : [];
-  const gear: Gear = { power: 0, skills, gems: skills.map((id, slot) => readSockets(sockets[slot], id)), forms: skills.map((id, slot) => readForm(forms[slot], id)) };
-  let most = 0;
+  const gear: Gear = { skills, gems: skills.map((id, slot) => readSockets(sockets[slot], id)), forms: skills.map((id, slot) => readForm(forms[slot], id)) };
   for (const slot of GEAR_SLOTS) {
     const id = raw[slot];
-    if (typeof id === 'string' && canWear(getItem(id), slot, hero)) {
-      gear[slot] = id;
-      most += MAX_RANK - 1;
-      const bonus = readForged((raw.forged as Record<string, unknown> | undefined)?.[slot], slot);
-      if (bonus) (gear.forged ??= {})[slot] = bonus;
-    }
+    if (typeof id === 'string' && canWear(getItem(id), slot, hero)) gear[slot] = id;
+    const key = forgeKeyFor(hero, slot, gear[slot]);
+    const bonus = key ? readForged((raw.forged as Record<string, unknown> | undefined)?.[slot], slot, key) : undefined;
+    if (bonus) (gear.forged ??= {})[slot] = bonus;
   }
-  gear.power = Math.min(most, Math.max(0, Math.floor(Number(raw.power)) || 0));
-  gear.passives = readPassives(raw.passives, hero, MASTERY.maxLevel);
+  // Mastery max level is 12; avoid importing balance.ts here to keep gear.ts dependency-free.
+  gear.passives = readPassives(raw.passives, hero, 12);
   gear.law = readLaw(raw.law);
+  gear.cosmetic = readCosmetic(raw.cosmetic);
   return gear;
 }
 

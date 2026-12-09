@@ -1,6 +1,7 @@
 import { TRAIT_RULES as T } from '../balance';
+import { hasNode } from '../passives';
 import type { Boost } from '../skills/gems';
-import type { Enemy } from '../types';
+import type { Enemy, Player } from '../types';
 import type { EngineHost } from './EngineContext';
 import { isBurning, isFrozen } from './keywords';
 
@@ -16,11 +17,12 @@ export function throughArmour(e: Enemy, damage: number): number {
 }
 
 /** What gets past a ward. Elements wear it down fastest, lightning faster still. */
-export function throughBarrier(host: EngineHost, e: Enemy, damage: number, boost: Boost | undefined): number {
+export function throughBarrier(host: EngineHost, e: Enemy, damage: number, boost: Boost | undefined, attacker?: Player): number {
   if (e.trait !== 'warded') return damage;
   e.barrierAt = host.time + T.warded.restSec;
   if (!e.barrier) return damage;
-  const bite = e.mark === 'lightning' || boost?.element === 'lightning' ? T.warded.lightning : boost?.element ? T.warded.element : T.warded.plain;
+  const base = e.mark === 'lightning' || boost?.element === 'lightning' ? T.warded.lightning : boost?.element ? T.warded.element : T.warded.plain;
+  const bite = base * (attacker && hasNode(attacker, 'powder.5') ? 1.35 : 1);
   const taken = Math.min(e.barrier, damage * bite);
   e.barrier -= taken;
   if (e.barrier <= 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'WARD BROKEN', '#7fe8ff');

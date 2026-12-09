@@ -1,4 +1,5 @@
-import { DIFFICULTY, grownFor, menaceFor, ModeKind, MODES, RAMP, tierFor, TRAIT_RULES } from './balance';
+import { BOSS_HUNT, CRYPT_MASTERY, DESCENT, DIFFICULTY, grownFor, menaceFor, ModeKind, MODES, RAMP, tierFor, TRAIT_RULES } from './balance';
+import type { GateModifierId } from './cryptMastery';
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
 import type { BiomeId, Enemy, EnemyKind, Prop, TileKind, Vec2 } from './types';
@@ -89,12 +90,13 @@ interface PackPlan {
   kind: ModeKind;
   players: number;
   pack: number;
+  modifiers?: readonly GateModifierId[];
   rnd: () => number;
 }
 
 /** A crowd of weak monsters around one or two tough ones, asleep. */
 export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
-  const { theme, stage, variety, power, ascension, kind: mode, players, pack, rnd } = plan;
+  const { theme, stage, variety, power, ascension, kind: mode, players, pack, modifiers = [], rnd } = plan;
   const { weak, leaders } = HORDES[theme];
   // Relics make heroes stronger all run long, so health climbs to keep up.
   const tier = tierFor(ascension);
@@ -103,7 +105,8 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
   const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
-  const leaderCount = places.length >= TWO_LEADERS ? 2 : 1;
+  const leaderCount = places.length >= (mode === 'hunt' ? 10 : TWO_LEADERS) ? 2 : 1;
+  const soldierShare = mode === 'hunt' ? 0.55 : SOLDIER_SHARE;
   const casters = power < 1.5 && stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
   const main = weak[variety % weak.length];
   const other = weak[(variety + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
@@ -111,7 +114,7 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   places.forEach((at, n) => {
     const leads = n < leaderCount;
     const casts = !leads && n < leaderCount + casters;
-    const soldier = !leads && !casts && rnd() < SOLDIER_SHARE;
+    const soldier = !leads && !casts && rnd() < soldierShare;
     const kind = leads ? leaders[(stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
     const pos = { x: at.x + (rnd() - 0.5) * 4, y: at.y + (rnd() - 0.5) * 4 };
     const enemy = createEnemy(kind, power, tiles, enemies, pos, 0, 1 + (players - 1) * 0.45);
@@ -120,9 +123,14 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
     if (leads) {
       enemy.elite = true;
       enemy.hp = enemy.maxHp = Math.round(enemy.hp * MODES[mode].health * (kind === 'brute' ? 2.2 : 3.2) * leaderHp * (1 + (tier.leaderHealth - 1) * menace));
-      if (rnd() < tier.traitChance * MODES[mode].traits * grownFor(power, mode)) {
-        const known = MODES[mode].traitsOneByOne ? 1 + Math.floor(grownFor(power, mode) * 2.5) : 3;
+      const forceTrait = modifiers.includes('ironclad_elites');
+      if (forceTrait || rnd() < tier.traitChance * MODES[mode].traits * grownFor(power, mode)) {
+        const known = forceTrait ? 3 : MODES[mode].traitsOneByOne ? 1 + Math.floor(grownFor(power, mode) * 2.5) : 3;
         enemy.trait = (['armoured', 'warded', 'mender'] as const)[Math.floor(rnd() * Math.min(3, known))];
+        if (enemy.trait === 'warded') enemy.barrier = enemy.maxHp * TRAIT_RULES.warded.share;
+      }
+      if (forceTrait) {
+        enemy.hp = enemy.maxHp = Math.max(1, Math.round(enemy.hp * CRYPT_MASTERY.modifiers.ironclad_elites.eliteHpMult));
         if (enemy.trait === 'warded') enemy.barrier = enemy.maxHp * TRAIT_RULES.warded.share;
       }
       enemy.xpValue = 14 + Math.round(power);
@@ -135,6 +143,10 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
       enemy.xpValue = casts || soldier ? 4 : 2;
       enemy.scoreValue = casts || soldier ? 25 : 12;
       if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36) * tier.speed * (RAMP.slowest + (1 - RAMP.slowest) * menace);
+    }
+    if (modifiers.includes('relentless_horde')) {
+      enemy.speed *= CRYPT_MASTERY.modifiers.relentless_horde.speedMult;
+      enemy.damage = Math.max(1, Math.round(enemy.damage * CRYPT_MASTERY.modifiers.relentless_horde.damageMult));
     }
     enemies.push(enemy);
   });
@@ -158,7 +170,8 @@ export function layHordes(
   powerAt: (stage: number) => number,
   ascension: number,
   players: number,
-  kind: ModeKind
+  kind: ModeKind,
+  modifiers: readonly GateModifierId[] = []
 ): { enemies: Enemy[]; stages: Map<number, number> } {
   const keepClear: [col: number, row: number, tiles: number][] = [];
   for (const { piece, col, row } of plan.placed) {
@@ -178,7 +191,13 @@ export function layHordes(
   const stages = new Map<number, number>();
   /** Those a cramped spot had no room for; later packs take them in. */
   let owed = 0;
-  sharePacks(plan, hordeTotal(players), rnd).forEach((spot, i) => {
+  const targetTotal =
+    kind === 'hunt'
+      ? Math.round(hordeTotal(players) * BOSS_HUNT.packTotalShare)
+      : kind === 'descent'
+        ? Math.round(hordeTotal(players) * DESCENT.packTotalShare)
+        : hordeTotal(players);
+  sharePacks(plan, targetTotal, rnd).forEach((spot, i) => {
     const size = Math.min(MAX_PACK, spot.size + owed);
     const free = openTilesAround(isFloor, plan.cols, spot.col, spot.row).filter(([c, r]) => isFree(c, r));
     // A loose crowd, not a block: skip some tiles, and come back for them only if needed.
@@ -188,7 +207,7 @@ export function layHordes(
     for (const [c, r] of places) taken.add(at(c, r));
     stages.set(i + 1, spot.stage);
     const spots = places.map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }));
-    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, rnd }));
+    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, modifiers, rnd }));
   });
   return { enemies, stages };
 }

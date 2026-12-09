@@ -1,6 +1,14 @@
 import { PALETTE } from '../palette';
 import type { Player, UpgradeDef } from '../types';
 import { boostFor, gemFits, getSkill, RELIC_POWER, SKILLS } from './index';
+import {
+  buildSkillEvolutionRelic,
+  drawEvolutionBadge,
+  evolutionForSkill,
+  rollEvolutionBranchesFor,
+  SKILL_EVOLUTIONS,
+  skillRelicCount,
+} from './evolutions';
 import { drawGem, getGem, GEMS } from './gems';
 import { penIcon } from './icons';
 import type { SkillDef } from './types';
@@ -33,12 +41,12 @@ const powerRelic = (skill: SkillDef): UpgradeDef | undefined => {
 
 export function getSkillRelic(id: string): UpgradeDef | undefined {
   const [kind, a, b] = id.split(':');
-  const skill = getSkill(kind === 'gem' ? b : a);
+  const skill = getSkill(kind === 'gem' || kind === 'evo' ? b : a);
   if (!skill) return undefined;
-  return kind === 'gem' ? gemRelic(a, skill) : kind === 'power' ? powerRelic(skill) : undefined;
+  return kind === 'gem' ? gemRelic(a, skill) : kind === 'evo' ? buildSkillEvolutionRelic(a, skill) : kind === 'power' ? powerRelic(skill) : undefined;
 }
 
-/** One for a random skill the hero has on a key. */
+/** One for a random skill the hero has on a key. Biases toward completing a 2nd relic for evolution pacing. */
 export function rollSkillRelic(p: Player): UpgradeDef | undefined {
   const bySkill = p.gear.skills
     .map((id, slot) => {
@@ -50,20 +58,43 @@ export function rollSkillRelic(p: Player): UpgradeDef | undefined {
         .filter((offer) => offer && !p.relics[offer.id]);
       const power = powerRelic(skill);
       if (power && (p.relics[power.id] ?? 0) < MAX_POWER) offers.push(power);
-      return offers.filter((offer) => offer !== undefined);
+      return { id, offers: offers.filter((offer): offer is UpgradeDef => offer !== undefined) };
     })
-    .filter((offers) => offers.length > 0);
-  const offers = bySkill[Math.floor(Math.random() * bySkill.length)];
-  return offers?.[Math.floor(Math.random() * offers.length)];
+    .filter((entry) => entry.offers.length > 0);
+  if (bySkill.length === 0) return undefined;
+
+  const noEvoYet = p.gear.skills.every((id) => !evolutionForSkill(p, id));
+  const readyForSecond = noEvoYet ? bySkill.filter((entry) => skillRelicCount(p, entry.id) === 1) : [];
+  const pool = readyForSecond.length > 0 && Math.random() < 0.65 ? readyForSecond : bySkill;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  return picked?.offers[Math.floor(Math.random() * picked.offers.length)];
 }
 
-/** An icon for each: the skill, with the gem or an arrow in its corner. */
+/** Returns 2 branching Evolution choices for the first equipped skill that has 2+ compatible skill relics. */
+export function rollEvolutionBranchChoices(p: Player): UpgradeDef[] {
+  for (let slot = 0; slot < p.gear.skills.length; slot++) {
+    const id = p.gear.skills[slot];
+    if (!id || evolutionForSkill(p, id) || skillRelicCount(p, id) < 2) continue;
+    const skill = getSkill(id);
+    if (!skill) continue;
+    const { gems, element } = boostFor(p, slot);
+    const branches = rollEvolutionBranchesFor(skill, gems, element);
+    if (branches.length >= 2) return branches;
+  }
+  return [];
+}
+
+/** An icon for each: the skill, with the gem, arrow, or evolution star in its corner. */
 export function drawSkillRelics(): Record<string, HTMLCanvasElement> {
   const out: Record<string, HTMLCanvasElement> = {};
-  const draw = (skill: SkillDef, relic: UpgradeDef | undefined, gemId?: string): void => {
+  const draw = (skill: SkillDef, relic: UpgradeDef | undefined, gemId?: string, evoColor?: string): void => {
     if (!relic) return;
     out[relic.id] = penIcon(relic.id, (pen) => {
       skill.icon(pen);
+      if (evoColor) {
+        drawEvolutionBadge(pen, evoColor);
+        return;
+      }
       const gem = getGem(gemId);
       if (gem) {
         drawGem(pen, gem, 9, 10);
@@ -78,6 +109,7 @@ export function drawSkillRelics(): Record<string, HTMLCanvasElement> {
   for (const skill of SKILLS) {
     for (const gem of GEMS) draw(skill, gemRelic(gem.id, skill), gem.id);
     draw(skill, powerRelic(skill));
+    for (const evo of SKILL_EVOLUTIONS) draw(skill, buildSkillEvolutionRelic(evo.id, skill), undefined, evo.color);
   }
   return out;
 }

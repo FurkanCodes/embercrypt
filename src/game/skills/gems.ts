@@ -1,5 +1,6 @@
 import type { Element } from '../elements';
 import { PALETTE } from '../palette';
+import type { SkillEvolutionId } from './evolutions';
 import type { IconPen } from './types';
 
 /**
@@ -85,6 +86,8 @@ export interface Boost {
   prism?: boolean;
   /** The skill's chosen form. */
   form?: string;
+  /** Branching Last Stand skill evolution, if unlocked this run. */
+  evolution?: SkillEvolutionId;
   /** This cast of Pyre Pillar was a Cinder Tide, so its further ones are too. */
   tide?: boolean;
 }

@@ -1,13 +1,13 @@
-import { DEFENCE } from '../balance';
+import { CRYPT_MASTERY, DEFENCE, LEVELS, TRAIT_RULES } from '../balance';
+import type { GateModifierId } from '../cryptMastery';
 import { applyPassives } from '../passives';
-import { LEVELS } from '../balance';
 import { applyForged } from '../forge';
-import { Gear, getItem, RANK_DAMAGE, readGear } from '../gear';
+import { Gear, getItem, readGear } from '../gear';
 import { SLOTS, startingAuras } from '../skills';
 import { hordeTotal } from '../hordes';
 import { MissionKind, xpCost } from '../missions';
 import { CANVAS_H, CANVAS_W, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from '../rooms';
-import { InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
+import { Enemy, InputState, Player, PLAYER_ACCENTS, RoomState, SaveRecords, Vec2, WeaponId } from '../types';
 import { WEAPONS } from '../weapons';
 
 export const SAVE_STORAGE_KEY = 'embercrypt_records_v2';
@@ -77,7 +77,6 @@ export function createInitialPlayer(
     xpToNext: xpForLevel(1, 1),
     level: 1,
     gold: 0,
-    shards: 0,
     kills: 0,
     vampiricCounter: 0,
     score: 0,
@@ -91,6 +90,7 @@ export function createInitialPlayer(
     gemFinds: 0,
     matFinds: {},
     bossGemFinds: 0,
+    bossKills: { warden: 0, shade: 0, seraph: 0 },
     prismTurns: [0, 0, 0, 0],
     wardAt: 0,
     heat: 0,
@@ -149,7 +149,7 @@ export function createInitialPlayer(
     stats: {
       moveSpeed: 98,
       fireRate: w.fireRate,
-      damage: w.damage * (1 + gear.power * RANK_DAMAGE),
+      damage: w.damage,
       projectileSpeed: w.projectileSpeed,
       extraProjectiles: 0,
       pierce: w.pierce,
@@ -216,6 +216,48 @@ export function refreshHubPlayer(p: Player, weaponId: WeaponId, gear: Gear, asce
   p.stats = fresh.stats;
 }
 
+/** Applies active Crypt Mastery Gate Modifiers to a player at run start. */
+export function applyGateModifiersToPlayer(p: Player, modifiers: readonly GateModifierId[]): void {
+  if (modifiers.includes('glass_covenant')) {
+    const gc = CRYPT_MASTERY.modifiers.glass_covenant;
+    p.maxHp = Math.max(20, Math.round(p.maxHp * gc.hpMult));
+    p.hp = Math.min(p.hp, p.maxHp);
+    p.stats.damage *= gc.damageMult;
+    p.rerolls += gc.bonusRerolls;
+  }
+  if (modifiers.includes('overheated_crypt')) {
+    const oc = CRYPT_MASTERY.modifiers.overheated_crypt;
+    p.stats.heatGainMult *= oc.heatGainMult;
+    p.stats.overdriveMin = Math.max(20, p.stats.overdriveMin - oc.overdriveShift);
+  }
+}
+
+/** Applies active Crypt Mastery Gate Modifiers (`ironclad_elites`, `relentless_horde`, `frenzied_bosses`) to a spawned enemy. */
+export function applyGateModifiersToEnemy(e: Enemy, modifiers: readonly GateModifierId[]): void {
+  if (modifiers.length === 0) return;
+  if (e.kind === 'boss') {
+    if (modifiers.includes('frenzied_bosses')) {
+      e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * CRYPT_MASTERY.modifiers.frenzied_bosses.bossHpMult));
+    }
+    return;
+  }
+  if (modifiers.includes('relentless_horde')) {
+    const rh = CRYPT_MASTERY.modifiers.relentless_horde;
+    e.speed *= rh.speedMult;
+    e.damage = Math.max(1, Math.round(e.damage * rh.damageMult));
+  }
+  if (modifiers.includes('ironclad_elites') && (e.elite || e.champion)) {
+    const ie = CRYPT_MASTERY.modifiers.ironclad_elites;
+    if (!e.trait) {
+      e.trait = 'armoured';
+    }
+    e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * ie.eliteHpMult));
+    if (e.trait === 'warded' && !e.barrier) {
+      e.barrier = Math.round(e.maxHp * TRAIT_RULES.warded.share);
+    }
+  }
+}
+
 export function loadRecordsFromStorage(): SaveRecords {
   const fallback: SaveRecords = {
     bestScore: 0,
@@ -237,6 +279,7 @@ export function loadRecordsFromStorage(): SaveRecords {
         lance: parsed.winsByWeapon?.lance ?? 0,
       },
       fastestClearSec: typeof parsed.fastestClearSec === 'number' ? parsed.fastestClearSec : null,
+      bestSurviveSec: typeof parsed.bestSurviveSec === 'number' ? parsed.bestSurviveSec : 0,
       unlockedAscension: typeof parsed.unlockedAscension === 'number' ? parsed.unlockedAscension : 0,
     };
   } catch {

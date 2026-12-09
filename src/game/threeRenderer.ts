@@ -1,5 +1,6 @@
 import { isDropped, MATERIALS } from './materials';
 import { TRAITS } from './traitLooks';
+import { getCosmetic } from './cryptMastery';
 import { ORB_SHOTS } from './orbShots';
 import { getGem } from './skills/gems';
 import { gemIcon } from './skills/icons';
@@ -1017,22 +1018,18 @@ export class ThreeHD2DRenderer {
           ? this.sprites.xpGem
           : item.kind === 'gold'
             ? this.sprites.coin
-            : item.kind === 'shard'
-              ? this.sprites.emberShard
-              : item.kind === 'gem'
-                ? gemIcon(getGem('echo')!)
-                : this.sprites.heartFull;
+            : item.kind === 'gem'
+              ? gemIcon(getGem('echo')!)
+              : this.sprites.heartFull;
       const glowCol = material
         ? material.color
         : item.kind === 'xp'
           ? PALETTE.CYAN
           : item.kind === 'gold'
             ? PALETTE.GOLD
-            : item.kind === 'shard'
-              ? PALETTE.EMBER_BRIGHT
-              : item.kind === 'gem'
-                ? '#c9a7ff'
-                : PALETTE.CRIMSON;
+            : item.kind === 'gem'
+              ? '#c9a7ff'
+              : PALETTE.CRIMSON;
       // A gem is rare enough to be worth spotting across the room.
       const rare = item.kind === 'gem' || item.kind === 'soul';
       this.fxPool.acquire({
@@ -1060,6 +1057,7 @@ export class ThreeHD2DRenderer {
 
     // Players (frame-by-frame baked pixel-art hero sprite sheets + hybrid 360° aimed weapons)
     for (const p of engine.players) {
+      if (p.extracted) continue;
       const rig = this.rigBank.getRig(p.weaponId);
       const use3D = this.actor3dPool.hasActor(p.weaponId);
       const useSheet = use3D || this.heroSheetBank.hasHero(p.weaponId);
@@ -1123,6 +1121,15 @@ export class ThreeHD2DRenderer {
 
       if (p.inOverdrive) {
         this.vfxPool.spawnSigil(p.x, p.y, 22, PALETTE.GOLD, 0.42, engine.time);
+      }
+      const cos = getCosmetic(p.gear.cosmetic);
+      if (cos) {
+        const prismCols = ['#ff7b29', '#4deeea', '#8ce9ff'] as const;
+        const primary = cos.id === 'prism_sigil' ? prismCols[Math.floor(engine.time * 2) % 3] : cos.color;
+        this.vfxPool.spawnSigil(p.x, p.y, cos.radius, primary, 0.36, engine.time * cos.speed);
+        if (cos.dualRing) {
+          this.vfxPool.spawnSigil(p.x, p.y, cos.radius * 0.72, cos.secondaryColor, 0.28, -engine.time * cos.speed * 1.3);
+        }
       }
       if (p.ashSkin > 0) drawStanding(this.vfxPool, 'ash_shell', p.x, p.y, engine.time + 1, { change: { count: p.ashSkin * ASH_PLATES }, lights: vfxLights });
       if (p.aegisTimer > 0) {
@@ -1265,9 +1272,26 @@ export class ThreeHD2DRenderer {
       }
       // The ring shows the bigger ones' element; the HUD puts its sign by every health bar.
       if (e.mark && !e.soldier) this.vfxPool.spawnSigil(e.x, e.y, e.radius + 5, elementColors(e.mark).colorOuter, 0.55, engine.time * 2);
-      if (e.state === 'windup') {
-        if (e.kind === 'brute' || (e.kind === 'boss' && e.bossPatternIndex % 3 === 2)) {
+      if (e.kind === 'boss' && e.bossCycleState === 'broken') {
+        this.lineBatch.addRing(e.x, e.y, e.radius + 10, PALETTE.CYAN, 0.95, 1.1, 24);
+      } else if (e.state === 'windup') {
+        const prog = 1 - Math.min(1, Math.max(0, e.stateTimer / Math.max(0.05, e.telegraphDuration || 0.8)));
+        if (e.kind === 'boss' && e.telegraphKind === 'channel') {
+          const r = e.telegraphRadius ?? 46;
+          this.lineBatch.addRing(e.x, e.y, r, PALETTE.GOLD, 0.92, 1.0, 28);
+          this.lineBatch.addRing(e.x, e.y, Math.max(8, r * (1 - prog * 0.65)), PALETTE.EMBER_BRIGHT, 0.85, 0.9, 24);
+        } else if (e.kind === 'boss' && e.telegraphKind === 'target_ring') {
+          const r = e.telegraphRadius ?? 60;
+          this.lineBatch.addSegment(e.x, 1.5, e.y, e.telegraphX, 1.5, e.telegraphY, '#ff5c33', 0.65);
+          this.lineBatch.addRing(e.telegraphX, e.telegraphY, r, '#ff2640', 0.95, 1.0, 28);
+          this.lineBatch.addRing(e.telegraphX, e.telegraphY, Math.max(6, r * prog), '#ff8c42', 0.85, 0.9, 24);
+        } else if (e.kind === 'boss' && e.telegraphKind === 'ring') {
+          const r = e.telegraphRadius ?? e.radius + 10;
+          this.lineBatch.addRing(e.x, e.y, r, '#ff2640', 0.95, 1.0, 28);
+          this.lineBatch.addRing(e.x, e.y, Math.max(6, r * prog), '#ff8c42', 0.85, 0.9, 24);
+        } else if (e.kind === 'brute' || (e.kind === 'boss' && (e.telegraphKind === 'line' || e.bossPatternIndex % 3 === 2))) {
           this.lineBatch.addSegment(e.x, 1.5, e.y, e.telegraphX, 1.5, e.telegraphY, '#ff2640', 0.9);
+          if (e.kind === 'boss') this.lineBatch.addRing(e.telegraphX, e.telegraphY, e.telegraphRadius ?? 44, '#ff5c33', 0.85, 0.9, 22);
         } else {
           this.lineBatch.addRing(e.x, e.y, e.radius + 6, '#ff5c33', 0.9, 0.8, 20);
         }
