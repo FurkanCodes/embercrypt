@@ -290,6 +290,13 @@ function handleMenuNavigation(code: string): boolean {
   return false;
 }
 
+function isTypingTarget(el: EventTarget | null): boolean {
+  const node = el as HTMLElement | null;
+  if (!node) return false;
+  const tag = node.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || node.isContentEditable;
+}
+
 /** Lets go of everything held. For whenever the browser may have kept a release to itself. */
 function releaseInput(): void {
   engine.input.up = false;
@@ -297,10 +304,44 @@ function releaseInput(): void {
   engine.input.left = false;
   engine.input.right = false;
   engine.input.firing = false;
+  engine.input.dashPressed = false;
+  engine.input.casts = 0;
+  engine.input.interactPressed = false;
 }
 
 /** Keys that hand the keyboard to the browser or Windows, so what was held may never be let go. */
 const STEALS_KEYS = ['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ContextMenu'];
+const BROWSER_HIJACK_CODES = new Set([
+  'Tab',
+  'Slash',
+  'Quote',
+  'F1',
+  'F5',
+  'F6',
+  'F7',
+  'F10',
+  'BrowserBack',
+  'BrowserForward',
+  'BrowserRefresh',
+]);
+const PLAYING_CTRL_CODES = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'KeyQ',
+  'KeyE',
+  'KeyF',
+  'KeyG',
+  'KeyR',
+  'KeyP',
+  'Space',
+  'Equal',
+  'Minus',
+  'Digit0',
+  'ArrowLeft',
+  'ArrowRight',
+]);
 
 function setMoveKey(code: string, pressed: boolean): boolean {
   switch (code) {
@@ -333,106 +374,119 @@ function canPickRelic(): boolean {
   return engine.mode === 'draft' || (engine.mode === 'playing' && engine.role !== 'solo' && engine.draftChoices.length > 0);
 }
 
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'F3' && !e.repeat) {
-    e.preventDefault();
-    perf.toggle();
-    return;
-  }
-  if (STEALS_KEYS.includes(e.code)) {
-    e.preventDefault();
-    releaseInput();
-    return;
-  }
-  if (settingsOver !== null) {
-    const key = SKILL_KEYS.indexOf(e.code);
-    if (activeHubStation === 'ember_altar' && key >= 0 && !e.repeat) engine.input.casts |= 1 << key;
-    else handleSettingsKey(e);
-    return;
-  }
-  const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
-  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
-    if (e.code === 'Escape') {
-      sound.uiBack();
-      engine.returnToTitle();
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.code === 'F3' && !e.repeat) {
+      e.preventDefault();
+      perf.toggle();
+      return;
     }
-    return;
-  }
-
-  if (handleMenuNavigation(e.code)) {
-    e.preventDefault();
-    return;
-  }
-
-  if (setMoveKey(e.code, true)) {
-    e.preventDefault();
-    return;
-  }
-
-  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-    e.preventDefault();
-    if (engine.mode === 'playing' && !e.repeat) {
-      engine.input.dashPressed = true;
+    if (STEALS_KEYS.includes(e.code)) {
+      e.preventDefault();
+      releaseInput();
+      return;
     }
-    return;
-  }
-
-  if (e.code === 'KeyG' && !e.repeat) {
-    if (engine.mode === 'playing') {
-      if (engine.room?.roomType === 'hub' && engine.nearbyInteractable && isHubStation(engine.nearbyInteractable.kind)) {
-        openHubStation(engine.nearbyInteractable.kind);
-      } else {
-        engine.input.interactPressed = true;
+    const typing = isTypingTarget(document.activeElement);
+    if (!typing) {
+      if (BROWSER_HIJACK_CODES.has(e.code)) {
+        e.preventDefault();
+      } else if (engine.mode === 'playing' && (e.ctrlKey || e.metaKey || e.altKey) && PLAYING_CTRL_CODES.has(e.code)) {
+        e.preventDefault();
       }
     }
-    return;
-  }
-
-  const slot = SKILL_KEYS.indexOf(e.code);
-  if (slot >= 0) {
-    if (engine.mode === 'playing' && !e.repeat) engine.input.casts |= 1 << slot;
-    return;
-  }
-
-  if (e.code === 'Enter') {
-    if (engine.mode === 'gameover') {
-      engine.startNewRun();
+    if (settingsOver !== null) {
+      const key = SKILL_KEYS.indexOf(e.code);
+      if (activeHubStation === 'ember_altar' && key >= 0 && !e.repeat && !typing) engine.input.casts |= 1 << key;
+      else handleSettingsKey(e);
+      return;
     }
-    return;
-  }
-
-  if (e.code === 'KeyR' && !e.repeat) {
-    if (engine.mode === 'gameover') {
-      engine.startNewRun();
-    } else if (canPickRelic()) {
-      engine.rerollDraft();
+    if (typing) {
+      if (e.code === 'Escape') {
+        sound.uiBack();
+        engine.returnToTitle();
+      }
+      return;
     }
-    return;
-  }
 
-  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
-    engine.togglePause();
-    return;
-  }
+    if (handleMenuNavigation(e.code)) {
+      e.preventDefault();
+      return;
+    }
 
-  if (e.code === 'KeyM' && !e.repeat) {
-    sound.toggleMute();
-    if (engine.mode === 'paused') renderOverlay('paused');
-    return;
-  }
+    if (setMoveKey(e.code, true)) {
+      e.preventDefault();
+      return;
+    }
 
-  if (e.code === 'KeyN' && !e.repeat) {
-    sound.toggleMusicMute();
-    if (engine.mode === 'paused') renderOverlay('paused');
-    return;
-  }
+    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      e.preventDefault();
+      if (engine.mode === 'playing' && !e.repeat) {
+        engine.input.dashPressed = true;
+      }
+      return;
+    }
 
-  if (canPickRelic() && !e.repeat) {
-    if (e.code === 'Digit1') engine.pickUpgrade(0);
-    else if (e.code === 'Digit2') engine.pickUpgrade(1);
-    else if (e.code === 'Digit3') engine.pickUpgrade(2);
-  }
-});
+    if (e.code === 'KeyG' && !e.repeat) {
+      e.preventDefault();
+      if (engine.mode === 'playing') {
+        if (engine.room?.roomType === 'hub' && engine.nearbyInteractable && isHubStation(engine.nearbyInteractable.kind)) {
+          openHubStation(engine.nearbyInteractable.kind);
+        } else {
+          engine.input.interactPressed = true;
+        }
+      }
+      return;
+    }
+
+    const slot = SKILL_KEYS.indexOf(e.code);
+    if (slot >= 0) {
+      e.preventDefault();
+      if (engine.mode === 'playing' && !e.repeat) engine.input.casts |= 1 << slot;
+      return;
+    }
+
+    if (e.code === 'Enter') {
+      if (engine.mode === 'gameover') {
+        engine.startNewRun();
+      }
+      return;
+    }
+
+    if (e.code === 'KeyR' && !e.repeat) {
+      if (engine.mode === 'gameover') {
+        engine.startNewRun();
+      } else if (canPickRelic()) {
+        engine.rerollDraft();
+      }
+      return;
+    }
+
+    if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
+      engine.togglePause();
+      return;
+    }
+
+    if (e.code === 'KeyM' && !e.repeat) {
+      sound.toggleMute();
+      if (engine.mode === 'paused') renderOverlay('paused');
+      return;
+    }
+
+    if (e.code === 'KeyN' && !e.repeat) {
+      sound.toggleMusicMute();
+      if (engine.mode === 'paused') renderOverlay('paused');
+      return;
+    }
+
+    if (canPickRelic() && !e.repeat) {
+      if (e.code === 'Digit1') engine.pickUpgrade(0);
+      else if (e.code === 'Digit2') engine.pickUpgrade(1);
+      else if (e.code === 'Digit3') engine.pickUpgrade(2);
+    }
+  },
+  { capture: true }
+);
 
 window.addEventListener('pagehide', () => engine.noteLeaving());
 
@@ -444,6 +498,36 @@ window.addEventListener('keyup', (e) => {
     releaseInput();
   }
 });
+
+const suppressBrowserMouse = (e: MouseEvent): void => {
+  if (e.button === 1 || e.button === 2 || e.button === 3 || e.button === 4) {
+    e.preventDefault();
+  }
+  // Firefox forcibly opens the native context menu on Shift+Right-Click even when prevented; release held movement so WASD never sticks.
+  if (e.type === 'mousedown' && e.button === 2 && e.shiftKey && navigator.userAgent.includes('Firefox')) {
+    releaseInput();
+  }
+};
+window.addEventListener('mousedown', suppressBrowserMouse, { capture: true });
+window.addEventListener('mouseup', suppressBrowserMouse, { capture: true });
+window.addEventListener(
+  'auxclick',
+  (e) => {
+    if (e.button !== 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },
+  { capture: true }
+);
+
+const blockContextMenu = (e: MouseEvent): void => {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.shiftKey) releaseInput();
+};
+window.addEventListener('contextmenu', blockContextMenu, { capture: true });
+document.addEventListener('contextmenu', blockContextMenu, { capture: true });
 
 canvas.addEventListener('mousemove', updateMouseCoords);
 canvas.addEventListener('mousedown', (e) => {
@@ -464,17 +548,36 @@ window.addEventListener('mouseup', (e) => {
 });
 // A release the page never heard of shows up as the button no longer being down.
 window.addEventListener('mousemove', (e) => {
+  if (engine.mode === 'playing') updateMouseCoords(e);
   if (!(e.buttons & 1)) engine.input.firing = false;
 });
 window.addEventListener('pointercancel', releaseInput);
-canvas.addEventListener('dragstart', (e) => e.preventDefault());
-canvas.addEventListener('selectstart', (e) => e.preventDefault());
-// The right button casts a skill, so no menu anywhere on the page.
-window.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener(
+  'dragstart',
+  (e) => {
+    if (!isTypingTarget(e.target)) e.preventDefault();
+  },
+  { capture: true }
+);
+document.addEventListener(
+  'selectstart',
+  (e) => {
+    if (!isTypingTarget(e.target)) e.preventDefault();
+  },
+  { capture: true }
+);
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.ctrlKey || engine.mode === 'playing') e.preventDefault();
+  },
+  { passive: false, capture: true }
+);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseInput();
 });
 
+window.addEventListener('focus', releaseInput);
 window.addEventListener('blur', () => {
   releaseInput();
   engine.pauseIfPlaying();
