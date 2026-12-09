@@ -1,4 +1,4 @@
-import { ELEMENT_RULES, ENEMY_HITS, LAW_RULES } from '../balance';
+import { ELEMENT_RULES, ENEMY_HITS, LAW_RULES, RELIC_DRAFT } from '../balance';
 import { hasForge } from '../forge';
 import { fadeWard, gainWard, pulled } from './keywords';
 import { hasBurningNear, onForgeDashStart, onForgeOverdriveEnter, updateForgePlayerTick } from './forgeEffects';
@@ -138,6 +138,10 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
     if (host.slowMoTimer > 0) {
       dt = baseDt * host.slowMoScale;
     }
+  }
+  // A lone hero's game doesn't stop for a relic, but it slows while one waits.
+  if (host.role === 'solo' && host.mode === 'playing' && localPlayer && localPlayer.draftChoices.length > 0) {
+    dt = Math.min(dt, baseDt * RELIC_DRAFT.soloSlow);
   }
   host.time += dt;
 

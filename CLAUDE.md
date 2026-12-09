@@ -31,7 +31,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 | Pace, difficulty, prices, drops, mastery | `balance.ts` (change numbers here, not in the code), `missionLog.ts` |
 | Mastery and passive trees | `mastery.ts` (levels), `passives.ts` (nodes; never rename a branch or reorder it), `engine/passiveEffects.ts` (last nodes), rewards and unlocks in `stash.ts`. `?unlock` opens everything for testing |
 | Items players keep | `gear.ts` (what each does), `stash.ts` (saved on each player's computer, wallet, merchant & forge), `dropFinds` in `engine/loot.ts`, `takeFinds` in `GameEngine.ts`, icons in `itemIcons` (`sprites.ts`), `src/ui/screens/gearScreen.ts` |
-| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/hubScreens.ts` (merchant, blacksmith, mission gate overlays), `altarScreen.ts` (skills, gems and passives; icons in `src/ui/passiveIcons.ts`) |
+| Sanctuary Hub | `hub.ts` (walkable hub room & stations), `src/ui/screens/` `merchantScreen.ts` (hub and in-run merchants), `forgeScreen.ts`, `missionGateScreen.ts`, `pauseScreen.ts`, `shrineScreen.ts`, `menuScreens.ts` (title, heroes, missions, co-op, lobby, records), `settingsScreen.ts`, `endScreens.ts` (victory, game over, checkpoint, extraction); they share `tipCard.ts` (hover card) with `altarScreen.ts` (skills, gems and passives; icons in `src/ui/passiveIcons.ts`) |
 | Harmful floors | `engine/groundDamage.ts`, `floorKinds.ts` |
 | Co-op | `net.ts`, `engine/coopSync.ts`, `engine/coopCodec.ts` (what guests are sent, as numbers), `engine/coopFx.ts`, `engine/guestMotion.ts` |
 | Relic picks, levels, revives | `engine/progression.ts`, `xpForLevel` in `engine/helpers.ts` |
@@ -80,7 +80,7 @@ The studio will be reused for other games. Keep `levelKit.ts`, `levelEditor.ts`,
 - Each guest gets their own snapshot 30 times a second, with only what is near their hero. A new field a guest must see goes in `coopCodec.ts`: in both the pack and the unpack function, in the same order. Things that rarely change go in `packMember`.
 - Bump `PEER_PREFIX` in `net.ts` when messages change.
 - Players may be far apart. Give `emitSfx` and `addShake` a place, so only those near it notice.
-- Co-op never pauses: relics wait in the corner (keys 1-3, R rerolls). Solo menus may slow or pause the game.
+- Co-op never pauses: relics wait in the corner (`ui/relicDock.ts`; click, or keys 1-3, R rerolls). Solo works the same way, with time slowed (`RELIC_DRAFT`) while one waits. Other solo menus may slow or pause the game.
 - Friends can join a run that has started. In a big area the boss gate opens once every living hero is beside it.
 
 ## Items

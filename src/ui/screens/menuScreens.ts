@@ -1,32 +1,85 @@
 import { TIERS, tierFor } from '../../game/balance';
-import { weaponName } from '../../game/gear';
-import { missionName } from '../../game/missions';
-import { readMissionLog } from '../../game/missionLog';
 import { TRIALS } from '../../game/cryptMastery';
-import { getCryptMasteryState } from '../../game/stash';
+import { ELEMENT_NAMES, PLACE_ELEMENTS, type Element } from '../../game/elements';
+import { weaponName } from '../../game/gear';
+import { readMissionLog } from '../../game/missionLog';
+import { MISSION_KINDS, missionName, PLACES } from '../../game/missions';
+import { getSkill, SLOT_KEYS } from '../../game/skills';
+import { elementIcon } from '../../game/skills/icons';
+import { getCryptMasteryState, gearFor } from '../../game/stash';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
-import { gearFor } from '../../game/stash';
-import { getSkill, SLOT_KEYS } from '../../game/skills';
 import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
-import {
-  createEmberHeroPill,
-  createEmberPanel,
-  createEmberTitleEmblem,
-} from '../components';
+import { createEmberHeroPill, createEmberPanel, createEmberTitleEmblem } from '../components';
 import { getPixelHeroFullArt } from '../pixelPortraits';
-import { createGearButton } from './gearScreen';
-import {
-  appendSectionHeader,
-  buildCompactHeroSwitcher,
-  buildMissionPicker,
-  createHeroPortrait,
-  createPixelIcon,
-  createScreenButton,
-  formatTime,
-  ScreenContext,
-  wireMenuSound,
-} from './screenHelpers';
+import { tierText } from './missionGateScreen';
+import { createHeroPortrait, createPixelIcon, createScreenButton, formatTime, PLACE_BIOMES, ScreenContext, appendSectionHeader } from './screenHelpers';
+import { createTipButton, createTipCard, el, type Tip, type TipCard, zoomToWindow } from './tipCard';
+
+/** These screens are redrawn whenever a choice is made, so the key that was on a choice goes back to it. */
+let lastFocus = '';
+
+function restoreFocus(fallback: HTMLElement | null): void {
+  queueMicrotask(() => {
+    const again = lastFocus ? document.getElementById(lastFocus) : null;
+    lastFocus = '';
+    // Unless the screen already put the keys somewhere.
+    (again ?? fallback)?.focus({ preventScroll: true });
+  });
+}
+
+function menuPanel(ctx: ScreenContext, className: string): { panel: HTMLDivElement; tips: TipCard } {
+  const panel = createEmberPanel({ className: `overlay--altar ${className}` });
+  const tips = createTipCard(panel);
+  zoomToWindow(ctx, panel);
+  return { panel, tips };
+}
+
+/** A wide button with a name and, on the right, a small word. */
+function menuRow(
+  ctx: ScreenContext,
+  tips: TipCard,
+  opts: { id: string; label: string; value?: string; tip?: Tip; main?: boolean; disabled?: boolean; onClick: () => void }
+): HTMLButtonElement {
+  const btn = createTipButton(ctx.sound, tips, {
+    id: opts.id,
+    className: `altar-row menu-row${opts.main ? ' is-main' : ''}`,
+    label: opts.label,
+    tip: opts.tip ? () => opts.tip! : null,
+    onClick: opts.onClick,
+  });
+  btn.disabled = Boolean(opts.disabled);
+  btn.append(el('span', 'altar-row-label', opts.label), el('span', 'altar-row-value', opts.value ?? ''));
+  return btn;
+}
+
+/** A choice that redraws the screen: remembers where the keys were. */
+function choose(id: string, act: () => void): () => void {
+  return () => {
+    lastFocus = id;
+    act();
+  };
+}
+
+function backButton(ctx: ScreenContext, onClick: () => void, label = 'Back (Esc)'): HTMLButtonElement {
+  return createScreenButton(ctx.sound, { id: 'btn-back', label, variant: 'ghost', size: 'sm', showRunes: false, isBack: true, onClick });
+}
+
+function footerOf(...children: HTMLElement[]): HTMLElement {
+  const footer = el('div', 'altar-footer');
+  footer.append(...children);
+  return footer;
+}
+
+function footerRow(...children: HTMLElement[]): HTMLElement {
+  const row = el('div', `altar-footer-row${children.length === 3 ? ' is-three' : ''}`);
+  row.append(...children);
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// Title
+// ---------------------------------------------------------------------------
 
 export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
@@ -151,445 +204,391 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   return panel;
 }
 
+// ---------------------------------------------------------------------------
+// Missions
+// ---------------------------------------------------------------------------
+
+/** What a place's monsters are weak to and resist. */
+function placeElements(place: number): HTMLElement {
+  const { weak, resists } = PLACE_ELEMENTS[PLACE_BIOMES[place - 1]];
+  const line = el('div', 'place-elements');
+  const part = (label: string, element: Element, cls: string): void => {
+    const group = el('span', cls);
+    group.append(createPixelIcon(elementIcon(element), 'place-element-icon'), el('span', '', `${label} ${ELEMENT_NAMES[element]}`));
+    line.appendChild(group);
+  };
+  part('Weak to', weak, 'is-weak');
+  part('Resists', resists, 'is-resisted');
+  return line;
+}
+
+/** The kind of mission, and where. Used when choosing before a run and in the co-op lobby. */
+function buildMissionPicker(ctx: ScreenContext, tips: TipCard, body: HTMLElement): void {
+  const { engine, sound } = ctx;
+  const { kind, place } = engine.selectedMission;
+  body.appendChild(el('h3', 'gear-slot-title', 'Mission'));
+  const tray = el('div', 'altar-tray is-three');
+  for (const m of MISSION_KINDS) {
+    const picked = m.kind === kind;
+    const tile = createTipButton(sound, tips, {
+      id: `mission-${m.kind}`,
+      className: `altar-tile menu-kind${picked ? ' is-used' : ''}`,
+      label: `${m.name}, ${m.length}`,
+      tip: () => ({ title: m.name, meta: m.length, text: m.desc }),
+      onClick: choose(`mission-${m.kind}`, () => engine.setMission({ kind: m.kind, place })),
+    });
+    tile.setAttribute('aria-pressed', String(picked));
+    tile.append(el('span', 'menu-kind-name', m.name), el('span', 'menu-kind-length', m.length));
+    tray.appendChild(tile);
+  }
+  body.appendChild(tray);
+
+  if (kind === 'descent') {
+    body.appendChild(el('p', 'altar-empty', 'The Descent crosses all three places.'));
+    return;
+  }
+  body.appendChild(el('h3', 'gear-slot-title', 'Where'));
+  const places = el('div', 'altar-tabs');
+  PLACES.forEach((name, i) => {
+    const btn = createTipButton(sound, tips, {
+      id: `place-${i + 1}`,
+      className: `altar-tab${place === i + 1 ? ' is-picked' : ''}`,
+      label: name,
+      tip: null,
+      onClick: choose(`place-${i + 1}`, () => engine.setMission({ kind, place: i + 1 })),
+    });
+    btn.textContent = name;
+    btn.setAttribute('aria-pressed', String(place === i + 1));
+    places.appendChild(btn);
+  });
+  body.append(places, placeElements(place));
+}
+
 export function renderMissionsScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
-  const panel = createEmberPanel();
+  const { panel, tips } = menuPanel(ctx, 'overlay--menu');
   appendSectionHeader(panel, 'Choose a Mission', { kicker: `Playing as ${WEAPONS[engine.selectedWeapon].heroName}` });
-  panel.appendChild(buildMissionPicker(ctx));
-  const actions = document.createElement('div');
-  actions.className = 'action-row';
-  const start = createScreenButton(sound, {
-    id: 'btn-start-mission',
-    label: 'Start',
-    variant: 'primary',
-    onClick: () => engine.startNewRun(),
-  });
-  actions.appendChild(start);
-  actions.appendChild(createGearButton(ctx));
-  actions.appendChild(createScreenButton(sound, { label: 'Change Hero', variant: 'secondary', onClick: () => engine.openScreen('heroes') }));
-  actions.appendChild(createScreenButton(sound, { label: 'Back (Esc)', variant: 'ghost', isBack: true, onClick: () => engine.returnToTitle() }));
-  panel.appendChild(actions);
-  queueMicrotask(() => {
-    // Unless a choice was just made, which keeps its own focus.
-    if (!panel.contains(document.activeElement)) start.focus();
-  });
+  const body = el('div', 'altar-body');
+  buildMissionPicker(ctx, tips, body);
+  const start = createScreenButton(sound, { id: 'btn-start-mission', label: 'Start', variant: 'primary', onClick: () => engine.startNewRun() });
+  const gear = createScreenButton(sound, { id: 'btn-gear', label: 'Gear', variant: 'secondary', size: 'sm', showRunes: false, onClick: ctx.openGear });
+  const change = createScreenButton(sound, { id: 'btn-change-hero', label: 'Change Hero', variant: 'secondary', size: 'sm', showRunes: false, onClick: () => engine.openScreen('heroes') });
+  panel.append(body, footerOf(start, footerRow(gear, change, backButton(ctx, () => engine.returnToTitle()))), tips.card);
+  restoreFocus(start);
   return panel;
 }
 
-const HERO_ROLES: Record<'wand' | 'scattergun' | 'lance', [string, string, string]> = {
-  wand: ['PYRO', 'OVERDRIVE', 'STAFF'],
-  scattergun: ['BLAST', 'VANGUARD', 'KEG'],
-  lance: ['AEGIS', 'SOLAR', 'LANCE'],
+// ---------------------------------------------------------------------------
+// Heroes
+// ---------------------------------------------------------------------------
+
+const HERO_ROLES: Record<'wand' | 'scattergun' | 'lance', string> = {
+  wand: 'Pyro · Overdrive',
+  scattergun: 'Blast · Vanguard',
+  lance: 'Aegis · Solar',
 };
+
+function pips(count: number): HTMLElement {
+  const row = el('span', 'forge-pips');
+  for (let i = 0; i < 5; i++) row.appendChild(el('span', `forge-pip${i < count ? ' is-set' : ''}`));
+  return row;
+}
 
 export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
-  const panel = createEmberPanel();
-  panel.classList.add('overlay--heroes');
-  appendSectionHeader(panel, 'Choose Hero', { kicker: 'Select Your Champion' });
+  const { panel, tips } = menuPanel(ctx, 'overlay--menu');
+  appendSectionHeader(panel, 'Choose Hero', { kicker: 'Select your champion' });
+  const body = el('div', 'altar-body');
 
-  const showcase = document.createElement('div');
-  showcase.className = 'heroes-showcase';
-
-  WEAPON_LIST.forEach((h) => {
-    const selected = engine.selectedWeapon === h.id;
-    const slot = document.createElement('button');
-    slot.type = 'button';
-    slot.className = `guild-hero-slot${selected ? ' is-selected' : ''}`;
-    slot.id = `hero-card-${h.id}`;
-    slot.dataset.hero = h.id;
-
-    const aura = document.createElement('div');
-    aura.className = 'guild-hero-aura';
-    slot.appendChild(aura);
-
-    const [tagL, tagR, emblemTxt] = HERO_ROLES[h.id];
-    const tags = document.createElement('div');
-    tags.className = 'guild-hero-tags';
-    tags.innerHTML = `<span class="guild-tag">${tagL}</span><span class="guild-tag">${tagR}</span>`;
-    slot.appendChild(tags);
-
-    const frame = document.createElement('div');
-    frame.className = 'guild-hero-frame';
-
-    const artWrap = document.createElement('div');
-    artWrap.className = 'guild-hero-art-wrap';
-    artWrap.appendChild(getPixelHeroFullArt(h.id, 'guild-hero-full-img'));
-
-    const plateWrap = document.createElement('div');
-    plateWrap.className = 'guild-hero-diamond-wrap';
-    const plate = document.createElement('div');
-    plate.className = 'guild-hero-diamond';
-
+  const tray = el('div', 'altar-tray is-three');
+  for (const h of WEAPON_LIST) {
+    const picked = engine.selectedWeapon === h.id;
     const wins = engine.records.winsByWeapon[h.id] ?? 0;
-    const statsHtml = `
-      <div class="guild-stat-row">
-        <span><b>PWR</b> ${h.statBars.power}/5</span>
-        <span><b>CAD</b> ${h.statBars.cadence}/5</span>
-        <span><b>HEAT</b> ${h.statBars.heat}/5</span>
-        <span><b>VIT</b> ${h.statBars.vitality}/5</span>
-      </div>
-    `;
-
-    plate.innerHTML = `
-      <div class="guild-hero-name">${h.heroName}</div>
-      <div class="guild-hero-weapon">${h.name}</div>
-      ${statsHtml}
-      <div class="guild-hero-crest">${wins > 0 ? `★ ${wins}` : emblemTxt}</div>
-    `;
-    plateWrap.appendChild(plate);
-
-    frame.appendChild(artWrap);
-    frame.appendChild(plateWrap);
-    slot.appendChild(frame);
-
-    wireMenuSound(sound, slot);
-    slot.addEventListener('click', () => {
-      engine.setSelectedWeapon(h.id);
-      ctx.onHeroPreview?.();
+    const tile = createTipButton(sound, tips, {
+      id: `hero-card-${h.id}`,
+      className: `altar-tile menu-hero-tile${picked ? ' is-used' : ''}`,
+      label: `${h.heroName}, ${h.name}`,
+      tip: () => ({ title: h.heroName, meta: `${h.name} · ${HERO_ROLES[h.id]}${wins > 0 ? ` · ★ ${wins}` : ''}`, text: h.passiveDesc }),
+      onClick: choose(`hero-card-${h.id}`, () => {
+        engine.setSelectedWeapon(h.id);
+        ctx.onHeroPreview?.();
+      }),
     });
-    showcase.appendChild(slot);
-  });
-
-  const selected = WEAPONS[engine.selectedWeapon];
-  const loadout = document.createElement('div');
-  loadout.className = 'hero-loadout-strip';
-  loadout.innerHTML = `
-    <div class="loadout-box skill-box">
-      <div class="skill-label">Skills · change them under Gear or at the hub's Stash</div>
-      <div>${gearFor(selected.id).skills.map((id, slot) => `<b>${SLOT_KEYS[slot]}</b> ${getSkill(id)?.name ?? ''}`).join(' · ')}</div>
-    </div>
-    <div class="loadout-box passive-box">
-      <div class="passive-label">Passive · ${selected.passiveName}</div>
-      <div>${selected.passiveDesc}</div>
-    </div>
-  `;
-
-  panel.appendChild(showcase);
-  panel.appendChild(loadout);
-
-  {
-    const ascRow = document.createElement('div');
-    ascRow.className = 'ascension-row';
-    const label = document.createElement('span');
-    label.textContent = 'Difficulty:';
-    ascRow.appendChild(label);
-    for (const { level: lvl, name, tier } of TIERS) {
-      const ab = document.createElement('button');
-      ab.type = 'button';
-      ab.className = `asc-btn${engine.selectedAscension === lvl ? ' is-active' : ''}`;
-      ab.textContent = `Tier ${tier} · ${name}`;
-      wireMenuSound(sound, ab);
-      ab.addEventListener('click', () => engine.setAscensionLevel(lvl));
-      ascRow.appendChild(ab);
-    }
-    panel.appendChild(ascRow);
+    tile.setAttribute('aria-pressed', String(picked));
+    tile.append(getPixelHeroFullArt(h.id, 'menu-hero-art'), el('span', 'menu-kind-name', h.heroName));
+    tray.appendChild(tile);
   }
+  body.appendChild(tray);
 
-  const actions = document.createElement('div');
-  actions.className = 'action-row';
-  actions.appendChild(
-    createScreenButton(sound, {
-      id: 'btn-hero-play',
-      label: 'Choose Mission',
-      variant: 'primary',
-      onClick: () => engine.openScreen('missions'),
-    })
-  );
-  actions.appendChild(
-    createScreenButton(sound, {
-      label: 'Back (Esc)',
-      variant: 'ghost',
-      isBack: true,
-      onClick: () => engine.returnToTitle(),
-    })
-  );
-  panel.appendChild(actions);
+  const h = WEAPONS[engine.selectedWeapon];
+  const wins = engine.records.winsByWeapon[h.id] ?? 0;
+  const chosen = el('div', 'altar-chosen');
+  chosen.append(el('div', 'altar-chosen-name', h.heroName), el('div', 'altar-chosen-cost', `${h.name} · ${HERO_ROLES[h.id]}${wins > 0 ? ` · ★ ${wins} wins` : ''}`));
+  const stats = el('div', 'menu-stats');
+  for (const [label, value] of [['Power', h.statBars.power], ['Cadence', h.statBars.cadence], ['Heat', h.statBars.heat], ['Vitality', h.statBars.vitality]] as const) {
+    const line = el('div', 'menu-stat');
+    line.append(el('span', '', label), pips(value));
+    stats.appendChild(line);
+  }
+  chosen.appendChild(stats);
+  chosen.appendChild(el('div', 'forge-stage-name menu-label', `Passive · ${h.passiveName}`));
+  chosen.appendChild(el('p', 'altar-chosen-desc', h.passiveDesc));
+  chosen.appendChild(el('div', 'forge-stage-name menu-label', 'Skills'));
+  chosen.appendChild(el('p', 'altar-chosen-desc', gearFor(h.id).skills.map((id, slot) => `${SLOT_KEYS[slot]} ${getSkill(id)?.name ?? ''}`).join(' · ')));
+  chosen.appendChild(el('p', 'altar-empty', "Change skills under Gear, or at the hub's Stash."));
+  body.appendChild(chosen);
+
+  body.appendChild(el('h3', 'gear-slot-title', 'Difficulty'));
+  const tiers = el('div', 'altar-tabs');
+  tiers.style.gridTemplateColumns = `repeat(${TIERS.length}, 1fr)`;
+  for (const t of TIERS) {
+    const btn = createTipButton(sound, tips, {
+      id: `tier-${t.tier}`,
+      className: `altar-tab${engine.selectedAscension === t.level ? ' is-picked' : ''}`,
+      label: `Tier ${t.tier} ${t.name}`,
+      tip: () => ({ title: `Tier ${t.tier} · ${t.name}`, text: tierText(t) }),
+      onClick: choose(`tier-${t.tier}`, () => engine.setAscensionLevel(t.level)),
+    });
+    btn.textContent = `Tier ${t.tier} · ${t.name}`;
+    btn.setAttribute('aria-pressed', String(engine.selectedAscension === t.level));
+    tiers.appendChild(btn);
+  }
+  body.appendChild(tiers);
+
+  const go = createScreenButton(sound, { id: 'btn-hero-play', label: 'Choose Mission', variant: 'primary', onClick: () => engine.openScreen('missions') });
+  panel.append(body, footerOf(go, footerRow(backButton(ctx, () => engine.returnToTitle()))), tips.card);
+  restoreFocus(go);
   return panel;
+}
+
+// ---------------------------------------------------------------------------
+// Co-op
+// ---------------------------------------------------------------------------
+
+/** The three heroes as small tiles, for choosing in the lobby. */
+function heroSwitcher(ctx: ScreenContext, tips: TipCard, body: HTMLElement): void {
+  const { engine, sound } = ctx;
+  body.appendChild(el('h3', 'gear-slot-title', 'Your hero'));
+  const tray = el('div', 'altar-tray is-three');
+  for (const h of WEAPON_LIST) {
+    const picked = engine.selectedWeapon === h.id;
+    const tile = createTipButton(sound, tips, {
+      id: `lobby-hero-${h.id}`,
+      className: `altar-tile menu-hero-tile is-small${picked ? ' is-used' : ''}`,
+      label: `${h.heroName}, ${h.name}`,
+      tip: () => ({ title: h.heroName, meta: h.name, text: h.passiveDesc }),
+      onClick: choose(`lobby-hero-${h.id}`, () => {
+        engine.setSelectedWeapon(h.id);
+        ctx.onHeroPreview?.();
+      }),
+    });
+    tile.setAttribute('aria-pressed', String(picked));
+    tile.append(createHeroPortrait(h.id, 'altar-hero-portrait'), el('span', 'menu-kind-name', h.heroName));
+    tray.appendChild(tile);
+  }
+  body.appendChild(tray);
 }
 
 export function renderCoopScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
-  const panel = createEmberPanel();
-  appendSectionHeader(panel, 'Online Co-op', {
-    kicker: '2–4 Players',
-    sub: 'Revive downed allies as Ashen Spirits, share Gold & XP, and draft personal Relics.',
-  });
+  const { panel, tips } = menuPanel(ctx, 'overlay--menu');
+  appendSectionHeader(panel, 'Online Co-op', { kicker: '2–4 players', sub: 'Revive downed allies as Ashen Spirits, share Gold and XP, and draft personal relics.' });
+  const body = el('div', 'altar-body');
+  const busy = engine.lobbyBusy !== null;
 
-  const h = WEAPONS[engine.selectedWeapon];
-  const heroPill = createEmberHeroPill({
-    portraitEl: createHeroPortrait(h.id, 'portrait-mini'),
-    heroName: h.heroName,
-    detail: h.name,
-  });
-  heroPill.style.marginBottom = '12px';
-
-  const box = document.createElement('div');
-  box.className = 'coop-panel-box';
-
-  const hostBtn = createScreenButton(sound, {
+  const host = menuRow(ctx, tips, {
     id: 'btn-host-coop',
     label: engine.lobbyBusy === 'hosting' ? 'Opening Room…' : 'Host Co-op Room',
-    variant: 'primary',
+    main: true,
+    disabled: busy,
+    tip: { title: 'Host a room', text: 'You get a 4-letter code to share. You run the game for everyone.' },
     onClick: () => void engine.hostLobby(),
   });
+  body.appendChild(el('div', 'altar-rows')).appendChild(host);
 
-  const joinBar = document.createElement('div');
-  joinBar.className = 'coop-bar';
-
-  const codeInput = document.createElement('input');
-  codeInput.type = 'text';
-  codeInput.maxLength = 4;
-  codeInput.placeholder = 'CODE';
-  codeInput.className = 'room-input';
-  codeInput.id = 'input-room-code';
-  codeInput.setAttribute('aria-label', 'Room code');
-  codeInput.value = engine.joinCode;
-
-  const joinBtn = createScreenButton(sound, {
-    id: 'btn-join-coop',
-    label: engine.lobbyBusy === 'joining' ? 'Joining…' : 'Join Room',
-    variant: 'ghost',
-    size: 'sm',
-    onClick: () => void engine.joinLobby(codeInput.value),
-  });
-
-  codeInput.addEventListener('keydown', (ev) => {
+  body.appendChild(el('h3', 'gear-slot-title', 'Or join a friend'));
+  const bar = el('div', 'coop-bar');
+  const code = el('input', 'room-input');
+  code.type = 'text';
+  code.maxLength = 4;
+  code.placeholder = 'CODE';
+  code.id = 'input-room-code';
+  code.setAttribute('aria-label', 'Room code');
+  code.value = engine.joinCode;
+  code.disabled = busy;
+  code.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
-      void engine.joinLobby(codeInput.value);
+      void engine.joinLobby(code.value);
     }
   });
-
-  const isBusy = engine.lobbyBusy !== null;
-  hostBtn.disabled = isBusy;
-  joinBtn.disabled = isBusy;
-  codeInput.disabled = isBusy;
-
-  joinBar.appendChild(codeInput);
-  joinBar.appendChild(joinBtn);
-  box.appendChild(hostBtn);
-  box.appendChild(joinBar);
-
+  const join = createScreenButton(sound, {
+    id: 'btn-join-coop',
+    label: engine.lobbyBusy === 'joining' ? 'Joining…' : 'Join Room',
+    variant: 'secondary',
+    size: 'sm',
+    showRunes: false,
+    disabled: busy,
+    onClick: () => void engine.joinLobby(code.value),
+  });
+  bar.append(code, join);
+  body.appendChild(bar);
   if (engine.lobbyError) {
-    const err = document.createElement('div');
-    err.className = 'error-line';
+    const err = el('div', 'error-line', engine.lobbyError);
     err.setAttribute('role', 'alert');
-    err.textContent = engine.lobbyError;
-    box.appendChild(err);
+    body.appendChild(err);
   }
 
-  panel.appendChild(heroPill);
-  panel.appendChild(box);
-  panel.appendChild(
-    createScreenButton(sound, {
-      label: 'Back (Esc)',
-      variant: 'ghost',
-      isBack: true,
-      onClick: () => engine.returnToTitle(),
-    })
-  );
-  return panel;
-}
+  const h = WEAPONS[engine.selectedWeapon];
+  const hero = el('div', 'altar-chosen menu-hero');
+  const words = el('div', 'altar-chosen-words');
+  words.append(el('div', 'altar-chosen-name', h.heroName), el('div', 'altar-chosen-cost', h.name));
+  hero.append(createHeroPortrait(h.id, 'altar-hero-portrait'), words);
+  body.appendChild(hero);
 
-export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
-  const { engine, sprites, sound } = ctx;
-  const panel = createEmberPanel();
-  appendSectionHeader(panel, 'Codex & Records', { kicker: 'Vault Archives' });
-
-  const stats = document.createElement('div');
-  stats.className = 'stats-row';
-  const fastestStr =
-    engine.records.fastestClearSec !== null ? formatTime(engine.records.fastestClearSec) : '--:--';
-  const surviveStr =
-    (engine.records.bestSurviveSec ?? 0) > 0 ? formatTime(engine.records.bestSurviveSec!) : '--:--';
-  const totalWins =
-    (engine.records.winsByWeapon.wand ?? 0) +
-    (engine.records.winsByWeapon.scattergun ?? 0) +
-    (engine.records.winsByWeapon.lance ?? 0);
-
-  stats.innerHTML = `
-    <div class="stat-item"><span class="stat-label">Best Floor</span><span class="stat-value">${engine.records.bestFloor}</span></div>
-    <div class="stat-item"><span class="stat-label">High Score</span><span class="stat-value">${engine.records.bestScore}</span></div>
-    <div class="stat-item"><span class="stat-label">Victories</span><span class="stat-value">${totalWins}</span></div>
-    <div class="stat-item"><span class="stat-label">Fastest Descent</span><span class="stat-value">${fastestStr}</span></div>
-    <div class="stat-item"><span class="stat-label">Best Last Stand</span><span class="stat-value">${surviveStr}</span></div>
-  `;
-
-  const grid = document.createElement('div');
-  grid.className = 'codex-grid';
-  UPGRADES.forEach((u) => {
-    const card = document.createElement('div');
-    card.className = 'codex-card';
-    const head = document.createElement('div');
-    head.className = 'codex-card-head';
-    head.appendChild(createPixelIcon(sprites.relicIcons[u.icon]));
-    const name = document.createElement('span');
-    name.className = 'codex-card-name';
-    name.textContent = u.name;
-    head.appendChild(name);
-    const desc = document.createElement('div');
-    desc.className = 'codex-card-desc';
-    desc.textContent = u.desc;
-    card.appendChild(head);
-    card.appendChild(desc);
-    grid.appendChild(card);
-  });
-
-  panel.appendChild(stats);
-
-  // Horizontal Mastery Trials Progress
-  {
-    const { trials: doneIds } = getCryptMasteryState();
-    const trialHead = document.createElement('h3');
-    trialHead.className = 'gear-slot-title';
-    trialHead.textContent = `Crypt Mastery Trials (${doneIds.length}/${TRIALS.length})`;
-    const tGrid = document.createElement('div');
-    tGrid.className = 'trial-grid';
-    for (const trial of TRIALS) {
-      const done = doneIds.includes(trial.id);
-      const card = document.createElement('div');
-      card.className = `codex-card trial-card${done ? ' is-done' : ''}`;
-      const head = document.createElement('div');
-      head.className = 'codex-card-head';
-      const name = document.createElement('span');
-      name.className = 'codex-card-name';
-      name.textContent = `${trial.name} · ${done ? 'Completed' : 'Locked'}`;
-      head.appendChild(name);
-      const desc = document.createElement('div');
-      desc.className = 'codex-card-desc';
-      desc.textContent = `${trial.desc} — Reward: ${trial.rewardLabel}`;
-      card.append(head, desc);
-      tGrid.appendChild(card);
-    }
-    panel.append(trialHead, tGrid);
-  }
-
-  panel.appendChild(grid);
-  const footer = document.createElement('div');
-  footer.className = 'sticky-panel-footer';
-  footer.appendChild(
-    createScreenButton(sound, {
-      label: 'Back (Esc)',
-      variant: 'ghost',
-      isBack: true,
-      onClick: () => engine.returnToTitle(),
-    })
-  );
-  const missions = readMissionLog();
-  const copyLog = createScreenButton(sound, {
-    label: `Copy mission log (${missions.length})`,
-    variant: 'ghost',
-    disabled: missions.length === 0,
-    onClick: () => {
-      void navigator.clipboard.writeText(JSON.stringify(missions)).then(() => {
-        copyLog.textContent = 'Copied';
-      });
-    },
-  });
-  footer.appendChild(copyLog);
-  panel.appendChild(footer);
+  panel.append(body, footerOf(footerRow(backButton(ctx, () => engine.returnToTitle()))), tips.card);
   return panel;
 }
 
 export function renderLobbyScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
-  const panel = createEmberPanel();
+  const { panel, tips } = menuPanel(ctx, 'overlay--menu');
   appendSectionHeader(panel, 'Gather Your Party', { kicker: 'Online Co-op Lobby' });
+  const body = el('div', 'altar-body');
 
-  const codeBox = document.createElement('div');
-  codeBox.className = 'lobby-code-box';
-  const codeSpan = document.createElement('span');
-  codeSpan.className = 'lobby-code';
+  const codeBox = el('div', 'altar-chosen lobby-code-row');
+  const label = el('div', 'altar-chosen-words');
+  const codeSpan = el('div', 'lobby-code', engine.roomCode);
   codeSpan.id = 'lobby-room-code';
-  codeSpan.textContent = engine.roomCode;
-
-  const copyBtn = createScreenButton(sound, {
+  label.append(el('div', 'altar-chosen-cost', 'Room code'), codeSpan);
+  const copy = createScreenButton(sound, {
     label: 'Copy',
     variant: 'ghost',
     size: 'sm',
     showRunes: false,
     onClick: () => {
       void navigator.clipboard?.writeText(engine.roomCode);
-      const lbl = copyBtn.querySelector('.ec-btn__label');
+      const lbl = copy.querySelector('.ec-btn__label');
       if (lbl) lbl.textContent = 'Copied!';
       window.setTimeout(() => {
         if (lbl) lbl.textContent = 'Copy';
       }, 1200);
     },
   });
-  codeBox.appendChild(codeSpan);
-  codeBox.appendChild(copyBtn);
+  codeBox.append(label, copy);
+  body.appendChild(codeBox);
 
-  const roster = document.createElement('div');
-  roster.className = 'lobby-roster';
-
-  engine.lobbyMembers.forEach((m) => {
-    const card = document.createElement('div');
-    card.className = 'lobby-slot';
-
-    const left = document.createElement('div');
-    left.className = 'lobby-slot-left';
-    const dot = document.createElement('span');
-    dot.className = 'lobby-dot';
+  body.appendChild(el('h3', 'gear-slot-title', `Party · ${engine.lobbyMembers.length}/4`));
+  const roster = el('div', 'altar-rows');
+  for (const m of engine.lobbyMembers) {
+    const row = el('div', 'altar-member');
+    const dot = el('span', 'lobby-dot');
     dot.style.background = PLAYER_ACCENTS[m.slot % PLAYER_ACCENTS.length];
-    left.appendChild(dot);
-    left.appendChild(createHeroPortrait(m.weaponId, 'portrait-mini'));
-
-    const name = document.createElement('strong');
-    name.textContent = `${m.name}${m.playerId === engine.localPlayerId ? ' (You)' : ''}`;
-    left.appendChild(name);
-
-    const right = document.createElement('span');
-    right.className = 'lobby-badge';
-    right.textContent = `${WEAPONS[m.weaponId].heroName} · ${weaponName(m.weaponId, m.gear)}${m.isHost ? ' · Host' : ''}`;
-
-    card.appendChild(left);
-    card.appendChild(right);
-    roster.appendChild(card);
-  });
-
-  panel.appendChild(codeBox);
-  panel.appendChild(roster);
-  panel.appendChild(buildCompactHeroSwitcher(ctx));
-  if (engine.role === 'host') {
-    panel.appendChild(buildMissionPicker(ctx));
-  } else {
-    const mission = document.createElement('p');
-    mission.className = 'section-sub';
-    mission.textContent = `Mission: ${missionName(engine.selectedMission)}`;
-    panel.appendChild(mission);
+    const words = el('span', 'altar-member-words');
+    words.append(el('span', 'altar-row-label', `${m.name}${m.playerId === engine.localPlayerId ? ' (You)' : ''}`), el('span', 'altar-row-value', `${WEAPONS[m.weaponId].heroName} · ${weaponName(m.weaponId, m.gear)}${m.isHost ? ' · Host' : ''}`));
+    row.append(dot, createHeroPortrait(m.weaponId, 'altar-hero-portrait is-small'), words);
+    roster.appendChild(row);
   }
+  body.appendChild(roster);
 
-  const actions = document.createElement('div');
-  actions.className = 'action-row';
+  heroSwitcher(ctx, tips, body);
+  if (engine.role === 'host') buildMissionPicker(ctx, tips, body);
+  else body.appendChild(el('p', 'altar-empty', `Mission: ${missionName(engine.selectedMission)}`));
 
-  if (engine.role === 'host') {
-    actions.appendChild(
-      createScreenButton(sound, {
-        id: 'btn-start-coop',
-        label: `Start Co-op (${engine.lobbyMembers.length}/4)`,
-        variant: 'primary',
-        onClick: () => engine.startLobbyRun(),
-      })
-    );
-  } else {
-    const wait = document.createElement('span');
-    wait.className = 'waiting-text';
-    wait.textContent = 'Waiting for host to start...';
-    actions.appendChild(wait);
-  }
-  actions.appendChild(createGearButton(ctx));
+  const gear = createScreenButton(sound, { id: 'btn-gear', label: 'Gear', variant: 'secondary', size: 'sm', showRunes: false, onClick: ctx.openGear });
+  const leave = createScreenButton(sound, { id: 'btn-leave-lobby', label: 'Leave Lobby', variant: 'danger', size: 'sm', showRunes: false, isBack: true, onClick: () => engine.returnToTitle() });
+  const main =
+    engine.role === 'host'
+      ? createScreenButton(sound, { id: 'btn-start-coop', label: `Start Co-op (${engine.lobbyMembers.length}/4)`, variant: 'primary', onClick: () => engine.startLobbyRun() })
+      : el('span', 'waiting-text', 'Waiting for host to start...');
+  panel.append(body, footerOf(main, footerRow(gear, leave)), tips.card);
+  restoreFocus(null);
+  return panel;
+}
 
-  actions.appendChild(
-    createScreenButton(sound, {
-      label: 'Leave Lobby',
-      variant: 'danger',
-      isBack: true,
-      onClick: () => engine.returnToTitle(),
-    })
-  );
+// ---------------------------------------------------------------------------
+// Records
+// ---------------------------------------------------------------------------
 
-  panel.appendChild(actions);
+export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
+  const { engine, sprites, sound } = ctx;
+  const { panel, tips } = menuPanel(ctx, 'overlay--menu');
+  const { trials: doneIds } = getCryptMasteryState();
+  let tab: 'stats' | 'relics' | 'trials' = 'stats';
+
+  const draw = (focusId?: string): void => {
+    panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((child) => child.remove());
+    tips.hide();
+    appendSectionHeader(panel, 'Codex & Records', { kicker: 'Vault archives' });
+
+    const tabs = el('div', 'altar-tabs');
+    tabs.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    for (const [id, name] of [['stats', 'Records'], ['relics', `Relics · ${UPGRADES.length}`], ['trials', `Trials · ${doneIds.length}/${TRIALS.length}`]] as const) {
+      const btn = createTipButton(sound, tips, { id: `rec-tab-${id}`, className: `altar-tab${tab === id ? ' is-picked' : ''}`, label: name, tip: null, onClick: () => {
+        tab = id;
+        draw(`rec-tab-${id}`);
+      } });
+      btn.textContent = name;
+      btn.setAttribute('aria-pressed', String(tab === id));
+      tabs.appendChild(btn);
+    }
+    const body = el('div', 'altar-body');
+
+    if (tab === 'stats') {
+      const wins = (engine.records.winsByWeapon.wand ?? 0) + (engine.records.winsByWeapon.scattergun ?? 0) + (engine.records.winsByWeapon.lance ?? 0);
+      const rows: Array<[string, string | number]> = [
+        ['Best floor', engine.records.bestFloor],
+        ['High score', engine.records.bestScore],
+        ['Victories', wins],
+        ['Fastest Descent', engine.records.fastestClearSec !== null ? formatTime(engine.records.fastestClearSec) : '--:--'],
+        ['Best Last Stand', (engine.records.bestSurviveSec ?? 0) > 0 ? formatTime(engine.records.bestSurviveSec!) : '--:--'],
+      ];
+      const list = el('div', 'altar-rows');
+      for (const [name, value] of rows) {
+        const row = el('div', 'altar-member');
+        row.append(el('span', 'altar-row-label', name), el('span', 'altar-row-value is-big', String(value)));
+        list.appendChild(row);
+      }
+      body.appendChild(list);
+    } else if (tab === 'relics') {
+      body.appendChild(el('p', 'altar-empty', 'Every relic you can be offered. Hover one to read it.'));
+      const tray = el('div', 'altar-tray');
+      for (const u of UPGRADES) {
+        const tile = createTipButton(sound, tips, { id: `codex-${u.id}`, className: 'altar-tile', label: u.name, tip: () => ({ title: u.name, meta: u.tag, text: u.desc }), onClick: () => undefined });
+        tile.appendChild(createPixelIcon(sprites.relicIcons[u.icon], 'altar-icon'));
+        tray.appendChild(tile);
+      }
+      body.appendChild(tray);
+    } else {
+      const list = el('div', 'altar-rows');
+      for (const trial of TRIALS) {
+        const done = doneIds.includes(trial.id);
+        const row = el('div', `altar-member trial-row${done ? ' is-done' : ''}`);
+        const words = el('span', 'altar-member-words');
+        words.append(el('span', 'altar-row-label', `${trial.name} · ${done ? 'Completed' : 'Locked'}`), el('span', 'altar-row-value', `${trial.desc} Reward: ${trial.rewardLabel}`));
+        row.appendChild(words);
+        list.appendChild(row);
+      }
+      body.appendChild(list);
+    }
+
+    const missions = readMissionLog();
+    const copyLog = createScreenButton(sound, {
+      label: `Copy mission log (${missions.length})`,
+      variant: 'ghost',
+      size: 'sm',
+      showRunes: false,
+      disabled: missions.length === 0,
+      onClick: () => {
+        void navigator.clipboard.writeText(JSON.stringify(missions)).then(() => {
+          const lbl = copyLog.querySelector('.ec-btn__label');
+          if (lbl) lbl.textContent = 'Copied';
+        });
+      },
+    });
+    panel.append(tabs, body, footerOf(footerRow(copyLog, backButton(ctx, () => engine.returnToTitle()))), tips.card);
+    queueMicrotask(() => (focusId ? document.getElementById(focusId) : null)?.focus({ preventScroll: true }));
+  };
+  draw();
   return panel;
 }

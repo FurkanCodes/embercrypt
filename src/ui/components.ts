@@ -59,17 +59,6 @@ export function createEmberButton(opts: EmberButtonOptions): HTMLButtonElement {
   return btn;
 }
 
-export function createEmberDivider(): HTMLElement {
-  const wrap = document.createElement('div');
-  wrap.className = 'ec-divider';
-  wrap.innerHTML = `
-    <span class="ec-divider__line"></span>
-    <span class="ec-divider__gem">◆</span>
-    <span class="ec-divider__line ec-divider__line--right"></span>
-  `;
-  return wrap;
-}
-
 export function createEmberTitleEmblem(onCleanup?: (fn: () => void) => void): HTMLElement {
   return createPixelTitleLogo(onCleanup);
 }

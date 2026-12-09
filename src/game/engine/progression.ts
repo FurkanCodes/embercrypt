@@ -111,18 +111,13 @@ export function owePick(p: Player, includeCursed: boolean): void {
   if (p.pickQueue.length === 1) offerNext(p);
 }
 
-/** Everyone gets to choose a relic. Solo stops for it; in co-op it waits in the corner of the screen. */
+/** Everyone gets to choose a relic. It waits in the corner of the screen; alone, time only slows while it does. */
 export function openRelicDraft(host: EngineHost, banner: string, includeCursed: boolean): void {
   for (const pl of host.players) owePick(pl, includeCursed);
   host.emitSfx('levelUp');
-  if (host.role === 'solo') {
-    if (host.player.pickQueue.length === 0) return;
-    host.bannerText = banner;
-    host.setMode('draft');
-  } else {
-    host.showBanner(banner, 2.2);
-    host.pushSnapshotNow();
-  }
+  if (host.role === 'solo' && host.player.pickQueue.length === 0) return;
+  host.showBanner(banner, 2.2);
+  if (host.role !== 'solo') host.pushSnapshotNow();
 }
 
 export function checkLevelUp(host: EngineHost): void {
@@ -139,13 +134,6 @@ export function checkLevelUp(host: EngineHost): void {
     const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
     openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
-}
-
-/** Solo: redraws the relic screen, or closes it once nothing is owed. */
-function showNextDraft(host: EngineHost): void {
-  if (host.mode !== 'draft') return;
-  if (host.player.pickQueue.length > 0) host.onModeChange?.('draft');
-  else host.setMode('playing');
 }
 
 export function handlePlayerAction(
@@ -201,7 +189,6 @@ export function handlePlayerAction(
       host.emitSfx('pickupHeart', p);
       host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
     }
-    showNextDraft(host);
     host.pushSnapshotNow();
     return;
   }
@@ -213,7 +200,6 @@ export function handlePlayerAction(
     else return;
     host.emitSfx('buyItem', p);
     offerNext(p);
-    showNextDraft(host);
     host.pushSnapshotNow();
     return;
   }

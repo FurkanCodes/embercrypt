@@ -407,7 +407,7 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
   let still = { x: p.x, y: p.y, at: 0 };
   while (r.sec < o.limit) {
     if (engine.mode === 'victory' || engine.mode === 'gameover') break;
-    if (engine.mode === 'draft') {
+    if (engine.mode === 'playing' && p.draftChoices.length > 0) {
       r.firstLevel ||= Math.round(r.sec);
       if (o.relics) {
         engine.pickUpgrade(Math.floor(Math.random() * p.draftChoices.length));

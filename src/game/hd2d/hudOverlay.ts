@@ -382,7 +382,6 @@ export class HudOverlay3D {
         this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, this.viewH - barH - 1, 5, PALETTE.CYAN);
       }
       if (engine.mode === 'playing' && engine.findCards.length > 0) this.drawFindCard(engine, sprites);
-      if (engine.role !== 'solo' && engine.mode === 'playing' && p.draftChoices.length > 0) this.drawRelicOffer(engine, sprites);
 
       // Bottom-left Relic Chips
       if (p.relicOrder.length > 0) {
@@ -610,38 +609,6 @@ export class HudOverlay3D {
       this.drawOutlinedText(ctx, line, x + 34, y + 22 + n * 5.6, 5.2, '#cfc4ad', 'left', 'Crimson Pro')
     );
     ctx.restore();
-  }
-
-  /** Co-op never stops, so relics are picked here with a key. */
-  private drawRelicOffer(engine: GameEngine, sprites: SpriteBank): void {
-    const ctx = this.uctx;
-    const p = engine.player;
-    const w = 138;
-    const rowH = 21;
-    const x = 8;
-    const h = 22 + p.draftChoices.length * rowH;
-    const y = this.viewH - 36 - h;
-    drawChamferPlate(ctx, x, y, w, h, 4, PALETTE.GOLD, 'rgba(13, 12, 22, 0.78)');
-    const waiting = p.pickQueue.length > 1 ? ` (${p.pickQueue.length})` : '';
-    this.drawOutlinedText(ctx, `CHOOSE A RELIC${waiting}`, x + 6, y + 7, 6, PALETTE.GOLD, 'left');
-    p.draftChoices.forEach((choice, i) => {
-      const top = y + 13 + i * rowH;
-      this.drawOutlinedText(ctx, String(i + 1), x + 8, top + 8, 9, PALETTE.EMBER_BRIGHT);
-      const icon = sprites.relicIcons[choice.icon];
-      if (icon) {
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(icon, x + 15, top + 2, 12, 12);
-        ctx.restore();
-      }
-      this.drawOutlinedText(ctx, choice.name.toUpperCase(), x + 31, top + 3.5, 5.6, choice.cursed ? '#ff8b94' : '#f4e8d1', 'left');
-      this.wrapText(choice.desc, w - 36, 5.2).forEach((line, n) =>
-        this.drawOutlinedText(ctx, line, x + 31, top + 10 + n * 5.4, 5.2, '#cfc4ad', 'left', 'Crimson Pro')
-      );
-    });
-    const cost = p.rerolls > 0 ? `${p.rerolls} FREE` : '15G';
-    const canReroll = p.rerolls > 0 || p.gold >= 15;
-    this.drawOutlinedText(ctx, `[R] REROLL · ${cost}`, x + 6, y + h - 5, 5, canReroll ? '#b9b0d6' : '#6b6488', 'left');
   }
 
   /** Splits a text over two lines if it is too wide for one. */

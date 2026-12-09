@@ -1,0 +1,100 @@
+import type { SoundEngine } from '../game/audio';
+import type { GameEngine } from '../game/engine';
+import type { SpriteBank } from '../game/sprites';
+import type { UpgradeDef } from '../game/types';
+import { createPixelIcon } from './screens/screenHelpers';
+import { windowZoom } from './screens/tipCard';
+
+const REROLL_COST = 15;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+/** What kind of relic it is, for its colour. */
+function kindOf(choice: UpgradeDef): 'cursed' | 'evolution' | 'skill' | 'plain' {
+  if (choice.cursed) return 'cursed';
+  if (choice.tag === 'Evolution') return 'evolution';
+  if (choice.id.startsWith('gem:') || choice.tag.toLowerCase().includes('skill')) return 'skill';
+  return 'plain';
+}
+
+/**
+ * Relics wait in the corner while you play: click one, or press 1, 2 or 3. Alone, time slows while it is open;
+ * in co-op nothing stops. It is on screen only while there is a pick to make.
+ */
+export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites: SpriteBank, sound: SoundEngine): { update: () => void } {
+  const dock = el('div', 'relic-dock');
+  dock.setAttribute('role', 'group');
+  dock.setAttribute('aria-label', 'Choose a relic');
+  // A click here must not take the keyboard, or Space (dash) would press the button.
+  dock.addEventListener('mousedown', (ev) => ev.preventDefault());
+  parent.appendChild(dock);
+
+  const fit = (): void => {
+    dock.style.zoom = String(Math.min(2.2, windowZoom()));
+  };
+  fit();
+  window.addEventListener('resize', fit);
+
+  let drawn = '';
+  return {
+    update: () => {
+      const p = engine.player;
+      const choices = p.draftChoices;
+      const open = engine.mode === 'playing' && choices.length > 0;
+      dock.classList.toggle('is-open', open);
+      if (!open) return;
+
+      const canReroll = p.rerolls > 0 || p.gold >= REROLL_COST;
+      // Only redrawn when something it shows has changed.
+      const key = [choices.map((c) => `${c.id}:${p.relics[c.id] ?? 0}`).join(','), p.rerolls, canReroll, p.pickQueue.length, engine.role === 'solo'].join('|');
+      if (key === drawn) return;
+      drawn = key;
+
+      const head = el('div', 'relic-dock__head');
+      head.appendChild(el('span', 'relic-dock__title', 'Choose a relic'));
+      const waiting = p.pickQueue.length - 1;
+      if (waiting > 0) head.appendChild(el('span', 'relic-dock__more', `+${waiting} more`));
+      const list = el('div', 'relic-dock__list');
+
+      choices.forEach((choice, idx) => {
+        const kind = kindOf(choice);
+        const row = el('button', `relic-dock__card is-${kind}`);
+        row.type = 'button';
+        row.tabIndex = -1;
+        row.id = `relic-dock-${idx + 1}`;
+        const owned = p.relics[choice.id] ?? 0;
+        row.setAttribute('aria-label', `${idx + 1}: ${choice.name}. ${choice.desc}`);
+        row.style.animationDelay = `${idx * 45}ms`;
+
+        const icon = el('span', 'relic-dock__icon');
+        icon.appendChild(createPixelIcon(sprites.relicIcons[choice.icon], 'relic-canvas'));
+        const words = el('span', 'relic-dock__words');
+        const top = el('span', 'relic-dock__top');
+        top.append(el('span', 'relic-dock__name', choice.name), el('span', `relic-tag relic-tag--${kind}`, owned > 0 ? `${choice.tag} · have ${owned}` : choice.tag));
+        words.append(top, el('span', 'relic-dock__desc', choice.desc));
+        row.append(el('span', 'relic-key', String(idx + 1)), icon, words);
+
+        row.addEventListener('mouseenter', () => sound.uiHover());
+        row.addEventListener('click', () => engine.pickUpgrade(idx));
+        list.appendChild(row);
+      });
+
+      const foot = el('div', 'relic-dock__foot');
+      const reroll = el('button', `relic-dock__reroll${canReroll ? '' : ' is-spent'}`);
+      reroll.type = 'button';
+      reroll.tabIndex = -1;
+      reroll.id = 'relic-dock-reroll';
+      reroll.textContent = `Reroll · ${p.rerolls > 0 ? `${p.rerolls} free` : `${REROLL_COST}G`}  [R]`;
+      reroll.addEventListener('click', () => (canReroll ? engine.rerollDraft() : sound.uiBack()));
+      foot.appendChild(reroll);
+      if (engine.role === 'solo') foot.appendChild(el('span', 'relic-dock__slow', 'Time is slowed'));
+
+      dock.replaceChildren(head, list, foot);
+    },
+  };
+}

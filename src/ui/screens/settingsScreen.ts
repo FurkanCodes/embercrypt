@@ -9,6 +9,7 @@ import {
 } from '../../game/settings';
 import { createEmberPanel } from '../components';
 import { appendSectionHeader, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
+import { zoomToWindow } from './tipCard';
 
 function createSettingRow(id: string, label: string, desc: string, control: HTMLElement): HTMLElement {
   const row = document.createElement('div');
@@ -34,8 +35,9 @@ export function renderSettingsScreen(
   opts: { onChange: () => void; onClose: () => void }
 ): HTMLElement {
   const { sound } = ctx;
-  const panel = createEmberPanel({ className: 'overlay--settings' });
-  appendSectionHeader(panel, 'Settings');
+  const panel = createEmberPanel({ className: 'overlay--altar overlay--settings' });
+  zoomToWindow(ctx, panel);
+  appendSectionHeader(panel, 'Settings', { kicker: 'Options' });
 
   const apply = (patch: Partial<GameSettings>): void => {
     updateSettings(patch);
@@ -94,7 +96,7 @@ export function renderSettingsScreen(
   fovControl.append(fov, fovValue);
 
   const list = document.createElement('div');
-  list.className = 'setting-list';
+  list.className = 'setting-list altar-body';
   list.append(
     createSettingRow(
       boost.id,
@@ -115,16 +117,10 @@ export function renderSettingsScreen(
       fovControl
     )
   );
-  panel.appendChild(list);
-
-  panel.appendChild(
-    createScreenButton(sound, {
-      label: 'Back (Esc)',
-      variant: 'ghost',
-      isBack: true,
-      onClick: opts.onClose,
-    })
-  );
+  const footer = document.createElement('div');
+  footer.className = 'altar-footer';
+  footer.appendChild(createScreenButton(sound, { id: 'btn-settings-back', label: 'Back (Esc)', variant: 'primary', isBack: true, onClick: opts.onClose }));
+  panel.append(list, footer);
 
   queueMicrotask(() => boost.focus());
   return panel;

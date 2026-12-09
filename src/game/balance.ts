@@ -446,3 +446,9 @@ export const CRYPT_MASTERY = {
     threeHeroes: { dust: 50, iron: 20, soul: 5, heart: 2, sigil: 2 } as Materials,
   },
 };
+
+/** A relic waits in the corner of the screen and the game never stops. Alone, though, the world slows while one is offered. */
+export const RELIC_DRAFT = {
+  /** How fast time runs (1 is normal) for a lone hero while a relic is waiting to be picked. */
+  soloSlow: 0.3,
+};

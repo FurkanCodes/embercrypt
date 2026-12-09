@@ -13,7 +13,6 @@ export type ScreenMode =
   | 'records'
   | 'lobby'
   | 'playing'
-  | 'draft'
   | 'merchant'
   | 'shrine'
   | 'checkpoint'

@@ -17,6 +17,7 @@ import { FrameLimiter } from './game/frameLimiter';
 import { HubStationKind, isHubStation, PRACTICE_SPOT } from './game/hub';
 import { getSettings } from './game/settings';
 import { getSprites } from './game/sprites';
+import { createRelicDock } from './ui/relicDock';
 import { ScreenMode } from './game/types';
 import {
   renderCoopScreen,
@@ -28,17 +29,17 @@ import {
 } from './ui/screens/menuScreens';
 import {
   renderCheckpointScreen,
-  renderDraftScreen,
   renderExtractionScreen,
   renderGameOverScreen,
-  renderMerchantScreen,
-  renderPausedScreen,
-  renderShrineScreen,
   renderVictoryScreen,
-} from './ui/screens/runScreens';
+} from './ui/screens/endScreens';
 import { renderGearScreen } from './ui/screens/gearScreen';
 import { renderAltarScreen } from './ui/screens/altarScreen';
-import { renderBlacksmithScreen, renderHubMerchantScreen, renderMissionGateScreen } from './ui/screens/hubScreens';
+import { renderForgeScreen } from './ui/screens/forgeScreen';
+import { renderHubMerchantScreen, renderMerchantScreen } from './ui/screens/merchantScreen';
+import { renderPausedScreen } from './ui/screens/pauseScreen';
+import { renderShrineScreen } from './ui/screens/shrineScreen';
+import { renderMissionGateScreen } from './ui/screens/missionGateScreen';
 import { ScreenContext } from './ui/screens/screenHelpers';
 import { renderSettingsScreen } from './ui/screens/settingsScreen';
 
@@ -103,6 +104,7 @@ const engine = new GameEngine(sound, (mode) => {
   renderOverlay(mode);
 });
 engine.attachNet(net);
+const relicDock = createRelicDock(stage, engine, sprites, sound);
 engine.onLobbySync = () => {
   if (activeHubStation === 'mission_gate') renderHubStation('mission_gate');
 };
@@ -130,7 +132,6 @@ const SCREEN_RENDERERS: Record<Exclude<ScreenMode, 'playing'>, (ctx: ScreenConte
   coop: renderCoopScreen,
   records: renderRecordsScreen,
   lobby: renderLobbyScreen,
-  draft: renderDraftScreen,
   merchant: renderMerchantScreen,
   shrine: renderShrineScreen,
   checkpoint: renderCheckpointScreen,
@@ -206,7 +207,7 @@ function openGear(): void {
 function renderHubStation(kind: HubStationKind): void {
   clearOverlay();
   if (kind === 'hub_merchant') uiLayer.appendChild(renderHubMerchantScreen(screenCtx, closeSettings));
-  else if (kind === 'blacksmith') uiLayer.appendChild(renderBlacksmithScreen(screenCtx, closeSettings));
+  else if (kind === 'blacksmith') uiLayer.appendChild(renderForgeScreen(screenCtx, closeSettings));
   else if (kind === 'chest') uiLayer.appendChild(renderGearScreen(screenCtx, closeSettings));
   else if (kind === 'ember_altar') uiLayer.appendChild(renderAltarScreen(screenCtx, closeSettings));
   else if (kind === 'mission_gate') uiLayer.appendChild(renderMissionGateScreen(screenCtx, closeSettings));
@@ -374,9 +375,9 @@ function setMoveKey(code: string, pressed: boolean): boolean {
 /** Keys for the skill slots. The first slot is the right mouse button. */
 const SKILL_KEYS = ['', 'KeyQ', 'KeyE', 'KeyF'];
 
-/** Solo stops to pick a relic; in co-op the choice waits in the corner while you play. */
+/** A relic waits in the corner of the screen while you play. */
 function canPickRelic(): boolean {
-  return engine.mode === 'draft' || (engine.mode === 'playing' && engine.role !== 'solo' && engine.draftChoices.length > 0);
+  return engine.mode === 'playing' && engine.draftChoices.length > 0;
 }
 
 window.addEventListener(
@@ -630,6 +631,7 @@ async function boot(): Promise<void> {
     perf.frame(now);
     perf.begin('update');
     engine.update(dt);
+    relicDock.update();
     // The host may start the mission while a guest is still at a station.
     if (activeHubStation && engine.room?.roomType !== 'hub') closeSettings();
     perf.end('update');

@@ -410,7 +410,6 @@ export class GameEngine implements EngineHost {
       track = 'title';
     } else if (
       this.mode === 'playing' ||
-      this.mode === 'draft' ||
       this.mode === 'merchant' ||
       this.mode === 'shrine'
     ) {
@@ -1467,7 +1466,7 @@ export class GameEngine implements EngineHost {
       return;
     }
 
-    if (this.mode === 'draft' || this.mode === 'checkpoint' || this.mode === 'extraction' || this.mode === 'victory' || this.mode === 'gameover') {
+    if (this.mode === 'checkpoint' || this.mode === 'extraction' || this.mode === 'victory' || this.mode === 'gameover') {
       if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     }
@@ -1760,12 +1759,7 @@ export class GameEngine implements EngineHost {
     this.loadRoom(nextFloor, 0, 'combat', false);
     const info = getDescentFloor(nextFloor);
     this.showBanner(`FLOOR ${nextFloor} · ${info.name.toUpperCase()} · ${info.depthMult}× LOOT`, 2.4);
-    if (this.role === 'solo' && !this.player.extracted && this.player.pickQueue.length > 0) {
-      this.bannerText = 'BOSS REWARD · CLAIM A RELIC';
-      this.setMode('draft');
-    } else {
-      this.setMode('playing');
-    }
+    this.setMode('playing');
     this.pushSnapshotNow();
   }
 
