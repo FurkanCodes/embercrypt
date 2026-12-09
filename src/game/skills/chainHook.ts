@@ -2,6 +2,7 @@ import { tinted } from '../elements';
 import { findHitObstacle } from '../engine/collision';
 import { damageEnemy } from '../engine/combat';
 import { landGems, SLIDE } from '../engine/gemEffects';
+import { pulled } from '../engine/keywords';
 import { PALETTE } from '../palette';
 import { ELEMENT_AIDS } from './gems';
 import type { Enemy } from '../types';
@@ -51,6 +52,7 @@ export const chainHook: CastSkill = {
       hit.push(e);
       e.slowTimer = Math.max(e.slowTimer, 1.2);
       damageEnemy(host, e, DAMAGE * (empowered ? 1.3 : 1) * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, false, boost);
+      pulled(host, p, e, boost);
       if (e.kind === 'boss') continue;
       const pull = SLIDE * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = (hold.x - e.x) * pull;

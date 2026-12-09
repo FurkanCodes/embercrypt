@@ -1,6 +1,9 @@
+import { DESCENT } from './balance';
+import type { GateModifierId } from './cryptMastery';
 import type { CraftedProp } from './craftedRooms';
 import { FLOOR_CHARS } from './craftedRooms';
 import rawPieces from './data/areaPieces.json';
+import { getDescentFloor } from './descent';
 import { pickSealBearers } from './engine/missionRun';
 import { layHordes } from './hordes';
 import type { MissionKind } from './missions';
@@ -229,12 +232,21 @@ function attach(sheet: Sheet, placed: Placed[], from: number, next: AreaPiece, l
   return false;
 }
 
-function tryPlan(seed: number, theme: BiomeId, rnd: () => number): AreaPlan | null {
+export interface PlanOptions {
+  maxPaths?: number;
+  sides?: number;
+}
+
+function tryPlan(seed: number, theme: BiomeId, rnd: () => number, options?: PlanOptions): AreaPlan | null {
   const pick = (role: AreaPiece['role']) => shuffle(PIECES.filter((p) => p.theme === theme && p.role === role), rnd);
   const paths = pick('path');
-  const middle = paths.slice(0, rnd() < 0.45 ? paths.length : paths.length - 1);
-  // Seven pieces at most: a longer way there has only one side path.
-  const sides = pick('side').slice(0, middle.length === paths.length || rnd() < 0.25 ? 1 : 2);
+  const maxPaths = options?.maxPaths !== undefined ? Math.min(paths.length, options.maxPaths) : (rnd() < 0.45 ? paths.length : paths.length - 1);
+  const middle = paths.slice(0, maxPaths);
+  const sidePool = pick('side');
+  const sideCount = options?.sides !== undefined
+    ? Math.min(sidePool.length, options.sides)
+    : (middle.length === paths.length || rnd() < 0.25 ? 1 : 2);
+  const sides = sidePool.slice(0, sideCount);
 
   const sheet = new Sheet();
   const links: Link[] = [];
@@ -308,13 +320,14 @@ export function findUnreachable(plan: AreaPlan): string[] {
 }
 
 /** Joins pieces into an area where everything can be reached. */
-export function planArea(seed: number, theme: BiomeId = 'crypt'): AreaPlan {
+export function planArea(seed: number, theme: BiomeId = 'crypt', options?: PlanOptions & { minFloor?: number }): AreaPlan {
   const rnd = seededRandom(seed);
+  const minFloor = options?.minFloor ?? MIN_FLOOR;
   for (let attempt = 0; attempt < 500; attempt++) {
-    const plan = tryPlan(seed, theme, rnd);
+    const plan = tryPlan(seed, theme, rnd, options);
     if (!plan) continue;
     const floor = plan.map.join('').split('').filter((ch) => WALKED.test(ch)).length;
-    if (floor >= MIN_FLOOR && findUnreachable(plan).length === 0) return plan;
+    if (floor >= minFloor && findUnreachable(plan).length === 0) return plan;
   }
   throw new Error(`No ${theme} area fits seed ${seed}`);
 }
@@ -340,10 +353,22 @@ export function generateArea(
   ascension: number,
   players = 1,
   seed = Math.floor(Math.random() * 1e6),
-  kind: MissionKind = 'descent'
+  kind: MissionKind = 'descent',
+  modifiers: readonly GateModifierId[] = []
 ): GeneratedRoom {
-  const biome = getBiomeForFloor(floor);
-  const plan = planArea(seed, biome);
+  const descentInfo = kind === 'descent' ? getDescentFloor(floor) : undefined;
+  const biome = descentInfo ? descentInfo.biome : getBiomeForFloor(floor);
+  const plan = planArea(
+    seed,
+    biome,
+    descentInfo
+      ? {
+          maxPaths: DESCENT.pathCount,
+          sides: descentInfo.vaultBonus ? DESCENT.vaultSideCount : DESCENT.sideCount,
+          minFloor: DESCENT.minFloorTiles,
+        }
+      : undefined
+  );
   const rnd = seededRandom(seed + 1);
   const { tiles, scenery } = placeAll(plan);
   const floorVariants = plan.map.map((row) =>
@@ -400,10 +425,10 @@ export function generateArea(
     // The boss comes next, as it does after a floor's third room.
     roomIndex: 2,
     biome,
-    biomeName: BIOMES[biome].name,
+    biomeName: descentInfo ? descentInfo.name : BIOMES[biome].name,
     roomType: 'combat',
     isBossRoom: false,
-    templateName: AREA_NAMES[biome],
+    templateName: descentInfo ? descentInfo.name : AREA_NAMES[biome],
     cols: plan.cols,
     rows: plan.rows,
     tileSize: TILE_SIZE,
@@ -429,7 +454,7 @@ export function generateArea(
   if (kind === 'survive') return { room: { ...room, mission: { kind, marks: [] } }, props, enemies: [] };
   // Missions start heroes from nothing wherever they are, so strength goes by how far in a pack is.
   const last = plan.placed.length - 1;
-  const { enemies, stages } = layHordes(plan, biome, tiles, props, rnd, (stage) => (kind === 'hunt' ? 1 + (stage / last) * 0.8 : floor), ascension, players);
+  const { enemies, stages } = layHordes(plan, biome, tiles, props, rnd, (stage) => (kind === 'hunt' ? 1 + (stage / last) * 0.8 : floor + (stage / last) * 0.5), ascension, players, kind, modifiers);
   if (kind === 'hunt') {
     pickSealBearers(enemies, stages);
     room.mission = { kind, marks: enemies.filter((e) => e.champion).map(({ x, y }) => ({ x, y })) };

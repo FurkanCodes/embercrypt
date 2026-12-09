@@ -1,4 +1,6 @@
 import type { SfxName, SoundEngine } from '../audio';
+import type { GateModifierId } from '../cryptMastery';
+import type { CombatReport } from '../diagnostics';
 import type { Mission } from '../missions';
 import type { NetClient, NetRole } from '../net';
 import type {
@@ -37,6 +39,9 @@ export interface EngineHost {
   role: NetRole;
   localPlayerId: string;
   selectedAscension: number;
+  /** For the test arena: what each hit did, and what it cost a hero. */
+  onDamage?: (damage: number, source: string) => void;
+  onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   selectedMission: Mission;
   players: Player[];
   room: RoomState;
@@ -96,7 +101,12 @@ export interface EngineHost {
   bannerText: string;
   bannerTimer: number;
   roomVersion: number;
+  activeCheckpoint: number;
+  descentFloorsCleared: number;
+  descentExtractedFloor: number;
+  activeModifiers: GateModifierId[];
   records: SaveRecords;
+  combatReports: Record<string, CombatReport>;
 
   readonly input: InputState;
   readonly sound: SoundEngine;
@@ -107,6 +117,7 @@ export interface EngineHost {
   emitSfx(name: SfxName, at?: Vec2): void;
   emitVfx(id: string, x: number, y: number, angle?: number, scale?: number): void;
   playSfxByName(name: string): void;
+  hasModifier(id: GateModifierId): boolean;
   setMode(next: ScreenMode): void;
   showBanner(text: string, duration?: number): void;
   spawnBurst(x: number, y: number, count: number, color: string, speed: number): void;
@@ -116,6 +127,10 @@ export interface EngineHost {
   emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;
   spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void;
   saveRecords(wonRun?: boolean): void;
+  openCheckpoint(checkpointNumber: number): void;
+  resolveCheckpoint(action: 'extract' | 'continue'): void;
+  resolveDescentChoice(action: 'extract' | 'continue', playerId?: string): void;
+  settleDescentExtraction(floorsCleared: number): void;
   checkPartyWipe(): void;
   pushSnapshotNow(): void;
   /** Takes the items and gems dropped for this player since it last looked. */

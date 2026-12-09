@@ -44,7 +44,7 @@ export function wakePack(host: EngineHost, first: Enemy): void {
 function stepsToHeroes(host: EngineHost, e: Enemy): number {
   let best = Infinity;
   for (const pl of host.players) {
-    const steps = pl.downed ? -1 : stepsTo(host.room, e, pl.x, pl.y);
+    const steps = pl.downed || pl.extracted ? -1 : stepsTo(host.room, e, pl.x, pl.y);
     if (steps >= 0) best = Math.min(best, steps);
   }
   return best;
@@ -57,7 +57,7 @@ export function callPacks(host: EngineHost, dt: number): void {
   // A last stand brings in its own.
   if (!start || callTimer > 0 || host.room.mission?.kind === 'survive') return;
   callTimer = CALL_EVERY;
-  const heroes = host.players.filter((pl) => !pl.downed);
+  const heroes = host.players.filter((pl) => !pl.downed && !pl.extracted);
   for (const e of host.enemies) {
     if (e.asleep || heroes.some((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) < FORGET_DIST)) continue;
     e.asleep = true;
@@ -101,7 +101,7 @@ export function roamSpeed(host: EngineHost, e: Enemy): number {
 
 export function shouldWake(host: EngineHost, e: Enemy): boolean {
   return host.players.some((pl) => {
-    if (pl.downed || Math.hypot(pl.x - e.x, pl.y - e.y) > WAKE_REACH) return false;
+    if (pl.downed || pl.extracted || Math.hypot(pl.x - e.x, pl.y - e.y) > WAKE_REACH) return false;
     const steps = stepsTo(host.room, e, pl.x, pl.y);
     return steps >= 0 && steps <= WAKE_STEPS;
   });

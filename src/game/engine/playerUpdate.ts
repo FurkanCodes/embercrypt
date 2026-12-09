@@ -1,4 +1,9 @@
-import { hasCapstone } from '../passives';
+import { ELEMENT_RULES, ENEMY_HITS, LAW_RULES } from '../balance';
+import { hasForge } from '../forge';
+import { fadeWard, gainWard, pulled } from './keywords';
+import { hasBurningNear, onForgeDashStart, onForgeOverdriveEnter, updateForgePlayerTick } from './forgeEffects';
+import { coolOff, keeps, reachesOverdrive } from '../laws';
+import { hasCapstone, hasNode } from '../passives';
 import { damageEnemy } from './combat';
 import { heatLimit } from '../skills';
 import { BIOMES, PALETTE } from '../palette';
@@ -123,7 +128,7 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
   const isMuffled =
     host.mode === 'paused' ||
     Boolean(localPlayer?.burnoutTimer > 0) ||
-    (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= 1));
+    (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= localPlayer.maxHp * 0.15));
   host.sound.setCombatIntensity(isCombatActive);
   host.sound.setFilterMood(isMuffled);
 
@@ -228,7 +233,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
   }
 
-  if (p.downed) {
+  if (p.downed || p.extracted) {
     p.vx = 0;
     p.vy = 0;
     p.moving = false;
@@ -286,6 +291,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
   updateCasting(host, p, dt);
+  if (!hasBurningNear(host, p)) fadeWard(p, dt);
+  updateForgePlayerTick(host, p, dt);
 
   if (p.localModal !== 'none') {
     p.vx = 0;
@@ -302,17 +309,26 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (p.heatCoolDelay > 0) {
       p.heatCoolDelay = Math.max(0, p.heatCoolDelay - dt);
     } else if (p.heat > 0) {
-      p.heat = Math.max(0, p.heat - p.stats.heatCoolRate * dt);
+      const before = p.charge;
+      coolOff(p, p.stats.heatCoolRate * dt, 'time');
+      if (before < LAW_RULES.inversion.empoweredAt && p.charge >= LAW_RULES.inversion.empoweredAt) {
+        host.emitSfx('overdriveEnter', p);
+        host.spawnFloatingText(p.x, p.y - 16, 'CHARGED!', PALETTE.CYAN);
+      }
     }
-    p.inOverdrive = p.heat >= p.stats.overdriveMin;
+    p.inOverdrive = reachesOverdrive(p);
   }
 
   if (!p.wasInOverdrive && p.inOverdrive) {
     host.emitSfx('overdriveEnter', p);
     host.spawnBurst(p.x, p.y, 8, PALETTE.EMBER_BRIGHT, 55);
+    onForgeOverdriveEnter(host, p);
+    if (hasNode(p, 'furnace.2')) gainWard(p, 18, host);
   }
   p.wasInOverdrive = p.inOverdrive;
-  if (p.heat >= heatLimit(p) - 10 && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+  // Heat that stays put warns only as it rises.
+  const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
+  if (p.heat >= heatLimit(p) - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
     host.emitSfx('overdriveWarn', p);
   }
@@ -347,7 +363,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.dashStruck = new Set();
     p.fireTimer = Math.min(p.fireTimer, 0.04);
     p.invulnTimer = Math.max(p.invulnTimer, 0.19);
-    p.heat = Math.max(0, p.heat - 10);
+    coolOff(p, 10, 'dash');
     if (len > 0) {
       p.dashDirX = ix;
       p.dashDirY = iy;
@@ -369,11 +385,22 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (p.stats.dashNova) {
       triggerDashNova(host, p);
     }
+    if (hasNode(p, 'scrapper.5')) {
+      p.fireTimer = 0;
+      p.scrapperLoaded = true;
+    }
+    if (hasNode(p, 'lancer.2')) gainWard(p, 12, host);
+    if (hasNode(p, 'lancer.4')) p.lancerCrit = true;
+    if (hasNode(p, 'lancer.5')) coolOff(p, 6, 'help');
+    onForgeDashStart(host, p);
     castReflexes(host, p);
   }
 
   const raging = p.burnoutTimer > 0 && hasCapstone(p, 'furnace');
-  const duskSpeedBoost = (!p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1) * (raging ? 1.2 : 1);
+  const duskSpeedBoost =
+    (!p.inLightPool ? 1 + p.stats.duskSpeedBonus : 1) *
+    (raging ? 1.2 : 1) *
+    (p.forgeSpeedTimer && p.forgeSpeedTimer > 0 ? 1.2 : 1);
   if (p.dashTimer > 0) {
     const prevDash = p.dashTimer;
     p.dashTimer -= dt;
@@ -461,7 +488,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.x = p.lastSafeX;
       p.y = p.lastSafeY;
       host.spawnBurst(p.x, p.y, 10, PALETTE.VIOLET, 70);
-      damagePlayer(host, p, 1, p.x, p.y);
+      damagePlayer(host, p, ENEMY_HITS.ground, p.x, p.y, { category: 'hazard', name: 'Chasm Fall' });
     } else if (standingTile !== 'wall' && standingTile !== 'pillar' && standingTile !== 'block' && isSafeGroundTile(host.room, curCol, curRow)) {
       p.lastSafeX = p.x;
       p.lastSafeY = p.y;
@@ -473,26 +500,37 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     destroyProps(host, (prop) => prop.destructible && Math.hypot(prop.x - p.x, prop.y - p.y) < prop.radius + reach, p);
     // Too quick to fell a tree, but bones and candles scatter.
     damageSceneryNear(host, p.x, p.y, reach, 1, 1);
-    if (hasCapstone(p, 'lancer')) strikeThrough(host, p);
+    if (hasCapstone(p, 'lancer') || hasNode(p, 'lancer.5')) strikeThrough(host, p);
   }
 
   if (p.input.firing && p.fireTimer <= 0) {
     firePlayerVolley(host, p);
     const zeal = p.zeal && p.zeal.until > host.time ? p.zeal.rate : 1;
     const burnt = p.burnoutTimer > 0 ? (hasCapstone(p, 'furnace') ? 1.3 : 0.5) : 1;
-    const cadenceMult = burnt * zeal;
+    const eqMult = hasForge(p, 'asc_charm_equilibrium') && p.heat >= 35 && p.heat <= 75 ? 1.18 : 1;
+    const cadenceMult = burnt * zeal * eqMult;
     p.fireTimer = 1 / (p.stats.fireRate * cadenceMult);
   }
 }
 
 const DASH_DAMAGE = 2.2;
 
-/** The Lancer passive: each monster a dash passes through is struck once. */
+/** The Lancer branch: dashing through enemies Shocks them (lancer.5) and critically strikes + Pulls (lancer.8). */
 function strikeThrough(host: EngineHost, p: Player): void {
   const struck = (p.dashStruck ??= new Set());
+  const capstone = hasCapstone(p, 'lancer');
+  const shock = hasNode(p, 'lancer.5');
   for (const enemy of [...host.enemies]) {
     if (struck.has(enemy.id) || enemy.state === 'spawning' || Math.hypot(enemy.x - p.x, enemy.y - p.y) > enemy.radius + p.radius + 9) continue;
     struck.add(enemy.id);
-    damageEnemy(host, enemy, p.stats.damage * DASH_DAMAGE * p.stats.cursedDamageMult, p.dashDirX * 90, p.dashDirY * 90, false, p);
+    if (shock) {
+      enemy.mark = 'lightning';
+      enemy.markLeft = ELEMENT_RULES.markSec;
+      enemy.markBy = p.id;
+    }
+    if (capstone) {
+      damageEnemy(host, enemy, p.stats.damage * DASH_DAMAGE * p.stats.cursedDamageMult, p.dashDirX * 90, p.dashDirY * 90, true, p);
+      pulled(host, p, enemy, undefined);
+    }
   }
 }

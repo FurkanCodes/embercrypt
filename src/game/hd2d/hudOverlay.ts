@@ -1,9 +1,14 @@
+import { BOSS_HUNT, DESCENT, LAST_STAND, TRAIT_RULES } from '../balance';
+import { gateRewardMult } from '../cryptMastery';
+import { getDescentFloor } from '../descent';
+import { TRAITS } from '../traitLooks';
 import { elementIcon } from '../skills/icons';
 import { gemIcon } from '../skills/icons';
 import { SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
+import { isEmpowered } from '../laws';
 import { heatLimit } from '../skills';
 import { SkillBar } from './skillBar';
 import { PALETTE } from '../palette';
@@ -16,11 +21,25 @@ import { AreaMap } from './areaMap';
 import { WeaponId } from '../types';
 
 /** What a mission still asks for, for the top bar. */
-function describeGoal({ room, player }: GameEngine): string | null {
+function describeGoal(engine: GameEngine): string | null {
+  const { room, player } = engine;
+  if (engine.selectedMission.kind === 'descent') {
+    const info = getDescentFloor(room.floor);
+    const floorTag = room.floor <= DESCENT.totalFloors ? `FLOOR ${room.floor}/${DESCENT.totalFloors}` : `ENDLESS F${room.floor}`;
+    const goalPart = room.isBossRoom ? info.bossName.toUpperCase() : room.gateLocked ? 'CLEAR CHAMBER' : 'REACH BOSS GATE';
+    return `${floorTag} · ${info.name.toUpperCase()} (${info.depthMult}×) · ${goalPart}`;
+  }
   if (!room.mission) return null;
   if (room.mission.kind === 'survive') {
-    const left = Math.max(0, Math.ceil(SURVIVE_SEC - player.runTime));
-    return `DAWN IN ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (player.runTime < SURVIVE_SEC) {
+      let cpIdx = LAST_STAND.checkpoints.findIndex((t) => player.runTime < t);
+      if (cpIdx < 0) cpIdx = LAST_STAND.checkpoints.length - 1;
+      const left = Math.max(0, Math.ceil(LAST_STAND.checkpoints[cpIdx] - player.runTime));
+      return `CHECKPOINT ${cpIdx + 1}/4 · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    }
+    const total = Math.floor(player.runTime);
+    const chmp = room.mission.overtimeKills ?? 0;
+    return `EXTINCTION ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} · ${chmp} CHMP`;
   }
   if (!room.area) return 'SLAY THE BOSS';
   const { length } = room.mission.marks;
@@ -182,7 +201,7 @@ export class HudOverlay3D {
     ctx.scale(sx, sy);
 
     const showHud = !isMenuMode(engine.mode);
-    const livingCount = Math.max(1, engine.players.filter((pl) => !pl.downed).length);
+    const livingCount = Math.max(1, engine.players.filter((pl) => !pl.downed && !pl.extracted).length);
 
     // 1. 3D-Projected Door Labels & Interact Prompts
     engine.room.doors.forEach((door, doorIdx) => {
@@ -243,7 +262,7 @@ export class HudOverlay3D {
         // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
         const small = e.minor || e.soldier;
         const barless = (small || engine.room.roomType === 'hub') && e.hp >= e.maxHp;
-        if (barless && !e.mark) continue;
+        if (barless && !e.mark && !e.trait) continue;
         const lift = (e.kind === 'brute' ? 32 : 24) * (e.elite ? 1.35 : 1);
         const pos = this.projectToLogical(e.x, lift, e.y, camera);
         const bw = small ? 18 : e.kind === 'brute' ? 32 : 24;
@@ -256,6 +275,8 @@ export class HudOverlay3D {
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(elementIcon(e.mark), barless ? pos.x - size / 2 : bx - size - 1, by + bh / 2 - size / 2, size, size);
         }
+        // What it is, over its head, so the answer can be chosen before the fight is lost.
+        if (e.trait) this.drawOutlinedText(ctx, (e.frozen ?? 0) > 0 && e.trait !== 'warded' ? 'FROZEN' : TRAITS[e.trait].name, pos.x, by - (barless ? 0 : 10), 5.5, TRAITS[e.trait].color);
         if (barless) continue;
         ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -266,14 +287,20 @@ export class HudOverlay3D {
         ctx.fillRect(bx, by, fill, bh);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.fillRect(bx, by, fill, 1);
+        // A ward lies over the health it protects.
+        if (e.trait === 'warded' && e.barrier) {
+          ctx.fillStyle = TRAITS.warded.color;
+          ctx.fillRect(bx, by, bw * Math.min(1, e.barrier / (e.maxHp * TRAIT_RULES.warded.share)), 2);
+        }
         if (!small) this.drawOutlinedText(ctx, `${Math.ceil(e.hp)}`, pos.x, by - 4.5, 5.5, '#ffffff', 'center', 'Crimson Pro');
       }
 
       for (const pl of engine.players) {
+        if (pl.extracted) continue;
         const pos = this.projectToLogical(pl.x, 26, pl.y, camera);
         const by = pos.y - 5;
         // Whole again, it would only hide the fight.
-        if (pl.hp < pl.maxHp || pl.downed) {
+        if (pl.hp < pl.maxHp || pl.downed || pl.ward >= 1) {
           const bw = 30;
           const bx = pos.x - bw / 2;
           ctx.fillStyle = 'rgba(7, 5, 12, 0.9)';
@@ -282,6 +309,10 @@ export class HudOverlay3D {
           ctx.fillRect(bx, by, bw, 3.8);
           ctx.fillStyle = pl.downed ? PALETTE.CYAN : '#3de085';
           ctx.fillRect(bx, by, Math.max(0, (pl.downed ? pl.reviveProgress : pl.hp / pl.maxHp) * bw), 3.8);
+          if (pl.ward >= 1 && !pl.downed) {
+            ctx.fillStyle = TRAITS.warded.color;
+            ctx.fillRect(bx, by, Math.min(1, pl.ward / pl.maxHp) * bw, 1.6);
+          }
         }
 
         if (pl.downed || engine.players.length > 1) {
@@ -326,7 +357,16 @@ export class HudOverlay3D {
       const place = engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`;
       const goal = inHub ? 'SANCTUARY HUB' : (describeGoal(engine) ?? place);
       this.drawOutlinedText(ctx, goal, this.viewW / 2, 8, 7, '#f4e8d1');
-      if (engine.role !== 'solo' && engine.roomCode) {
+      if (p.extracted && engine.mode === 'playing') {
+        const ally = engine.players.find((pl) => !pl.extracted && !pl.downed) ?? engine.players.find((pl) => !pl.extracted);
+        const spectateLabel = ally ? `EXTRACTED (BANKED) · SPECTATING ${ally.name.toUpperCase()}` : 'EXTRACTED (BANKED)';
+        drawChamferPlate(ctx, this.viewW / 2 - 110, 14, 220, 11, 3, PALETTE.CYAN, 'rgba(13, 12, 22, 0.88)');
+        this.drawOutlinedText(ctx, spectateLabel, this.viewW / 2, 19.5, 5.2, PALETTE.CYAN);
+      } else if (!inHub && engine.activeModifiers.length > 0) {
+        const pct = Math.round((gateRewardMult(engine.activeModifiers) - 1) * 100);
+        const modText = `${engine.activeModifiers.length} MODIFIER${engine.activeModifiers.length > 1 ? 'S' : ''} · +${pct}% MATS`;
+        this.drawOutlinedText(ctx, modText, this.viewW / 2, 16, 5, PALETTE.GOLD);
+      } else if (engine.role !== 'solo' && engine.roomCode) {
         this.drawOutlinedText(ctx, `ROOM ${engine.roomCode}`, this.viewW / 2, 16, 5, '#b9b0d6');
       }
       this.drawFriends(engine);
@@ -398,6 +438,7 @@ export class HudOverlay3D {
           ctx.fillRect(mx + c, my + r, e.kind === 'boss' ? 2 : 1, e.kind === 'boss' ? 2 : 1);
         }
         for (const pl of engine.players) {
+          if (pl.extracted) continue;
           ctx.fillStyle = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
           ctx.fillRect(mx + Math.floor(pl.x / TILE_SIZE), my + Math.floor(pl.y / TILE_SIZE), 2, 2);
         }
@@ -407,10 +448,9 @@ export class HudOverlay3D {
       const purse = inHub ? getWallet() : p;
       const right = this.viewW - 8;
       this.drawOutlinedText(ctx, `${purse.gold} GOLD`, right, mapBottom + 6, 5.4, PALETTE.GOLD, 'right');
-      this.drawOutlinedText(ctx, `${purse.shards} SHARDS`, right, mapBottom + 13, 5.4, PALETTE.CYAN, 'right');
-      if (!inHub) this.drawOutlinedText(ctx, timeStr, right, mapBottom + 20, 5, '#b9b0d6', 'right');
+      if (!inHub) this.drawOutlinedText(ctx, timeStr, right, mapBottom + 13, 5, '#b9b0d6', 'right');
 
-      // Top-of-screen Boss Health Plate
+      // Top-of-screen Boss Health Plate + Exposure Break / Broken Stagger Bar
       const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
       if (boss && !engine.bossIntro.active) {
         const bw = 200;
@@ -422,10 +462,28 @@ export class HudOverlay3D {
         ctx.fillStyle = boss.bossVariant === 'shade' ? PALETTE.VIOLET : '#e83b4a';
         ctx.fillRect(bx, by, Math.max(0, (boss.hp / boss.maxHp) * bw), 6);
         this.drawOutlinedText(ctx, `${(boss.name ?? 'BOSS').toUpperCase()}  ${Math.ceil(boss.hp)}/${boss.maxHp}`, this.viewW / 2, by + 3.2, 5.6, '#ffffff');
+
+        if (boss.bossCycleState === 'exposure' && (boss.bossBreakMax ?? 0) > 0) {
+          const bby = by + 11;
+          const fill = Math.min(1, Math.max(0, (boss.bossBreak ?? 0) / boss.bossBreakMax!));
+          ctx.fillStyle = 'rgba(18, 12, 26, 0.92)';
+          ctx.fillRect(bx - 1, bby - 1, bw + 2, 7);
+          ctx.fillStyle = Math.floor(engine.time * 10) % 2 === 0 ? '#f4c868' : '#ffb84d';
+          ctx.fillRect(bx, bby, bw * fill, 5);
+          this.drawOutlinedText(ctx, 'EXPOSED · BREAK CHANNEL!', this.viewW / 2, bby + 2.6, 4.8, '#fff4cc');
+        } else if (boss.bossCycleState === 'broken') {
+          const bby = by + 11;
+          const left = Math.min(1, Math.max(0, boss.stateTimer / BOSS_HUNT.bossCycle.brokenSec));
+          ctx.fillStyle = 'rgba(18, 12, 26, 0.92)';
+          ctx.fillRect(bx - 1, bby - 1, bw + 2, 7);
+          ctx.fillStyle = PALETTE.CYAN;
+          ctx.fillRect(bx, bby, bw * left, 5);
+          this.drawOutlinedText(ctx, 'BROKEN · 175% DMG!', this.viewW / 2, bby + 2.6, 4.8, '#ffffff');
+        }
       }
 
       // Crisp Native-HD Crosshair + Diegetic Heat Ring
-      if (engine.mode === 'playing') {
+      if (engine.mode === 'playing' && !p.extracted) {
         const cx = ((engine.input.mouseScreenX ?? CANVAS_W / 2) / CANVAS_W) * this.viewW;
         const cy = ((engine.input.mouseScreenY ?? CANVAS_H / 2) / CANVAS_H) * this.viewH;
         const spread = 2.6 + (p.recoilTimer / 0.12) * 3.5;
@@ -446,6 +504,15 @@ export class HudOverlay3D {
           ctx.strokeStyle = p.burnoutTimer > 0 || warnPulse ? PALETTE.CRIMSON : p.inOverdrive ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT;
           ctx.beginPath();
           ctx.arc(cx, cy, arcR, startAng, startAng + Math.PI * 2 * frac);
+          ctx.stroke();
+        }
+
+        // The Inversion Law's charge, in a ring of its own.
+        if (p.charge > 0) {
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 12.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * p.charge) / 100);
           ctx.stroke();
         }
 
@@ -500,11 +567,19 @@ export class HudOverlay3D {
       ctx.strokeStyle = pl.accentColor;
       ctx.lineWidth = 0.8;
       ctx.strokeRect(x + 0.5, y + 0.5, 10, 10);
-      this.drawOutlinedText(ctx, pl.downed ? `${pl.name} IS DOWN` : pl.name, x + 14, y + 3, 5, pl.downed ? PALETTE.CYAN : '#f4e8d1', 'left');
+      this.drawOutlinedText(
+        ctx,
+        pl.extracted ? `${pl.name} EXTRACTED` : pl.downed ? `${pl.name} IS DOWN` : pl.name,
+        x + 14,
+        y + 3,
+        5,
+        pl.extracted ? PALETTE.GOLD : pl.downed ? PALETTE.CYAN : '#f4e8d1',
+        'left'
+      );
       ctx.fillStyle = '#090710';
       ctx.fillRect(x + 14, y + 7, 34, 3.4);
-      ctx.fillStyle = pl.hp <= pl.maxHp * 0.35 ? PALETTE.CRIMSON : '#3de085';
-      ctx.fillRect(x + 14.6, y + 7.6, pl.downed ? 0 : Math.max(0, pl.hp / pl.maxHp) * 32.8, 2.2);
+      ctx.fillStyle = pl.extracted ? PALETTE.GOLD : pl.hp <= pl.maxHp * 0.35 ? PALETTE.CRIMSON : '#3de085';
+      ctx.fillRect(x + 14.6, y + 7.6, pl.downed || pl.extracted ? 0 : Math.max(0, pl.hp / pl.maxHp) * 32.8, 2.2);
     });
   }
 
@@ -514,8 +589,8 @@ export class HudOverlay3D {
     const find = engine.findCards[0];
     const card =
       'gem' in find
-        ? { icon: gemIcon(find.gem), label: find.shards > 0 ? `+${find.shards} SHARDS` : find.isNew ? 'NEW GEM' : 'GEM', name: find.gem.name, desc: find.gem.desc }
-        : { icon: sprites.itemIcons[find.item.id], label: find.rank === 1 ? `NEW ${find.item.slot.toUpperCase()}` : `RANK ${find.rank}`, name: find.item.name, desc: find.item.desc };
+        ? { icon: gemIcon(find.gem), label: find.dust > 0 ? `+${find.dust} EMBER DUST` : find.isNew ? 'NEW GEM' : 'GEM', name: find.gem.name, desc: find.gem.desc }
+        : { icon: sprites.itemIcons[find.item.id], label: `NEW ${find.item.slot.toUpperCase()}`, name: find.item.name, desc: find.item.desc };
     const w = 164;
     const h = 34;
     const x = (this.viewW - w) / 2;

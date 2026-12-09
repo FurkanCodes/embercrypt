@@ -35,8 +35,7 @@ function addLatePlayer(host: EngineHost, member: LobbyMember): void {
   const team = [...host.players];
   const friend = team.find((pl) => !pl.downed) ?? team[0];
   const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
-  const gear = { ...member.gear, power: Math.max(member.gear.power, ...team.map((pl) => pl.gear.power)) };
-  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, gear);
+  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, member.gear);
   const spot = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => ({ x: friend.x + Math.cos((i * Math.PI) / 4) * 20, y: friend.y + Math.sin((i * Math.PI) / 4) * 20 }))
     .find(({ x, y }) => isPointWalkable(x, y, p.radius + 1, host.room.tiles, false));
@@ -126,11 +125,10 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
   net.onGuestJoined = (member) => {
     if (host.role !== 'host' || host.players.some((p) => p.id === member.playerId)) return;
     if (host.room.roomType === 'hub') {
-      const power = Math.max(0, ...host.lobbyMembers.map((m) => m.gear.power));
-      const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, { ...member.gear, power });
+      const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, member.gear);
       const sp = getSpawnPosForSlot(member.slot, host.lobbyMembers.length, HUB_SPAWN);
       Object.assign(p, { x: sp.x, y: sp.y, lastSafeX: sp.x, lastSafeY: sp.y, capeHistory: p.capeHistory.map(() => ({ x: sp.x, y: sp.y })) });
-      for (const pl of host.players) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, host.selectedAscension);
+      for (const pl of host.players) refreshHubPlayer(pl, pl.weaponId, pl.gear, host.selectedAscension);
       host.players.push(p);
       host.players.sort((a, b) => a.slot - b.slot);
       host.spawnBurst(sp.x, sp.y, 16, PALETTE.CYAN, 85);
@@ -146,11 +144,7 @@ export function attachNetHandlers(host: EngineHost, net: NetClient): void {
     if (host.role !== 'host' || host.room.roomType !== 'hub') return;
     const target = host.players.find((p) => p.id === playerId);
     if (!target) return;
-    const power = Math.max(0, ...host.lobbyMembers.map((m) => m.gear.power));
-    refreshHubPlayer(target, weaponId, { ...gear, power }, host.selectedAscension);
-    for (const pl of host.players) {
-      if (pl !== target) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, host.selectedAscension);
-    }
+    refreshHubPlayer(target, weaponId, gear, host.selectedAscension);
     host.pushSnapshotNow();
   };
 
@@ -212,7 +206,10 @@ function sharedMode(mode: ScreenMode): ScreenMode {
 
 /** What one guest needs to know right now. */
 export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch | null): WorldSnapshot {
-  const near = <T extends { x: number; y: number }>(list: T[]): T[] => list.filter((at) => isNearPlayer(host.room, viewer, at));
+  const viewTarget = viewer.extracted
+    ? (host.players.find((pl) => !pl.extracted && !pl.downed) ?? host.players.find((pl) => !pl.extracted) ?? viewer)
+    : viewer;
+  const near = <T extends { x: number; y: number }>(list: T[]): T[] => list.filter((at) => isNearPlayer(host.room, viewTarget, at));
   const shots = packShots(near(host.projectiles));
   return {
     mode: sharedMode(host.mode),
@@ -236,12 +233,19 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
     broken: packBroken(host.room),
     pickups: packPickups(near(host.pickups)),
     pyrePillars: near(host.pyrePillars),
-    emberOrbs: host.emberOrbs.filter((o) => isNearPlayer(host.room, viewer, { x: o.toX, y: o.toY })),
+    emberOrbs: host.emberOrbs.filter((o) => isNearPlayer(host.room, viewTarget, { x: o.toX, y: o.toY })),
     cinderTides: near(host.cinderTides),
     rollingKegs: near(host.rollingKegs),
     solarBeams: host.solarBeams,
     bossIntro: host.bossIntro.active ? host.bossIntro : null,
     fx,
+    checkpoint: host.activeCheckpoint || undefined,
+    overtimeKills: host.room.mission?.overtimeKills,
+    descentFloorCleared: host.descentFloorsCleared || undefined,
+    descentVotes:
+      host.mode === 'extraction'
+        ? Object.fromEntries(host.players.map((pl) => [pl.id, pl.descentVote ?? 'pending']))
+        : undefined,
   };
 }
 
@@ -278,6 +282,8 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   // The renderer holds on to these hazard objects, so update them in place.
   host.room.hazards.forEach((h, i) => (h.state = HAZARD_STATES[Number(snap.hazards[i])] ?? 'idle'));
 
+  const localBefore = host.players.find((p) => p.id === host.localPlayerId) ?? host.players[0];
+  const wasExtracted = Boolean(localBefore?.extracted);
   for (const { nums, p } of heroes) {
     if (!p) continue;
     unpackHero(nums, p, host.snapActors);
@@ -285,7 +291,9 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     p.level = host.partyLevel;
     p.xp = host.partyXp;
     p.xpToNext = host.partyXpToNext;
+    p.descentVote = snap.descentVotes?.[p.id];
   }
+  if (snap.descentFloorCleared !== undefined) host.descentFloorsCleared = snap.descentFloorCleared;
 
   const knownEnemies = new Map(host.enemies.map((e) => [e.id, e]));
   host.enemies = [...unpackMobs(snap.mobs, knownEnemies), ...snap.bosses.map((b) => unpackBoss(b, knownEnemies))];
@@ -310,17 +318,23 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   });
   host.rollingKegs = snap.rollingKegs;
   host.solarBeams = snap.solarBeams;
+  host.activeCheckpoint = snap.checkpoint ?? 0;
+  if (host.room.mission) host.room.mission.overtimeKills = snap.overtimeKills ?? 0;
   if (snap.bossIntro) host.bossIntro = snap.bossIntro;
   else host.bossIntro.active = false;
   if (snap.fx) applyFxBatch(host, snap.fx);
 
   const local = host.players.find((p) => p.id === host.localPlayerId) ?? host.players[0];
+  if (!wasExtracted && local.extracted) {
+    host.settleDescentExtraction(snap.descentFloorCleared ?? host.room.floor);
+  }
   host.nearbyInteractable = null;
   for (const prop of host.props) {
     const canUse =
-      prop.kind === 'merchant' ||
-      isHubStation(prop.kind) ||
-      (prop.kind === 'shrine' && !local.shrineUsed && !prop.used);
+      !local.extracted &&
+      (prop.kind === 'merchant' ||
+        isHubStation(prop.kind) ||
+        (prop.kind === 'shrine' && !local.shrineUsed && !prop.used));
     const reach = isHubStation(prop.kind) ? 38 : 34;
     if (canUse && Math.hypot(prop.x - local.x, prop.y - local.y) < reach) {
       host.nearbyInteractable = prop;
@@ -337,9 +351,11 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
 
   const uiSig =
     desiredMode === 'merchant'
-        ? `merch:${local.gold}:${local.hp}:${local.merchantItems.map((m) => m.sold).join(',')}`
-        : desiredMode === 'shrine'
-          ? `shrine:${local.gold}:${local.hp}:${local.shrineUsed}`
+      ? `merch:${local.gold}:${local.hp}:${local.merchantItems.map((m) => m.sold).join(',')}`
+      : desiredMode === 'shrine'
+        ? `shrine:${local.gold}:${local.hp}:${local.shrineUsed}`
+        : desiredMode === 'extraction'
+          ? `ext:${Boolean(local.extracted)}:${local.descentVote ?? ''}:${JSON.stringify(snap.descentVotes ?? {})}`
           : desiredMode;
 
   if (host.mode !== desiredMode) {

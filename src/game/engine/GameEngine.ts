@@ -1,16 +1,29 @@
 import { resetPops } from './passiveEffects';
 import { resetReactions } from './reactions';
+import { CombatReport, createCombatReport } from '../diagnostics';
 import { masteryXpFor, missionShare } from '../mastery';
 import { earnMastery, togglePassive, unlockSkill, type MasteryGain } from '../stash';
 import { sweepGems } from './loot';
+import { isDropped } from '../materials';
 import { addMissionRecord, type MissionRecord } from '../missionLog';
 import { isSfxName, MusicTrack, SfxName, SoundEngine } from '../audio';
 import { ClientAction, LobbyMember, NetClient, NetRole } from '../net';
 import { generateArea } from '../areas';
+import type { LawId } from '../laws';
+import { LAST_STAND, DESCENT, tierFor } from '../balance';
+import {
+  type CosmeticId,
+  evaluateTrials,
+  type GateModifierId,
+  gateRewardMult,
+  readModifiers,
+  type TrialDef,
+} from '../cryptMastery';
+import { computeDescentHaul, getDescentFloor, pickSafePocketIndex } from '../descent';
 import { heatLimit } from '../skills';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
-import { Mission, missionName } from '../missions';
+import { Mission, missionName, MissionKind, SEALS, SURVIVE_SEC } from '../missions';
 import { updateMission } from './missionRun';
 import { PALETTE } from '../palette';
 import type { Playtest } from '../playtest';
@@ -26,6 +39,7 @@ import {
 } from '../rooms';
 import {
   BossIntroState,
+  BossVariant,
   CinderTide,
   Decal,
   DoorOption,
@@ -59,7 +73,34 @@ import {
   VfxSpawnEvent,
   WeaponId,
 } from '../types';
-import { chooseForm, practiseSkills, equipSkill, bankLoot, Find, findGem, findItem, gearFor, GemFind, loseHalf, refreshMerchantStock, socketGem, wear } from '../stash';
+import { Materials, materialsFor, MATERIALS } from '../materials';
+import {
+  applyLoadout,
+  bankMaterials,
+  chooseForm,
+  chooseLaw,
+  clearLoadout,
+  commitDescentFinds,
+  completeTrials,
+  equipCosmetic,
+  getCryptMasteryState,
+  practiseSkills,
+  equipSkill,
+  bankLoot,
+  Find,
+  findGem,
+  findItem,
+  gearFor,
+  GemFind,
+  recordModeWin,
+  refreshMerchantStock,
+  renameLoadout,
+  resolveBossDrop,
+  saveLoadout,
+  SavedLoadout,
+  socketGem,
+  wear,
+} from '../stash';
 import { rollMerchantInventory } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
@@ -89,6 +130,7 @@ import {
   buildShrineOptionsFor,
   handlePlayerAction as processPlayerAction,
   openRelicDraft,
+  owePick,
   syncLocalModalToScreenMode,
   updatePickups,
   updateRevives,
@@ -101,6 +143,7 @@ import {
   isNearView,
   refreshHubPlayer,
   saveRecordsToStorage,
+  applyGateModifiersToPlayer,
   xpForLevel,
 } from './helpers';
 
@@ -127,6 +170,8 @@ export class GameEngine implements EngineHost {
   public localPlayerId = 'p1';
   public selectedWeapon: WeaponId = 'wand';
   public selectedAscension = 0;
+  public onDamage?: (damage: number, source: string) => void;
+  public onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   public selectedMission: Mission = { kind: 'hunt', place: 1 };
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
@@ -208,6 +253,13 @@ export class GameEngine implements EngineHost {
   public bannerText = '';
   public bannerTimer = 0;
   public roomVersion = 1;
+  public activeCheckpoint = 0;
+  public descentFloorsCleared = 0;
+  public descentExtractedFloor = 0;
+  public activeModifiers: GateModifierId[] = [];
+  public newTrials: TrialDef[] = [];
+  /** Per-player combat telemetry for post-death diagnostics (never persisted). */
+  public combatReports: Record<string, CombatReport> = {};
   /** Goes up on entering a room, but not when a boss reshapes the current one. */
   public roomsEntered = 0;
   public endlessVictoryTriggered = false;
@@ -216,21 +268,29 @@ export class GameEngine implements EngineHost {
   public finds: Find[] = [];
   /** What the last finished mission did for the hero's mastery. */
   public masteryGain: MasteryGain | null = null;
+  public materialsGain: Materials = {};
+  /** Picked up this run, and saved already. */
+  public materialsFound: Materials = {};
+  private materialsTaken: Materials = {};
+  /** Already paid this run, so going on after a win only pays for what is new. */
+  private bankedMaterials: Materials = {};
   /** Finds still to be shown during play, the current one first. */
   public findCards: (Find | GemFind)[] = [];
   public findCardTimer = 0;
   private findsTaken = 0;
+  private bossKillsTaken: Record<BossVariant, number> = { warden: 0, shade: 0, seraph: 0 };
   private gemsTaken = 0;
   private bossGemsTaken = 0;
   /** False once the mission is won or lost, when nothing more can be lost. */
   private findsAtRisk = false;
-  public lastBanked = { gold: 0, shards: 0 };
+  /** Guards against double-settling XP, Gold, and Materials for the same run. */
+  private runSettled = false;
+  public lastBanked = { gold: 0 };
   /** While the Ember Altar is open the hero aims here, not at the mouse. */
   public practiceAim: { x: number; y: number } | null = null;
   /** The gem this mission gave, once it is won. */
   public gemsFound: GemFind[] = [];
   private bankedGold = 0;
-  private bankedShards = 0;
 
   private hitStopRest = 0;
   private inHitStop = false;
@@ -295,19 +355,37 @@ export class GameEngine implements EngineHost {
   public setMode(next: ScreenMode): void {
     if (this.mode === next) return;
     if (next === 'victory') {
-      this.masteryGain = null;
-      this.takeFinds();
-      const first = this.findsAtRisk;
-      this.findsAtRisk = false;
-      this.bankRunLoot();
-      if (first) this.finishMission('won');
+      if (!this.runSettled) {
+        this.masteryGain = null;
+        this.materialsGain = {};
+        this.takeFinds();
+        if (this.isDescent() && !this.playtest && this.areaSeed === undefined && this.room?.roomType !== 'hub') {
+          this.settleDescentExtraction(Math.max(this.descentFloorsCleared, this.room?.floor ?? 1));
+        } else {
+          this.runSettled = true;
+          this.findsAtRisk = false;
+          this.bankRunLoot();
+          this.finishMission('won');
+        }
+      } else {
+        this.findsAtRisk = false;
+      }
     } else if (next === 'gameover') {
-      this.masteryGain = null;
-      this.takeFinds();
-      const first = this.findsAtRisk;
-      this.forfeitFinds(false);
-      this.bankRunLoot();
-      if (first) this.finishMission('died');
+      if (!this.runSettled) {
+        this.masteryGain = null;
+        this.materialsGain = {};
+        this.takeFinds();
+        if (this.isDescent() && !this.playtest && this.areaSeed === undefined && this.room?.roomType !== 'hub') {
+          this.settleDescentWipe();
+        } else {
+          this.runSettled = true;
+          this.forfeitFinds(false);
+          this.bankRunLoot();
+          this.finishMission('died');
+        }
+      } else {
+        this.findsAtRisk = false;
+      }
     } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
       // A new run, or on into the endless floors: what was won is safe.
       this.startFinds();
@@ -369,6 +447,10 @@ export class GameEngine implements EngineHost {
       bestFloor: isDescent ? Math.max(prev.bestFloor, this.room.floor) : prev.bestFloor,
       winsByWeapon,
       fastestClearSec: fastest,
+      bestSurviveSec:
+        this.selectedMission.kind === 'survive' && !isDescent
+          ? Math.max(prev.bestSurviveSec ?? 0, Math.round(p.runTime))
+          : (prev.bestSurviveSec ?? 0),
       unlockedAscension: unlockedAsc,
     };
     saveRecordsToStorage(this.records);
@@ -378,12 +460,99 @@ export class GameEngine implements EngineHost {
     this.finds = [];
     this.findCards = [];
     this.gemsFound = [];
+    this.materialsFound = {};
     this.findsAtRisk = true;
   }
 
-  /** Losing a mission, or leaving it early, costs half of what was found. */
+  /** Commits Safe Pocket + all unbanked Descent finds and Depth-Multiplied materials once. */
+  public settleDescentExtraction(floorsCleared: number): void {
+    if (this.runSettled || this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
+    this.takeFinds();
+    this.masteryGain = null;
+    this.materialsGain = {};
+    const keptFinds = this.finds.filter((f) => !f.lost);
+    commitDescentFinds(this.player.weaponId, keptFinds);
+    const haul = computeDescentHaul({
+      floorsCleared,
+      seconds: this.player.runTime,
+      ascension: this.player.ascensionLevel,
+      pickedMaterials: this.materialsFound,
+      finds: this.finds,
+      modifierMult: gateRewardMult(this.activeModifiers),
+    });
+    const newlyBanked: Materials = {};
+    for (const { id } of MATERIALS) {
+      const alreadyPaid = (this.materialsFound[id] ?? 0) + (this.bankedMaterials[id] ?? 0);
+      const total = haul.combined[id] ?? 0;
+      const more = total - alreadyPaid;
+      if (more <= 0) continue;
+      newlyBanked[id] = more;
+      this.materialsGain[id] = more;
+      this.bankedMaterials[id] = (this.bankedMaterials[id] ?? 0) + more;
+    }
+    if (Object.keys(newlyBanked).length > 0) bankMaterials(newlyBanked);
+    this.bankRunLoot();
+    const xp = masteryXpFor('descent', true, this.player.runTime);
+    if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
+    const forms = practiseSkills(this.player.gear.skills, missionShare(true, this.player.runTime));
+    this.masteryGain?.rewards.push(...forms);
+    this.descentExtractedFloor = Math.max(this.descentExtractedFloor, floorsCleared);
+    this.settleTrials('descent', true);
+    this.logMission('won');
+    this.findsAtRisk = false;
+    this.runSettled = true;
+    this.shareHero();
+  }
+
+  /** Settles a Descent wipe: keeps only Safe Pocket item + Secured materials; forfeits At-Risk bonus & extra drops. */
+  private settleDescentWipe(): void {
+    const spIdx = pickSafePocketIndex(this.finds);
+    if (spIdx >= 0) {
+      commitDescentFinds(this.player.weaponId, [this.finds[spIdx]]);
+    }
+    this.finds.forEach((f, idx) => {
+      if (idx !== spIdx) f.lost = true;
+      f.safePocket = idx === spIdx;
+    });
+    const haul = computeDescentHaul({
+      floorsCleared: this.descentFloorsCleared,
+      seconds: this.player.runTime,
+      ascension: this.player.ascensionLevel,
+      pickedMaterials: this.materialsFound,
+      finds: this.finds,
+      modifierMult: gateRewardMult(this.activeModifiers),
+    });
+    const newlyBanked: Materials = {};
+    for (const { id } of MATERIALS) {
+      const alreadyPaid = (this.materialsFound[id] ?? 0) + (this.bankedMaterials[id] ?? 0);
+      const total = haul.secured[id] ?? 0;
+      const more = total - alreadyPaid;
+      if (more <= 0) continue;
+      newlyBanked[id] = more;
+      this.materialsGain[id] = more;
+      this.bankedMaterials[id] = (this.bankedMaterials[id] ?? 0) + more;
+    }
+    if (Object.keys(newlyBanked).length > 0) bankMaterials(newlyBanked);
+    this.bankRunLoot();
+    const xp = masteryXpFor('descent', false, this.player.runTime);
+    if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
+    const forms = practiseSkills(this.player.gear.skills, missionShare(false, this.player.runTime));
+    this.masteryGain?.rewards.push(...forms);
+    this.logMission('died');
+    this.findsAtRisk = false;
+    this.runSettled = true;
+  }
+
+  /** Closes out an active run when leaving early without wiping earned uniques. */
   private forfeitFinds(leaving = true): void {
-    if (this.findsAtRisk) loseHalf(this.finds);
+    if (this.isDescent() && this.findsAtRisk && !this.runSettled && !this.playtest && this.areaSeed === undefined) {
+      const spIdx = pickSafePocketIndex(this.finds);
+      if (spIdx >= 0) commitDescentFinds(this.player.weaponId, [this.finds[spIdx]]);
+      this.finds.forEach((f, idx) => {
+        if (idx !== spIdx) f.lost = true;
+        f.safePocket = idx === spIdx;
+      });
+    }
     if (leaving) this.noteLeaving();
     this.findsAtRisk = false;
   }
@@ -393,15 +562,86 @@ export class GameEngine implements EngineHost {
     this.logMission(result);
     if (this.playtest || this.areaSeed !== undefined || this.room.roomType === 'hub') return;
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
+    const survivedExtinction = kind === 'survive' && result === 'died' && this.player.runTime >= SURVIVE_SEC;
+    const effectiveWon = result === 'won' || survivedExtinction;
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
+    this.payMaterials(kind, result === 'won');
     const forms = practiseSkills(this.player.gear.skills, missionShare(result === 'won', this.player.runTime));
     this.masteryGain?.rewards.push(...forms);
+    this.settleTrials(kind, effectiveWon);
+  }
+
+  private settleTrials(kind: MissionKind, won: boolean): void {
+    this.newTrials = [];
+    if (!won || this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
+    const modeWins = recordModeWin(kind);
+    const { trials: alreadyDone } = getCryptMasteryState();
+    const forged = this.player.gear.forged;
+    const qualified = evaluateTrials(
+      {
+        kind,
+        won,
+        hero: this.player.weaponId,
+        usingStarterWeapon: !this.player.gear.weapon,
+        hasAscension: Boolean(forged?.weapon?.ascension || forged?.armour?.ascension || forged?.charm?.ascension),
+        modifiers: this.activeModifiers,
+        runTime: this.player.runTime,
+        overtimeKills: this.room.mission?.overtimeKills ?? 0,
+        hitsTaken: this.getCombatReport().hitsTaken,
+        descentFloorCleared: Math.max(this.descentFloorsCleared, this.descentExtractedFloor),
+        modeWins,
+        winsByWeapon: this.records.winsByWeapon,
+      },
+      alreadyDone
+    );
+    const res = completeTrials(qualified);
+    this.newTrials = res.completed;
+    for (const { id } of MATERIALS) {
+      const extra = res.materials[id];
+      if (extra) this.materialsGain[id] = (this.materialsGain[id] ?? 0) + extra;
+    }
+  }
+
+  private payMaterials(kind: MissionKind, won: boolean): void {
+    const { player, room } = this;
+    const broken = room.mission?.kind === 'hunt' ? SEALS - room.mission.marks.length : room.isBossRoom || won ? SEALS : 0;
+    const surviveSteps = room.mission?.checkpoint ?? Math.floor(Math.min(player.runTime, SURVIVE_SEC) / 180);
+    const steps = kind === 'descent' ? room.floor - (won ? 0 : 1) : kind === 'survive' ? surviveSteps : broken;
+    const survivedExtinction = kind === 'survive' && !won && player.runTime >= SURVIVE_SEC;
+    const effectiveWon = won || survivedExtinction;
+    const cpIdx = (room.mission?.extractedAtCheckpoint ?? LAST_STAND.checkpoints.length) - 1;
+    const winShare =
+      kind === 'survive' && effectiveWon
+        ? (survivedExtinction ? 1 : (LAST_STAND.checkpointWinShare[Math.max(0, Math.min(cpIdx, LAST_STAND.checkpointWinShare.length - 1))] ?? 1))
+        : 1;
+    const total = materialsFor({
+      kind,
+      seconds: player.runTime,
+      steps,
+      won: effectiveWon,
+      ascension: player.ascensionLevel,
+      winShare,
+      overtimeKills: room.mission?.overtimeKills ?? 0,
+      modifierMult: gateRewardMult(this.activeModifiers),
+    });
+    this.materialsGain = {};
+    for (const { id } of MATERIALS) {
+      const paid = this.bankedMaterials[id] ?? 0;
+      const more = (total[id] ?? 0) - paid;
+      if (more <= 0) continue;
+      this.materialsGain[id] = more;
+      this.bankedMaterials[id] = paid + more;
+    }
+    bankMaterials(this.materialsGain);
   }
 
   /** Logs a mission that is being given up, by choice or by closing the page. */
   public noteLeaving(): void {
-    if (this.findsAtRisk) this.logMission('left');
+    if (this.findsAtRisk && !this.runSettled) {
+      this.runSettled = true;
+      this.logMission('left');
+    }
   }
 
   private logMission(result: MissionRecord['result']): void {
@@ -423,20 +663,29 @@ export class GameEngine implements EngineHost {
       boss: room.isBossRoom,
       seals: room.mission?.kind === 'hunt' ? room.mission.marks.length : undefined,
       gold: result === 'left' ? 0 : this.lastBanked.gold,
-      shards: result === 'left' ? 0 : this.lastBanked.shards,
       items: this.finds.filter((f) => !f.lost).length,
       itemsLost: this.finds.filter((f) => f.lost).length,
     });
   }
 
-  /** How many items leaving now would cost. */
+  /** How many unbanked Descent finds beyond the Safe Pocket leaving now would forfeit. */
   public findsToLose(): number {
-    return this.findsAtRisk ? Math.floor(this.finds.length / 2) : 0;
+    if (!this.isDescent() || !this.findsAtRisk || this.player.extracted) return 0;
+    const active = this.finds.filter((f) => !f.lost).length;
+    return Math.max(0, active - (pickSafePocketIndex(this.finds) >= 0 ? 1 : 0));
+  }
+
+  private refreshSafePocket(): void {
+    if (!this.isDescent()) return;
+    const spIdx = pickSafePocketIndex(this.finds);
+    this.finds.forEach((f, idx) => {
+      f.safePocket = idx === spIdx;
+    });
   }
 
   /** Gems still on the floor go to their owners before a run ends or is thrown away. */
   private claimFloorGems(): void {
-    if (this.role === 'guest' || !this.pickups.some((item) => item.kind === 'gem')) return;
+    if (this.role === 'guest' || !this.pickups.some((item) => item.kind === 'gem' || isDropped(item.kind))) return;
     sweepGems(this);
     // Guests must hear of them before anything resets.
     this.pushSnapshotNow();
@@ -448,22 +697,53 @@ export class GameEngine implements EngineHost {
     const { player } = this;
     let changed = false;
     // The host began a new run, which guests only notice by the count starting over.
-    if (player.finds < this.findsTaken || player.gemFinds < this.gemsTaken || player.bossGemFinds < this.bossGemsTaken) {
+    const startedOver =
+      MATERIALS.some(({ id }) => (player.matFinds[id] ?? 0) < (this.materialsTaken[id] ?? 0)) ||
+      (['warden', 'shade', 'seraph'] as const).some((b) => (player.bossKills?.[b] ?? 0) < this.bossKillsTaken[b]);
+    if (startedOver || player.finds < this.findsTaken || player.gemFinds < this.gemsTaken || player.bossGemFinds < this.bossGemsTaken) {
       this.forfeitFinds();
       this.startFinds();
       this.findsTaken = 0;
+      this.bossKillsTaken = { warden: 0, shade: 0, seraph: 0 };
       this.gemsTaken = 0;
       this.bossGemsTaken = 0;
+      this.materialsTaken = {};
     }
     // Testing runs and fixed layouts give nothing to keep.
     const keeps = !this.playtest && this.areaSeed === undefined;
+    const defer = this.isDescent() && !player.extracted;
     while (this.findsTaken < player.finds) {
       this.findsTaken++;
-      const find = keeps ? findItem(player.weaponId, this.finds) : null;
-      if (!find) continue;
+      if (!keeps) continue;
+      const res = findItem(player.weaponId, this.finds, Math.random, defer);
       changed = true;
-      this.finds.push(find);
-      this.showFind(find);
+      if (res.find) {
+        this.finds.push(res.find);
+        this.refreshSafePocket();
+        this.showFind(res.find);
+      } else if (res.converted) {
+        for (const { id } of MATERIALS) {
+          if (res.converted[id]) this.materialsFound[id] = (this.materialsFound[id] ?? 0) + res.converted[id]!;
+        }
+      }
+    }
+    for (const boss of ['warden', 'shade', 'seraph'] as const) {
+      const kills = player.bossKills?.[boss] ?? 0;
+      while (this.bossKillsTaken[boss] < kills) {
+        this.bossKillsTaken[boss]++;
+        if (!keeps) continue;
+        const res = resolveBossDrop(player.weaponId, boss, this.finds, Math.random, defer);
+        changed = true;
+        if (res.find) {
+          this.finds.push(res.find);
+          this.refreshSafePocket();
+          this.showFind(res.find);
+        } else if (res.converted) {
+          for (const { id } of MATERIALS) {
+            if (res.converted[id]) this.materialsFound[id] = (this.materialsFound[id] ?? 0) + res.converted[id]!;
+          }
+        }
+      }
     }
     // Gems are saved at once and never lost.
     while (this.gemsTaken < player.gemFinds || this.bossGemsTaken < player.bossGemFinds) {
@@ -476,6 +756,18 @@ export class GameEngine implements EngineHost {
       this.gemsFound.push(found);
       this.showFind(found);
     }
+    // Materials too.
+    const picked: Materials = {};
+    for (const { id } of MATERIALS) {
+      const more = (player.matFinds[id] ?? 0) - (this.materialsTaken[id] ?? 0);
+      if (more <= 0) continue;
+      this.materialsTaken[id] = player.matFinds[id];
+      if (!keeps) continue;
+      picked[id] = more;
+      this.materialsFound[id] = (this.materialsFound[id] ?? 0) + more;
+      changed = true;
+    }
+    if (Object.keys(picked).length > 0) bankMaterials(picked);
     // A guest may hear of the last drop just after the victory screen opens.
     if (changed && this.mode === 'victory') {
       this.shareHero();
@@ -498,15 +790,13 @@ export class GameEngine implements EngineHost {
     this.findCardTimer = FIND_CARD_SEC;
   }
 
-  /** Banks mission gold and Ember Shards to the local stash once per amount earned. */
+  /** Banks mission gold to the local stash once per amount earned. */
   private bankRunLoot(): void {
     if (this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
     const gold = Math.max(0, this.player.gold - this.bankedGold);
-    const shards = Math.max(0, this.player.shards - this.bankedShards);
     this.bankedGold += gold;
-    this.bankedShards += shards;
-    this.lastBanked = { gold, shards };
-    bankLoot(gold, shards);
+    this.lastBanked = { gold };
+    bankLoot(gold);
     refreshMerchantStock();
   }
 
@@ -541,6 +831,12 @@ export class GameEngine implements EngineHost {
     return done;
   }
 
+  /** Chooses the Law the chosen hero keeps, or none. */
+  public chooseLaw(id: LawId | undefined): void {
+    chooseLaw(this.selectedWeapon, id);
+    this.syncHubGear();
+  }
+
   /** Puts a gem in a skill of the chosen hero, or takes one out. */
   public socketGem(skillId: string, socket: number, id: string | undefined): boolean {
     const done = socketGem(this.selectedWeapon, skillId, socket, id);
@@ -548,18 +844,45 @@ export class GameEngine implements EngineHost {
     return done;
   }
 
+  /** Returns the current or last run's combat telemetry for `playerId`. */
+  public getCombatReport(playerId = this.localPlayerId): CombatReport {
+    return this.combatReports[playerId] ?? createCombatReport();
+  }
+
+  public saveLoadout(slot: number, name?: string): SavedLoadout | null {
+    const saved = saveLoadout(this.selectedWeapon, slot, name);
+    if (saved) this.onLobbySync?.();
+    return saved;
+  }
+
+  public applyLoadout(slot: number): boolean {
+    const applied = applyLoadout(this.selectedWeapon, slot);
+    if (!applied) return false;
+    this.syncHubGear();
+    this.onLobbySync?.();
+    return true;
+  }
+
+  public renameLoadout(slot: number, name: string): boolean {
+    const ok = renameLoadout(this.selectedWeapon, slot, name);
+    if (ok) this.onLobbySync?.();
+    return ok;
+  }
+
+  public clearLoadout(slot: number): boolean {
+    const ok = clearLoadout(this.selectedWeapon, slot);
+    if (ok) this.onLobbySync?.();
+    return ok;
+  }
+
   /** Applies current stash gear and weapon changes live when standing in the hub. */
   public syncHubGear(): void {
     this.shareHero();
     if (this.room?.roomType !== 'hub' || this.role === 'guest') return;
     const localGear = gearFor(this.selectedWeapon);
-    const power =
-      this.role === 'host' && this.lobbyMembers.length > 0
-        ? Math.max(localGear.power, ...this.lobbyMembers.map((m) => m.gear.power))
-        : localGear.power;
-    refreshHubPlayer(this.player, this.selectedWeapon, { ...localGear, power }, this.selectedAscension);
+    refreshHubPlayer(this.player, this.selectedWeapon, localGear, this.selectedAscension);
     for (const pl of this.players) {
-      if (pl !== this.player) refreshHubPlayer(pl, pl.weaponId, { ...pl.gear, power }, this.selectedAscension);
+      if (pl !== this.player) refreshHubPlayer(pl, pl.weaponId, pl.gear, this.selectedAscension);
     }
     this.pushSnapshotNow();
   }
@@ -584,7 +907,7 @@ export class GameEngine implements EngineHost {
   }
 
   public setAscensionLevel(level: number): void {
-    this.selectedAscension = clamp(level, 0, this.records.unlockedAscension);
+    this.selectedAscension = tierFor(level).level;
     if (this.mode === 'title' || this.mode === 'heroes') {
       this.onModeChange?.(this.mode);
     } else if (this.room?.roomType === 'hub') {
@@ -595,10 +918,28 @@ export class GameEngine implements EngineHost {
     }
   }
 
+  public hasModifier(id: GateModifierId): boolean {
+    return this.activeModifiers.includes(id);
+  }
+
+  public toggleGateModifier(id: GateModifierId): void {
+    const cur = readModifiers(this.selectedMission.modifiers);
+    const next = cur.includes(id) ? cur.filter((m) => m !== id) : [...cur, id];
+    this.setMission({ ...this.selectedMission, modifiers: next });
+  }
+
+  public equipCosmetic(id: CosmeticId | undefined): boolean {
+    if (!equipCosmetic(this.selectedWeapon, id)) return false;
+    this.syncHubGear();
+    this.onLobbySync?.();
+    return true;
+  }
+
   public setMission(mission: Mission): void {
-    this.selectedMission = mission;
+    const clean = { ...mission, modifiers: readModifiers(mission.modifiers) };
+    this.selectedMission = clean;
     if (this.mode === 'lobby' || (this.room?.roomType === 'hub' && this.role === 'host')) {
-      this.net?.updateMission(mission);
+      this.net?.updateMission(clean);
       this.onLobbySync?.();
     } else if (this.room?.roomType === 'hub') {
       this.onLobbySync?.();
@@ -683,6 +1024,8 @@ export class GameEngine implements EngineHost {
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
     ];
     this.resetRunState();
+    this.activeModifiers = this.playtest ? [] : readModifiers(this.selectedMission.modifiers);
+    for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
     const { floor, roomIndex, roomType } = this.playtest ?? { floor: this.firstFloor(), roomIndex: 0, roomType: 'combat' };
     this.loadRoom(floor, roomIndex, roomType, false);
     this.announceRun();
@@ -707,9 +1050,8 @@ export class GameEngine implements EngineHost {
     this.forfeitFinds();
     if (this.role === 'host') this.net?.returnToHub();
     if (this.role === 'host' && this.lobbyMembers.length > 0) {
-      const power = Math.max(0, ...this.lobbyMembers.map((m) => m.gear.power));
       this.players = this.lobbyMembers.map((m) =>
-        createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, this.selectedAscension, { ...m.gear, power })
+        createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, this.selectedAscension, m.gear)
       );
       this.knownGuests.clear();
     } else {
@@ -721,6 +1063,7 @@ export class GameEngine implements EngineHost {
     }
     this.resetRunState();
     this.findsAtRisk = false;
+    this.activeModifiers = [];
     this.enterRoom(generateHubRoom(), 1, false);
     this.showBanner('SANCTUARY HUB', 1.8);
     this.setMode('playing');
@@ -741,12 +1084,12 @@ export class GameEngine implements EngineHost {
   public startCoopRun(members: LobbyMember[], ascension: number): void {
     this.role = 'host';
     this.localPlayerId = 'p1';
-    // Everyone counts as having the best ranks in the party, so nobody falls behind.
-    const power = Math.max(...members.map((m) => m.gear.power));
     this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, { ...m.gear, power })
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
     );
     this.resetRunState();
+    this.activeModifiers = readModifiers(this.selectedMission.modifiers);
+    for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
     this.knownGuests.clear();
     this.loadRoom(this.firstFloor(), 0, 'combat', false);
     this.announceRun();
@@ -760,6 +1103,8 @@ export class GameEngine implements EngineHost {
       createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
     );
     this.resetRunState();
+    this.activeModifiers = readModifiers(this.selectedMission.modifiers);
+    for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
     this.loadRoom(1, 0, 'combat', true);
     this.hostRoomVersion = 0;
     this.lastHostStateAt = performance.now();
@@ -782,15 +1127,29 @@ export class GameEngine implements EngineHost {
     this.forfeitFinds();
     this.startFinds();
     this.findsTaken = 0;
+    this.bossKillsTaken = { warden: 0, shade: 0, seraph: 0 };
     this.gemsTaken = 0;
     this.bossGemsTaken = 0;
+    this.materialsTaken = {};
     this.bankedGold = 0;
-    this.bankedShards = 0;
-    this.lastBanked = { gold: 0, shards: 0 };
+    this.bankedMaterials = {};
+    this.materialsGain = {};
+    this.lastBanked = { gold: 0 };
+    this.runSettled = false;
+    this.activeCheckpoint = 0;
+    this.descentFloorsCleared = 0;
+    this.descentExtractedFloor = 0;
+    this.activeModifiers = [];
+    this.newTrials = [];
+    this.combatReports = {};
     this.partyLevel = 1;
     this.partyXp = 0;
     this.partyXpToNext = xpForLevel(1, this.players.length, this.isDescent() ? undefined : this.selectedMission.kind);
-    for (const p of this.players) p.xpToNext = this.partyXpToNext;
+    for (const p of this.players) {
+      p.xpToNext = this.partyXpToNext;
+      p.extracted = false;
+      p.descentVote = undefined;
+    }
     this.transitioningDoor = null;
     this.roomTransitionAlpha = 0;
     this.endlessVictoryTriggered = false;
@@ -800,8 +1159,11 @@ export class GameEngine implements EngineHost {
     if (this.mode !== 'victory' || this.role === 'guest' || !this.isDescent()) return;
     this.sound.unlock();
     this.endlessVictoryTriggered = true;
-    this.loadRoom(4, 0, 'combat', false);
-    this.showBanner('ENDLESS DESCENT · FLOOR 4', 2.2);
+    this.runSettled = false;
+    this.descentExtractedFloor = 0;
+    const nextFloor = DESCENT.totalFloors + 1;
+    this.loadRoom(nextFloor, 0, 'combat', false);
+    this.showBanner(`ENDLESS DESCENT · FLOOR ${nextFloor}`, 2.2);
     this.setMode('playing');
     this.pushSnapshotNow();
   }
@@ -942,7 +1304,7 @@ export class GameEngine implements EngineHost {
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
     // A floor is one big area and then the boss.
     if (this.role !== 'guest' && roomIndex === 0 && !isTitlePreview && !this.playtest) {
-      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.players.length, this.areaSeed, kind), floor, false);
+      this.enterRoom(generateArea(floor, lead.ascensionLevel, this.players.length, this.areaSeed, kind, this.activeModifiers), floor, false);
       return;
     }
     const generated = generateRoom(
@@ -953,7 +1315,9 @@ export class GameEngine implements EngineHost {
       lead.ascensionLevel,
       this.players.length,
       isTitlePreview,
-      kind === 'hunt'
+      kind === 'hunt',
+      this.isDescent(),
+      this.activeModifiers
     );
     if (kind === 'hunt' && !isTitlePreview) generated.room.mission = { kind, marks: [] };
     this.enterRoom(generated, floor, isTitlePreview);
@@ -1016,6 +1380,9 @@ export class GameEngine implements EngineHost {
       p.zeal = undefined;
       p.comboRune = undefined;
       p.comboWait = {};
+      p.charge = 0;
+      p.ward = 0;
+      p.wardFadeAt = 0;
       p.heat = Math.min(p.stats.cursedStartHeat, heatLimit(p) - 10);
       p.afterimages = [];
       p.localModal = 'none';
@@ -1023,10 +1390,10 @@ export class GameEngine implements EngineHost {
       if (this.room.area) p.selfRevives = 1;
       p.merchantItems =
         this.props.some((prop) => prop.kind === 'merchant') ? rollMerchantInventory(p, floor) : [];
-      if (p.downed) {
+      if (p.downed && !p.extracted) {
         p.downed = false;
         p.reviveProgress = 0;
-        p.hp = Math.max(2, Math.ceil(p.maxHp * 0.5));
+        p.hp = Math.ceil(p.maxHp * 0.5);
       }
     });
 
@@ -1100,7 +1467,7 @@ export class GameEngine implements EngineHost {
       return;
     }
 
-    if (this.mode === 'draft' || this.mode === 'victory' || this.mode === 'gameover') {
+    if (this.mode === 'draft' || this.mode === 'checkpoint' || this.mode === 'extraction' || this.mode === 'victory' || this.mode === 'gameover') {
       if (this.role === 'host') this.tickSnapshotBroadcast(baseDt);
       return;
     }
@@ -1109,11 +1476,13 @@ export class GameEngine implements EngineHost {
     if (!this.bossIntro.active) this.updateCameraSway(baseDt);
     syncAimCoords(this);
 
-    this.syncLocalInputToPlayer(this.players[0]);
+    if (!this.players[0].extracted) {
+      this.syncLocalInputToPlayer(this.players[0]);
+    }
 
     if (this.room.roomType !== 'hub') {
       for (const p of this.players) {
-        p.runTime += dt;
+        if (!p.extracted) p.runTime += dt;
       }
     }
 
@@ -1218,12 +1587,15 @@ export class GameEngine implements EngineHost {
 
   private updateCameraSway(dt: number): void {
     const local = this.player;
+    const camTarget = local.extracted
+      ? (this.players.find((pl) => !pl.extracted && !pl.downed) ?? this.players.find((pl) => !pl.extracted) ?? local)
+      : local;
     const msx = this.input.mouseScreenX ?? CANVAS_W / 2;
     const msy = this.input.mouseScreenY ?? CANVAS_H / 2;
-    const aimOffsetX = clamp(((msx - CANVAS_W / 2) / (CANVAS_W / 2)) * 24, -24, 24);
-    const aimOffsetY = clamp(((msy - CANVAS_H / 2) / (CANVAS_H / 2)) * 16, -16, 16);
-    const targetX = this.clampCamX(local.x - CANVAS_W / 2 + aimOffsetX);
-    const targetY = this.clampCamY(local.y - CANVAS_H / 2 + aimOffsetY);
+    const aimOffsetX = local.extracted ? 0 : clamp(((msx - CANVAS_W / 2) / (CANVAS_W / 2)) * 24, -24, 24);
+    const aimOffsetY = local.extracted ? 0 : clamp(((msy - CANVAS_H / 2) / (CANVAS_H / 2)) * 16, -16, 16);
+    const targetX = this.clampCamX(camTarget.x - CANVAS_W / 2 + aimOffsetX);
+    const targetY = this.clampCamY(camTarget.y - CANVAS_H / 2 + aimOffsetY);
     // Exponential smoothing: same follow speed at any frame rate.
     const lerpT = 1 - Math.exp(-9 * dt);
     this.camX += (targetX - this.camX) * lerpT;
@@ -1290,8 +1662,116 @@ export class GameEngine implements EngineHost {
     this.pushSnapshotNow();
   }
 
+  public openCheckpoint(checkpointNumber: number): void {
+    if (this.role === 'guest') return;
+    this.activeCheckpoint = checkpointNumber;
+    this.emitSfx('levelUp');
+    this.setMode('checkpoint');
+    this.pushSnapshotNow();
+  }
+
+  public resolveCheckpoint(action: 'extract' | 'continue'): void {
+    if (this.role === 'guest') {
+      this.net?.sendGuestAction({ type: 'checkpoint_choice', action });
+      return;
+    }
+    if (this.mode !== 'checkpoint') return;
+    const cp = this.activeCheckpoint || 1;
+    if (action === 'extract') {
+      if (this.room.mission) this.room.mission.extractedAtCheckpoint = cp;
+      this.activeCheckpoint = 0;
+      this.winRun();
+      return;
+    }
+    for (const pl of this.players) {
+      if (pl.downed) continue;
+      pl.hp = Math.min(pl.maxHp, pl.hp + Math.round(pl.maxHp * LAST_STAND.continueHealShare));
+      pl.invulnTimer = Math.max(pl.invulnTimer, 1.2);
+    }
+    this.activeCheckpoint = 0;
+    const banner = cp >= LAST_STAND.checkpoints.length ? 'EXTINCTION BEGINS · OVERTIME FOR RECORD' : `WAVE ${cp + 1} · KEEP PUSHING`;
+    this.showBanner(banner, 2.4);
+    this.setMode('playing');
+    this.pushSnapshotNow();
+  }
+
+  public openDescentExtraction(): void {
+    if (this.role === 'guest') return;
+    sweepGems(this);
+    this.takeFinds();
+    for (const pl of this.players) {
+      pl.descentVote = pl.extracted ? 'extract' : 'pending';
+    }
+    this.emitSfx('levelUp');
+    this.setMode('extraction');
+    this.pushSnapshotNow();
+  }
+
+  public resolveDescentChoice(action: 'extract' | 'continue', playerId = this.localPlayerId): void {
+    if (this.role === 'guest') {
+      this.net?.sendGuestAction({ type: 'descent_choice', action });
+      return;
+    }
+    if (this.mode !== 'extraction') return;
+    const target = this.players.find((pl) => pl.id === playerId);
+    if (!target || target.extracted) return;
+
+    if (action === 'extract') {
+      target.extracted = true;
+      target.descentVote = 'extract';
+      if (target.id === this.localPlayerId) {
+        this.settleDescentExtraction(this.descentFloorsCleared);
+      }
+      if (this.players.length > 1) {
+        this.showBanner(`${target.name} EXTRACTED SAFELY`, 2.0);
+      }
+    } else {
+      target.descentVote = 'continue';
+    }
+
+    const active = this.players.filter((pl) => !pl.extracted);
+    if (active.length === 0) {
+      this.winRun();
+      return;
+    }
+    if (active.every((pl) => pl.descentVote === 'continue')) {
+      this.advanceDescentFloor();
+      return;
+    }
+    this.onModeChange?.('extraction');
+    this.pushSnapshotNow();
+  }
+
+  private advanceDescentFloor(): void {
+    const nextFloor = this.room.floor + 1;
+    for (const pl of this.players) {
+      pl.descentVote = pl.extracted ? 'extract' : undefined;
+      if (pl.extracted) continue;
+      if (pl.downed) {
+        pl.downed = false;
+        pl.reviveProgress = 0;
+        pl.hp = Math.ceil(pl.maxHp * 0.5);
+      } else {
+        pl.hp = Math.min(pl.maxHp, pl.hp + Math.round(pl.maxHp * DESCENT.pushHealShare));
+      }
+      pl.invulnTimer = Math.max(pl.invulnTimer, 1.2);
+      owePick(pl, true);
+    }
+    this.loadRoom(nextFloor, 0, 'combat', false);
+    const info = getDescentFloor(nextFloor);
+    this.showBanner(`FLOOR ${nextFloor} · ${info.name.toUpperCase()} · ${info.depthMult}× LOOT`, 2.4);
+    if (this.role === 'solo' && !this.player.extracted && this.player.pickQueue.length > 0) {
+      this.bannerText = 'BOSS REWARD · CLAIM A RELIC';
+      this.setMode('draft');
+    } else {
+      this.setMode('playing');
+    }
+    this.pushSnapshotNow();
+  }
+
   public checkPartyWipe(): void {
-    if (this.players.every((pl) => pl.hp <= 0 || pl.downed)) {
+    const active = this.players.filter((pl) => !pl.extracted);
+    if (active.length > 0 && active.every((pl) => pl.hp <= 0 || pl.downed)) {
       this.saveRecords(false);
       this.emitSfx('gameOver');
       this.claimFloorGems();
@@ -1348,10 +1828,11 @@ export class GameEngine implements EngineHost {
       this.room.gateLocked = false;
       this.emitSfx('doorOpen');
       for (const pl of this.players) {
+        if (pl.extracted) continue;
         if (pl.downed) {
           pl.downed = false;
           pl.reviveProgress = 0;
-          pl.hp = Math.max(2, Math.min(pl.maxHp, 2));
+          pl.hp = Math.ceil(pl.maxHp * 0.25);
           this.spawnFloatingText(pl.x, pl.y - 12, 'REVIVED!', PALETTE.CYAN);
         }
       }
@@ -1360,14 +1841,19 @@ export class GameEngine implements EngineHost {
       if (this.room.isBossRoom && !this.room.bossRewardGiven) {
         this.room.bossRewardGiven = true;
         for (const pl of this.players) {
-          pl.hp = Math.min(pl.maxHp, pl.hp + 2);
+          if (!pl.extracted) pl.hp = Math.min(pl.maxHp, pl.hp + 20);
         }
-        if (!this.isDescent() || (this.room.floor === 3 && !this.endlessVictoryTriggered)) {
+        if (!this.isDescent()) {
           this.winRun();
           return;
         }
-        this.showBanner('BOSS VANQUISHED · CHOOSE NEXT PATH', 2.4);
-        openRelicDraft(this, 'BOSS REWARD · CLAIM A RELIC', true);
+        this.descentFloorsCleared = Math.max(this.descentFloorsCleared, this.room.floor);
+        if (this.room.floor === DESCENT.totalFloors && !this.endlessVictoryTriggered) {
+          this.winRun();
+          return;
+        }
+        this.openDescentExtraction();
+        return;
       } else if (this.room.cursedRewardPending) {
         this.room.cursedRewardPending = false;
         for (const pl of this.players) {
@@ -1382,7 +1868,7 @@ export class GameEngine implements EngineHost {
 
     this.hoveredDoor = null;
     if (!this.room.gateLocked && !this.transitioningDoor) {
-      const living = this.players.filter((pl) => !pl.downed);
+      const living = this.players.filter((pl) => !pl.downed && !pl.extracted);
       const livingCount = Math.max(1, living.length);
 
       this.room.doors.forEach((door, idx) => {

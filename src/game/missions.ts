@@ -1,4 +1,5 @@
-import { DROPS, LEVELS } from './balance';
+import { MODES } from './balance';
+import { GATE_MODIFIERS, type GateModifierId, readModifiers } from './cryptMastery';
 import type { Vec2 } from './types';
 
 export type MissionKind = 'hunt' | 'survive' | 'descent';
@@ -7,6 +8,8 @@ export interface Mission {
   kind: MissionKind;
   /** The floor whose theme and boss it uses: 1 Crypt, 2 Catacombs, 3 Sanctum. The Descent ignores it. */
   place: number;
+  /** Optional Crypt Mastery mix-and-match Gate Modifiers active for this run. */
+  modifiers?: GateModifierId[];
 }
 
 /** What the mission still asks for. Part of the room, so plain JSON. */
@@ -18,15 +21,23 @@ export interface RoomMission {
   owed?: number;
   /** The run time when its rules last ran. */
   at?: number;
+  /** Last Stand: next checkpoint index (0..3, >=4 means Extinction active). */
+  checkpoint?: number;
+  /** Last Stand: checkpoint index (1..4) chosen if the party extracted early or on dawn. */
+  extractedAtCheckpoint?: number;
+  /** Last Stand: Overtime Champions slain during Extinction (past 12:00). */
+  overtimeKills?: number;
+  /** Last Stand: timestamp for next Overtime Champion arrival. */
+  nextOvertimeAt?: number;
 }
 
 export const SEALS = 3;
-export const SURVIVE_SEC = 600;
+export const SURVIVE_SEC = 720;
 
 export const MISSION_KINDS: { kind: MissionKind; name: string; length: string; desc: string }[] = [
   { kind: 'hunt', name: 'Boss Hunt', length: '10-15 min', desc: 'Kill three seal bearers to open the gate, then slay the boss.' },
-  { kind: 'survive', name: 'Last Stand', length: '10 min', desc: 'The horde never stops growing. Stay alive until dawn.' },
-  { kind: 'descent', name: 'The Descent', length: '15-25 min', desc: 'All three places and their bosses in one long run.' },
+  { kind: 'survive', name: 'Last Stand', length: '3-12+ min', desc: 'Extract every 3 min with zero loss, evolve skills, or push past 12:00 into Extinction.' },
+  { kind: 'descent', name: 'The Descent', length: '15-25 min', desc: 'Five procedural floors with Safe Pocket protection, Vaults, and stacking Depth Multipliers.' },
 ];
 
 export const PLACES = ['Crypt', 'Catacombs', 'Sanctum'];
@@ -36,12 +47,19 @@ export function missionName({ kind, place }: Mission): string {
   return kind === 'descent' ? name : `${name} · ${PLACES[place - 1]}`;
 }
 
-/** Last stands have far more to kill, and ever faster, so levels cost more there. */
-export function xpCost(kind: MissionKind | undefined, level: number): number {
-  return kind === 'survive' ? LEVELS.survive.first + (level - 1) * LEVELS.survive.perLevel : 1;
+export function missionModifierSummary(modifiers: readonly GateModifierId[] | undefined): string {
+  const clean = readModifiers(modifiers);
+  if (clean.length === 0) return 'No Gate Modifiers';
+  return clean.map((id) => GATE_MODIFIERS.find((m) => m.id === id)?.name ?? id).join(' · ');
 }
 
-/** For the same reason the small ones there drop less gold and fewer hearts. */
+/** Last stands have far more to kill, and ever faster, so levels cost more there. */
+export function xpCost(kind: MissionKind | undefined, level: number): number {
+  const { first, perLevel } = MODES[kind ?? 'descent'].levelCost;
+  return first + (level - 1) * perLevel;
+}
+
+/** For the same reason the small ones there drop less gold. */
 export function lootShare(kind: MissionKind | undefined): number {
-  return kind === 'survive' ? DROPS.surviveShare : 1;
+  return MODES[kind ?? 'descent'].gold;
 }

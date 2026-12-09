@@ -6,6 +6,7 @@ import type { Boost } from '../skills/gems';
 import type { Enemy, Player, Scorch, Vec2 } from '../types';
 import { damageEnemy, triggerChainLightning } from './combat';
 import type { EngineHost } from './EngineContext';
+import { afterHit, ignite, isFrozen, pulled } from './keywords';
 
 const VACUUM_CRUSH = 14;
 const FROST_SEC = 2;
@@ -51,6 +52,7 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
       const pull = SLIDE * VACUUM_DRAG * (e.kind === 'brute' ? 0.5 : 1);
       e.vx = dx * pull;
       e.vy = dy * pull;
+      pulled(host, p, e, boost);
       if (hasCapstone(p, 'gravity')) damageEnemy(host, e, VACUUM_CRUSH * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, true, boost);
     }
     host.emitVfx('gem_vacuum', x, y, 0, (radius * VACUUM_REACH) / 72);
@@ -63,6 +65,57 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
     host.emitVfx(tinted('gem_scorch', boost.element === 'fire' ? undefined : boost.element), x, y, 0, radius / SCORCH_VFX);
   }
   if (has('soulfeed')) feed(host, p, boost, hit);
+
+  // Branching Last Stand Skill Evolutions (shared keyword/element rules)
+  const evo = boost.evolution;
+  if (!evo) return;
+  if (evo === 'cataclysm') {
+    const r = radius * 1.25;
+    const burnDps = Math.max(8, p.stats.damage * 0.6 * boost.power);
+    const splash = Math.max(8, Math.round(p.stats.damage * 0.65 * boost.power * p.stats.cursedDamageMult));
+    host.emitShockwave(x, y, r, 0.04, 0.28, PALETTE.EMBER_BRIGHT);
+    host.spawnBurst(x, y, 10, PALETTE.EMBER_BRIGHT, 95);
+    for (const e of [...host.enemies]) {
+      if (e.hp <= 0 || e.state === 'spawning' || e.asleep || Math.hypot(e.x - x, e.y - y) > r + e.radius) continue;
+      ignite(p, e, burnDps, 3.5);
+      damageEnemy(host, e, splash, 0, 0, false, p, true, undefined);
+    }
+  } else if (evo === 'tempest') {
+    for (const e of hit.slice(0, 3)) {
+      triggerChainLightning(host, e, Math.max(10, 14 * boost.power * p.stats.cursedDamageMult), 3, p, undefined);
+    }
+  } else if (evo === 'glacier') {
+    for (const e of hit) {
+      if (e.hp > 0) afterHit(host, p, e, 'ice', Math.max(10, 14 * boost.power));
+    }
+    if (hit.some((e) => isFrozen(e))) {
+      const nova = Math.round(p.stats.damage * 0.9 * boost.power * p.stats.cursedDamageMult);
+      host.emitVfx('gem_frost', x, y, 0, 48 / SCORCH_VFX);
+      for (const e of [...host.enemies]) {
+        if (e.hp <= 0 || e.state === 'spawning' || e.asleep || Math.hypot(e.x - x, e.y - y) > 48 + e.radius) continue;
+        damageEnemy(host, e, nova, 0, 0, false, p, true, undefined);
+      }
+    }
+  } else if (evo === 'singularity') {
+    const reach = radius * 2.1;
+    for (const e of [...host.enemies]) {
+      const dx = x - e.x;
+      const dy = y - e.y;
+      if (e.hp <= 0 || e.asleep || e.state === 'spawning' || Math.hypot(dx, dy) > reach) continue;
+      if (e.kind !== 'boss') {
+        const pull = SLIDE * 0.9 * (e.kind === 'brute' ? 0.5 : 1);
+        e.vx = dx * pull;
+        e.vy = dy * pull;
+      }
+      pulled(host, p, e, boost);
+    }
+    host.emitVfx('gem_vacuum', x, y, 0, reach / 72);
+    const evoKills = hit.filter((e) => e.hp <= 0).length;
+    if (evoKills > 0) {
+      const refund = Math.min(evoKills * 0.35, cooldownOf(p, boost.slot) * 0.6);
+      p.cooldowns[boost.slot] = Math.max(0, p.cooldowns[boost.slot] - refund);
+    }
+  }
 }
 
 function burn(host: EngineHost, { ownerId, x, y, radius, boost }: Scorch): void {

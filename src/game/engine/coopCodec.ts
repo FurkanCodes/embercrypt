@@ -24,7 +24,7 @@ export function isNearPlayer(room: RoomState, p: Vec2, at: Vec2): boolean {
 
 const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade'];
 const STATES: EnemyState[] = ['spawning', 'chase', 'windup', 'attack', 'recover'];
-const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'shard', 'gem'];
+const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'gem', 'dust', 'iron', 'soul'];
 const STYLES: (ProjectileStyle | undefined)[] = [
   undefined,
   'wand',
@@ -70,11 +70,12 @@ export function packMobs(mobs: Enemy[]): Numbers {
     const hurt = e.hp < e.maxHp;
     // The mark takes two bits: none, or one of the three.
     const mark = e.mark ? ELEMENTS.indexOf(e.mark) + 1 : 0;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2);
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0);
     // Room for sixteen kinds of monster.
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 16 + flags * 128, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
     if (hurt || e.elite) out.push(Math.ceil(e.hp), e.maxHp);
+    if (e.trait === 'warded') out.push(Math.ceil(e.barrier ?? 0));
     if (e.state !== 'chase') {
       const whole = e.state === 'spawning' ? e.spawnDuration : e.telegraphDuration;
       out.push(Math.round(e.stateTimer * 100), Math.round(whole * 100), Math.round(e.telegraphX), Math.round(e.telegraphY));
@@ -147,6 +148,9 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     const told = on(10) || e.elite;
     e.hp = told ? read.next() : 1;
     e.maxHp = told ? read.next() : 1;
+    e.trait = ([undefined, 'armoured', 'warded', 'mender'] as const)[(on(14) ? 1 : 0) + (on(15) ? 2 : 0)];
+    e.frozen = on(16) ? 1 : 0;
+    if (e.trait === 'warded') e.barrier = read.next();
     if (e.state !== 'chase') {
       e.stateTimer = read.next() / 100;
       e.spawnDuration = e.telegraphDuration = read.next() / 100;
@@ -162,17 +166,23 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
 /** Bosses and their decoys are few and change a lot, so they travel whole. */
 export function packBoss(e: Enemy): BossSnapshot {
   const { id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration } = e;
-  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy } = e;
+  const { telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen } = e;
+  const { bossCycleState, bossBreak, bossBreakMax, telegraphKind, telegraphRadius } = e;
   return {
     id, kind, bossVariant, name, x, y, vx, vy, radius, hp, maxHp, state, stateTimer, spawnDuration, telegraphDuration,
-    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy,
+    telegraphX, telegraphY, flashTimer, facing, bossPatternIndex, slowTimer, mark, isDecoy, frozen,
+    bossCycleState, bossBreak, bossBreakMax, telegraphKind, telegraphRadius,
   };
 }
 
 export function unpackBoss({ x, y, ...rest }: BossSnapshot, known: Map<number, Enemy>): Enemy {
   const old = known.get(rest.id);
-  // JSON drops an empty `mark`, so clear the old one first.
-  const e = Object.assign(old ?? newMob(rest.id, x, y), { mark: undefined }, rest);
+  // JSON drops undefined optional fields, so clear stale marks/telegraphs before assigning.
+  const e = Object.assign(
+    old ?? newMob(rest.id, x, y),
+    { mark: undefined, telegraphKind: undefined, telegraphRadius: undefined, bossCycleState: undefined, bossBreak: undefined, bossBreakMax: undefined },
+    rest
+  );
   glideTo(e, x, y, !old);
   return e;
 }
@@ -283,9 +293,10 @@ const HERO_NUMBERS = {
   flashTimer: 100,
   heat: 1,
   burnoutTimer: 50,
+  charge: 1,
+  ward: 1,
   recoilTimer: 100,
   gold: 1,
-  shards: 1,
   kills: 1,
   score: 1,
   reviveProgress: 100,
@@ -306,8 +317,8 @@ const HERO_NUMBERS = {
 const HERO_KEYS = Object.keys(HERO_NUMBERS) as (keyof typeof HERO_NUMBERS)[];
 
 export function packHero(p: Player): Numbers {
-  const flags = bits(p.facing < 0, p.moving, p.inLightPool, p.inOverdrive, p.downed, p.aegisEmpowered);
-  return [p.slot, flags + MODALS.indexOf(p.localModal) * 64, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key])), ...p.cooldowns.map((sec) => Math.ceil(sec * 20))];
+  const flags = bits(p.facing < 0, p.moving, p.inLightPool, p.inOverdrive, p.downed, p.aegisEmpowered, p.extracted);
+  return [p.slot, flags + MODALS.indexOf(p.localModal) * 128, ...HERO_KEYS.map((key) => Math.round(p[key] * HERO_NUMBERS[key])), ...p.cooldowns.map((sec) => Math.ceil(sec * 20))];
 }
 
 export function unpackHero([, code, ...nums]: Numbers, p: Player, instant: boolean): void {
@@ -324,7 +335,8 @@ export function unpackHero([, code, ...nums]: Numbers, p: Player, instant: boole
   p.inOverdrive = Boolean(code & 8);
   p.downed = Boolean(code & 16);
   p.aegisEmpowered = Boolean(code & 32);
-  p.localModal = MODALS[code >> 6] ?? 'none';
+  p.extracted = Boolean(code & 64);
+  p.localModal = MODALS[code >> 7] ?? 'none';
 }
 
 /** The rest about a hero: rarely changes, and must not get lost. */
@@ -338,7 +350,9 @@ export function packMember(p: Player): PartyMember {
     gear: p.gear,
     finds: p.finds,
     gemFinds: p.gemFinds,
+    matFinds: p.matFinds,
     bossGemFinds: p.bossGemFinds,
+    bossKills: p.bossKills,
     maxDashCharges: p.maxDashCharges,
     dashCooldown: p.stats.dashCooldown,
     lightRadiusMult: p.stats.lightRadiusMult,

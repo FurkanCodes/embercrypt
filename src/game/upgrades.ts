@@ -1,4 +1,4 @@
-import { getSkillRelic, rollSkillRelic } from './skills/relics';
+import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -6,11 +6,12 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'twin_volley',
     name: 'Twin Volley',
     tag: 'Multishot',
-    desc: '+1 arcane bolt per cast with a tight spread.',
+    desc: '+1 bolt per attack, each 30% weaker.',
     icon: 'twin_volley',
-    maxStacks: 3,
+    maxStacks: 1,
     apply: (p) => {
       p.stats.extraProjectiles += 1;
+      p.stats.damage *= 0.7;
     },
   },
   {
@@ -39,22 +40,22 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'rapid_cast',
     name: 'Quicksilver Sigil',
     tag: 'Cadence',
-    desc: '+22% cast speed.',
+    desc: '+8% cast speed.',
     icon: 'rapid_cast',
     maxStacks: 4,
     apply: (p) => {
-      p.stats.fireRate *= 1.22;
+      p.stats.fireRate *= 1.08;
     },
   },
   {
     id: 'heavy_cinder',
     name: 'Cinder Core',
     tag: 'Power',
-    desc: '+30% bolt damage and stronger knockback.',
+    desc: '+10% bolt damage and stronger knockback.',
     icon: 'heavy_cinder',
     maxStacks: 4,
     apply: (p) => {
-      p.stats.damage = Math.max(1, p.stats.damage * 1.3);
+      p.stats.damage = Math.max(1, p.stats.damage * 1.1);
       p.stats.knockback *= 1.2;
     },
   },
@@ -85,7 +86,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'vampiric_sigil',
     name: 'Blood Chalice',
     tag: 'Sustain',
-    desc: 'Every 20 of your kills restores 1 HP (14 with a second).',
+    desc: 'Every 20 of your kills restores 8 HP (14 with a second).',
     icon: 'vampiric_sigil',
     maxStacks: 2,
     apply: (p) => {
@@ -108,12 +109,13 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'vital_vessel',
     name: 'Vital Vessel',
     tag: 'Vitality',
-    desc: '+2 Max HP and immediately heal 2 HP.',
+    desc: '+15 Max HP and 20 armour, and heal 15.',
     icon: 'vital_vessel',
     maxStacks: 4,
     apply: (p) => {
-      p.maxHp += 2;
-      p.hp = Math.min(p.maxHp, p.hp + 2);
+      p.maxHp += 15;
+      p.armour += 20;
+      p.hp = Math.min(p.maxHp, p.hp + 15);
     },
   },
   {
@@ -131,11 +133,11 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'crit_focus',
     name: 'Solar Prism',
     tag: 'Critical',
-    desc: '+18% crit chance for 2x damage and ember sparks.',
+    desc: '+8% crit chance for 2x damage and ember sparks.',
     icon: 'crit_focus',
     maxStacks: 3,
     apply: (p) => {
-      p.stats.critChance = Math.min(0.85, p.stats.critChance + 0.18);
+      p.stats.critChance = Math.min(0.85, p.stats.critChance + 0.08);
     },
   },
   // v2 Light / Heat / Cursed Relics
@@ -203,11 +205,11 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Cursed Pyre',
     tag: 'Cursed',
     cursed: true,
-    desc: '+45% all damage & enter chambers at 60% Heat, -25% torch radius.',
+    desc: '+20% all damage & enter chambers at 60% Heat, -25% torch radius.',
     icon: 'cursed_flame',
     maxStacks: 2,
     apply: (p) => {
-      p.stats.cursedDamageMult *= 1.45;
+      p.stats.cursedDamageMult *= 1.2;
       p.stats.cursedStartHeat = Math.min(80, p.stats.cursedStartHeat + 60);
       p.stats.lightRadiusMult *= 0.75;
     },
@@ -233,8 +235,14 @@ export function rollUpgradeChoices(
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   const choices = pool.slice(0, count);
-  const skillRelic = count === 3 ? rollSkillRelic(player) : undefined;
-  if (skillRelic) choices.splice(Math.floor(Math.random() * count), choices.length < count ? 0 : 1, skillRelic);
+  if (count === 3) {
+    const evoChoices = rollEvolutionBranchChoices(player);
+    if (evoChoices.length >= 2) {
+      return [evoChoices[0], evoChoices[1], ...choices].slice(0, 3);
+    }
+    const skillRelic = rollSkillRelic(player);
+    if (skillRelic) choices.splice(Math.floor(Math.random() * count), choices.length < count ? 0 : 1, skillRelic);
+  }
   return choices;
 }
 
@@ -259,7 +267,7 @@ export function rollMerchantInventory(player: Player, floor: number): MerchantIt
     id: 'merch_heal',
     kind: 'heal',
     name: 'Crimson Draught',
-    desc: 'Restore 4 HP immediately.',
+    desc: 'Restore 35 HP immediately.',
     cost: 10 + (floor - 1) * 2,
     icon: 'vampiric_sigil',
     sold: false,
@@ -269,7 +277,7 @@ export function rollMerchantInventory(player: Player, floor: number): MerchantIt
     id: 'merch_max_hp',
     kind: 'max_hp',
     name: 'Iron Chalice',
-    desc: '+2 Max HP, heal 2 HP, and +1 Relic Reroll.',
+    desc: '+15 Max HP, heal 15 HP, and +1 Relic Reroll.',
     cost: 22 + (floor - 1) * 4,
     icon: 'vital_vessel',
     sold: false,

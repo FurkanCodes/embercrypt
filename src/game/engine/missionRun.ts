@@ -1,41 +1,38 @@
-import { DROPS } from '../balance';
+import { BOSS_HUNT, LAST_STAND, menaceFor, MODES } from '../balance';
 import { LAVA } from '../floorKinds';
 import { buildPack, hordeTotal, openTilesAround } from '../hordes';
+import { coolOff } from '../laws';
 import { SEALS, SURVIVE_SEC } from '../missions';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import type { Enemy, Vec2 } from '../types';
+import { shoveEnemies } from './combat';
 import type { EngineHost } from './EngineContext';
+import { gainWard } from './keywords';
 import { dropGems } from './loot';
 import { tilesBySteps } from './pathing';
 
-/** Each broken seal raises this share of the area's monsters again, and these are tougher. */
-const RISE_SHARE = [0.65, 0.65, 0.3];
-const RISE_POWER = [1.8, 2.4, 2.8];
-/** The seal bearers left grow this much with each one killed. */
-const BEARER_GROWTH = 1.6;
 const CHAMPION_HP = 3.2;
 
-/** How many are up around a lone hero in a last stand, at its start and end. */
-const CROWD_START = 24;
-const CROWD_END = 95;
-/** The last minute is the worst. */
+/** Crowd envelope across Last Stand checkpoints (3:00 / 6:00 / 9:00 / 12:00 / Extinction). */
+const PHASE_CURVE = [
+  { power: 1.0, crowd: 22 },
+  { power: 1.35, crowd: 38 },
+  { power: 1.85, crowd: 58 },
+  { power: 2.45, crowd: 82 },
+  { power: 3.15, crowd: 110 },
+];
 const FINALE_SEC = 60;
-const FINALE_CROWD = 1.25;
 const CROWD_PER_FRIEND = 0.3;
 /** Most monsters in a last stand at once, whatever the party. */
 const CROWD_MAX = 170;
-const CALM_SEC = 5;
+const CALM_SEC = 2;
 const SPAWN_EVERY = 0.5;
 /** They rise this many walking steps away. */
 const SPAWN_NEAR = 24;
 const SPAWN_FAR = 42;
 /** Left this far behind, they vanish, and others rise nearer. */
 const LOST_DIST = 900;
-/** When champions come, in seconds. */
-const CHAMPIONS_AT = [120, 240, 360, 480, 555];
-/** Between the last monster falling and the victory screen. */
-const DAWN_SEC = 2.2;
 
 let spawnTimer = 0;
 
@@ -75,13 +72,20 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     variety: pack,
     power,
     ascension: host.players[0].ascensionLevel,
+    kind: room.mission?.kind ?? 'descent',
     players: host.players.length,
     pack,
+    modifiers: host.activeModifiers,
     rnd: Math.random,
   });
+  const surviveScale = room.mission?.kind === 'survive' ? surviveScalingAt(host.players[0]?.runTime ?? 0) : null;
   for (const e of risen) {
     e.asleep = asleep;
     e.roaming = !asleep;
+    if (surviveScale) {
+      e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * surviveScale.hpMult));
+      e.speed = Math.round(e.speed * surviveScale.speedMult);
+    }
   }
   host.enemies.push(...risen);
   return risen;
@@ -104,11 +108,33 @@ function refill(host: EngineHost, share: number, power: number): void {
 function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
   const { room } = host;
   if (marks.length >= before) return;
-  for (let broken = SEALS - before; broken < SEALS - marks.length; broken++) refill(host, RISE_SHARE[broken], RISE_POWER[broken]);
+  for (let broken = SEALS - before; broken < SEALS - marks.length; broken++) {
+    const share = BOSS_HUNT.sealRefillShare[broken] ?? 0;
+    if (share > 0) refill(host, share, BOSS_HUNT.sealRefillPower[broken] ?? 2);
+  }
   for (const e of host.enemies) {
     if (!e.champion) continue;
-    e.maxHp = Math.round(e.maxHp * BEARER_GROWTH);
-    e.hp = Math.round(e.hp * BEARER_GROWTH);
+    e.maxHp = Math.round(e.maxHp * BOSS_HUNT.bearerGrowth);
+    e.hp = Math.round(e.hp * BOSS_HUNT.bearerGrowth);
+    e.menace = menaceFor(BOSS_HUNT.sealRefillPower[SEALS - marks.length - 1] ?? 2, host.players[0].ascensionLevel, 'hunt');
+  }
+  // Recovery & loot breather on Seal Bearer defeat.
+  for (const pl of host.players) {
+    if (pl.downed) continue;
+    const heal = Math.round(pl.maxHp * BOSS_HUNT.sealHealShare);
+    pl.hp = Math.min(pl.maxHp, pl.hp + heal);
+    pl.burnoutTimer = 0;
+    coolOff(pl, BOSS_HUNT.sealCoolHeat, 'help');
+    gainWard(pl, BOSS_HUNT.sealWardGrant, host);
+    host.emitShockwave(pl.x, pl.y, 90, 0.04, 0.36, PALETTE.CYAN);
+    host.spawnFloatingText(pl.x, pl.y - 16, `SEAL BREATHER · +${heal} HP`, PALETTE.CYAN);
+  }
+  const anchor = host.players.find((pl) => !pl.downed) ?? host.players[0];
+  if (anchor) {
+    host.spawnPickup('gold', anchor.x - 10, anchor.y + 6, 4);
+    host.spawnPickup('heart', anchor.x, anchor.y - 8, 1);
+    host.spawnPickup('dust', anchor.x + 10, anchor.y + 6, 2);
+    host.spawnPickup('iron', anchor.x + 14, anchor.y - 4, 1);
   }
   host.addShake(0.4, 3);
   if (marks.length === 0) {
@@ -117,32 +143,91 @@ function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
     host.showBanner('THE BOSS GATE IS OPEN', 3);
   } else {
     host.emitSfx('pillarShatter');
-    host.showBanner(`SEAL BROKEN · ${marks.length} LEFT · THE DEAD RISE`, 2.6);
+    host.showBanner(`SEAL BROKEN · ${marks.length} LEFT · ESCORTS STIR`, 2.6);
   }
 }
 
+/** Wave scaling (HP, incoming damage, speed, pack power, crowd) across 0–12+ min Last Stand. */
+export function surviveScalingAt(time: number): {
+  power: number;
+  crowd: number;
+  hpMult: number;
+  dmgMult: number;
+  speedMult: number;
+} {
+  const cps = LAST_STAND.checkpoints;
+  if (time < cps[cps.length - 1]) {
+    let idx = 0;
+    while (idx < cps.length - 1 && time >= cps[idx]) idx++;
+    const start = idx === 0 ? 0 : cps[idx - 1];
+    const span = Math.max(1, cps[idx] - start);
+    const t = Math.max(0, Math.min(1, (time - start) / span));
+    const lerp = (a: number, b: number) => a + (b - a) * t;
+    return {
+      power: lerp(PHASE_CURVE[idx].power, PHASE_CURVE[idx + 1].power),
+      crowd: lerp(PHASE_CURVE[idx].crowd, PHASE_CURVE[idx + 1].crowd),
+      hpMult: lerp(LAST_STAND.waveHpMult[idx], LAST_STAND.waveHpMult[idx + 1]),
+      dmgMult: lerp(LAST_STAND.waveDamageMult[idx], LAST_STAND.waveDamageMult[idx + 1]),
+      speedMult: lerp(LAST_STAND.waveSpeedMult[idx], LAST_STAND.waveSpeedMult[idx + 1]),
+    };
+  }
+  const extMin = (time - SURVIVE_SEC) / 60;
+  return {
+    power: PHASE_CURVE[4].power + extMin * LAST_STAND.extinctionPowerPerMin,
+    crowd: Math.min(CROWD_MAX, PHASE_CURVE[4].crowd + extMin * 14),
+    hpMult: LAST_STAND.waveHpMult[4] * Math.pow(LAST_STAND.extinctionHpMultPerMin, extMin),
+    dmgMult: LAST_STAND.waveDamageMult[4] + extMin * LAST_STAND.extinctionDamageAddPerMin,
+    speedMult: Math.min(LAST_STAND.maxWaveSpeedMult, LAST_STAND.waveSpeedMult[4] + extMin * LAST_STAND.extinctionSpeedAddPerMin),
+  };
+}
+
 function updateLastStand(host: EngineHost, dt: number, last: number): void {
+  const mission = host.room.mission!;
   const time = host.players[0].runTime;
   const lost = (e: Enemy) => host.players.every((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) > LOST_DIST);
-  const due = CHAMPIONS_AT.find((at) => time >= at && last < at);
-  if (due !== undefined) host.room.mission!.owed = (host.room.mission!.owed ?? 0) + 1;
-  if (time >= SURVIVE_SEC - FINALE_SEC && last < SURVIVE_SEC - FINALE_SEC) host.showBanner('ONE MINUTE TO DAWN', 2.6);
+  const due = LAST_STAND.championsAt.find((at) => time >= at && last < at);
+  if (due !== undefined) mission.owed = (mission.owed ?? 0) + 1;
+  if (time >= SURVIVE_SEC - FINALE_SEC && last < SURVIVE_SEC - FINALE_SEC) {
+    host.showBanner('ONE MINUTE TO EXTINCTION', 2.6);
+  }
+
+  // Overtime Champions arrive past 12:00 with escalating HP and guaranteed bonus drops on kill.
+  if (time >= SURVIVE_SEC) {
+    const nextOt = mission.nextOvertimeAt ?? LAST_STAND.overtimeFirstSec;
+    if (time >= nextOt) {
+      mission.owed = (mission.owed ?? 0) + 1;
+      mission.nextOvertimeAt = nextOt + LAST_STAND.overtimeEverySec;
+      host.emitSfx('bossRoar');
+      host.showBanner('OVERTIME CHAMPION ARRIVES', 2.4);
+    }
+  }
+
+  const { mend, crowd: denser, relicPower } = MODES.survive;
+  // Set here so those who join late get it too.
+  for (const pl of host.players) pl.relicPower = relicPower;
+  if (mend && Math.floor(time / mend.everySec) > Math.floor(last / mend.everySec)) {
+    for (const pl of host.players) {
+      if (pl.downed || pl.hp >= pl.maxHp) continue;
+      pl.hp = Math.min(pl.maxHp, pl.hp + Math.round(pl.maxHp * mend.share));
+      host.spawnFloatingText(pl.x, pl.y - 14, 'THE EMBERS MEND YOU', PALETTE.SLIME);
+    }
+  }
 
   spawnTimer -= dt;
   if (spawnTimer > 0 || time < CALM_SEC) return;
   spawnTimer = SPAWN_EVERY;
   if (host.enemies.some((e) => !e.champion && lost(e))) host.enemies = host.enemies.filter((e) => e.champion || !lost(e));
 
-  const progress = Math.min(1, time / SURVIVE_SEC);
-  const power = 1 + progress * 1.9;
-  const crowd = (CROWD_START + (CROWD_END - CROWD_START) * progress) * (time > SURVIVE_SEC - FINALE_SEC ? FINALE_CROWD : 1);
+  const env = surviveScalingAt(time);
+  const power = env.power;
+  const crowd = denser * env.crowd;
   const heroes = host.players.filter((pl) => !pl.downed);
   for (const pl of heroes) {
     if (host.enemies.length >= CROWD_MAX) return;
     const company = heroes.filter((o) => Math.hypot(o.x - pl.x, o.y - pl.y) < 320).length;
     const up = host.enemies.filter((e) => Math.hypot(e.x - pl.x, e.y - pl.y) < LOST_DIST).length;
     const missing = crowd * (1 + (company - 1) * CROWD_PER_FRIEND) - up;
-    const owed = host.room.mission!.owed ?? 0;
+    const owed = mission.owed ?? 0;
     if (missing < 8 && !owed) continue;
     const spots = tilesBySteps(host.room, pl.x, pl.y, SPAWN_NEAR, SPAWN_FAR).filter(
       ([c, r]) => host.room.tiles[r][c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
@@ -153,24 +238,20 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const leader = owed ? risen.find((e) => e.elite) : undefined;
     if (!leader) continue;
     makeChampion(leader);
-    host.room.mission!.owed = owed - 1;
-    host.emitSfx('bossRoar');
-    host.showBanner('A CHAMPION IS COMING', 2.2);
+    if (time >= SURVIVE_SEC) {
+      leader.overtimeChampion = true;
+      leader.name = 'Overtime Champion';
+      const extScale = 1 + Math.max(0, (time - SURVIVE_SEC) / 60) * 0.25;
+      leader.hp = leader.maxHp = Math.round(leader.maxHp * extScale);
+    } else {
+      host.emitSfx('bossRoar');
+      host.showBanner('A CHAMPION IS COMING', 2.2);
+    }
+    mission.owed = owed - 1;
   }
 }
 
-/** Dawn breaks: everything left burns away. */
-function burnAll(host: EngineHost): void {
-  for (const e of host.enemies) host.spawnBurst(e.x, e.y, 6, PALETTE.EMBER_BRIGHT, 90);
-  host.enemies = [];
-  host.projectiles = [];
-  for (const pl of host.players) host.emitShockwave(pl.x, pl.y, 260, 0.06, 0.8, PALETTE.EMBER_BRIGHT);
-  host.addShake(0.6, 4);
-  host.emitSfx('barrelExplode');
-  host.showBanner('DAWN BREAKS · YOU SURVIVED', DAWN_SEC + 0.5);
-}
-
-/** Runs the mission's rules. Returns true once it is won; a hunt is won in the boss room instead. */
+/** Runs the mission's rules. Returns true once it is won; Last Stand wins via Checkpoint extraction instead. */
 export function updateMission(host: EngineHost, dt: number): boolean {
   const { mission } = host.room;
   if (!mission || !host.room.area || mission.kind === 'descent') return false;
@@ -178,15 +259,19 @@ export function updateMission(host: EngineHost, dt: number): boolean {
     const time = host.players[0].runTime;
     const last = mission.at ?? 0;
     mission.at = time;
-    if (time >= SURVIVE_SEC) {
-      if (last < SURVIVE_SEC) {
-        burnAll(host);
-        dropGems(host, DROPS.gems.dawn);
-      }
-      mission.marks = [];
-      return time >= SURVIVE_SEC + DAWN_SEC;
-    }
     updateLastStand(host, dt, last);
+    const cpIdx = mission.checkpoint ?? 0;
+    if (cpIdx < LAST_STAND.checkpoints.length && time >= LAST_STAND.checkpoints[cpIdx]) {
+      mission.checkpoint = cpIdx + 1;
+      for (const pl of host.players) {
+        if (pl.downed) continue;
+        pl.invulnTimer = Math.max(pl.invulnTimer, 0.8);
+        shoveEnemies(host, pl.x, pl.y, 90, 220);
+        host.emitShockwave(pl.x, pl.y, 120, 0.05, 0.45, PALETTE.EMBER_BRIGHT);
+      }
+      dropGems(host, 1);
+      host.openCheckpoint(cpIdx + 1);
+    }
   }
   const before = mission.marks.length;
   mission.marks = host.enemies.filter((e) => e.champion).map((e) => ({ x: Math.round(e.x), y: Math.round(e.y) }));

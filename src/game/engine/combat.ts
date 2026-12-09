@@ -1,12 +1,16 @@
+import { createCombatReport, DamageSource, recordBurnout, recordCombatHit } from '../diagnostics';
+import { addBossBreak } from './bosses';
 import { fuse, passiveDamage, popFused } from './passiveEffects';
-import { DROPS, FORMS } from '../balance';
+import { BOSS_HUNT, CRYPT_MASTERY, DROPS, ELEMENT_RULES, FORMS } from '../balance';
+import { hasForge } from '../forge';
 import { getItem, wears } from '../gear';
 import { hordeTotal } from '../hordes';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
+import { hasCapstone, hasNode, skillBonus } from '../passives';
 import { heatLimit } from '../skills';
 import type { Boost } from '../skills/gems';
-import { drawIn, slam } from '../skills/parts';
+import { drawIn, slam, strikeArea } from '../skills/parts';
 import { allocId, createEnemy } from '../rooms';
 import { Enemy, Player, Projectile, WALL_HIT } from '../types';
 import { WEAPONS } from '../weapons';
@@ -15,20 +19,35 @@ import { damageSceneryNear, shootScenery } from './breakables';
 import { findHitObstacle, moveCircleWithCollisions } from './collision';
 import { landSkill } from './combos';
 import type { EngineHost } from './EngineContext';
+import {
+  arcForgeLightning,
+  grantPartyWard,
+  hasBurningNear,
+  onForgeBastionHit,
+  onForgeBurnout,
+  onForgeHit,
+  onForgeWardAbsorbed,
+  readyForgeIcd,
+} from './forgeEffects';
 import { landGems } from './gemEffects';
 import { wakePack } from './packs';
 import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
-import { dropBossGems, dropFinds } from './loot';
+import { dropBossFinds, dropBossGems, dropFinds, dropGems, dropMaterials } from './loot';
 import { applyElement } from './reactions';
-import { ELEMENT_RULES } from '../balance';
+import { DEFENCE, LAW_RULES, MODES, tierFor } from '../balance';
+import { afterHit, gainWard, ignite, keywordDamage, onKeywordKill, onSkillHit, pulled } from './keywords';
+import { throughArmour, throughBarrier } from './traits';
+import { coolOff, keeps, payDebt } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
+import { surviveScalingAt } from './missionRun';
 
 export function revivePlayer(host: EngineHost, p: Player): void {
   p.downed = false;
   p.reviveProgress = 0;
-  p.hp = Math.max(2, Math.ceil(p.maxHp * 0.5));
+  p.hp = Math.ceil(p.maxHp * 0.5);
+  p.ward = 0;
   p.invulnTimer = 1.6;
   p.heat = 0;
   p.burnoutTimer = 0;
@@ -42,7 +61,8 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
   const radius = (52 + heatRatio * 42) * p.stats.flareRadius * boost.size;
   const dmg = Math.round(p.stats.damage * (1.5 + heatRatio * 1.4) * boost.power * p.stats.cursedDamageMult);
 
-  p.heat = 0;
+  // It lets out Heat, but pays no debts.
+  if (!keeps(p, 'thermal_debt')) p.heat = 0;
   p.inOverdrive = false;
   p.castDuration = 0.38;
   p.castTimer = 0.38;
@@ -155,7 +175,7 @@ export function triggerDashNova(host: EngineHost, p: Player, novaRadius = 48, po
 const RESISTED_GREY = '#8b8799';
 /** Mage bolts burst this far, for this share of their damage. */
 const BOLT_BLAST = 26;
-const BOLT_BLAST_DAMAGE = 0.75;
+const BOLT_BLAST_DAMAGE = 0.5;
 /** The Knight's thrust also cuts a short arc in front. */
 const SWEEP_REACH = 36;
 const SWEEP_HALF_ANGLE = Math.PI / 3;
@@ -189,15 +209,44 @@ function spinGlaive(host: EngineHost, p: Player, hitIds: Set<number>, damage: nu
   for (const turn of [0, 1, 2]) host.emitVfx('lance_thrust_arc', p.x, p.y, p.aimAngle + (turn * Math.PI * 2) / 3, radius / 45);
   damageSceneryNear(host, p.x, p.y, radius, 1);
   destroyProps(host, (prop) => prop.destructible && prop.kind !== 'barrel' && Math.hypot(prop.x - p.x, prop.y - p.y) <= radius, p);
+  const whirl = hasForge(p, 'asc_glaive_whirl');
+  if (hasForge(p, 'asc_glaive_bulwark')) {
+    for (let i = host.projectiles.length - 1; i >= 0; i--) {
+      const s = host.projectiles[i];
+      if (s.owner === 'enemy' && Math.hypot(s.x - p.x, s.y - p.y) <= radius) {
+        host.spawnBurst(s.x, s.y, 4, PALETTE.CYAN, 55);
+        host.projectiles.splice(i, 1);
+      }
+    }
+  }
+  const struck: Enemy[] = [];
   for (const enemy of [...host.enemies]) {
     if (enemy.state === 'spawning' || enemy.hp <= 0) continue;
     const dx = enemy.x - p.x;
     const dy = enemy.y - p.y;
     const dist = Math.hypot(dx, dy);
     if (dist > radius + enemy.radius) continue;
+    if (whirl && dist > Math.max(10, radius - 18) && enemy.kind !== 'boss') {
+      enemy.x -= (dx / Math.max(1, dist)) * 16;
+      enemy.y -= (dy / Math.max(1, dist)) * 16;
+      pulled(host, p, enemy, undefined);
+    }
     hitIds.add(enemy.id);
-    const push = p.stats.knockback / Math.max(1, dist);
+    struck.push(enemy);
+    const push = whirl ? -90 / Math.max(1, dist) : p.stats.knockback / Math.max(1, dist);
     damageEnemy(host, enemy, damage, dx * push, dy * push, false, p);
+  }
+  if (hasForge(p, 'asc_glaive_bulwark') && hitIds.size > 0) {
+    gainWard(p, Math.min(10, hitIds.size * 2), host);
+  }
+  if (hasForge(p, 'asc_glaive_execution') && struck.length >= 1 && struck.length <= 2) {
+    for (const enemy of struck) {
+      if (enemy.hp <= 0) continue;
+      enemy.mark = 'lightning';
+      enemy.markLeft = ELEMENT_RULES.markSec;
+      enemy.markBy = p.id;
+      damageEnemy(host, enemy, damage * 0.7, 0, 0, true, p);
+    }
   }
 }
 
@@ -215,12 +264,19 @@ function burnAround(host: EngineHost, proj: Projectile, reach: number, damage: n
     fuse(host, owner, enemy);
     damageEnemy(host, enemy, damage, dx * force, dy * force, false, owner, false, proj.boost);
   }
+  if (hit.length > 0) payDebt(owner, proj.volley);
   return hit;
 }
 
 /** Takes a hero's shot away, with a bang if it has one. */
 function endShot(host: EngineHost, index: number): void {
   const [proj] = host.projectiles.splice(index, 1);
+  const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
+  if (proj.traits?.style === 'orb' && hasForge(owner, 'asc_orb_collapse')) {
+    host.emitSfx('barrelExplode', proj);
+    host.emitVfx('barrel_explosion', proj.x, proj.y, 0, 52 / 80);
+    burnAround(host, proj, 52, proj.damage * 1.4, 140, owner);
+  }
   // One on its way back has had its bang.
   if (!proj.returning) blowUp(host, proj);
 }
@@ -240,11 +296,82 @@ function blowUp(host: EngineHost, proj: Projectile): void {
   const hit = burnAround(host, proj, reach, proj.damage * END_BLAST_DAMAGE, 130, owner);
   landGems(host, owner, proj.boost, { x, y }, reach, hit);
   if (proj.traits?.lands) landSkill(host, owner, { x, y }, reach);
+
+  if (proj.traits?.style === 'shell') {
+    if (hasForge(owner, 'asc_mortar_breach')) {
+      for (const e of [...host.enemies]) {
+        const dx = x - e.x;
+        const dy = y - e.y;
+        const dist = Math.hypot(dx, dy);
+        if (e.hp <= 0 || e.state === 'spawning' || dist > reach + 24 + e.radius) continue;
+        if (e.kind !== 'boss' && dist > 4) {
+          e.vx += (dx / dist) * 140;
+          e.vy += (dy / dist) * 140;
+        }
+        e.squeezeAt = 0;
+        pulled(host, owner, e, undefined);
+        e.squeezeAt = 0;
+        pulled(host, owner, e, undefined);
+      }
+    }
+    if (hasForge(owner, 'asc_mortar_cluster')) {
+      for (let c = 0; c < 3; c++) {
+        const ang = (c * Math.PI * 2) / 3 + 0.4;
+        const cx = x + Math.cos(ang) * 36;
+        const cy = y + Math.sin(ang) * 36;
+        host.later.push({
+          at: host.time + 0.12 + c * 0.08,
+          playerId: owner.id,
+          act: () => {
+            host.emitSfx('barrelExplode', { x: cx, y: cy });
+            host.emitVfx('barrel_explosion', cx, cy, 0, 28 / 80);
+            for (const e of [...host.enemies]) {
+              if (e.hp <= 0 || e.state === 'spawning' || Math.hypot(e.x - cx, e.y - cy) > 28 + e.radius) continue;
+              damageEnemy(host, e, Math.max(6, Math.round(proj.damage * 0.45)), 0, 0, false, owner);
+              ignite(owner, e, Math.max(5, proj.damage * 0.3), ELEMENT_RULES.markSec);
+            }
+          },
+        });
+      }
+    }
+    if (hasForge(owner, 'asc_mortar_smoke') && Math.hypot(owner.x - x, owner.y - y) <= 80) {
+      gainWard(owner, 12, host);
+      owner.forgeSpeedTimer = 2.0;
+    }
+  } else if (proj.traits?.style === 'quake') {
+    if (hasForge(owner, 'asc_earth_faultline')) {
+      for (const e of [...host.enemies]) {
+        const dx = x - e.x;
+        const dy = y - e.y;
+        const dist = Math.hypot(dx, dy);
+        if (e.hp <= 0 || e.state === 'spawning' || dist > reach + 22 + e.radius) continue;
+        if (e.kind !== 'boss' && dist > 4) {
+          e.vx += (dx / dist) * 140;
+          e.vy += (dy / dist) * 140;
+        }
+        e.squeezeAt = 0;
+        pulled(host, owner, e, undefined);
+        e.squeezeAt = 0;
+        pulled(host, owner, e, undefined);
+      }
+    }
+    if (hasForge(owner, 'asc_earth_fortress')) {
+      gainWard(owner, 10, host);
+      owner.dashCooldownTimer += 0.4;
+    }
+  }
 }
 
 /** Sends a shot home, going off where it turns if it has a blast. */
 function turnBack(host: EngineHost, proj: Projectile): void {
   blowUp(host, proj);
+  const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
+  if (proj.traits?.style === 'spear' && hasForge(owner, 'asc_spear_orbit')) {
+    host.emitSfx('barrelExplode', proj);
+    host.emitVfx('barrel_explosion', proj.x, proj.y, 0, 46 / 80);
+    const hit = burnAround(host, proj, 46, proj.damage * 0.85, 110, owner);
+    for (const e of hit) ignite(owner, e, Math.max(5, proj.damage * 0.35), ELEMENT_RULES.markSec);
+  }
   proj.returning = true;
   proj.life = RETURN_SEC;
   // A skill's shot would shove everything onto the hero on its way home.
@@ -259,10 +386,30 @@ function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean
   const traits = proj.traits!;
   const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
   if (proj.returning) {
+    if (traits.style === 'spear' && hasForge(owner, 'asc_spear_orbit')) {
+      for (const e of [...host.enemies]) {
+        const dx = proj.x - e.x;
+        const dy = proj.y - e.y;
+        const d = Math.hypot(dx, dy);
+        if (e.hp > 0 && e.kind !== 'boss' && d > 4 && d <= 32 + e.radius) {
+          e.vx += (dx / d) * 140 * dt * 8;
+          e.vy += (dy / d) * 140 * dt * 8;
+        }
+      }
+    }
     const dx = owner.x - proj.x;
     const dy = owner.y - proj.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 14) return false;
+    if (dist < 14) {
+      if (traits.style === 'spear') {
+        if (hasForge(owner, 'asc_spear_impale')) owner.spearCharged = true;
+        if (hasForge(owner, 'asc_spear_beacon')) {
+          grantPartyWard(host, owner, 8);
+          coolOff(owner, 10, 'help');
+        }
+      }
+      return false;
+    }
     const speed = Math.hypot(proj.vx, proj.vy);
     proj.vx = (dx / dist) * speed;
     proj.vy = (dy / dist) * speed;
@@ -296,7 +443,33 @@ function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean
   host.emitVfx('ember_orb_impact', proj.x, proj.y, 0, traits.aura ? 0.9 : 0.7);
   if (traits.aura) {
     damageSceneryNear(host, proj.x, proj.y, traits.aura, 1);
-    burnAround(host, proj, traits.aura, proj.damage, 12, owner);
+    const hit = burnAround(host, proj, traits.aura, proj.damage, 12, owner);
+    if (hasForge(owner, 'asc_orb_inferno_wake')) {
+      for (const e of hit) ignite(owner, e, Math.max(6, proj.damage * 0.5), ELEMENT_RULES.markSec);
+    }
+    if (hasForge(owner, 'asc_orb_collapse')) {
+      for (const e of [...host.enemies]) {
+        const dx = proj.x - e.x;
+        const dy = proj.y - e.y;
+        const d = Math.hypot(dx, dy);
+        if (e.hp <= 0 || e.state === 'spawning' || d > traits.aura + 18 + e.radius) continue;
+        if (e.kind !== 'boss' && d > 4) {
+          e.vx += (dx / d) * 65;
+          e.vy += (dy / d) * 65;
+        }
+        pulled(host, owner, e, undefined);
+      }
+    }
+    if (hasForge(owner, 'asc_orb_hearth')) {
+      if (host.players.some((pl) => !pl.downed && !pl.extracted && Math.hypot(pl.x - proj.x, pl.y - proj.y) <= 54)) {
+        grantPartyWard(host, owner, 4 * AURA_SEC, 54);
+        coolOff(owner, 4 * AURA_SEC, 'help');
+      }
+    }
+  }
+  if (traits.quakes && hasForge(owner, 'asc_earth_fissure')) {
+    const hit = burnAround(host, proj, 26, Math.max(4, proj.damage * 0.4), 25, owner);
+    for (const e of hit) ignite(owner, e, Math.max(5, proj.damage * 0.35), ELEMENT_RULES.markSec);
   }
   return true;
 }
@@ -304,10 +477,25 @@ function flySpecialShot(host: EngineHost, proj: Projectile, dt: number): boolean
 /** Sends a spent slug on to the next enemy. Returns false if there is none. */
 function ricochet(host: EngineHost, proj: Projectile): boolean {
   if (!proj.ricochetsLeft) return false;
-  const next = findNearestEnemy(host, proj.x, proj.y, RICOCHET_REACH, proj.hitIds);
+  const owner = host.players.find((pl) => pl.id === proj.ownerId) ?? host.players[0];
+  let next = findNearestEnemy(host, proj.x, proj.y, RICOCHET_REACH, proj.hitIds);
+  if (!next && hasForge(owner, 'asc_rattle_rebound')) {
+    const currentId = [...proj.hitIds].pop();
+    next =
+      host.enemies.find(
+        (e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && e.id !== currentId && Math.hypot(e.x - proj.x, e.y - proj.y) <= RICOCHET_REACH
+      ) ??
+      host.enemies.find((e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && Math.hypot(e.x - proj.x, e.y - proj.y) <= RICOCHET_REACH) ??
+      null;
+    if (next) proj.hitIds.clear();
+  }
   if (!next) return false;
   proj.ricochetsLeft -= 1;
-  const speed = Math.hypot(proj.vx, proj.vy);
+  if (hasForge(owner, 'asc_rattle_bone_ward')) {
+    gainWard(owner, 2, host);
+    owner.dashCooldownTimer += 0.15;
+  }
+  const speed = Math.hypot(proj.vx, proj.vy) * (hasForge(owner, 'asc_rattle_pinball') ? 1.12 : 1);
   const angle = Math.atan2(next.y - proj.y, next.x - proj.x);
   proj.vx = Math.cos(angle) * speed;
   proj.vy = Math.sin(angle) * speed;
@@ -349,17 +537,39 @@ function burstBolt(host: EngineHost, proj: Projectile, struck: Enemy, owner: Pla
   }
 }
 
+/** Burnout under the Imprisonment Law: the ground takes the Heat and throws it back up. */
+function erupt(host: EngineHost, p: Player): void {
+  const { radius, damage, push, drawnFor } = LAW_RULES.imprisonment;
+  const reach = radius * skillBonus(p, 'size');
+  p.heat = 0;
+  p.inOverdrive = false;
+  // Furnace's rage is worth having, so it still comes.
+  if (hasCapstone(p, 'furnace')) p.burnoutTimer = 2;
+  host.emitSfx('barrelExplode', p);
+  host.emitVfx('fireball_blast_meteor', p.x, p.y, 0, reach / drawnFor);
+  host.addShake(0.22, 3.2, p);
+  host.spawnFloatingText(p.x, p.y - 14, 'ERUPTION!', PALETTE.EMBER_BRIGHT);
+  // Whatever Ward was stored goes up with it.
+  const stored = p.ward * LAW_RULES.imprisonment.perWard;
+  p.ward = 0;
+  strikeArea(host, p, p, { radius: reach, damage: (damage + stored) * skillBonus(p, 'power'), push });
+  if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
+  onForgeBurnout(host, p);
+}
+
 /** Heats a hero up, into Burnout if it is too much. */
 export function addHeat(host: EngineHost, p: Player, amount: number): void {
   if (p.burnoutTimer > 0) return;
   p.heat += amount;
-  p.heatCoolDelay = 0.3;
+  p.heatCoolDelay = keeps(p, 'inversion') ? LAW_RULES.inversion.delay : 0.3;
   if (p.heat >= heatLimit(p)) {
+    if (keeps(p, 'imprisonment')) return erupt(host, p);
     // Burning out always costs the full wait, however low the limit.
     p.heat = 100;
-    p.burnoutTimer = 2.0;
+    p.burnoutTimer = hasNode(p, 'furnace.6') ? (hasCapstone(p, 'furnace') ? 2.6 : 1.6) : 2.0;
     p.burnoutFlashTimer = 0.35;
     p.inOverdrive = false;
+    recordBurnout((host.combatReports[p.id] ??= createCombatReport()));
     host.emitSfx('burnout', p);
     host.emitVfx('burnout_steam', p.x, p.y, 0, 1);
     host.addShake(0.18, 2.5, p);
@@ -378,7 +588,18 @@ export function addHeat(host: EngineHost, p: Player, amount: number): void {
       });
     }
     host.spawnFloatingText(p.x, p.y - 14, 'BURNOUT!', PALETTE.CRIMSON);
+    if (hasNode(p, 'furnace.7')) {
+      gainWard(p, 16, host);
+      host.emitVfx('fireball_blast_meteor', p.x, p.y, 0, 75 / 66);
+      for (const e of [...host.enemies]) {
+        if (e.hp > 0 && e.state !== 'spawning' && Math.hypot(e.x - p.x, e.y - p.y) <= 75 + e.radius) {
+          damageEnemy(host, e, 24 * p.stats.cursedDamageMult, 0, 0, false, p);
+          ignite(p, e, 10, ELEMENT_RULES.markSec);
+        }
+      }
+    }
     if (wears(p, 'coal_heart')) triggerDashNova(host, p, ...COAL_BLAST);
+    onForgeBurnout(host, p);
   }
 }
 
@@ -388,12 +609,28 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   const traits = special?.shot;
   p.shotCount += 1;
 
-  addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
+  // Attacks pay debt instead of adding to it.
+  const volley = keeps(p, 'thermal_debt') ? { paid: false } : undefined;
+  if (!volley) addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
   p.recoilTimer = 0.12;
   p.attackAnimDuration = p.weaponId === 'scattergun' ? 0.28 : p.weaponId === 'lance' ? 0.26 : 0.22;
   p.attackAnimTimer = p.attackAnimDuration;
 
-  const total = p.stats.weaponProjectiles + p.stats.extraProjectiles;
+  if (p.inOverdrive && hasForge(p, 'asc_dragon_backdraft') && readyForgeIcd(p, 'asc_backdraft', 0.3, host.time)) {
+    gainWard(p, 2, host);
+  }
+  if (p.shotCount % 4 === 0 && hasForge(p, 'asc_starter_wardweave')) {
+    grantPartyWard(host, p, 5);
+  }
+  const focusVolley = p.shotCount % 3 === 0 && hasForge(p, 'asc_starter_focus');
+  const impaledVolley = Boolean(p.spearCharged && hasForge(p, 'asc_spear_impale'));
+  if (impaledVolley) p.spearCharged = false;
+  const scrapperBonus = Boolean(p.scrapperLoaded && hasNode(p, 'scrapper.5'));
+  if (scrapperBonus) p.scrapperLoaded = false;
+  const guaranteedCrit = Boolean(p.lancerCrit && hasNode(p, 'lancer.4'));
+  if (guaranteedCrit) p.lancerCrit = false;
+
+  const total = p.stats.weaponProjectiles + p.stats.extraProjectiles + (scrapperBonus ? 2 : 0);
   const spreadStep = p.stats.weaponSpread;
   const isHomingShot = p.stats.homingEveryN > 0 && p.shotCount % p.stats.homingEveryN === 0;
 
@@ -404,46 +641,64 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
   let anyCrit = false;
   const swept = new Set<number>();
   const swingDamage = p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult;
-  if (special?.spin) spinGlaive(host, p, swept, swingDamage * SPIN_DAMAGE, special.spin + p.stats.extraProjectiles * 8);
-  else if (p.weaponId === 'lance' && !traits) sweepLance(host, p, swept, swingDamage * SWEEP_DAMAGE);
+  if (special?.spin) {
+    const spinR = special.spin + p.stats.extraProjectiles * 8 + (hasForge(p, 'asc_glaive_whirl') ? 22 : 0);
+    spinGlaive(host, p, swept, swingDamage * SPIN_DAMAGE, spinR);
+  } else if (p.weaponId === 'lance' && !traits) {
+    sweepLance(host, p, swept, swingDamage * SWEEP_DAMAGE);
+  }
+  if (swept.size > 0) payDebt(p, volley);
   const aimDist = Math.hypot(p.input.mouseX - p.x, p.input.mouseY - p.y);
+  const centerIdx = Math.floor(total / 2);
   for (let i = 0; i < total; i++) {
     const offsetIndex = i - (total - 1) / 2;
     const angle = p.aimAngle + offsetIndex * spreadStep;
-    const isCrit = Math.random() < effectiveCrit;
+    const isCrit = guaranteedCrit || Math.random() < effectiveCrit;
     if (isCrit) anyCrit = true;
 
     const baseDmg = p.stats.damage * overdriveMult * lightDmgMult * p.stats.cursedDamageMult;
     const dmg = rollWhole(isCrit ? baseDmg * 2 : baseDmg);
-    const speed = p.stats.projectileSpeed * (isHomingShot ? 0.9 : 1);
+    const isFocus = focusVolley && i === centerIdx;
+    const speed = p.stats.projectileSpeed * (isHomingShot ? 0.9 : 1) * (isFocus ? 1.3 : 1);
     const muzzleDist = 9;
     host.projectiles.push({
       id: allocId(),
       owner: 'player',
       ownerId: p.id,
+      volley,
       blast: p.weaponId === 'wand' && !traits ? BOLT_BLAST : undefined,
       reach: traits ? traits.reach : p.weaponId === 'lance' ? 4 : undefined,
       traits,
-      ricochetsLeft: traits?.ricochets,
+      forgeTag:
+        impaledVolley && i === centerIdx
+          ? 'impaled'
+          : isFocus
+            ? 'focus'
+            : scrapperBonus
+              ? 'scrapper_shock'
+              : undefined,
+      ricochetsLeft:
+        traits?.ricochets !== undefined ? traits.ricochets + (hasForge(p, 'asc_rattle_pinball') ? 3 : 0) : undefined,
       style: traits?.style ?? p.weaponId,
       x: p.x + Math.cos(angle) * muzzleDist,
       y: p.y + Math.sin(angle) * muzzleDist,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      radius: traits ? traits.radius : isCrit ? 4 : p.weaponId === 'lance' ? 3.5 : 3,
+      radius: traits ? traits.radius : isCrit || isFocus ? 4 : p.weaponId === 'lance' ? 3.5 : 3,
       damage: dmg,
       knockback: p.stats.knockback,
-      color: isHomingShot
-        ? PALETTE.CYAN
-        : p.inOverdrive
-          ? PALETTE.EMBER_BRIGHT
-          : isCrit
+      color:
+        isHomingShot || isFocus || (impaledVolley && i === centerIdx)
+          ? PALETTE.CYAN
+          : p.inOverdrive
             ? PALETTE.EMBER_BRIGHT
-            : w.color,
+            : isCrit
+              ? PALETTE.EMBER_BRIGHT
+              : w.color,
       coreColor: PALETTE.WHITE,
-      pierceLeft: p.stats.pierce,
+      pierceLeft: p.stats.pierce + (isFocus ? 2 : 0),
       bouncesLeft: p.stats.bounces,
-      homing: traits?.homing || (isHomingShot && i === Math.floor(total / 2)),
+      homing: traits?.homing || (isHomingShot && i === centerIdx),
       life: traits?.lobbed ? clamp((aimDist - muzzleDist) / speed, 0.08, p.stats.weaponRange) : p.stats.weaponRange,
       isCrit,
       hitIds: new Set(swept),
@@ -492,7 +747,21 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
     }
 
     if (proj.owner === 'player' && proj.homing) {
-      const target = findNearestEnemy(host, proj.x, proj.y, 180, proj.hitIds);
+      const owner = host.players.find((pl) => pl.id === proj.ownerId);
+      let target: Enemy | null = null;
+      if (owner && proj.traits?.style === 'moth' && hasForge(owner, 'asc_moth_stalker')) {
+        let best = Infinity;
+        for (const e of host.enemies) {
+          if (e.hp <= 0 || e.state === 'spawning' || e.asleep || proj.hitIds.has(e.id)) continue;
+          if (!e.elite && !e.champion && e.kind !== 'boss') continue;
+          const d = Math.hypot(e.x - proj.x, e.y - proj.y);
+          if (d <= 180 && d < best) {
+            best = d;
+            target = e;
+          }
+        }
+      }
+      target ??= findNearestEnemy(host, proj.x, proj.y, 180, proj.hitIds);
       if (target) {
         const speed = Math.hypot(proj.vx, proj.vy);
         const desired = Math.atan2(target.y - proj.y, target.x - proj.x);
@@ -594,6 +863,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
         if (!enemy || enemy.state === 'spawning' || proj.hitIds.has(enemy.id)) continue;
         if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < enemy.radius + reach) {
           proj.hitIds.add(enemy.id);
+          payDebt(owner, proj.volley);
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
@@ -601,6 +871,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           // Shots that fly on through do most of their harm by touch.
           if (proj.traits?.weave || proj.traits?.drag || (proj.boost && proj.traits?.returns)) fuse(host, owner, enemy);
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner, false, proj.boost);
+          onForgeHit(host, owner, enemy, proj);
           if (proj.blast) burstBolt(host, proj, enemy, owner);
 
           const leaps = proj.traits?.chain ?? 0;
@@ -622,10 +893,14 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
       for (const pl of host.players) {
         if (
           !pl.downed &&
+          !pl.extracted &&
           pl.invulnTimer <= 0 &&
           Math.hypot(pl.x - proj.x, pl.y - proj.y) < pl.radius + proj.radius - 1
         ) {
-          damagePlayer(host, pl, proj.damage, proj.x, proj.y);
+          damagePlayer(host, pl, proj.damage, proj.x, proj.y, {
+            category: proj.fromBoss ? 'boss' : 'projectile',
+            name: proj.sourceName ?? (proj.fromBoss ? 'Boss Shot' : 'Enemy Shot'),
+          });
           host.spawnBurst(proj.x, proj.y, 6, PALETTE.CRIMSON, 65);
           host.projectiles.splice(i, 1);
           break;
@@ -643,21 +918,45 @@ export function triggerChainLightning(
   attacker: Player,
   boost?: Boost
 ): void {
+  const living = hasForge(attacker, 'asc_storm_living');
+  const thunderKing = hasForge(attacker, 'asc_storm_thunder_king');
+  const targets = maxTargets + (living ? 2 : 0);
+  const reach = living ? 130 : 95;
   const visited = new Set<number>([sourceEnemy.id]);
   let prev = sourceEnemy;
   const roundedDmg = Math.max(2, Math.round(dmg));
+  let jumped = 0;
 
-  for (let t = 0; t < maxTargets; t++) {
-    const next = findNearestEnemy(host, prev.x, prev.y, 95, visited);
+  for (let t = 0; t < targets; t++) {
+    const next = findNearestEnemy(host, prev.x, prev.y, reach, visited);
     if (!next) break;
+    jumped++;
     visited.add(next.id);
     host.lightningArcs.push({
       points: buildJaggedArc(prev.x, prev.y, next.x, next.y),
       life: 0.14,
       maxLife: 0.14,
     });
+    if (living) {
+      next.mark = 'lightning';
+      next.markLeft = ELEMENT_RULES.markSec;
+      next.markBy = attacker.id;
+    }
     damageEnemy(host, next, roundedDmg, 0, 0, false, attacker, false, boost);
     prev = next;
+  }
+
+  if (thunderKing && jumped < targets && sourceEnemy.hp > 0) {
+    const unused = targets - jumped;
+    sourceEnemy.mark = 'lightning';
+    sourceEnemy.markLeft = ELEMENT_RULES.markSec;
+    sourceEnemy.markBy = attacker.id;
+    host.spawnFloatingText(sourceEnemy.x, sourceEnemy.y - sourceEnemy.radius - 10, 'THUNDER!', PALETTE.CYAN);
+    damageEnemy(host, sourceEnemy, Math.max(2, Math.round(roundedDmg * 0.35 * unused)), 0, 0, true, attacker, false, boost);
+  }
+
+  if (hasForge(attacker, 'asc_storm_sanctuary') && readyForgeIcd(attacker, 'asc_storm_sanctuary', 0.4, host.time)) {
+    grantPartyWard(host, attacker, 4);
   }
 }
 
@@ -672,15 +971,31 @@ export function damageEnemy(
   /** For damage that comes often, like an aura's: no flash, sparks, numbers or sound. */
   quiet = false,
   /** The skill cast that hit, for its element. Attacks and reactions have none. */
-  boost?: Boost
+  boost?: Boost,
+  /** Damage from a keyword, not a hit: armour doesn't ask, and no node is set off again. */
+  pure?: 'burn' | 'crush' | 'detonation'
 ): void {
   // One blast can set off another, which may have killed it already.
   if (enemy.hp <= 0) return;
+  if (boost && !quiet) onSkillHit(host, attacker, enemy, boost);
+  if (enemy.hp <= 0) return;
   const element = boost?.element;
   const fit = element ? elementFit(host.room.biome, enemy, element, boost.gems.includes('pierce')) : 1;
-  const shocked = enemy.mark === 'lightning' ? ELEMENT_RULES.shocked : 1;
-  const dmg = Math.max(1, Math.round(amount * passiveDamage(attacker, enemy) * fit * shocked));
+  let raw = amount * passiveDamage(attacker, enemy) * fit * keywordDamage(host, attacker, enemy);
+  if (attacker.inOverdrive && host.hasModifier('overheated_crypt')) {
+    raw *= 1 + CRYPT_MASTERY.modifiers.overheated_crypt.overdriveDmgBonus;
+  }
+  if (enemy.kind === 'boss' && enemy.bossCycleState === 'broken') {
+    raw *= BOSS_HUNT.bossCycle.brokenDmgMult;
+  }
+  if (!pure) raw = throughArmour(enemy, raw);
+  raw = throughBarrier(host, enemy, raw, boost, attacker);
+  const dmg = raw <= 0 ? 0 : Math.max(1, Math.round(raw));
+  host.onDamage?.(Math.min(dmg, enemy.hp), pure ?? (boost ? (attacker.gear.skills[boost.slot] ?? 'other') : 'attacks'));
   enemy.hp -= dmg;
+  if (enemy.kind === 'boss' && !enemy.isDecoy && enemy.bossCycleState === 'exposure' && dmg > 0) {
+    addBossBreak(host, enemy, dmg * (enemy.mark === 'lightning' ? BOSS_HUNT.bossCycle.shockBreakBonus : 1));
+  }
   if (enemy.dummy) enemy.hp = Math.max(1, enemy.hp);
   if (enemy.asleep || enemy.roaming) wakePack(host, enemy);
   if (!quiet) enemy.flashTimer = 0.08;
@@ -688,7 +1003,11 @@ export function damageEnemy(
   enemy.vx += kbX * kbScale;
   enemy.vy += kbY * kbScale;
 
-  if (element) applyElement(host, enemy, element, attacker, boost);
+  if (element) {
+    applyElement(host, enemy, element, attacker, boost);
+    afterHit(host, attacker, enemy, element, amount);
+  }
+  if (!quiet && !pure) onForgeHit(host, attacker, enemy);
 
   // A crowd dying at once has enough going on: no sparks or numbers for each.
   if (!quiet && (!enemy.minor || enemy.hp > 0)) {
@@ -766,12 +1085,20 @@ export function onEnemyKilled(
   killer.kills += 1;
   killer.score += enemy.scoreValue;
   popFused(host, killer, enemy);
+  onKeywordKill(host, killer, enemy);
   // In a hunt the boss is one drop of several; in the Descent bosses are all there is.
   if (enemy.kind === 'boss') {
-    dropFinds(host, host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
+    dropBossFinds(host, enemy.bossVariant ?? 'warden', host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
     // Straight to everyone, since the run may end this very moment.
     dropBossGems(host, DROPS.gems.boss);
-  } else if (enemy.champion) dropFinds(host, DROPS.items.champion);
+  } else if (enemy.champion) {
+    dropFinds(host, DROPS.items.champion);
+    if (enemy.overtimeChampion && host.room.mission) {
+      host.room.mission.overtimeKills = (host.room.mission.overtimeKills ?? 0) + 1;
+      dropGems(host, 1);
+      host.spawnFloatingText(enemy.x, enemy.y - 18, 'OVERTIME BOUNTY!', PALETTE.GOLD);
+    }
+  }
 
   if (killer.stats.emberSiphon && killer.inLightPool) {
     killer.burnoutTimer = 0;
@@ -782,7 +1109,7 @@ export function onEnemyKilled(
     if (killer.vampiricCounter >= killer.stats.vampiricThreshold) {
       killer.vampiricCounter = 0;
       if (!killer.downed && killer.hp < killer.maxHp) {
-        killer.hp = Math.min(killer.maxHp, killer.hp + 1);
+        killer.hp = Math.min(killer.maxHp, killer.hp + 8);
         host.emitSfx('pickupHeart', killer);
         host.spawnFloatingText(killer.x, killer.y - 12, '+1 HP', PALETTE.SLIME);
       }
@@ -844,21 +1171,38 @@ export function onEnemyKilled(
     host.spawnPickup('gold', enemy.x + 4, enemy.y - 3, goldAmt);
   }
   const heart = DROPS.heartChance;
-  const heartChance = enemy.minor ? heart.minor * fewer : enemy.soldier ? heart.soldier * fewer : enemy.elite ? heart.elite * fewer : heart.other;
+  const { hearts } = MODES[host.room.mission?.kind ?? 'descent'];
+  const heartChance = hearts * (enemy.minor ? heart.minor : enemy.soldier ? heart.soldier : enemy.elite ? heart.elite : heart.other);
   if (enemy.kind === 'boss' || (host.players.some((pl) => pl.hp < pl.maxHp) && Math.random() < heartChance)) {
     host.spawnPickup('heart', enemy.x - 4, enemy.y + 3, enemy.minor || enemy.soldier ? 1 : 2);
   }
-  if (enemy.kind === 'boss') {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, host.room.mission?.kind === 'hunt' ? DROPS.shards.huntBoss : DROPS.shards.boss);
-  } else if (enemy.champion) {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, DROPS.shards.champion);
-  } else if (enemy.elite && Math.random() < DROPS.shards.eliteChance) {
-    host.spawnPickup('shard', enemy.x, enemy.y + 5, DROPS.shards.elite);
-  }
+
+  dropMaterials(host, enemy, share);
 
   const gemChance = enemy.champion ? DROPS.gems.championChance : enemy.elite ? DROPS.gems.eliteChance * share : 0;
   if (enemy.kind !== 'boss' && Math.random() < gemChance) host.spawnPickup('gem', enemy.x, enemy.y, 1);
 
+  if (enemy.kind !== 'boss' && host.hasModifier('volatile_dead')) {
+    const vd = CRYPT_MASTERY.modifiers.volatile_dead;
+    const bx = enemy.x;
+    const by = enemy.y;
+    host.flareRings.push({ x: bx, y: by, maxRadius: vd.radius, life: vd.delaySec, maxLife: vd.delaySec, color: PALETTE.CRIMSON });
+    host.later.push({
+      at: host.time + vd.delaySec,
+      playerId: killer.id,
+      act: () => {
+        host.emitSfx('barrelExplode', { x: bx, y: by });
+        host.emitVfx('barrel_explosion', bx, by, 0, vd.radius / 80);
+        host.spawnBurst(bx, by, 10, PALETTE.EMBER_BRIGHT, 90);
+        for (const pl of host.players) {
+          if (pl.downed || pl.extracted || pl.dashTimer > 0) continue;
+          if (Math.hypot(pl.x - bx, pl.y - by) <= vd.radius + pl.radius) {
+            damagePlayer(host, pl, vd.damage, bx, by, { category: 'hazard', name: 'Volatile Dead' });
+          }
+        }
+      },
+    });
+  }
   // Saving is slow, so not for every one of a horde.
   if (!enemy.minor && !enemy.soldier) host.saveRecords(false);
   if (enemy.elite) burstLeader(host, enemy, killer);
@@ -890,7 +1234,6 @@ function burstLeader(host: EngineHost, leader: Enemy, killer: Player): void {
 }
 
 /** A hit in a crowd buys a moment's peace and some room. */
-const CROWD_GRACE = 1.0;
 const CROWD_SHOVE = 46;
 
 export function shoveEnemies(host: EngineHost, x: number, y: number, reach: number, push: number): void {
@@ -908,15 +1251,61 @@ export function damagePlayer(
   p: Player,
   amount: number,
   srcX: number,
-  srcY: number
+  srcY: number,
+  source: DamageSource = { category: 'melee', name: 'Enemy Attack' }
 ): void {
-  if (p.downed || p.invulnTimer > 0) return;
+  if (p.downed || p.extracted || p.invulnTimer > 0) return;
+
+  // Aegis Parry blocks and counters melee hits in addition to reflecting shots (ahead of Warden's Plate).
+  if (p.aegisTimer > 0) {
+    p.aegisReflectCount += 1;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.45);
+    coolOff(p, 8, 'help');
+    host.emitSfx('parryReflect', p);
+    host.emitVfx('aegis_parry_counter', p.x, p.y, p.aimAngle, p.aegisEmpowered ? 1.25 : 1);
+    host.spawnBurst(p.x, p.y, 12, PALETTE.EMBER_BRIGHT, 110);
+    host.spawnFloatingText(p.x, p.y - 16, 'PARRIED!', PALETTE.CYAN);
+    const raised = host.time - (p.aegisStartedAt ?? 0);
+    if (p.aegisReflectCount === 1 && raised <= 0.16 && hasCapstone(p, 'oath')) {
+      p.cooldowns = p.cooldowns.map((wait, slot) => (p.gear.skills[slot] === 'aegis_parry' ? wait : 0));
+      host.spawnFloatingText(p.x, p.y - 24, 'PERFECT!', PALETTE.EMBER_BRIGHT);
+    }
+    if (hasNode(p, 'oath.2')) gainWard(p, 12, host);
+    const reach = hasNode(p, 'oath.7') ? 70 : 52;
+    const riposte = hasNode(p, 'oath.3');
+    const counterDmg = p.stats.damage * (riposte ? 1.65 : 1.2) * (p.aegisBoost?.power ?? 1) * p.stats.cursedDamageMult;
+    for (const e of [...host.enemies]) {
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (e.hp <= 0 || e.state === 'spawning' || d > reach + e.radius) continue;
+      if (hasNode(p, 'oath.2') || hasNode(p, 'oath.7')) {
+        e.mark = 'lightning';
+        e.markLeft = ELEMENT_RULES.markSec;
+        e.markBy = p.id;
+      }
+      if (riposte) afterHit(host, p, e, 'ice', counterDmg);
+      if (e.kind === 'boss' && !e.isDecoy && e.bossCycleState === 'exposure') {
+        addBossBreak(host, e, (e.bossBreakMax ?? 100) * BOSS_HUNT.bossCycle.parryBreakFill);
+      }
+      const force = 180 / Math.max(1, d);
+      damageEnemy(host, e, counterDmg, dx * force, dy * force, true, p, false, p.aegisBoost);
+    }
+    if (hasNode(p, 'oath.7')) host.emitShockwave(p.x, p.y, 70, 0.04, 0.3, PALETTE.CYAN);
+    return;
+  }
+
   if (wears(p, 'warden_plate') && p.runTime >= p.wardAt) {
     p.wardAt = p.runTime + WARD_SEC;
     p.invulnTimer = 0.72;
     host.emitSfx('parryReflect', p);
     host.spawnBurst(p.x, p.y, 12, PALETTE.CYAN, 90);
     host.spawnFloatingText(p.x, p.y - 12, 'BLOCKED!', PALETTE.CYAN);
+    if (hasNode(p, 'oath.7')) {
+      host.emitShockwave(p.x, p.y, 70, 0.04, 0.3, PALETTE.CYAN);
+      arcForgeLightning(host, p, p, Math.max(10, Math.round(p.stats.damage * 0.8)), 70, 3);
+      shoveEnemies(host, p.x, p.y, 70, 180);
+    }
     return;
   }
 
@@ -929,8 +1318,42 @@ export function damagePlayer(
     return;
   }
 
-  p.hp = Math.max(0, p.hp - amount);
-  p.invulnTimer = host.room.area ? CROWD_GRACE : 0.72;
+  // The harder the tier (and later Last Stand waves), the harder everything hits. Armour first, then Ward.
+  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime).dmgMult : 1;
+  const raw = amount * tierFor(p.ascensionLevel).damage * MODES[host.room.mission?.kind ?? 'descent'].damage * surviveDmg;
+  const hadWard = p.ward > 0;
+  const effArmour =
+    p.armour +
+    (hasBurningNear(host, p) ? 35 : 0) +
+    (hadWard && hasForge(p, 'asc_armour_bastion') ? 45 : 0) +
+    ((p.inOverdrive || p.burnoutTimer > 0) && hasNode(p, 'furnace.2') ? 40 : 0) +
+    (hadWard && hasNode(p, 'oath.4') ? 45 : 0);
+  const hit = Math.max(1, Math.round((raw * DEFENCE.armourHalf) / (DEFENCE.armourHalf + effArmour)));
+  const warded = Math.min(p.ward, hit);
+  p.ward -= warded;
+  if (warded > 0) onForgeWardAbsorbed(host, p);
+  onForgeBastionHit(host, p, hadWard);
+  const lost = Math.round(hit - warded);
+  const hpLost = Math.min(p.hp, lost);
+  const armourSaved = Math.max(0, Math.round(raw) - hit);
+  const willBeFatal = p.hp - hpLost <= 0 && !(host.players.length === 1 && p.selfRevives > 0);
+  recordCombatHit(
+    (host.combatReports[p.id] ??= createCombatReport()),
+    {
+      time: p.runTime,
+      category: source.category,
+      source: source.name,
+      raw: Math.round(raw),
+      hpLost,
+      warded: Math.round(warded),
+      armourSaved,
+      duringBurnout: p.burnoutTimer > 0,
+    },
+    willBeFatal
+  );
+  host.onHurt?.(hpLost, warded, srcX, srcY);
+  p.hp = Math.max(0, p.hp - lost);
+  p.invulnTimer = DEFENCE.grace;
   if (host.room.area) shoveEnemies(host, p.x, p.y, CROWD_SHOVE, 190);
   p.flashTimer = 0.14;
   p.hurtVignetteTimer = 0.42;
@@ -938,7 +1361,7 @@ export function damagePlayer(
   host.hitStopTimer = 0.045;
   host.addShake(0.22, 3.5, p);
   host.spawnBurst(p.x, p.y, 12, PALETTE.CRIMSON, 90);
-  host.spawnFloatingText(p.x, p.y - 12, `-${amount}`, PALETTE.CRIMSON);
+  host.spawnFloatingText(p.x, p.y - 12, lost > 0 ? `-${lost}` : 'WARD', PALETTE.CRIMSON);
 
   const ang = Math.atan2(p.y - srcY, p.x - srcX);
   if (p.id === host.localPlayerId) host.addCameraKick(Math.cos(ang) * 4.5, Math.sin(ang) * 4.5);
@@ -946,7 +1369,8 @@ export function damagePlayer(
   if (wears(p, 'cinder_mail')) triggerDashNova(host, p, ...MAIL_BLAST);
 
   if (p.hp <= 0) {
-    if (host.players.length === 1 && p.selfRevives > 0) {
+    const activePartySize = host.players.filter((ally) => !ally.extracted).length;
+    if (activePartySize === 1 && p.selfRevives > 0) {
       p.selfRevives--;
       revivePlayer(host, p);
       p.invulnTimer = 2.2;
@@ -955,7 +1379,7 @@ export function damagePlayer(
       host.showBanner('SECOND WIND', 1.8);
       return;
     }
-    const hasLivingAlly = host.players.some((ally) => ally.id !== p.id && !ally.downed);
+    const hasLivingAlly = host.players.some((ally) => ally.id !== p.id && !ally.downed && !ally.extracted);
     if (hasLivingAlly) {
       p.downed = true;
       p.ashSkin = 0;

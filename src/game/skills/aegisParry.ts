@@ -1,4 +1,6 @@
+import { gainWard } from '../engine/keywords';
 import { PALETTE } from '../palette';
+import { hasNode } from '../passives';
 import { ahead } from './parts';
 import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
@@ -20,11 +22,13 @@ export const aegisParry: CastSkill = {
     }),
   cast: ({ host, p, empowered, boost }) => {
     p.aegisTimer = empowered ? 0.62 : 0.46;
+    p.aegisStartedAt = host.time;
     p.aegisAngle = p.aimAngle;
     p.aegisEmpowered = empowered;
     p.aegisBoost = boost;
     p.aegisReflectCount = 0;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.25);
+    // Do not set invulnTimer upfront: damagePlayer blocks & counters hits while aegisTimer > 0.
+    if (hasNode(p, 'oath.2')) gainWard(p, 14, host);
     host.emitSfx('skillParry', p);
     const { x, y } = ahead(host, p, 10);
     host.spawnBurst(x, y, 10, empowered ? PALETTE.EMBER_BRIGHT : PALETTE.CYAN, 70);

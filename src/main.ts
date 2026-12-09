@@ -27,7 +27,9 @@ import {
   renderTitleScreen,
 } from './ui/screens/menuScreens';
 import {
+  renderCheckpointScreen,
   renderDraftScreen,
+  renderExtractionScreen,
   renderGameOverScreen,
   renderMerchantScreen,
   renderPausedScreen,
@@ -112,6 +114,11 @@ const screenCtx: ScreenContext = {
   rerender: (mode) => renderOverlay(mode),
   openSettings: () => openSettings(),
   openGear: () => openGear(),
+  returnToHubStation: (station) => {
+    if (engine.role === 'guest') return;
+    engine.chooseMission();
+    openHubStation(station);
+  },
   onHeroPreview: () => diorama.setHero(engine.selectedWeapon),
   onCleanup: (fn) => activeCleanups.push(fn),
 };
@@ -126,6 +133,8 @@ const SCREEN_RENDERERS: Record<Exclude<ScreenMode, 'playing'>, (ctx: ScreenConte
   draft: renderDraftScreen,
   merchant: renderMerchantScreen,
   shrine: renderShrineScreen,
+  checkpoint: renderCheckpointScreen,
+  extraction: renderExtractionScreen,
   paused: renderPausedScreen,
   victory: renderVictoryScreen,
   gameover: renderGameOverScreen,

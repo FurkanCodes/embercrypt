@@ -1,12 +1,16 @@
 import { ELEMENTS } from '../elements';
-import { hasCapstone } from '../passives';
+import { LAW_RULES } from '../balance';
+import { coolOff, isEmpowered, keeps, reachesOverdrive, spendCharge } from '../laws';
+import { hasCapstone, hasNode } from '../passives';
 import { PALETTE } from '../palette';
 import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, heatNeeded, isAuraOn, MAX_AURAS, setElement, SLOTS, waitFor } from '../skills';
 import type { Boost } from '../skills/gems';
 import type { AuraSkill, CastSkill, Covered } from '../skills/types';
 import type { Player, Vec2 } from '../types';
-import { addHeat } from './combat';
+import { addHeat, triggerChainLightning } from './combat';
 import type { EngineHost } from './EngineContext';
+import { grantPartyWard, onForgeEmpoweredCast, readyForgeIcd } from './forgeEffects';
+import { afterHit, gainWard, ignite } from './keywords';
 
 /** A press this soon before a skill is ready still counts. */
 const BUFFER_SEC = 0.13;
@@ -96,27 +100,53 @@ export function updateEchoes(host: EngineHost): void {
 
 function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill): void {
   const overdrive = p.inOverdrive && p.burnoutTimer <= 0;
+  const inDebt = keeps(p, 'thermal_debt');
+  // Under Imprisonment, Heat only rises.
+  // An Overburn skill gets no such relief: it adds its Heat even in Overdrive.
+  const spends = overdrive && !keeps(p, 'imprisonment') && !p.gear.gems[slot].includes('overburn');
   const cried = skill.kind === 'attack' && p.warCries > 0;
+  const empowered = cried || isEmpowered(p, skill.kind);
   if (skill.kind !== 'vent') {
     if (cried) {
       p.warCries -= 1;
-    } else if (overdrive) {
+    } else if (spends) {
       p.heat = Math.max(0, p.heat - OVERDRIVE_COST * heatFactor(p, slot));
-      p.inOverdrive = p.heat >= p.stats.overdriveMin;
+      p.inOverdrive = reachesOverdrive(p);
     }
-    if (cried || overdrive) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
+    // In debt every one is, so there is no need to say so.
+    if (empowered && !inDebt) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
   }
   p.cooldowns[slot] += cooldownOf(p, slot);
   p.castDuration = p.castTimer = 0.38;
-  const empowered = cried || overdrive;
   const boost = boostFor(p, slot);
+  if (keeps(p, 'inversion') && skill.kind === 'attack' && !cried) boost.power *= spendCharge(p);
   if (boost.prism) setElement(boost, skill, ELEMENTS[p.prismTurns[slot]++ % ELEMENTS.length]);
   release(host, p, skill, empowered, boost);
+  if (boost.evolution === 'glacier') gainWard(p, 8, host);
+  if (boost.evolution === 'bastion') {
+    grantPartyWard(host, p, 12);
+    coolOff(p, 10, 'help');
+  }
+  if (boost.evolution === 'overclock') {
+    host.echoes.push({
+      at: host.time + 0.45,
+      playerId: p.id,
+      skillId: skill.id,
+      empowered,
+      boost: { ...boost, power: boost.power * (0.65 / ECHO_POWER), evolution: undefined },
+      aim: { x: p.input.mouseX, y: p.input.mouseY },
+    });
+  }
+  if (empowered && skill.kind !== 'vent') {
+    onForgeEmpoweredCast(host, p, slot);
+    if (hasNode(p, 'dawn.6')) grantPartyWard(host, p, 10);
+  }
   if (slot === Q_SLOT && skill.kind === 'attack' && hasCapstone(p, 'lantern')) castFromTorches(host, p, skill, empowered, boost);
   if (boost.gems.includes('echo')) {
     host.echoes.push({ at: host.time + ECHO_SEC, playerId: p.id, skillId: skill.id, empowered, boost, aim: { x: p.input.mouseX, y: p.input.mouseY } });
   }
-  if (!cried && !overdrive && skill.heat > 0) addHeat(host, p, skill.heat * heatFactor(p, slot) * p.stats.heatGainMult);
+  const heat = inDebt ? LAW_RULES.debt.cost : spends ? 0 : skill.heat;
+  if (!cried && heat > 0) addHeat(host, p, heat * heatFactor(p, slot) * p.stats.heatGainMult);
 }
 
 function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill): void {
@@ -134,6 +164,7 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
 
 /** What stops a slot from being cast right now, if anything. */
 function whyNot(p: Player, slot: number, skill: CastSkill): string | undefined {
+  if (skill.kind === 'vent' && p.burnoutTimer > 0) return 'BURNOUT';
   const need = heatNeeded(p, slot);
   const heat = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
   return heat || skill.blocked?.(p);
@@ -191,7 +222,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
 /** Everyone each aura covers right now. Two of the same don't stack: a hero is listed once. */
 export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
   const out = new Map<AuraSkill, Covered[]>();
-  const standing = players.filter((p) => !p.downed);
+  const standing = players.filter((p) => !p.downed && !p.extracted);
   for (const wearer of standing) {
     for (let slot = 0; slot < SLOTS; slot++) {
       const skill = getSkill(wearer.gear.skills[slot]);
@@ -210,5 +241,30 @@ export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
 
 export function updateAuras(host: EngineHost, dt: number): void {
   if (Math.floor(host.time / PULSE_SEC) === Math.floor((host.time - dt) / PULSE_SEC)) return;
-  for (const [skill, covered] of coveredByAuras(host.players)) skill.pulse(host, covered);
+  for (const [skill, covered] of coveredByAuras(host.players)) {
+    skill.pulse(host, covered);
+    const wearers = new Set<Player>();
+    for (const { hero, wearer, boost } of covered) {
+      if (hasNode(wearer, 'dawn.2') && readyForgeIcd(hero, `dawn2:${wearer.id}`, 0.45, host.time)) {
+        gainWard(hero, 4, host);
+      }
+      if (!wearers.has(wearer)) {
+        wearers.add(wearer);
+        if (boost.evolution === 'bastion') {
+          grantPartyWard(host, wearer, 6);
+          coolOff(wearer, 4, 'help');
+        } else if (boost.evolution === 'cataclysm' || boost.evolution === 'glacier' || boost.evolution === 'tempest') {
+          const reach = AURA_REACH * boost.size;
+          const nearby = host.enemies.filter((e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && Math.hypot(e.x - wearer.x, e.y - wearer.y) <= reach);
+          if (boost.evolution === 'cataclysm') {
+            for (const e of nearby) ignite(wearer, e, Math.max(6, wearer.stats.damage * 0.4 * boost.power), 3);
+          } else if (boost.evolution === 'glacier') {
+            for (const e of nearby) afterHit(host, wearer, e, 'ice', wearer.stats.damage * 0.4 * boost.power);
+          } else if (boost.evolution === 'tempest' && nearby[0]) {
+            triggerChainLightning(host, nearby[0], Math.max(8, wearer.stats.damage * 0.55 * boost.power), 2, wearer, boost);
+          }
+        }
+      }
+    }
+  }
 }

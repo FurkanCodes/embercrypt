@@ -1,3 +1,4 @@
+import { MATERIALS } from '../../game/materials';
 import { SoundEngine } from '../../game/audio';
 import { GameEngine } from '../../game/engine';
 import { Element, ELEMENT_NAMES, PLACE_ELEMENTS } from '../../game/elements';
@@ -17,6 +18,7 @@ export interface ScreenContext {
   readonly rerender: (mode: ScreenMode) => void;
   readonly openSettings: () => void;
   readonly openGear: () => void;
+  readonly returnToHubStation?: (station: 'blacksmith' | 'chest' | 'ember_altar') => void;
   readonly onHeroPreview?: () => void;
   readonly onCleanup: (fn: () => void) => void;
 }
@@ -199,4 +201,16 @@ export function buildCompactHeroSwitcher(ctx: ScreenContext): HTMLElement {
   });
 
   return grid;
+}
+
+/** A material by its colour and name. Hovering says where it comes from. */
+export function materialChip(material: (typeof MATERIALS)[number], count: string, className: string): HTMLElement {
+  const chip = document.createElement('span');
+  chip.className = className;
+  chip.title = material.from;
+  const mark = document.createElement('span');
+  mark.className = 'material-mark';
+  mark.style.background = material.color;
+  chip.append(mark, document.createTextNode(`${material.name} ${count}`));
+  return chip;
 }

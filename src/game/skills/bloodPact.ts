@@ -1,19 +1,20 @@
+import { isEmpowered } from '../laws';
 import { PALETTE } from '../palette';
 import { BLAST_GEMS } from './gems';
 import { slam } from './parts';
 import type { CastSkill } from './types';
 
-const PRICE = 1;
+const PRICE = 10;
 
 export const bloodPact: CastSkill = {
   id: 'blood_pact',
   name: 'Blood Pact',
-  desc: 'Pay 1 health: your other skills are ready at once, and blood bursts over the enemies around you. Overdrive: no health.',
+  desc: 'Pay 10 health: your other skills are ready at once, and blood bursts over the enemies around you. Overdrive: no health.',
   kind: 'buff',
   gems: BLAST_GEMS.filter((gem) => gem !== 'reserve'),
   cooldown: 24,
   heat: 6,
-  blocked: (p) => (p.hp <= PRICE && !p.inOverdrive ? 'TOO LITTLE HEALTH' : undefined),
+  blocked: (p) => (p.hp <= PRICE && !isEmpowered(p, 'buff') ? 'TOO LITTLE HEALTH' : undefined),
   icon: (pen) => {
     [2, 2, 4, 6, 8, 10, 12, 12, 12, 10, 6].forEach((w, i) => {
       pen(9 - w / 2, 2 + i, w, 1, PALETTE.CRIMSON_DARK);

@@ -1,3 +1,4 @@
+import { ENEMY_HITS } from '../balance';
 import { LAVA } from '../floorKinds';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
@@ -31,7 +32,7 @@ export interface GroundHazardDef {
  */
 export const GROUND_HAZARDS: Partial<Record<number, GroundHazardDef>> = {
   [LAVA]: {
-    playerDamage: 1,
+    playerDamage: ENEMY_HITS.ground,
     playerCooldown: 0.65,
     playerSpeedMult: 0.52,
     enemyDamage: 16,
@@ -82,7 +83,7 @@ export function updateGroundDamage(host: EngineHost): void {
     pl.hazardCooldown = hazard.playerCooldown;
     const cx = (col + 0.5) * TILE_SIZE;
     const cy = (row + 0.5) * TILE_SIZE;
-    damagePlayer(host, pl, hazard.playerDamage, cx, cy);
+    damagePlayer(host, pl, hazard.playerDamage, cx, cy, { category: 'hazard', name: 'Lava Floor' });
     host.emitSfx(hazard.sfx, pl);
     host.spawnBurst(pl.x, pl.y, 10, hazard.particleColor, 75);
   }

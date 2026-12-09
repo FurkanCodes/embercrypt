@@ -1,4 +1,8 @@
 import { ELEMENT_RULES, REACTIONS } from '../balance';
+import { coolOff } from '../laws';
+import { hasNode } from '../passives';
+import { aurasRunning } from '../skills';
+import { isFrozen } from './keywords';
 import { Element, ELEMENT_COLORS } from '../elements';
 import type { Boost } from '../skills/gems';
 import type { Enemy, Player, Vec2 } from '../types';
@@ -6,6 +10,7 @@ import { findNearestEnemy } from './ai';
 import { buildJaggedArc } from './helpers';
 import { damageEnemy } from './combat';
 import type { EngineHost } from './EngineContext';
+import { onForgeReaction } from './forgeEffects';
 
 /**
  * Skill hits leave a mark of their element, and a different element uses it up.
@@ -36,18 +41,21 @@ function between(a: Element, b: Element): Reaction {
 
 /** A skill's hit reaches a monster: it marks it, or uses up a mark of another element. */
 export function applyElement(host: EngineHost, enemy: Enemy, element: Element, attacker: Player, boost: Boost): void {
-  if (enemy.minor) return;
   const old = enemy.mark;
   waiting = waiting.filter((at) => at > host.time);
-  if (old && old !== element && (enemy.reactAt ?? 0) <= host.time && waiting.length < REACTIONS.max) {
+  // The horde's small ones carry marks but never react, or a crowd would chain without end.
+  if (!enemy.minor && old && old !== element && (enemy.reactAt ?? 0) <= host.time && waiting.length < REACTIONS.max) {
     enemy.mark = undefined;
     enemy.reactAt = host.time + REACTIONS.wait;
     queue(host, between(old, element), enemy, attacker, boost);
     return;
   }
+  // A new fire starts from nothing; `afterHit` says how hot.
+  if (element === 'fire' && old !== 'fire') enemy.burn = 0;
   enemy.mark = element;
   enemy.markLeft = ELEMENT_RULES.markSec * (boost.gems.includes('linger') ? ELEMENT_RULES.linger : 1);
   enemy.markBy = attacker.id;
+  if (element === 'fire' && hasNode(attacker, 'inferno.7')) enemy.markLeft *= 2;
 }
 
 /**
@@ -55,14 +63,19 @@ export function applyElement(host: EngineHost, enemy: Enemy, element: Element, a
  * because a burn can kill a leader whose blast removes others.
  */
 export function updateMarks(host: EngineHost, dt: number): void {
+  for (const e of host.enemies) {
+    if (e.frozen) e.frozen = Math.max(0, e.frozen - dt);
+    if (e.pulled) e.pulled = Math.max(0, e.pulled - dt);
+  }
   for (const enemy of host.enemies.filter((e) => e.mark)) {
     if (enemy.hp <= 0) continue;
     const left = enemy.markLeft ?? 0;
     enemy.markLeft = left - dt;
-    const { damage, every } = ELEMENT_RULES.burn;
+    const { every } = ELEMENT_RULES.burn;
+    const damage = Math.max(ELEMENT_RULES.burn.damage, (enemy.burn ?? 0) * every);
     if (enemy.mark === 'fire' && Math.ceil(left / every) !== Math.ceil(enemy.markLeft / every)) {
       const owner = host.players.find((p) => p.id === enemy.markBy) ?? host.players[0];
-      damageEnemy(host, enemy, damage * owner.stats.cursedDamageMult, 0, 0, false, owner, true);
+      damageEnemy(host, enemy, damage * owner.stats.cursedDamageMult, 0, 0, false, owner, true, undefined, 'burn');
     }
     if (enemy.markLeft <= 0) enemy.mark = undefined;
   }
@@ -74,13 +87,16 @@ function queue(host: EngineHost, kind: Reaction, enemy: Enemy, attacker: Player,
   waiting.push(at);
   const big = boost.gems.includes('catalyst');
   const size = big ? REACTIONS.catalyst.size : 1;
-  const power = (big ? REACTIONS.catalyst.damage : 1) * boost.power * attacker.stats.cursedDamageMult;
+  const dawnBoost = hasNode(attacker, 'dawn.5') && aurasRunning(attacker) > 0;
+  if (dawnBoost) coolOff(attacker, 5, 'help');
+  const power = (big ? REACTIONS.catalyst.damage : 1) * (dawnBoost ? 1.4 : 1) * boost.power * attacker.stats.cursedDamageMult;
   host.later.push({
     at,
     playerId: attacker.id,
     act: () => {
       const at = { x: enemy.x, y: enemy.y };
       host.spawnFloatingText(at.x, at.y - 18, NAMES[kind].text, NAMES[kind].color);
+      onForgeReaction(host, attacker, at);
       if (kind === 'steam') steam(host, at, attacker, size, power);
       else if (kind === 'shatter') shatter(host, enemy, attacker, size, power);
       else overload(host, enemy, attacker, size, power);
@@ -109,7 +125,8 @@ function steam(host: EngineHost, at: Vec2, attacker: Player, size: number, power
 }
 
 function shatter(host: EngineHost, enemy: Enemy, attacker: Player, size: number, power: number): void {
-  const { damage, reach, shards, shardDamage } = REACTIONS.shatter;
+  const { reach, shards, shardDamage } = REACTIONS.shatter;
+  const damage = REACTIONS.shatter.damage * (hasNode(attacker, 'lantern.4') ? 2 : 1) * (isFrozen(enemy) ? REACTIONS.shatter.frozen : 1);
   const at = { x: enemy.x, y: enemy.y };
   host.emitSfx('critShoot', at);
   host.emitVfx('shatter', at.x, at.y, 0, size);

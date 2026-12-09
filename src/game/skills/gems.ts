@@ -1,5 +1,6 @@
 import type { Element } from '../elements';
 import { PALETTE } from '../palette';
+import type { SkillEvolutionId } from './evolutions';
 import type { IconPen } from './types';
 
 /**
@@ -42,7 +43,7 @@ export const GEMS: GemDef[] = [
   { id: 'storm', name: 'Storm', desc: 'Turns the skill to lightning, which leaps from enemies it hits to others nearby.', colors: ['#1c2f8a', '#4f78ff', '#d0deff'], heat: GEM_HEAT, element: 'lightning' },
   { id: 'reserve', name: 'Reserve', desc: 'Holds a second charge.', colors: ['#3a4152', '#8e9ab4', '#f0f4ff'], heat: GEM_HEAT },
   { id: 'soulfeed', name: 'Soulfeed', desc: 'Every kill makes it ready sooner, up to half its wait.', colors: ['#0f5450', '#2fc0ac', '#c8fff4'], heat: GEM_HEAT },
-  { id: 'overburn', name: 'Overburn', desc: '70% stronger, but costs twice the Heat.', colors: ['#6a0f24', PALETTE.CRIMSON, '#ffc0c4'], heat: 2, power: 1.7 },
+  { id: 'overburn', name: 'Overburn', desc: '70% stronger, but costs twice the Heat, even in Overdrive.', colors: ['#6a0f24', PALETTE.CRIMSON, '#ffc0c4'], heat: 2, power: 1.7 },
   { id: 'ember', name: 'Ember', desc: 'Turns the skill to fire.', colors: ['#8a1c1c', '#ff5a2a', '#ffd2a0'], heat: GEM_HEAT, element: 'fire' },
   { id: 'pierce', name: 'Pierce', desc: 'Ignores resistance.', colors: ['#5a4a2a', '#c9b074', '#fff6d8'], heat: GEM_HEAT },
   { id: 'catalyst', name: 'Catalyst', desc: 'Reactions it sets off are bigger and hit harder.', colors: ['#2e5c12', '#84d62f', '#e8ffbc'], heat: GEM_HEAT },
@@ -85,6 +86,8 @@ export interface Boost {
   prism?: boolean;
   /** The skill's chosen form. */
   form?: string;
+  /** Branching Last Stand skill evolution, if unlocked this run. */
+  evolution?: SkillEvolutionId;
   /** This cast of Pyre Pillar was a Cinder Tide, so its further ones are too. */
   tide?: boolean;
 }

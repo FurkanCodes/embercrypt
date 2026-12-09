@@ -1,4 +1,5 @@
 import { allocId, createEnemy, GeneratedRoom, ROOM_COLS, ROOM_ROWS, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { TRAIT_RULES } from './balance';
 import { placeScenery, SceneryPlacement } from './scenery';
 import type { Prop, PropKind, Rect, RoomState, TileKind } from './types';
 
@@ -159,7 +160,9 @@ export function generateHubRoom(): GeneratedRoom {
   const enemies = PRACTICE.flatMap(([col, row]) => {
     const at = { x: col * TILE_SIZE, y: row * TILE_SIZE };
     const dummy = createEnemy('skeleton', 1, tiles, [], at);
-    return dummy ? [{ ...dummy, state: 'chase' as const, hp: PRACTICE_HP, maxHp: PRACTICE_HP, dummy: at }] : [];
+    const trait = (['armoured', undefined, 'warded', undefined, 'mender'] as const)[PRACTICE.findIndex(([c]) => c === col)];
+    const barrier = trait === 'warded' ? PRACTICE_HP * TRAIT_RULES.warded.share : undefined;
+    return dummy ? [{ ...dummy, state: 'chase' as const, hp: PRACTICE_HP, maxHp: PRACTICE_HP, dummy: at, elite: false, trait, barrier }] : [];
   });
   return { room, props, enemies };
 }

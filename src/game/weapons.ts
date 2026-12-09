@@ -15,7 +15,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     capeTrim: PALETTE.EMBER_BRIGHT,
     statBars: { power: 3, cadence: 4, heat: 5, vitality: 3 },
     fireRate: 3.8,
-    damage: 12,
+    damage: 9,
     projectileSpeed: 245,
     projectiles: 1,
     spread: 0.14,
@@ -37,7 +37,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     tagline: '5-Pellet Blast · Barrel & Nova Bruiser',
     desc: 'Wide close-range blast that tears through two rows and builds Heat fast for Flare Novas.',
     passiveName: "Scrapper's Grit",
-    passiveDesc: '+2 Max HP (10 HP) and +40% Ember Barrel explosion radius.',
+    passiveDesc: '+20 Max HP and +40% Ember Barrel explosion radius.',
     capeColor: PALETTE.CRIMSON_DARK,
     capeTrim: PALETTE.EMBER,
     statBars: { power: 4, cadence: 3, heat: 3, vitality: 5 },
@@ -52,7 +52,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     heatPerShot: 18,
     color: PALETTE.EMBER_BRIGHT,
     applyPassive: (p) => {
-      p.maxHp += 2;
+      p.maxHp += 20;
       p.hp = p.maxHp;
       p.stats.barrelBlastMult = 1.4;
     },

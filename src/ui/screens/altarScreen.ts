@@ -3,12 +3,22 @@ import { auraHeat, boostFor, gemFits, getSkill, heatFactor, heatNeeded, skillsFo
 import { GemDef, getGem, GEMS, SOCKETS } from '../../game/skills/gems';
 import { elementIcon, gemIcon, penIcon, skillIcon } from '../../game/skills/icons';
 import type { SkillDef } from '../../game/skills/types';
+import { LAW_RULES } from '../../game/balance';
+import { keeps, LAWS } from '../../game/laws';
 import { PASSIVES } from '../../game/passives';
 import { formsFor, gearFor, gemCounts, masteryFor } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
 import { passiveIcon } from '../passiveIcons';
 import { appendSectionHeader, createPixelIcon, createScreenButton, ScreenContext, wireMenuSound } from './screenHelpers';
+
+const KEYWORDS = [
+  { name: 'Burn', from: 'Fire skills', text: 'Damage over time. Armour does not stop it, and a Burning mender cannot heal.' },
+  { name: 'Freeze', from: 'Ice skills, Frost gem', text: 'Builds up with ice hits, then holds the enemy still and cracks its armour. Bosses are never held: they take more damage and lose their wind-up.' },
+  { name: 'Shock', from: 'Lightning skills, Storm gem', text: 'A Shocked enemy takes more damage. Lightning tears through wards. Lightning on ice Shatters.' },
+  { name: 'Pull', from: 'Cinder Well, Vacuum gem', text: 'Drags enemies together. Elites and bosses build up to a Crush instead, which armour does not stop.' },
+  { name: 'Ward', from: 'Passive nodes', text: 'Soaks damage before your health. It fades after a few seconds without more.' },
+];
 
 /** What is being dragged. Browsers hide a drag's data until it is dropped. */
 let dragged: { kind: 'skill' | 'gem'; id: string } | null = null;
@@ -38,7 +48,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
   card.setAttribute('role', 'tooltip');
   card.id = 'altar-card';
   let picked = { slot: 0, socket: 0 };
-  let tab: 'skills' | 'passives' = 'skills';
+  let tab: 'skills' | 'passives' | 'laws' = 'skills';
   /** Why the last click did nothing, shown on the card of what was clicked. */
   let refused = '';
 
@@ -159,7 +169,8 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
       const at = Math.max(0, slot);
       if (skill.kind === 'aura') return `Burnout ${auraHeat(geared, at)} Heat sooner`;
       const need = heatNeeded(geared, at);
-      const heat = need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor(geared, at))} Heat`;
+      const inDebt = keeps(geared, 'thermal_debt');
+      const heat = inDebt ? `${Math.round(LAW_RULES.debt.cost * heatFactor(geared, at))} debt` : need > 0 ? `Needs ${need} Heat` : `${Math.round(skill.heat * heatFactor(geared, at))} Heat`;
       return skill.cooldown > 0 ? `${heat} · ${skill.cooldown}s cooldown` : heat;
     };
     const skillTip = (skill: SkillDef, note: string): Tip => {
@@ -185,6 +196,7 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     const tabNames = [
       ['skills', mastery.choices.length ? 'Skills · Unlock!' : 'Skills'],
       ['passives', free > 0 ? `Passives · ${free} to spend` : 'Passives'],
+      ['laws', 'Laws'],
     ] as const;
     for (const [id, label] of tabNames) {
       const btn = button(`altar-tab-${id}`, `altar-tab${tab === id ? ' is-picked' : ''}`, label, null, () => {
@@ -208,6 +220,16 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
     };
 
     if (tab === 'passives') {
+      // The Mage's builds are made of these words; each says what applies it and what it does.
+      if (hero === 'wand') {
+        const words = el('div', 'altar-words');
+        for (const word of KEYWORDS) {
+          const btn = button(`altar-word-${word.name}`, 'altar-tab', word.name, () => ({ title: word.name, meta: word.from, text: word.text }), () => {});
+          btn.textContent = word.name;
+          words.appendChild(btn);
+        }
+        body.appendChild(words);
+      }
       const tree = el('div', 'altar-tree');
       for (const branch of PASSIVES[hero]) {
         const column = el('div', 'altar-branch');
@@ -237,6 +259,29 @@ export function renderAltarScreen(ctx: ScreenContext, onClose: () => void): HTML
         tree.appendChild(column);
       }
       body.appendChild(tree);
+      settle();
+      return;
+    }
+
+    if (tab === 'laws') {
+      body.appendChild(el('p', 'altar-empty', 'A Law rewrites how Heat works for this hero. Keep one, or none. Switching is free.'));
+      const list = el('div', 'altar-laws');
+      for (const law of [undefined, ...LAWS]) {
+        const on = gear.law === law?.id;
+        const name = law?.name ?? 'No Law';
+        const btnId = `altar-law-${law?.id ?? 'none'}`;
+        const tile = button(btnId, `altar-law${on ? ' is-picked' : ''}`, `${name}${on ? ', chosen' : ''}`, null, () => {
+          engine.chooseLaw(law?.id);
+          draw(btnId);
+        });
+        tile.setAttribute('aria-pressed', String(on));
+        const words = el('span', 'altar-law-words');
+        words.append(el('span', 'altar-law-name', name), el('span', '', law?.desc ?? 'Heat as it always was: Overdrive, then Burnout.'));
+        if (law) words.appendChild(el('span', 'altar-law-play', law.play));
+        tile.append(createPixelIcon(passiveIcon(law?.id ?? 'overdrive'), 'altar-law-icon'), words);
+        list.appendChild(tile);
+      }
+      body.appendChild(list);
       settle();
       return;
     }

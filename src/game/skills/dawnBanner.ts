@@ -1,5 +1,8 @@
 import { tinted } from '../elements';
+import { gainWard } from '../engine/keywords';
+import { coolOff } from '../laws';
 import { PALETTE } from '../palette';
+import { hasNode } from '../passives';
 import { aimPoint, later, slam } from './parts';
 import { ELEMENT_AIDS } from './gems';
 import type { CastSkill } from './types';
@@ -35,8 +38,9 @@ export const dawnBanner: CastSkill = {
         slam(c, at, { vfx: 'dawn_banner', radius: RADIUS, damage: 8, push: 25, joins: i === 0 });
         const reach = RADIUS * c.boost.size * (c.empowered ? 1.4 : 1);
         for (const hero of host.players) {
-          if (hero.downed || hero.burnoutTimer > 0 || Math.hypot(hero.x - at.x, hero.y - at.y) > reach) continue;
-          hero.heat = Math.max(0, hero.heat - COOLS);
+          if (hero.downed || Math.hypot(hero.x - at.x, hero.y - at.y) > reach) continue;
+          if (hero.burnoutTimer <= 0) coolOff(hero, COOLS, 'help');
+          if (hasNode(p, 'dawn.7')) gainWard(hero, 6, host);
         }
       });
     }

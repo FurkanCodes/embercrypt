@@ -1,11 +1,13 @@
-import { FORMS } from '../balance';
+import { BOSS_HUNT, ELEMENT_RULES, FORMS } from '../balance';
 import { fuse } from './passiveEffects';
-import { hasCapstone } from '../passives';
+import { coolOff } from '../laws';
+import { hasCapstone, hasNode } from '../passives';
 import { ELEMENT_COLORS, tinted } from '../elements';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
 import { Enemy, PyrePillar, RollingKeg } from '../types';
 import { findNearestEnemy } from './ai';
+import { addBossBreak } from './bosses';
 import { updateAuras, updateEchoes, updateLater } from './casting';
 import { damageSceneryNear } from './breakables';
 import { updateCinderTides } from './cinderTide';
@@ -14,8 +16,10 @@ import { damageEnemy } from './combat';
 import { landSkill } from './combos';
 import { updateEmberOrbs } from './emberOrbs';
 import type { EngineHost } from './EngineContext';
+import { arcForgeLightning } from './forgeEffects';
 import { landGems, updateScorches } from './gemEffects';
 import { destroyProps, kindleNearbyTorches } from './hazards';
+import { gainWard } from './keywords';
 import { clamp } from './helpers';
 /** A parry this soon after raising the shield is a perfect one. */
 const PERFECT_SEC = 0.16;
@@ -282,20 +286,48 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
 
       host.projectiles.splice(i, 1);
       p.aegisReflectCount += 1;
+      if (proj.fromBoss) {
+        const exposedBoss = host.enemies.find((e) => e.kind === 'boss' && !e.isDecoy && e.bossCycleState === 'exposure');
+        if (exposedBoss) addBossBreak(host, exposedBoss, (exposedBoss.bossBreakMax ?? 100) * BOSS_HUNT.bossCycle.parryBreakFill);
+      }
       // The Oath passive: raised just as the shot arrives, the other skills are ready again.
       const raised = (p.aegisEmpowered ? 0.62 : 0.46) - p.aegisTimer;
       if (p.aegisReflectCount === 1 && raised <= PERFECT_SEC && hasCapstone(p, 'oath')) {
         p.cooldowns = p.cooldowns.map((wait, slot) => (p.gear.skills[slot] === 'aegis_parry' ? wait : 0));
         host.spawnFloatingText(p.x, p.y - 18, 'PERFECT!', PALETTE.EMBER_BRIGHT);
       }
-      p.heat = Math.max(0, p.heat - 8);
+      coolOff(p, 8, 'help');
+      if (hasNode(p, 'oath.2')) {
+        gainWard(p, 12, host);
+        for (const e of host.enemies) {
+          if (e.hp > 0 && !e.asleep && Math.hypot(e.x - p.x, e.y - p.y) <= 60 + e.radius) {
+            e.mark = 'lightning';
+            e.markLeft = ELEMENT_RULES.markSec;
+            e.markBy = p.id;
+          }
+        }
+      }
+      if (hasNode(p, 'oath.7')) {
+        host.emitShockwave(p.x, p.y, 70, 0.04, 0.3, PALETTE.CYAN);
+        arcForgeLightning(host, p, p, Math.max(10, Math.round(p.stats.damage * 0.8)), 70, 3);
+        for (const e of host.enemies) {
+          const dx = e.x - p.x;
+          const dy = e.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (e.hp > 0 && e.kind !== 'boss' && d > 1 && d <= 70 + e.radius) {
+            e.vx += (dx / d) * 180;
+            e.vy += (dy / d) * 180;
+          }
+        }
+      }
 
       const nearest = findNearestEnemy(host, p.x, p.y, 260, new Set());
       const baseReflectAng = nearest
         ? Math.atan2(nearest.y - proj.y, nearest.x - proj.x)
         : p.aegisAngle;
       const spd = Math.max(260, Math.hypot(proj.vx, proj.vy) * 2.15);
-      const dmg = Math.round(p.stats.damage * 1.45 * (boost?.power ?? 1) * p.stats.cursedDamageMult);
+      const riposte = hasNode(p, 'oath.3');
+      const dmg = Math.round(p.stats.damage * 1.45 * (riposte ? 1.35 : 1) * (boost?.power ?? 1) * p.stats.cursedDamageMult);
 
       const offsets = p.aegisEmpowered ? [-0.2, 0, 0.2] : [0];
       for (const off of offsets) {
@@ -306,6 +338,7 @@ export function updateHeroSkills(host: EngineHost, dt: number): void {
           ownerId: p.id,
           style: 'lance',
           traits: boost?.gems.includes('storm') ? { style: 'lance', radius: 4, chain: 2 } : undefined,
+          forgeTag: riposte ? 'riposte' : undefined,
           boost,
           x: proj.x,
           y: proj.y,

@@ -1,4 +1,7 @@
+import { MODES } from '../balance';
 import { wears } from '../gear';
+import { isDropped, MATERIALS } from '../materials';
+import { giveMaterial } from './loot';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
 import { Player, ShrineOption, UpgradeDef } from '../types';
@@ -16,8 +19,22 @@ export function syncLocalModalToScreenMode(host: EngineHost): void {
   else if (host.mode === 'merchant' || host.mode === 'shrine') host.setMode('playing');
 }
 
-export function grantRelic(p: Player, choice: UpgradeDef): void {
+/** Gains grow by the mission's relic power. Above 1, a relic costs no damage either. */
+function applyRelic(p: Player, choice: UpgradeDef): void {
+  const power = p.relicPower ?? 1;
+  const before = { ...p.stats };
   choice.apply(p);
+  if (power === 1) return;
+  const s = p.stats;
+  for (const key of ['damage', 'fireRate', 'cursedDamageMult'] as const) {
+    s[key] = before[key] * (s[key] > before[key] ? 1 + (s[key] / before[key] - 1) * power : 1);
+  }
+  s.critChance = Math.min(0.85, before.critChance + (s.critChance - before.critChance) * power);
+  for (const key of ['pierce', 'bounces', 'chainTargets'] as const) s[key] = before[key] + (s[key] - before[key]) * Math.floor(power);
+}
+
+export function grantRelic(p: Player, choice: UpgradeDef): void {
+  applyRelic(p, choice);
   p.relics[choice.id] = (p.relics[choice.id] ?? 0) + 1;
   if (!p.relicOrder.includes(choice.id)) {
     p.relicOrder.push(choice.id);
@@ -29,12 +46,12 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
     {
       id: 'blood_boon',
       name: 'Ember Tithe',
-      costLabel: 'Costs 2 HP',
+      costLabel: 'Costs 20 HP',
       desc: 'Receive a random Relic and +1 Reroll.',
       icon: 'cursed_flame',
-      affordable: p.hp > 2,
+      affordable: p.hp > 20,
       apply: (pl) => {
-        pl.hp = Math.max(1, pl.hp - 2);
+        pl.hp = Math.max(1, pl.hp - 20);
         pl.rerolls += 1;
         const picks = rollUpgradeChoices(pl, 1, true);
         if (picks[0]) {
@@ -47,12 +64,12 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       id: 'gold_blessing',
       name: 'Gilded Candle',
       costLabel: 'Costs 12 Gold',
-      desc: 'Gain +2 Max HP & full Heal.',
+      desc: 'Gain +15 Max HP & full Heal.',
       icon: 'vital_vessel',
       affordable: p.gold >= 12,
       apply: (pl) => {
         pl.gold -= 12;
-        pl.maxHp += 2;
+        pl.maxHp += 15;
         pl.hp = pl.maxHp;
         host.spawnFloatingText(pl.x, pl.y - 14, 'RESTORED!', PALETTE.SLIME);
       },
@@ -61,17 +78,20 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       id: 'free_spark',
       name: 'Kindled Grace',
       costLabel: 'Free Blessing',
-      desc: 'Heal 2 HP and gain +15 Gold.',
+      desc: 'Heal 20 HP and gain +15 Gold.',
       icon: 'ember_siphon',
       affordable: true,
       apply: (pl) => {
-        pl.hp = Math.min(pl.maxHp, pl.hp + 2);
+        pl.hp = Math.min(pl.maxHp, pl.hp + 20);
         pl.gold += 15;
-        host.spawnFloatingText(pl.x, pl.y - 14, '+2 HP · +15G', PALETTE.GOLD);
+        host.spawnFloatingText(pl.x, pl.y - 14, '+20 HP · +15G', PALETTE.GOLD);
       },
     },
   ];
 }
+
+/** Health in one point of a heart. */
+const HEART_HEAL = 10;
 
 /** Puts the next relic a hero is owed in front of them. */
 function offerNext(p: Player): void {
@@ -81,7 +101,7 @@ function offerNext(p: Player): void {
     if (p.draftChoices.length > 0) return;
     // Nothing left to learn.
     p.pickQueue.shift();
-    p.hp = Math.min(p.maxHp, p.hp + 2);
+    p.hp = Math.min(p.maxHp, p.hp + 20);
     p.score += 250;
   }
 }
@@ -115,7 +135,9 @@ export function checkLevelUp(host: EngineHost): void {
       pl.xp = host.partyXp;
       pl.xpToNext = host.partyXpToNext;
     }
-    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC`, false);
+    const power = MODES[host.room.mission?.kind ?? 'descent'].relicPower;
+    const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
+    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
 }
 
@@ -141,6 +163,20 @@ export function handlePlayerAction(
     return;
   }
 
+  if (action.type === 'checkpoint_choice') {
+    if (host.mode === 'checkpoint' && playerId === host.localPlayerId) {
+      host.resolveCheckpoint(action.action);
+    }
+    return;
+  }
+
+  if (action.type === 'descent_choice') {
+    if (host.mode === 'extraction') {
+      host.resolveDescentChoice(action.action, playerId);
+    }
+    return;
+  }
+
   if (action.type === 'close_local_modal') {
     p.localModal = 'none';
     if (p.id === host.localPlayerId) {
@@ -157,8 +193,14 @@ export function handlePlayerAction(
     grantRelic(p, choice);
     p.pickQueue.shift();
     offerNext(p);
-    host.emitSfx('pickupHeart', p);
-    host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
+    if (choice.id.startsWith('evo:')) {
+      host.emitSfx('levelUp', p);
+      host.emitShockwave(p.x, p.y, 110, 0.05, 0.45, PALETTE.GOLD);
+      host.spawnFloatingText(p.x, p.y - 18, `${choice.name.toUpperCase()} EVOLVED!`, PALETTE.GOLD);
+    } else {
+      host.emitSfx('pickupHeart', p);
+      host.spawnFloatingText(p.x, p.y - 14, choice.name.toUpperCase(), PALETTE.EMBER_BRIGHT);
+    }
     showNextDraft(host);
     host.pushSnapshotNow();
     return;
@@ -184,13 +226,13 @@ export function handlePlayerAction(
     host.emitSfx('buyItem', p);
 
     if (item.kind === 'heal') {
-      p.hp = Math.min(p.maxHp, p.hp + 4);
-      host.spawnFloatingText(p.x, p.y - 14, '+4 HP', PALETTE.SLIME);
+      p.hp = Math.min(p.maxHp, p.hp + 35);
+      host.spawnFloatingText(p.x, p.y - 14, '+35 HP', PALETTE.SLIME);
     } else if (item.kind === 'max_hp') {
-      p.maxHp += 2;
-      p.hp = Math.min(p.maxHp, p.hp + 2);
+      p.maxHp += 15;
+      p.hp = Math.min(p.maxHp, p.hp + 15);
       p.rerolls += 1;
-      host.spawnFloatingText(p.x, p.y - 14, '+2 MAX HP', PALETTE.GOLD);
+      host.spawnFloatingText(p.x, p.y - 14, '+15 MAX HP', PALETTE.GOLD);
     } else if (item.kind === 'relic' && item.upgradeId) {
       const def = getUpgradeById(item.upgradeId);
       if (def) {
@@ -230,9 +272,9 @@ export function handlePlayerAction(
 export function updateRevives(host: EngineHost, dt: number): void {
   if (host.players.length <= 1) return;
   for (const downed of host.players) {
-    if (!downed.downed) continue;
+    if (!downed.downed || downed.extracted) continue;
     const healers = host.players.filter(
-      (ally) => !ally.downed && Math.hypot(ally.x - downed.x, ally.y - downed.y) <= 28
+      (ally) => !ally.downed && !ally.extracted && Math.hypot(ally.x - downed.x, ally.y - downed.y) <= 28
     );
     if (healers.length > 0) {
       downed.reviveProgress += (dt / 2.2) * (healers.some((ally) => wears(ally, 'gravekeeper_coat')) ? 2 : 1);
@@ -258,9 +300,9 @@ export function updatePickups(host: EngineHost, dt: number): void {
     const dist = Math.hypot(dx, dy);
 
     // Nobody can walk to what fell over a drop, so it comes from further away.
-    // Gold and Ember Shards auto-collect from far away so players never backtrack for currency.
+    // Gold, gems, and materials auto-collect from far away so players never backtrack for currency.
     const overDrop = host.room.tiles[Math.floor(item.y / TILE_SIZE)]?.[Math.floor(item.x / TILE_SIZE)] === 'chasm';
-    const farPull = item.kind === 'gold' || item.kind === 'shard' || item.kind === 'gem';
+    const farPull = item.kind === 'gold' || item.kind === 'gem' || isDropped(item.kind);
     const baseReach =
       farPull
         ? Math.max(140, picker.stats.magnetRadius)
@@ -277,12 +319,13 @@ export function updatePickups(host: EngineHost, dt: number): void {
     item.x = clamp(item.x + item.vx * dt, 20, host.room.worldW - 20);
     item.y = clamp(item.y + item.vy * dt, 22, host.room.worldH - 22);
 
-    if (dist < picker.radius + 7 && !picker.downed) {
+    if (dist < picker.radius + 7 && !picker.downed && !picker.extracted) {
       host.pickups.splice(i, 1);
       if (item.kind === 'xp') {
         host.emitSfx('pickupXp', picker);
         host.partyXp += item.value;
         for (const pl of host.players) {
+          if (pl.extracted) continue;
           pl.xp = host.partyXp;
           pl.score += item.value * 2;
         }
@@ -290,30 +333,29 @@ export function updatePickups(host: EngineHost, dt: number): void {
       } else if (item.kind === 'gold') {
         host.emitSfx('pickupGold', picker);
         for (const pl of host.players) {
+          if (pl.extracted) continue;
           pl.gold += item.value;
           pl.score += item.value * 15;
         }
         host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value}G`, PALETTE.GOLD);
-      } else if (item.kind === 'shard') {
-        host.emitSfx('pickupGold', picker);
-        for (const pl of host.players) {
-          pl.shards += item.value;
-          pl.score += item.value * 25;
-        }
-        host.spawnFloatingText(picker.x, picker.y - 10, `+${item.value} SHARD`, PALETTE.EMBER_BRIGHT);
       } else if (item.kind === 'gem') {
         host.emitSfx('levelUp', picker);
-        for (const pl of host.players) pl.gemFinds += item.value;
+        for (const pl of host.players) if (!pl.extracted) pl.gemFinds += item.value;
         host.spawnFloatingText(picker.x, picker.y - 12, 'GEM', '#c9a7ff');
+      } else if (isDropped(item.kind)) {
+        const material = MATERIALS.find((m) => m.id === item.kind)!;
+        host.emitSfx('pickupGold', picker);
+        giveMaterial(host, item.kind, item.value);
+        host.spawnFloatingText(picker.x, picker.y - 12, `+${item.value} ${material.name.toUpperCase()}`, material.color);
       } else if (item.kind === 'heart') {
         host.emitSfx('pickupHeart', picker);
         let receiver = picker;
         if (picker.hp >= picker.maxHp) {
-          const wounded = host.players.find((pl) => !pl.downed && pl.hp < pl.maxHp);
+          const wounded = host.players.find((pl) => !pl.downed && !pl.extracted && pl.hp < pl.maxHp);
           if (wounded) receiver = wounded;
         }
         const prev = receiver.hp;
-        receiver.hp = Math.min(receiver.maxHp, receiver.hp + item.value);
+        receiver.hp = Math.min(receiver.maxHp, receiver.hp + item.value * HEART_HEAL);
         const healed = receiver.hp - prev;
         host.spawnFloatingText(
           receiver.x,
