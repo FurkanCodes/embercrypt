@@ -22,7 +22,7 @@ try {
   const { materialsFor } = await load('/src/game/materials.ts');
   const { SURVIVE_SEC } = await load('/src/game/missions.ts');
   const { readGear } = await load('/src/game/gear.ts');
-  const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
+  const { createInitialPlayer, xpForLevel } = await load('/src/game/engine/helpers.ts');
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
   const { updateMission, surviveScalingAt, crownChampion, championCandidate } = await load('/src/game/engine/missionRun.ts');
   const { buildPack } = await load('/src/game/hordes.ts');
@@ -264,6 +264,19 @@ try {
       assert.ok(cooldownOf(p, slot) < baseCd);
     }
     assert.ok(getSkill(skillId), 'Skill registry must stay intact');
+  }
+
+  // 5. XP costs never fall and never go below 1, levels 1-200, every party size, every mode.
+  for (const kind of ['survive', 'hunt', 'descent']) {
+    for (let players = 1; players <= 4; players++) {
+      let prev = 0;
+      for (let level = 1; level <= 200; level++) {
+        const cost = xpForLevel(level, players, kind);
+        assert.ok(cost >= 1, `${kind} L${level} p${players} cost ${cost} must be at least 1`);
+        assert.ok(cost >= prev, `${kind} L${level} p${players} cost fell ${prev} -> ${cost}`);
+        prev = cost;
+      }
+    }
   }
 
   console.log('All Phase 4 Endless Last Stand & Branching Skill Evolutions checks passed.');

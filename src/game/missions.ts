@@ -60,7 +60,11 @@ export function missionModifierSummary(modifiers: readonly GateModifierId[] | un
 /** Last stands have far more to kill, and ever faster, so levels cost more there. */
 export function xpCost(kind: MissionKind | undefined, level: number): number {
   const { first, perLevel } = MODES[kind ?? 'descent'].levelCost;
-  return first + (level - 1) * perLevel;
+  const mult = first + (level - 1) * perLevel;
+  // Survive's multiplier eases down (negative perLevel) but never below its level-30 value:
+  // past that the LEVELS base keeps costs rising instead of falling through zero into a freeze.
+  if (kind === 'survive' && perLevel < 0) return Math.max(mult, first + perLevel * 29);
+  return mult;
 }
 
 /** For the same reason the small ones there drop less gold. */

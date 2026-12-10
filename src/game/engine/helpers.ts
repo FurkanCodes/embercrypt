@@ -19,7 +19,7 @@ export function clamp(v: number, min: number, max: number): number {
 /** Experience from one level to the next. Bigger parties meet more monsters, so they need more. */
 export function xpForLevel(level: number, players: number, kind?: MissionKind): number {
   const cost = (LEVELS.firstLevel + (level - 1) * LEVELS.perLevel) * (LEVELS.early[level - 1] ?? 1);
-  return Math.round((cost * xpCost(kind, level) * hordeTotal(players)) / hordeTotal(1));
+  return Math.max(1, Math.round((cost * xpCost(kind, level) * hordeTotal(players)) / hordeTotal(1)));
 }
 
 export function defaultInput(): InputState {
