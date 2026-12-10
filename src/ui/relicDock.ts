@@ -47,7 +47,8 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
       const p = engine.player;
       const choices = p.draftChoices;
       const open = engine.mode === 'playing' && choices.length > 0;
-      dock.classList.toggle('is-centered', engine.role === 'solo' && engine.room.mission?.kind === 'survive');
+      const centered = engine.role === 'solo' && engine.room.mission?.kind === 'survive';
+      dock.classList.toggle('is-centered', centered);
       dock.classList.toggle('is-open', open);
       if (!open) return;
 
@@ -99,7 +100,7 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
       reroll.textContent = `Reroll · ${p.rerolls > 0 ? `${p.rerolls} free` : `${REROLL_COST}G`}  [R]`;
       reroll.addEventListener('click', () => (canReroll ? engine.rerollDraft() : sound.uiBack()));
       foot.appendChild(reroll);
-      if (engine.role === 'solo') foot.appendChild(el('span', 'relic-dock__slow', 'Time is slowed'));
+      if (engine.role === 'solo') foot.appendChild(el('span', 'relic-dock__slow', centered ? 'Time stopped — pick one' : 'Time is slowed'));
 
       dock.replaceChildren(head, list, foot);
     },
