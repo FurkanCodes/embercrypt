@@ -8,7 +8,7 @@ Pixel-art dungeon roguelike: TypeScript, Vite 6, three.js, up to four-player co-
 - `npm run test:economy`: runs the Phase 1 economy, migration, boss pity, and Ember Forge regression suite.
 - `npm run test:heroes`: runs the Phase 2 Ash Marauder & Solarian Knight parity regression suite.
 - `npm run test:phase3`: runs the Phase 3 Post-Death Diagnostics, Smart Forge Callout, and Saved Loadouts regression suite.
-- `npm run test:phase4`: runs the Phase 4 Last Stand Checkpoints, Extinction Overtime, and Branching Skill Evolutions regression suite.
+- `npm run test:phase4`: runs the Phase 4 Endless Last Stand (death pays out scaled by minutes survived), Extinction Overtime, and Branching Skill Evolutions regression suite.
 - `npm run test:phase5`: runs the Phase 5 Boss Hunt curated elite pacing, Seal Bearer breathers, and 3-state deadly boss Break bar suite.
 - `npm run test:phase6`: runs the Phase 6 Descent 5-floor progression, Safe Pocket protection, Depth Multiplier, and Co-op Individual Bank & Spectate suite.
 - `npm run test:phase7`: runs the Phase 7 Crypt Mastery Gate Modifiers, Cross-Mode Reward Scaling, Mastery Trials, and VFX Cosmetics suite.

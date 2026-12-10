@@ -40,7 +40,7 @@ export const SURVIVE_SEC = 720;
 
 export const MISSION_KINDS: { kind: MissionKind; name: string; length: string; desc: string }[] = [
   { kind: 'hunt', name: 'Boss Hunt', length: '10-15 min', desc: 'Kill three seal bearers to open the gate, then slay the boss.' },
-  { kind: 'survive', name: 'Last Stand', length: '3-12+ min', desc: 'Extract every 3 min with zero loss, evolve skills, or push past 12:00 into Extinction.' },
+  { kind: 'survive', name: 'Last Stand', length: 'Endless · 12:00+ overtime', desc: 'One endless horde. Evolve your build, survive past 12:00 into Extinction — falling keeps your loot.' },
   { kind: 'descent', name: 'The Descent', length: '15-25 min', desc: 'Five procedural floors with Safe Pocket protection, Vaults, and stacking Depth Multipliers.' },
 ];
 

@@ -6,10 +6,8 @@ import { SEALS, SURVIVE_SEC } from '../missions';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../rooms';
 import type { Enemy, Vec2 } from '../types';
-import { shoveEnemies } from './combat';
 import type { EngineHost } from './EngineContext';
 import { gainWard } from './keywords';
-import { dropGems } from './loot';
 import { tilesBySteps } from './pathing';
 
 const CHAMPION_HP = 3.2;
@@ -27,7 +25,7 @@ const CROWD_PER_FRIEND = 0.3;
 /** Most monsters in a last stand at once, whatever the party. */
 const CROWD_MAX = 170;
 const CALM_SEC = 2;
-const SPAWN_EVERY = 0.5;
+const SPAWN_EVERY = 0.25;
 /** They rise this many walking steps away. */
 const SPAWN_NEAR = 24;
 const SPAWN_FAR = 42;
@@ -237,7 +235,7 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   const COACH: Array<[number, string, string]> = [
     [8, 'WASD MOVE · CLICK ATTACK', 'MOVE — WEAPONS FIRE THEMSELVES'],
     [22, 'ATTACK BUILDS HEAT FOR SKILLS', 'HEAT BUILDS YOUR NOVA BLAST'],
-    [50, '3:00 — BANK IT OR GREED IT', '3:00 — BANK IT OR GREED IT'],
+    [50, 'SURVIVE — DEATH KEEPS YOUR LOOT', 'SURVIVE — DEATH KEEPS YOUR LOOT'],
   ];
   const coachIdx = mission.coach ?? 0;
   if (coachIdx < COACH.length && time >= COACH[coachIdx][0]) {
@@ -261,14 +259,33 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const up = host.enemies.filter((e) => Math.hypot(e.x - pl.x, e.y - pl.y) < LOST_DIST).length;
     const missing = crowd * (1 + (company - 1) * CROWD_PER_FRIEND) - up;
     const owed = mission.owed ?? 0;
-    if (missing < 8 && !owed) continue;
+    if (missing < 3 && !owed) continue;
     const spots = tilesBySteps(host.room, pl.x, pl.y, SPAWN_NEAR, SPAWN_FAR).filter(
       ([c, r]) => host.room.tiles[r][c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
     );
     if (!spots.length) continue;
-    const [col, row] = spots[Math.floor(Math.random() * spots.length)];
-    const risen = raise(host, col, row, Math.round(Math.max(8, Math.min(20, missing))), power, false);
-    const leader = owed ? risen.find((e) => e.elite) : undefined;
+    // Spawn from up to three wide-apart bearings at once: pressure should arrive from everywhere,
+    // in a trickle sized by how far below the crowd target we are.
+    const picked: Array<[number, number]> = [];
+    const shuffled = [...spots].sort(() => Math.random() - 0.5);
+    for (const [c, r] of shuffled) {
+      const ang = Math.atan2(r * TILE_SIZE - pl.y, c * TILE_SIZE - pl.x);
+      const tooClose = picked.some(([pc, pr]) => {
+        let d = Math.abs(ang - Math.atan2(pr * TILE_SIZE - pl.y, pc * TILE_SIZE - pl.x));
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        return d < 1.9;
+      });
+      if (tooClose) continue;
+      picked.push([c, r]);
+      if (picked.length >= 3) break;
+    }
+    if (!picked.length) continue;
+    const total = owed ? 6 : Math.max(3, Math.min(12, Math.ceil(missing * 0.25)));
+    const per = Math.max(2, Math.ceil(total / picked.length));
+    const risenAll: Enemy[] = [];
+    for (const [col, row] of picked) risenAll.push(...raise(host, col, row, per, power, false));
+    if (!owed) continue;
+    const leader = risenAll.find((e) => e.elite);
     if (!leader) continue;
     makeChampion(leader);
     if (time >= SURVIVE_SEC) {
@@ -304,19 +321,8 @@ export function updateMission(host: EngineHost, dt: number): boolean {
       }
       break;
     }
-    const cpIdx = mission.checkpoint ?? 0;
-    if (cpIdx < LAST_STAND.checkpoints.length && time >= LAST_STAND.checkpoints[cpIdx]) {
-      mission.checkpoint = cpIdx + 1;
-      for (const pl of host.players) {
-        if (pl.downed) continue;
-        pl.invulnTimer = Math.max(pl.invulnTimer, 0.8);
-        shoveEnemies(host, pl.x, pl.y, 90, 220);
-        host.emitShockwave(pl.x, pl.y, 120, 0.05, 0.45, PALETTE.EMBER_BRIGHT);
-      }
-      dropGems(host, 1);
-      host.showBanner('CHECKPOINT · BANK IT OR GREED IT?', 2.8);
-      host.openCheckpoint(cpIdx + 1);
-    }
+    // Endless by design: no pausing checkpoints. Death ends the run and pays out
+    // (see GameEngine.payMaterials); the 3/6/9/12-minute marks remain as scaling/pay steps.
   }
   const before = mission.marks.length;
   mission.marks = host.enemies.filter((e) => e.champion).map((e) => ({ x: Math.round(e.x), y: Math.round(e.y) }));

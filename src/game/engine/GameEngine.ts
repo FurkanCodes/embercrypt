@@ -608,14 +608,16 @@ export class GameEngine implements EngineHost {
   private payMaterials(kind: MissionKind, won: boolean): void {
     const { player, room } = this;
     const broken = room.mission?.kind === 'hunt' ? SEALS - room.mission.marks.length : room.isBossRoom || won ? SEALS : 0;
-    const surviveSteps = room.mission?.checkpoint ?? Math.floor(Math.min(player.runTime, SURVIVE_SEC) / 180);
+    const surviveSteps = Math.floor(Math.min(player.runTime, SURVIVE_SEC) / 180);
     const steps = kind === 'descent' ? room.floor - (won ? 0 : 1) : kind === 'survive' ? surviveSteps : broken;
-    const survivedExtinction = kind === 'survive' && !won && player.runTime >= SURVIVE_SEC;
-    const effectiveWon = won || survivedExtinction;
-    const cpIdx = (room.mission?.extractedAtCheckpoint ?? LAST_STAND.checkpoints.length) - 1;
+    // Last Stand is endless now: falling pays the run like finishing it, scaled by minutes survived.
+    // (Trials/mastery still treat an early death as a loss — see finishMission.)
+    const effectiveWon = won || kind === 'survive';
     const winShare =
       kind === 'survive' && effectiveWon
-        ? (survivedExtinction ? 1 : (LAST_STAND.checkpointWinShare[Math.max(0, Math.min(cpIdx, LAST_STAND.checkpointWinShare.length - 1))] ?? 1))
+        ? surviveSteps <= 0
+          ? 0
+          : (LAST_STAND.checkpointWinShare[Math.min(surviveSteps - 1, LAST_STAND.checkpointWinShare.length - 1)] ?? 1)
         : 1;
     const total = materialsFor({
       kind,

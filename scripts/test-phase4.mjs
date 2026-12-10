@@ -1,5 +1,5 @@
 /**
- * Phase 4 regression suite: Last Stand 3-min Warframe Checkpoints, Anti-AFK Extinction,
+ * Phase 4 regression suite: endless Last Stand (death keeps loot), Anti-AFK Extinction,
  * Overtime Champions & Branching Skill Evolutions.
  * Usage: node scripts/test-phase4.mjs
  */
@@ -34,7 +34,7 @@ try {
 
   const silent = new Proxy({}, { get: () => () => undefined });
 
-  // 1. Warframe Checkpoints (3:00 / 6:00 / 9:00 / 12:00), Continue heal, Extract victory, and Extinction Overtime.
+  // 1. Endless Last Stand: 3/6/9/12-minute marks never interrupt; falling at 9:00 ends the run WITH loot.
   {
     store.clear();
     const engine = new GameEngine(silent);
@@ -42,37 +42,23 @@ try {
     engine.startNewRun();
     assert.equal(engine.mode, 'playing');
 
-    // Reach Checkpoint 1 (3:00 = 180s)
-    engine.player.runTime = LAST_STAND.checkpoints[0];
-    updateMission(engine, 1 / 60);
-    assert.equal(engine.mode, 'checkpoint');
-    assert.equal(engine.activeCheckpoint, 1);
+    for (const t of LAST_STAND.checkpoints.slice(0, 3)) {
+      engine.player.runTime = t;
+      updateMission(engine, 1 / 60);
+      assert.equal(engine.mode, 'playing', `no checkpoint pause at ${t}s`);
+      assert.equal(engine.activeCheckpoint, 0);
+    }
 
-    // Choose Continue -> +30% HP restore & back to playing
-    engine.player.hp = 30;
-    engine.resolveCheckpoint('continue');
-    assert.equal(engine.mode, 'playing');
-    assert.equal(engine.activeCheckpoint, 0);
-    assert.equal(engine.player.hp, 30 + Math.round(engine.player.maxHp * LAST_STAND.continueHealShare));
-
-    // Advance through Checkpoint 2 & Checkpoint 3 -> Extract cleanly with zero loss
-    engine.player.runTime = LAST_STAND.checkpoints[1];
-    updateMission(engine, 1 / 60);
-    assert.equal(engine.mode, 'checkpoint');
-    assert.equal(engine.activeCheckpoint, 2);
-    engine.resolveCheckpoint('continue');
-
-    engine.player.runTime = LAST_STAND.checkpoints[2];
-    updateMission(engine, 1 / 60);
-    assert.equal(engine.activeCheckpoint, 3);
-    engine.resolveCheckpoint('extract');
-    assert.equal(engine.mode, 'victory');
-    assert.equal(engine.room.mission.extractedAtCheckpoint, 3);
-    assert.ok((engine.materialsGain.dust ?? 0) > 0, 'Extracting at checkpoint 3 must pay rewards');
+    // Falling pays the run (scaled by minutes survived) — dust always, and soul steps at 9:00.
+    engine.saveRecords(false); // the wipe check saves records before game-over in the real loop
+    engine.setMode('gameover');
+    assert.equal(engine.mode, 'gameover');
+    assert.ok((engine.materialsGain.dust ?? 0) > 0, 'Dying at 9:00 must keep loot (dust)');
+    assert.ok((engine.materialsGain.soul ?? 0) > 0, 'Dying at 9:00 keeps per-step + scaled completion loot (soul)');
     assert.equal(engine.records.bestSurviveSec, LAST_STAND.checkpoints[2]);
   }
 
-  // 2. Extinction past 12:00: no further checkpoints interrupt, Overtime Champion spawns & pays anti-AFK bonus.
+  // 2. Extinction past 12:00: Overtime Champion spawns & pays anti-AFK bonus (no checkpoints interrupt).
   {
     store.clear();
     const engine = new GameEngine(silent);
@@ -81,10 +67,8 @@ try {
     for (const t of LAST_STAND.checkpoints) {
       engine.player.runTime = t;
       updateMission(engine, 1 / 60);
-      assert.equal(engine.mode, 'checkpoint');
-      engine.resolveCheckpoint('continue');
+      assert.equal(engine.mode, 'playing');
     }
-    assert.equal(engine.room.mission.checkpoint, 4);
 
     // Pushing to 15:00 must NOT interrupt with another checkpoint, and schedules Overtime Champion after 12:45 (765s).
     engine.room.mission.at = LAST_STAND.overtimeFirstSec - 1;
@@ -164,7 +148,7 @@ try {
     assert.ok(getSkill(skillId), 'Skill registry must stay intact');
   }
 
-  console.log('All Phase 4 Last Stand Checkpoints & Branching Skill Evolutions checks passed.');
+  console.log('All Phase 4 Endless Last Stand & Branching Skill Evolutions checks passed.');
 } finally {
   await server.close();
 }
