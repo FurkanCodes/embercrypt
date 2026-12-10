@@ -1688,7 +1688,7 @@ export class GameEngine implements EngineHost {
   public openCheckpoint(checkpointNumber: number): void {
     if (this.role === 'guest') return;
     this.activeCheckpoint = checkpointNumber;
-    this.emitSfx('levelUp');
+    this.emitSfx(this.viralLastStand ? 'greedSting' : 'levelUp', this.player);
     this.setMode('checkpoint');
     this.pushSnapshotNow();
   }
