@@ -1,4 +1,4 @@
-import { BOSS_HUNT, DESCENT, LAST_STAND, TRAIT_RULES } from '../balance';
+import { BOSS_HUNT, DESCENT, TRAIT_RULES } from '../balance';
 import { gateRewardMult } from '../cryptMastery';
 import { getDescentFloor } from '../descent';
 import { TRAITS } from '../traitLooks';
@@ -32,10 +32,8 @@ function describeGoal(engine: GameEngine): string | null {
   if (!room.mission) return null;
   if (room.mission.kind === 'survive') {
     if (player.runTime < SURVIVE_SEC) {
-      let cpIdx = LAST_STAND.checkpoints.findIndex((t) => player.runTime < t);
-      if (cpIdx < 0) cpIdx = LAST_STAND.checkpoints.length - 1;
-      const left = Math.max(0, Math.ceil(LAST_STAND.checkpoints[cpIdx] - player.runTime));
-      return `CHECKPOINT ${cpIdx + 1}/4 · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      const total = Math.floor(player.runTime);
+      return `LAST STAND · ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
     }
     const total = Math.floor(player.runTime);
     const chmp = room.mission.overtimeKills ?? 0;

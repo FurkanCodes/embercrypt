@@ -154,8 +154,11 @@ export class SkillBar {
 
     const say = (text: string, x: number, y: number, size: number, color: string) => write(text, left + x * px, top + y * px, size * px, color);
     const middle = (cell: number) => SLOTS_X + cell * STEP + SLOT / 2;
-    // A Reflex gem moves a skill's key to the dash.
-    ['LMB', ...SLOT_KEYS.map((key, slot) => (boostFor(p, slot).gems.includes('reflex') ? 'DASH' : key)), 'SPACE'].forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
+    // A Reflex gem moves a skill's key to the dash. Auto-fire runs label themselves instead.
+    const keyLabels = p.viralAuto
+      ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'NOVA' : 'AUTO')), 'SPACE']
+      : ['LMB', ...SLOT_KEYS.map((key, slot) => (boostFor(p, slot).gems.includes('reflex') ? 'DASH' : key)), 'SPACE'];
+    keyLabels.forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
     for (let slot = 0; slot < SLOTS; slot++) {
       const wait = waitFor(p, slot);
       if (wait > 0) say(wait > 1 ? String(Math.ceil(wait)) : wait.toFixed(1), middle(slot + 1), SLOTS_Y + SLOT / 2, 12, SHINE);
