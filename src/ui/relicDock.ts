@@ -86,9 +86,7 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
           el('span', 'relic-dock__name', choice.name),
           el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, badge)
         );
-        const descWords = choice.desc.split(/\s+/);
-        const shortDesc = descWords.length > 12 ? `${descWords.slice(0, 12).join(' ')}…` : choice.desc;
-        words.append(top, el('span', 'relic-dock__desc', shortDesc));
+        words.append(top, el('span', 'relic-dock__desc', choice.desc));
         // Which skill this touches (evolutions evolve one; skill/gem relics belong to one), with real numbers.
         const skillId = ['evo:', 'gem:', 'power:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
         const skillName = skillId ? getSkill(skillId)?.name : undefined;

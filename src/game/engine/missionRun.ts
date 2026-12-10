@@ -48,9 +48,35 @@ function isUnseen(host: EngineHost, x: number, y: number): boolean {
 
 export function makeChampion(e: Enemy): void {
   e.champion = true;
+  e.soldier = false;
+  e.minor = false;
   e.hp = e.maxHp = Math.round(e.maxHp * CHAMPION_HP);
   e.xpValue *= 3;
   e.scoreValue *= 4;
+}
+
+/** Who a scheduled champion crowns: never a mini_slime; elites first, then the toughest body available. */
+export function championCandidate(risen: Enemy[]): Enemy | undefined {
+  const pool = risen.filter((e) => e.kind !== 'mini_slime');
+  pool.sort((a, b) => Number(b.elite ?? false) - Number(a.elite ?? false) || b.maxHp - a.maxHp);
+  return pool[0];
+}
+
+/**
+ * Crowns a scheduled champion with FULL pack-leader health: a non-leader is first rescaled
+ * by the same factor buildPack gives leaders, then makeChampion applies its multiplier.
+ * A full-bar Release from starter gear must not one-shot the result.
+ */
+export function crownChampion(e: Enemy, power: number): void {
+  const wasElite = Boolean(e.elite);
+  e.elite = true;
+  e.soldier = false;
+  e.minor = false;
+  if (!wasElite) {
+    const toLeader = (e.kind === 'brute' ? 2.2 : 3.2) * (1 + Math.max(0, power - 1) * 0.3);
+    e.hp = e.maxHp = Math.round(e.maxHp * toLeader);
+  }
+  makeChampion(e);
 }
 
 /** Raises one pack around a tile, out of sight. Returns who came. */
@@ -286,11 +312,10 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const risenAll: Enemy[] = [];
     for (const [col, row] of picked) risenAll.push(...raise(host, col, row, per, power, false));
     if (!owed) continue;
-    // Trickle packs carry no leaders (1-in-12 rule), so a scheduled champion crowns the toughest risen foe.
-    const leader = [...risenAll].sort((a, b) => b.maxHp - a.maxHp)[0];
+    // Scheduled champion: crown an elite when the trickle rolled one, else the toughest non-mini foe.
+    const leader = championCandidate(risenAll);
     if (!leader) continue;
-    leader.elite = true;
-    makeChampion(leader);
+    crownChampion(leader, power);
     if (time >= SURVIVE_SEC) {
       leader.overtimeChampion = true;
       leader.name = 'Overtime Champion';

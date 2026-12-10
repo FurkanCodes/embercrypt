@@ -169,7 +169,9 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
 function whyNot(host: EngineHost, p: Player, slot: number, skill: CastSkill): string | undefined {
   if (skill.kind === 'vent' && p.burnoutTimer > 0) return 'BURNOUT';
   // Last Stand skills neither cost nor are gated by Heat — except Release, which needs Heat to spend.
+  // Burnout stops everything for its full duration: no skills, no Release, no aura toggles.
   if (host.room.mission?.kind === 'survive') {
+    if (p.burnoutTimer > 0) return 'BURNOUT';
     if (skill.kind === 'vent' && p.heat <= 0) return 'NO HEAT';
     return skill.blocked?.(p);
   }
@@ -210,6 +212,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     if (p.castBuffer[slot] <= 0 || !skill || p.localModal !== 'none') continue;
     if (skill.kind === 'aura') {
       p.castBuffer[slot] = 0;
+      if (host.room.mission?.kind === 'survive' && p.burnoutTimer > 0 && !isAuraOn(p, slot)) continue;
       if (viral && isAuraOn(p, slot)) continue;
       if (viral && aurasRunning(p) >= MAX_AURAS) continue;
       toggleAura(host, p, slot, skill);
@@ -258,6 +261,7 @@ export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
   const out = new Map<AuraSkill, Covered[]>();
   const standing = players.filter((p) => !p.downed && !p.extracted);
   for (const wearer of standing) {
+    if (wearer.burnoutTimer > 0) continue;
     for (let slot = 0; slot < SLOTS; slot++) {
       const skill = getSkill(wearer.gear.skills[slot]);
       if (skill?.kind !== 'aura' || !isAuraOn(wearer, slot)) continue;

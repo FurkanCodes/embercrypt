@@ -1,6 +1,6 @@
 import { PALETTE } from '../palette';
 import type { Player, UpgradeDef } from '../types';
-import { boostFor, gemFits, getSkill, RELIC_POWER, SKILLS } from './index';
+import { boostFor, gemFits, getSkill, SKILLS } from './index';
 import {
   buildSkillEvolutionRelic,
   drawEvolutionBadge,
@@ -36,7 +36,7 @@ const powerRelic = (skill: SkillDef): UpgradeDef | undefined => {
   // Buffs are not about their damage.
   if (skill.kind === 'buff') return undefined;
   const id = `power:${skill.id}`;
-  return { id, name: `Fierce ${skill.name}`, tag: 'Skill', desc: `${skill.name} is ${RELIC_POWER * 100}% stronger.`, icon: id, maxStacks: MAX_POWER, apply: () => {} };
+  return { id, name: `Fierce ${skill.name}`, tag: 'Skill', desc: `${skill.name} hits harder.`, icon: id, maxStacks: MAX_POWER, apply: () => {} };
 };
 
 export function getSkillRelic(id: string): UpgradeDef | undefined {

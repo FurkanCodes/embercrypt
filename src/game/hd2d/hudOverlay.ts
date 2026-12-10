@@ -488,8 +488,8 @@ export class HudOverlay3D {
         if (p.heat > 4 || p.burnoutTimer > 0) {
           const arcR = 9.5;
           const startAng = -Math.PI / 2;
-          // A full ring is where Burnout starts, which auras bring closer.
-          const limit = heatLimit(p);
+          // A full ring is where Burnout starts. In Last Stand the bar is always out of 100.
+          const limit = engine.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
           const frac = Math.min(1, Math.max(0.02, p.heat / limit));
           const warnPulse = p.heat >= limit - 10 && Math.floor(engine.time * 14) % 2 === 0;
           ctx.lineWidth = 1.6;

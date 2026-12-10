@@ -40,7 +40,7 @@ export const GEMS: GemDef[] = [
   { id: 'vacuum', name: 'Vacuum', desc: 'Drags in enemies from all around as it lands.', colors: ['#4a1a5c', '#a43fc4', '#f2c0ff'], heat: GEM_HEAT },
   { id: 'scorch', name: 'Scorch', desc: 'Leaves the ground burning for three seconds.', colors: ['#7a2410', PALETTE.EMBER, '#ffe0a0'], heat: GEM_HEAT },
   { id: 'frost', name: 'Frost', desc: 'Turns the skill to ice, and slows every enemy it hits.', colors: ['#1d4a78', '#5fb4e8', '#e4f8ff'], heat: GEM_HEAT, element: 'ice' },
-  { id: 'storm', name: 'Storm', desc: 'Turns the skill to lightning, which leaps from enemies it hits to others nearby.', colors: ['#1c2f8a', '#4f78ff', '#d0deff'], heat: GEM_HEAT, element: 'lightning' },
+  { id: 'storm', name: 'Storm', desc: 'Turns it to lightning that leaps between enemies.', colors: ['#1c2f8a', '#4f78ff', '#d0deff'], heat: GEM_HEAT, element: 'lightning' },
   { id: 'reserve', name: 'Reserve', desc: 'Holds a second charge.', colors: ['#3a4152', '#8e9ab4', '#f0f4ff'], heat: GEM_HEAT },
   { id: 'soulfeed', name: 'Soulfeed', desc: 'Every kill makes it ready sooner, up to half its wait.', colors: ['#0f5450', '#2fc0ac', '#c8fff4'], heat: GEM_HEAT },
   { id: 'overburn', name: 'Overburn', desc: '70% stronger, but costs twice the Heat, even in Overdrive.', colors: ['#6a0f24', PALETTE.CRIMSON, '#ffc0c4'], heat: 2, power: 1.7 },

@@ -111,13 +111,14 @@ export const KIND_STAGE: Record<EnemyKind, number> = {
 export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
   const { theme, stage, variety, power, ascension, kind: mode, players, pack, modifiers = [], rnd } = plan;
   const roster = HORDES[theme];
-  // Only kinds whose stage has been reached may appear; stage 0 is slimes alone.
+  const survive = mode === 'survive';
+  // Last Stand gates kinds by stage; Hunt/Descent are frozen and keep the original rosters exactly.
   const allowed = (kinds: EnemyKind[]): EnemyKind[] => {
     const kept = kinds.filter((k) => (KIND_STAGE[k] ?? 0) <= stage);
     return kept.length > 0 ? kept : [kinds[0]];
   };
-  const weak = allowed(roster.weak);
-  const leaders = allowed(roster.leaders);
+  const weak = survive ? allowed(roster.weak) : roster.weak;
+  const leaders = survive ? allowed(roster.leaders) : roster.leaders;
   // Relics make heroes stronger all run long, so health climbs to keep up.
   const tier = tierFor(ascension);
   const ascHp = tier.monsterHealth * MODES[mode].health;
@@ -125,11 +126,17 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
   const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
-  // Leaders at most ~1 in 12 of the crowd (trickle packs of 2–4 carry none);
-  // placed/test packs can pin an explicit count via plan.leaders.
-  const leaderCount = plan.leaders ?? (places.length >= 24 ? 2 : places.length >= 12 ? 1 : 0);
+  // Last Stand elites are ~1 in 12 of ALL spawns (per-enemy roll, so trickle packs contribute their share);
+  // Hunt/Descent keep the original per-pack leader rule untouched. plan.leaders pins an explicit count.
+  const leaderCount = plan.leaders ?? (survive ? places.filter(() => rnd() < 1 / 12).length : places.length >= (mode === 'hunt' ? 10 : TWO_LEADERS) ? 2 : 1);
   const soldierShare = mode === 'hunt' ? 0.55 : SOLDIER_SHARE;
-  const casters = stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
+  const casters = survive
+    ? stage < 2
+      ? 0
+      : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0)
+    : power < 1.5 && stage < 2
+      ? 0
+      : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
   const main = weak[variety % weak.length];
   const other = weak[(variety + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
   const enemies: Enemy[] = [];

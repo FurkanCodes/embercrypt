@@ -24,7 +24,8 @@ try {
   const { readGear } = await load('/src/game/gear.ts');
   const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
-  const { updateMission, surviveScalingAt } = await load('/src/game/engine/missionRun.ts');
+  const { updateMission, surviveScalingAt, crownChampion, championCandidate } = await load('/src/game/engine/missionRun.ts');
+  const { buildPack } = await load('/src/game/hordes.ts');
   const { onEnemyKilled, triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { updateCasting } = await load('/src/game/engine/casting.ts');
   const { boostFor: boostForHeat } = await load('/src/game/skills/index.ts');
@@ -162,6 +163,68 @@ try {
     p.input.casts = 1 << slot;
     updateCasting(engine, p, 1 / 60);
     assert.equal(p.heat, 50, 'immediate second Release must be locked out');
+
+    // Burnout stops skills and aura toggles for its full duration in Last Stand.
+    const foe2 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+    engine.enemies.push(foe2);
+    p.burnoutTimer = 2;
+    p.aurasOn = 0;
+    const attackSlot = p.gear.skills.findIndex((id) => id === 'pyre_pillar');
+    p.cooldowns[attackSlot] = 0;
+    p.input.casts = (1 << attackSlot) | (1 << 3);
+    updateCasting(engine, p, 1 / 60);
+    assert.equal(p.cooldowns[attackSlot], 0, 'no skill casts during Burnout');
+    assert.equal(p.aurasOn & (1 << 3), 0, 'aura cannot be toggled on during Burnout');
+    p.burnoutTimer = 0;
+  }
+
+  // 3b. Elite share ~1 in 12 across Last Stand spawns; Hunt/Descent pack rules frozen at main's;
+  //     crowned champions carry full leader health and survive a full-bar starter Release.
+  {
+    const tiles = Array.from({ length: 24 }, () => Array(24).fill('floor'));
+    const spots = (n) => Array.from({ length: n }, (_, i) => ({ x: 32 + (i % 5) * 32, y: 32 + Math.floor(i / 5) * 32 }));
+    const pack = (kind, size, stage = 2) =>
+      buildPack(tiles, spots(size), { theme: 'crypt', stage, variety: 1, power: 2, ascension: 0, kind, players: 1, pack: 1, rnd: Math.random });
+
+    // Survive: per-enemy ~1/12 roll across hundreds of trickle spawns.
+    let total = 0;
+    let elites = 0;
+    for (let i = 0; i < 150; i++) {
+      const built = pack('survive', 4);
+      total += built.length;
+      elites += built.filter((e) => e.elite).length;
+    }
+    const share = elites / total;
+    assert.ok(share > 0.04 && share < 0.14, `survive elite share ${share.toFixed(3)} must be ~1/12 of ${total} spawns`);
+
+    // Frozen modes match main exactly: 1 leader per pack, 2 from 10 (hunt) / 13 (descent) monsters.
+    assert.equal(pack('hunt', 8).filter((e) => e.elite).length, 1, 'hunt pack of 8 has 1 leader');
+    assert.equal(pack('hunt', 24).filter((e) => e.elite).length, 2, 'hunt pack of 24 has 2 leaders');
+    assert.equal(pack('descent', 8).filter((e) => e.elite).length, 1, 'descent pack of 8 has 1 leader');
+    assert.equal(pack('descent', 13).filter((e) => e.elite).length, 2, 'descent pack of 13 has 2 leaders');
+
+    // Champion crowning: never a mini_slime, flags cleared, full leader health.
+    const mini = { kind: 'mini_slime', maxHp: 5, elite: false };
+    const slime = { kind: 'slime', maxHp: 12, elite: false };
+    assert.equal(championCandidate([mini, slime]), slime);
+    assert.equal(championCandidate([mini]), undefined);
+    const soldier = pack('survive', 12, 1).find((e) => e.kind === 'skeleton' && e.soldier) ?? pack('survive', 12, 1).find((e) => e.soldier);
+    assert.ok(soldier, 'need a soldier to crown');
+    crownChampion(soldier, 1.6);
+    assert.ok(soldier.champion && soldier.elite && !soldier.soldier && !soldier.minor, 'crowned champion flags');
+    assert.ok(soldier.maxHp >= 450, `crowned champion health ${soldier.maxHp} must be full leader health`);
+
+    // A full-bar Release from starter gear must not kill it outright.
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    soldier.x = p.x + 30; soldier.y = p.y; soldier.hp = soldier.maxHp;
+    engine.enemies = [soldier];
+    p.heat = 100;
+    triggerFlareNova(engine, p, boostForHeat(p, p.gear.skills.findIndex((id) => id === 'flare_nova')));
+    assert.ok(soldier.hp > 0, 'full Release must not one-shot a crowned champion');
   }
 
   // 4. Branching Skill Evolutions across all 3 heroes.

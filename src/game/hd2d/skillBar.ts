@@ -139,7 +139,7 @@ export class SkillBar {
     const now = performance.now() / 1000;
     if (now - this.paintedAt >= PAINT_SEC || now < this.paintedAt) {
       for (let slot = 0; slot < SLOTS; slot++) this.skills[slot] = getSkill(p.gear.skills[slot]);
-      this.paint(p, weaponIcon, now);
+      this.paint(p, weaponIcon, now, engine.room.mission?.kind === 'survive');
       this.paintedAt = now;
     }
 
@@ -178,7 +178,7 @@ export class SkillBar {
     this.ctx.fillRect(x, y, w, h);
   }
 
-  private paint(p: Player, weaponIcon: HTMLCanvasElement, now: number): void {
+  private paint(p: Player, weaponIcon: HTMLCanvasElement, now: number, survive = false): void {
     const { ctx } = this;
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
@@ -217,7 +217,7 @@ export class SkillBar {
     this.shownHp += (Math.max(0, p.hp / p.maxHp) - this.shownHp) * 0.35;
     this.shownHeat += (p.heat / 100 - this.shownHeat) * 0.5;
     const burnt = p.burnoutTimer > 0;
-    const limit = heatLimit(p) / 100;
+    const limit = (survive ? 100 : heatLimit(p)) / 100;
     this.orb(HEALTH_X, this.health.paint(now, { ramp: BLOOD, fill: this.shownHp, boiling: p.hp <= p.maxHp * 0.25 }));
     this.orb(
       HEAT_X,

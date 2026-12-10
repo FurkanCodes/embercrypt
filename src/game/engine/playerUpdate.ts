@@ -373,7 +373,8 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   p.wasInOverdrive = p.inOverdrive;
   // Heat that stays put warns only as it rises.
   const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
-  if (p.heat >= heatLimit(p) - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+  const warnLimit = host.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
+  if (p.heat >= warnLimit - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
     host.emitSfx('overdriveWarn', p);
   }

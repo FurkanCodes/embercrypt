@@ -6,7 +6,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'twin_volley',
     name: 'Twin Volley',
     tag: 'Multishot',
-    desc: '+1 bolt per attack, each 30% weaker.',
+    desc: '+1 bolt per attack, each weaker.',
     icon: 'twin_volley',
     maxStacks: 1,
     apply: (p) => {
@@ -40,7 +40,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'rapid_cast',
     name: 'Quicksilver Sigil',
     tag: 'Cadence',
-    desc: '+8% cast speed.',
+    desc: 'Cast bolts faster.',
     icon: 'rapid_cast',
     maxStacks: 4,
     apply: (p) => {
@@ -51,7 +51,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'heavy_cinder',
     name: 'Cinder Core',
     tag: 'Power',
-    desc: '+10% bolt damage and stronger knockback.',
+    desc: 'Bolts hit harder, knock enemies back.',
     icon: 'heavy_cinder',
     maxStacks: 4,
     apply: (p) => {

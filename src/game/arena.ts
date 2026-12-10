@@ -423,6 +423,7 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
       engine.resolveCheckpoint(cpAction);
       if (cpAction === 'extract') break;
     }
+    if (p.localModal === 'shrine') engine.chooseShrineOption(2);
     if (engine.mode !== 'playing') engine.setMode('playing');
     const mission = engine.room.mission;
     const marks = [...(mission?.marks ?? [])].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));

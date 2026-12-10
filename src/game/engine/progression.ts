@@ -11,6 +11,7 @@ import { revivePlayer } from './combat';
 import { TILE_SIZE } from '../rooms';
 import type { EngineHost } from './EngineContext';
 import { clamp, xpForLevel } from './helpers';
+import { boostFor } from '../skills';
 
 export function syncLocalModalToScreenMode(host: EngineHost): void {
   const local = host.player;
@@ -53,7 +54,19 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   grantRelic(fake, choice);
   const after = fake.stats;
   const parts: string[] = [];
-  if (after.damage !== before.damage) parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
+  // Skill relics (power:/gem:/evo:) change a skill's boosted power, not raw stats — preview that directly.
+  const skillId = ['power:', 'gem:', 'evo:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
+  const slot = skillId ? p.gear.skills.indexOf(skillId) : -1;
+  if (slot >= 0) {
+    const pb = boostFor(p, slot).power;
+    const pa = boostFor(fake, slot).power;
+    if (pa !== pb) parts.push(`Skill power ×${fmtNum(pb)}→×${fmtNum(pa)}`);
+  }
+  // Twin Volley trades per-bolt damage for an extra bolt — the Damage line alone would lie.
+  if (after.damage !== before.damage && choice.id !== 'twin_volley') parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
+  if (after.cursedDamageMult !== before.cursedDamageMult) parts.push(`Damage ×${fmtNum(before.cursedDamageMult)}→×${fmtNum(after.cursedDamageMult)}`);
+  if (after.dashCooldown !== before.dashCooldown) parts.push(`Dash ${fmtNum(before.dashCooldown)}s→${fmtNum(after.dashCooldown)}s`);
+  if (after.overdriveMin !== before.overdriveMin) parts.push(`Overdrive ${before.overdriveMin}%→${after.overdriveMin}%`);
   if (after.fireRate !== before.fireRate) parts.push(`Fire rate ${fmtNum(before.fireRate)}→${fmtNum(after.fireRate)}`);
   if (after.critChance !== before.critChance) parts.push(`Crit ${Math.round(before.critChance * 100)}%→${Math.round(after.critChance * 100)}%`);
   for (const [key, label] of [['pierce', 'Pierce'], ['bounces', 'Bounce'], ['chainTargets', 'Arc'], ['extraProjectiles', 'Projectiles']] as const) {

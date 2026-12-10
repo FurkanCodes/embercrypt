@@ -27,7 +27,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Cataclysmic',
     name: 'Cataclysm',
     color: PALETTE.EMBER_BRIGHT,
-    desc: '+35% skill power, +30% area, and landing detonates a fiery shockwave that Ignites nearby foes.',
+    desc: '+35% power, +30% area. Landings detonate, Igniting nearby foes.',
     fits: (skill, activeGems, element) =>
       skill.kind !== 'buff' &&
       (element === 'fire' || skill.element === 'fire' || hasAny(skill.gems, ['scorch', 'overburn', 'widen', 'ember']) || hasAny(activeGems, ['scorch', 'overburn', 'ember'])),
@@ -37,7 +37,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Tempest',
     name: 'Tempest',
     color: '#6fb8ff',
-    desc: '-22% cooldown and hits arc Chain Lightning (3 leaps) through lightning-marked (Shocked) foes.',
+    desc: '-22% cooldown. Hits arc lightning through Shocked foes.',
     fits: (skill, activeGems, element) =>
       skill.kind !== 'buff' &&
       (element === 'lightning' || skill.element === 'lightning' || hasAny(skill.gems, ['storm', 'split', 'echo']) || hasAny(activeGems, ['storm', 'split', 'echo'])),
@@ -47,7 +47,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Glacial',
     name: 'Glacier',
     color: '#9eefff',
-    desc: 'Casts grant 8 Ward, rapidly chill toward Freeze, and shatter Frozen foes in a frost nova.',
+    desc: 'Casts grant 8 Ward and shatter Frozen foes.',
     fits: (skill, activeGems, element) =>
       skill.kind !== 'buff' &&
       (element === 'ice' || skill.element === 'ice' || hasAny(skill.gems, ['frost', 'vacuum', 'widen']) || hasAny(activeGems, ['frost', 'vacuum'])),
@@ -57,7 +57,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Singularity',
     name: 'Singularity',
     color: '#d98cff',
-    desc: 'Pulls foes inward on hit (bosses build Compression and take extra damage) and refunds 0.35s cooldown per kill.',
+    desc: 'Pulls foes in. Bosses build Compression; kills refund cooldown.',
     fits: (skill, activeGems) =>
       skill.kind === 'attack' &&
       (hasAny(skill.gems, ['vacuum', 'widen', 'soulfeed', 'echo']) || hasAny(activeGems, ['vacuum', 'soulfeed'])),

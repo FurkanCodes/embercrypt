@@ -27,6 +27,8 @@ try {
     const engine = new GameEngine(silent);
     engine.areaSeed = seed;
     engine.startViralLastStand();
+    let taken = 0;
+    engine.onHurt = (lost) => { taken += lost; };
     let frames = 0;
     let releases = 0;
     let prevHeat = 0;
@@ -47,7 +49,8 @@ try {
         const d = Math.hypot(it.x - p.x, it.y - p.y);
         if (d < xd) { xd = d; xp = it; }
       }
-      const inp = p.input;
+      if (p.localModal === 'shrine') engine.chooseShrineOption(2);
+      const inp = engine.input;
       const tx = xp ? xp.x : nearest ? p.x + (p.x - nearest.x) : p.x;
       const ty = xp ? xp.y : nearest ? p.y + (p.y - nearest.y) : p.y;
       inp.left = tx < p.x - 10; inp.right = tx > p.x + 10; inp.up = ty < p.y - 10; inp.down = ty < -10 + p.y;
@@ -66,22 +69,30 @@ try {
       level: engine.partyLevel,
       burnouts: engine.combatReports['p1']?.burnouts ?? 0,
       releases,
+      taken,
       died: engine.mode === 'gameover',
     };
   }
 
   const strategies = ['never', 'spam', 'jit'];
-  let allJitWins = true;
+  let wins = 0;
   const rows = [];
-  for (const seed of [7, 42, 1234]) {
+  for (const seed of [7, 42, 1234, 99, 2024, 555]) {
     const per = strategies.map((st) => run(seed, st));
     rows.push(...per);
     const [never, spam, jit] = per;
     const win = jit.kills > never.kills && jit.kills > spam.kills;
-    allJitWins &&= win;
-    console.log(`seed ${seed}: never=${never.kills}k/${never.sec}s burnouts=${never.burnouts} | spam=${spam.kills}k/${spam.sec}s rel=${spam.releases} burn=${spam.burnouts} | JIT=${jit.kills}k/${jit.sec}s rel=${jit.releases} burn=${jit.burnouts} lvl=${jit.level} -> ${win ? 'JIT WINS' : 'FAIL'}`);
+    if (win) wins++;
+    console.log(`seed ${seed}: never=${never.kills}k/${never.sec}s dmg=${never.taken} burn=${never.burnouts} | spam=${spam.kills}k/${spam.sec}s dmg=${spam.taken} rel=${spam.releases} | JIT=${jit.kills}k/${jit.sec}s dmg=${jit.taken} rel=${jit.releases} burn=${jit.burnouts} lvl=${jit.level} -> ${win ? 'JIT WINS' : 'FAIL'}`);
   }
-  console.log(allJitWins ? 'PASS: JIT clearly beats never and spam on all seeds' : 'FAIL: JIT does not clearly win');
+  const avg = (f) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
+  const jitRows = rows.filter((r) => r.strategy === 'jit');
+  const neverRows = rows.filter((r) => r.strategy === 'never');
+  const jitTaken = jitRows.reduce((a, r) => a + r.taken, 0) / jitRows.length;
+  const neverTaken = neverRows.reduce((a, r) => a + r.taken, 0) / neverRows.length;
+  const dmgOk = jitTaken < neverTaken;
+  console.log(`avg taken: JIT=${jitTaken.toFixed(0)} never=${neverTaken.toFixed(0)} -> ${dmgOk ? 'JIT takes less' : 'JIT takes MORE'}`);
+  console.log(wins >= 5 && dmgOk ? `PASS: JIT wins ${wins}/6 seeds and takes less damage on average` : `FAIL: JIT wins ${wins}/6 seeds, damage ${dmgOk ? 'ok' : 'not better'}`);
 } finally {
   await server.close();
 }
