@@ -1,6 +1,8 @@
 /** Player-facing display settings, saved per browser and applied immediately. */
 export interface GameSettings {
   performanceBoost: boolean;
+  /** Wand/skills aim and fire themselves; the hero only moves and dashes. */
+  autoFire: boolean;
   /** Vertical camera field of view, in degrees. */
   fov: number;
   /** Most frames drawn per second; 0 is unlimited. */
@@ -30,11 +32,12 @@ function loadSettings(): GameSettings {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}') as Partial<GameSettings>;
     return {
       performanceBoost: parsed.performanceBoost === true,
+      autoFire: parsed.autoFire !== false,
       fov: normalizeFov(parsed.fov),
       frameLimit: normalizeFrameLimit(parsed.frameLimit),
     };
   } catch {
-    return { performanceBoost: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
+    return { performanceBoost: false, autoFire: true, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
   }
 }
 

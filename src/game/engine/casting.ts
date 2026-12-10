@@ -191,6 +191,14 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     const isNew = manual || viral;
     if (isNew) p.castBuffer[slot] = BUFFER_SEC;
     const skill = getSkill(p.gear.skills[slot]);
+    // Heat-ready cue: chime once on the upward crossing into castable (manual play only;
+    // auto-fire casts the instant it can, so there is nothing to announce).
+    if (!viral && skill && skill.kind !== 'aura' && p.localModal === 'none') {
+      const readyNow = waitFor(p, slot) <= 0 && !whyNot(p, slot, skill);
+      const prev = (p.heatReadyPrev ??= Array(SLOTS).fill(false));
+      if (readyNow && !prev[slot] && heatNeeded(p, slot) > 0) host.emitSfx('heatReady', p);
+      prev[slot] = readyNow;
+    }
     if (p.castBuffer[slot] <= 0 || !skill || p.localModal !== 'none') continue;
     if (skill.kind === 'aura') {
       p.castBuffer[slot] = 0;

@@ -216,6 +216,25 @@ export const UPGRADES: UpgradeDef[] = [
   },
 ];
 
+/** The three draft families: which part of the character a relic grows. */
+export type DraftFamily = 'power' | 'flow' | 'survival';
+
+export const FAMILY_LABELS: Record<DraftFamily, string> = {
+  power: 'Power',
+  flow: 'Flow',
+  survival: 'Survival',
+};
+
+const FLOW_IDS = new Set(['swift_boots', 'rapid_cast', 'furnace_heart', 'phantom_nova', 'ash_veil']);
+const SURVIVAL_IDS = new Set(['vital_vessel', 'vampiric_sigil']);
+
+/** Family of a draft choice: evolutions and skill relics are Power by default. */
+export function upgradeFamily(u: UpgradeDef): DraftFamily {
+  if (SURVIVAL_IDS.has(u.id)) return 'survival';
+  if (FLOW_IDS.has(u.id)) return 'flow';
+  return 'power';
+}
+
 export function getUpgradeById(id: string): UpgradeDef | undefined {
   return UPGRADES.find((u) => u.id === id) ?? getSkillRelic(id);
 }

@@ -1246,6 +1246,31 @@ img {
   color: var(--crimson);
 }
 
+/* Draft families: Power ember, Flow teal, Survival bone-green. */
+.relic-family.fam-power--label {
+  color: #ffb35c;
+}
+
+.relic-family.fam-flow--label {
+  color: #5ce1d8;
+}
+
+.relic-family.fam-survival--label {
+  color: #9ede8a;
+}
+
+.relic-dock__card.fam-power {
+  border-left-color: rgba(255, 179, 92, 0.55);
+}
+
+.relic-dock__card.fam-flow {
+  border-left-color: rgba(92, 225, 216, 0.55);
+}
+
+.relic-dock__card.fam-survival {
+  border-left-color: rgba(158, 222, 138, 0.55);
+}
+
 .relic-desc {
   font-family: var(--ec-font-body);
   font-size: 13px;

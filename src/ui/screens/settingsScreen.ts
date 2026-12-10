@@ -62,6 +62,24 @@ export function renderSettingsScreen(
     syncBoost();
   });
 
+  const autoFire = document.createElement('button');
+  autoFire.type = 'button';
+  autoFire.id = 'setting-autofire';
+  autoFire.className = 'setting-switch';
+  autoFire.setAttribute('role', 'switch');
+  autoFire.setAttribute('aria-describedby', 'setting-autofire-desc');
+  const syncAutoFire = (): void => {
+    const on = getSettings().autoFire;
+    autoFire.setAttribute('aria-checked', String(on));
+    autoFire.textContent = on ? 'On' : 'Off';
+  };
+  syncAutoFire();
+  wireMenuSound(sound, autoFire);
+  autoFire.addEventListener('click', () => {
+    apply({ autoFire: !getSettings().autoFire });
+    syncAutoFire();
+  });
+
   const frameLimit = document.createElement('select');
   frameLimit.id = 'setting-frame-limit';
   frameLimit.className = 'setting-select';
@@ -103,6 +121,12 @@ export function renderSettingsScreen(
       'Performance Boost',
       'Smoother play with lower resolution, no shadows or bloom, and fewer lights.',
       boost
+    ),
+    createSettingRow(
+      autoFire.id,
+      'Auto-fire',
+      'Your wand and skills aim and fire themselves at the nearest monster. You only move and dash. Applies on the next run.',
+      autoFire
     ),
     createSettingRow(
       frameLimit.id,

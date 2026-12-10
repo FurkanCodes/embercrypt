@@ -94,10 +94,28 @@ interface PackPlan {
   rnd: () => number;
 }
 
+/** The stage a monster kind first joins the horde. New kinds are progression events, not minute-1 noise. */
+export const KIND_STAGE: Record<EnemyKind, number> = {
+  mini_slime: 0,
+  slime: 0,
+  skeleton: 1,
+  imp: 2,
+  shade: 2,
+  brute: 3,
+  boss: 4,
+};
+
 /** A crowd of weak monsters around one or two tough ones, asleep. */
 export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
   const { theme, stage, variety, power, ascension, kind: mode, players, pack, modifiers = [], rnd } = plan;
-  const { weak, leaders } = HORDES[theme];
+  const roster = HORDES[theme];
+  // Only kinds whose stage has been reached may appear; stage 0 is slimes alone.
+  const allowed = (kinds: EnemyKind[]): EnemyKind[] => {
+    const kept = kinds.filter((k) => (KIND_STAGE[k] ?? 0) <= stage);
+    return kept.length > 0 ? kept : [kinds[0]];
+  };
+  const weak = allowed(roster.weak);
+  const leaders = allowed(roster.leaders);
   // Relics make heroes stronger all run long, so health climbs to keep up.
   const tier = tierFor(ascension);
   const ascHp = tier.monsterHealth * MODES[mode].health;
@@ -107,7 +125,7 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const leaderHp = 1 + (power - 1) * 0.3;
   const leaderCount = places.length >= (mode === 'hunt' ? 10 : TWO_LEADERS) ? 2 : 1;
   const soldierShare = mode === 'hunt' ? 0.55 : SOLDIER_SHARE;
-  const casters = power < 1.5 && stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
+  const casters = stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
   const main = weak[variety % weak.length];
   const other = weak[(variety + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
   const enemies: Enemy[] = [];

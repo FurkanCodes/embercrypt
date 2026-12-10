@@ -453,7 +453,8 @@ window.addEventListener(
     }
 
     if (e.code === 'Enter') {
-      if (engine.mode === 'gameover' || (engine.mode === 'victory' && engine.viralLastStand)) {
+      const autoSurvive = engine.selectedMission.kind === 'survive' && engine.player.viralAuto;
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive))) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
       }
@@ -461,7 +462,8 @@ window.addEventListener(
     }
 
     if (e.code === 'KeyR' && !e.repeat) {
-      if (engine.mode === 'gameover' || (engine.mode === 'victory' && engine.viralLastStand)) {
+      const autoSurvive = engine.selectedMission.kind === 'survive' && engine.player.viralAuto;
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive))) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
       } else if (canPickRelic()) {

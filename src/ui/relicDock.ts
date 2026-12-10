@@ -2,6 +2,7 @@ import type { SoundEngine } from '../game/audio';
 import type { GameEngine } from '../game/engine';
 import type { SpriteBank } from '../game/sprites';
 import type { UpgradeDef } from '../game/types';
+import { FAMILY_LABELS, upgradeFamily } from '../game/upgrades';
 import { createPixelIcon } from './screens/screenHelpers';
 import { windowZoom } from './screens/tipCard';
 
@@ -63,7 +64,8 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
 
       choices.forEach((choice, idx) => {
         const kind = kindOf(choice);
-        const row = el('button', `relic-dock__card is-${kind}`);
+        const family = upgradeFamily(choice);
+        const row = el('button', `relic-dock__card is-${kind} fam-${family}`);
         row.type = 'button';
         row.tabIndex = -1;
         row.id = `relic-dock-${idx + 1}`;
@@ -75,7 +77,10 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
         icon.appendChild(createPixelIcon(sprites.relicIcons[choice.icon], 'relic-canvas'));
         const words = el('span', 'relic-dock__words');
         const top = el('span', 'relic-dock__top');
-        top.append(el('span', 'relic-dock__name', choice.name), el('span', `relic-tag relic-tag--${kind}`, owned > 0 ? `${choice.tag} · have ${owned}` : choice.tag));
+        top.append(
+          el('span', 'relic-dock__name', choice.name),
+          el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, owned > 0 ? `${FAMILY_LABELS[family]} · have ${owned}` : FAMILY_LABELS[family])
+        );
         words.append(top, el('span', 'relic-dock__desc', choice.desc));
         row.append(el('span', 'relic-key', String(idx + 1)), icon, words);
 

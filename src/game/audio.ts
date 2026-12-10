@@ -44,6 +44,7 @@ export const SFX_NAMES = [
   'solarBeam',
   'overdriveEnter',
   'overdriveWarn',
+  'heatReady',
   'greedSting',
 ] as const satisfies readonly (keyof SoundEngine)[];
 
@@ -775,10 +776,16 @@ export class SoundEngine {
   // ---------------------------------------------------------------------------
 
   public levelUp(): void {
-    this.bell(440, 0.4, 0.045, 0, 0.35);
-    this.bell(554, 0.4, 0.04, 0.07, 0.35);
-    this.bell(659, 0.5, 0.042, 0.14, 0.38);
-    this.noise({ from: 800, to: 2600, dur: 0.2, peak: 0.02, delay: 0.02, verb: 0.2 });
+    this.bell(440, 0.45, 0.07, 0, 0.35);
+    this.bell(554, 0.45, 0.06, 0.07, 0.35);
+    this.bell(659, 0.55, 0.065, 0.14, 0.38);
+    this.tone('triangle', 880, 1320, 0.18, 0.035, 0.2, { verb: 0.25, lp: 3000 });
+    this.noise({ from: 800, to: 2600, dur: 0.2, peak: 0.028, delay: 0.02, verb: 0.2 });
+  }
+
+  /** A skill just became castable (Heat threshold crossed, cooldown done) — manual modes only. */
+  public heatReady(): void {
+    this.bell(990, 0.16, 0.032, 0, 0.22, 'sfx');
   }
 
   public greedSting(): void {

@@ -45,9 +45,9 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
   return [
     {
       id: 'blood_boon',
-      name: host.viralLastStand ? 'Greed Shrine · Blood Tithe' : 'Ember Tithe',
+      name: host.selectedMission.kind === 'survive' ? 'Greed Shrine · Blood Tithe' : 'Ember Tithe',
       costLabel: 'Costs 20 HP',
-      desc: host.viralLastStand ? 'A random Relic and +1 Reroll. The crypt laughs. Take it anyway.' : 'Receive a random Relic and +1 Reroll.',
+      desc: host.selectedMission.kind === 'survive' ? 'A random Relic and +1 Reroll. The crypt laughs. Take it anyway.' : 'Receive a random Relic and +1 Reroll.',
       icon: 'cursed_flame',
       affordable: p.hp > 20,
       apply: (pl) => {

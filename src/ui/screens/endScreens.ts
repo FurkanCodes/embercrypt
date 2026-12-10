@@ -6,7 +6,7 @@ import { type Materials, MATERIALS, materialsFor } from '../../game/materials';
 import { missionName, SURVIVE_SEC } from '../../game/missions';
 import { getSkill } from '../../game/skills';
 import { gemIcon } from '../../game/skills/icons';
-import { getUpgradeById } from '../../game/upgrades';
+import { FAMILY_LABELS, getUpgradeById, upgradeFamily, type DraftFamily } from '../../game/upgrades';
 import { getDiagnosticStash } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -124,9 +124,18 @@ function buildBuildStrip(ctx: ScreenContext, body: HTMLElement): void {
   const p = ctx.engine.player;
   const skills = p.gear.skills.map((id) => getSkill(id)?.name ?? id);
   const relics = p.relicOrder.map((id) => getUpgradeById(id)?.name ?? id);
+  const byFamily = new Map<DraftFamily, string[]>();
+  p.relicOrder.forEach((id, i) => {
+    const fam = upgradeFamily(getUpgradeById(id) ?? ({ id } as never));
+    byFamily.set(fam, [...(byFamily.get(fam) ?? []), relics[i]]);
+  });
+  const relicLine = (['power', 'flow', 'survival'] as DraftFamily[])
+    .filter((f) => byFamily.has(f))
+    .map((f) => `${FAMILY_LABELS[f]}: ${(byFamily.get(f) ?? []).join(', ')}`)
+    .join(' · ');
   const box = el('div', 'altar-chosen');
   box.appendChild(el('div', 'altar-chosen-name', skills.join(' · ') || 'Wand'));
-  if (relics.length > 0) box.appendChild(el('div', 'altar-chosen-cost', relics.join(' · ')));
+  if (relicLine) box.appendChild(el('div', 'altar-chosen-cost', relicLine));
   body.appendChild(el('h3', 'gear-slot-title', 'Your build'));
   body.appendChild(box);
 }
@@ -378,9 +387,14 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
     stats,
     actions: (footer) => {
       if (engine.role === 'guest') return footer.appendChild(waiting('Waiting for host...'));
-      if (engine.viralLastStand) {
+      if (engine.viralLastStand || (isSurvive && local.viralAuto)) {
         footer.appendChild(
-          createScreenButton(sound, { id: 'btn-run-again', label: '▶ RUN AGAIN', variant: 'primary', onClick: () => engine.startViralLastStand() })
+          createScreenButton(sound, {
+            id: 'btn-run-again',
+            label: '▶ RUN AGAIN',
+            variant: 'primary',
+            onClick: () => (engine.viralLastStand ? engine.startViralLastStand() : engine.startNewRun()),
+          })
         );
         footer.appendChild(nextMissionButton(ctx, 'secondary'));
         return;
@@ -414,7 +428,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
     stats.push(['Extinction', formatTime(local.runTime)]);
     if (otKills > 0) stats.push(['Overtime', otKills]);
   }
-  if (engine.viralLastStand) stats.unshift(['Time', formatTime(local.runTime)]);
+  if (isSurvive && local.viralAuto) stats.unshift(['Time', formatTime(local.runTime)]);
 
   return summaryPanel(ctx, {
     kicker: extractedEarly ? `Extracted Safely after Floor ${engine.descentExtractedFloor}` : `Slain in ${engine.room.biomeName}`,
@@ -426,7 +440,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
       footer.appendChild(
         createScreenButton(sound, {
           id: 'btn-run-again',
-          label: engine.viralLastStand ? '▶ RUN AGAIN' : 'Try Again',
+          label: engine.viralLastStand || (isSurvive && local.viralAuto) ? '▶ RUN AGAIN' : 'Try Again',
           variant: 'primary',
           onClick: () => (engine.viralLastStand ? engine.startViralLastStand() : engine.startNewRun()),
         })
@@ -492,14 +506,14 @@ export function renderCheckpointScreen(ctx: ScreenContext): HTMLElement {
       footer.append(
         choiceCard(ctx, {
           id: 'btn-cp-continue',
-          title: engine.viralLastStand ? (finalCp ? 'GREED IT — Enter Extinction' : 'GREED IT — Keep fighting') : finalCp ? 'Enter Extinction' : 'Continue fighting',
+          title: finalCp ? 'GREED IT — Enter Extinction' : 'GREED IT — Keep fighting',
           lines: ['Restores 30% HP.', finalCp ? 'Overtime Champions join the fight.' : 'Stronger evolutions and rewards ahead.'],
           main: !finalCp,
           onClick: () => engine.resolveCheckpoint('continue'),
         }),
         choiceCard(ctx, {
           id: 'btn-cp-extract',
-          title: engine.viralLastStand ? 'BANK IT — Extract safely' : 'Extract safely',
+          title: 'BANK IT — Extract safely',
           lines: ['Nothing is lost. You keep the payout above.'],
           main: finalCp,
           onClick: () => engine.resolveCheckpoint('extract'),

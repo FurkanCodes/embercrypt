@@ -33,6 +33,13 @@ const SPAWN_NEAR = 24;
 const SPAWN_FAR = 42;
 /** Left this far behind, they vanish, and others rise nearer. */
 const LOST_DIST = 900;
+/** First sight of a kind is a progression event: banner it once per run. */
+const ARRIVAL_LINES: Partial<Record<import('../types').EnemyKind, string>> = {
+  skeleton: 'THE DEAD STIR · SKELETONS JOIN THE HORDE',
+  imp: 'IMPS DESCEND',
+  shade: 'SHADES UNRAVEL',
+  brute: 'BRUTES STIR',
+};
 
 let spawnTimer = 0;
 
@@ -65,10 +72,23 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     .slice(0, size);
   if (places.length < 4) return [];
   const pack = host.enemies.reduce((max, e) => Math.max(max, e.pack ?? 0), 0) + 1;
-  const stage = Math.floor(Math.random() * 5);
+  // Last Stand timeline: the roster itself levels up with the clock (stage gates kinds in buildPack).
+  const surviveCap =
+    room.mission?.kind === 'survive'
+      ? (host.players[0]?.runTime ?? 0) < 60
+        ? 0
+        : (host.players[0]?.runTime ?? 0) < 150
+          ? 1
+          : (host.players[0]?.runTime ?? 0) < 270
+            ? 2
+            : (host.players[0]?.runTime ?? 0) < 420
+              ? 3
+              : 4
+      : 4;
+  const stage = Math.floor(Math.random() * (surviveCap + 1));
   const risen = buildPack(room.tiles, places, {
     theme: room.biome,
-    stage: power < 1.3 ? 0 : stage,
+    stage: room.mission?.kind === 'survive' ? stage : power < 1.3 ? 0 : stage,
     variety: pack,
     power,
     ascension: host.players[0].ascensionLevel,
@@ -260,6 +280,17 @@ export function updateMission(host: EngineHost, dt: number): boolean {
     const last = mission.at ?? 0;
     mission.at = time;
     updateLastStand(host, dt, last);
+    const seenKinds = (mission.seenKinds ??= ['mini_slime', 'slime']);
+    for (const e of host.enemies) {
+      if (e.hp <= 0 || e.asleep || seenKinds.includes(e.kind)) continue;
+      seenKinds.push(e.kind);
+      const line = ARRIVAL_LINES[e.kind];
+      if (line) {
+        host.showBanner(line, 2.2);
+        if (e.kind === 'brute' || e.kind === 'shade') host.emitSfx('bossRoar', e);
+      }
+      break;
+    }
     const cpIdx = mission.checkpoint ?? 0;
     if (cpIdx < LAST_STAND.checkpoints.length && time >= LAST_STAND.checkpoints[cpIdx]) {
       mission.checkpoint = cpIdx + 1;
@@ -270,7 +301,7 @@ export function updateMission(host: EngineHost, dt: number): boolean {
         host.emitShockwave(pl.x, pl.y, 120, 0.05, 0.45, PALETTE.EMBER_BRIGHT);
       }
       dropGems(host, 1);
-      if (host.viralLastStand) host.showBanner('CHECKPOINT · BANK IT OR GREED IT?', 2.8);
+      host.showBanner('CHECKPOINT · BANK IT OR GREED IT?', 2.8);
       host.openCheckpoint(cpIdx + 1);
     }
   }

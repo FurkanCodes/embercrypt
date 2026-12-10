@@ -1,6 +1,6 @@
 import { MODES } from './balance';
 import { GATE_MODIFIERS, type GateModifierId, readModifiers } from './cryptMastery';
-import type { Vec2 } from './types';
+import type { EnemyKind, Vec2 } from './types';
 
 export type MissionKind = 'hunt' | 'survive' | 'descent';
 
@@ -29,6 +29,8 @@ export interface RoomMission {
   overtimeKills?: number;
   /** Last Stand: timestamp for next Overtime Champion arrival. */
   nextOvertimeAt?: number;
+  /** Last Stand: enemy kinds already announced this run (arrival banners fire once per kind). */
+  seenKinds?: EnemyKind[];
 }
 
 export const SEALS = 3;

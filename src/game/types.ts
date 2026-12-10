@@ -227,6 +227,8 @@ export interface Player {
   cooldowns: number[];
   /** Recent presses waiting for a skill to be ready, by slot. */
   castBuffer: number[];
+  /** Whether each slot was castable last frame (Heat-ready chime fires on the upward crossing). */
+  heatReadyPrev?: boolean[];
   /** One bit for each slot whose aura is on. */
   aurasOn: number;
   /** Attack skills that will be empowered for free. */

@@ -21,6 +21,7 @@ import {
 } from '../cryptMastery';
 import { computeDescentHaul, getDescentFloor, pickSafePocketIndex } from '../descent';
 import { heatLimit } from '../skills';
+import { getSettings } from '../settings';
 import type { GearSlot } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
 import { Mission, missionName, MissionKind, SEALS, SURVIVE_SEC } from '../missions';
@@ -956,7 +957,7 @@ export class GameEngine implements EngineHost {
 
   /** Names where a run begins. */
   private announceRun(): void {
-    if (this.viralLastStand && this.selectedMission.kind === 'survive') {
+    if (this.selectedMission.kind === 'survive' && this.players[0]?.viralAuto) {
       this.showBanner('LAST STAND · MOVE · SURVIVE', 2.6);
       return;
     }
@@ -1009,13 +1010,11 @@ export class GameEngine implements EngineHost {
     this.net.startRun();
   }
 
-  /** Front door for the viral slice: straight into Last Stand, solo and move-only. */
+  /** Front door: straight into Last Stand with auto-fire on, solo. Hero/tier are the player's current picks. */
   public startViralLastStand(): void {
     if (this.role === 'guest') return;
     if (this.role === 'host' && this.lobbyMembers.length > 0) return;
     this.viralLastStand = true;
-    this.selectedWeapon = 'wand';
-    this.selectedAscension = 0;
     this.selectedMission = { kind: 'survive', place: 1 };
     this.startNewRun();
   }
@@ -1039,9 +1038,10 @@ export class GameEngine implements EngineHost {
     this.players = [
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
     ];
-    const viral = this.viralLastStand && this.selectedMission.kind === 'survive' && !this.playtest;
-    this.viralLastStand = viral;
-    if (viral) for (const p of this.players) p.viralAuto = true;
+    // Auto-combat snapshot for this run: the quick entry forces it on; otherwise the saved setting rules.
+    // (Co-op parity is deferred — see release plan workstream V.)
+    const autoCombat = !this.playtest && (this.viralLastStand || getSettings().autoFire);
+    if (autoCombat) for (const p of this.players) p.viralAuto = true;
     this.resetRunState();
     this.activeModifiers = this.playtest ? [] : readModifiers(this.selectedMission.modifiers);
     for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
@@ -1688,7 +1688,7 @@ export class GameEngine implements EngineHost {
   public openCheckpoint(checkpointNumber: number): void {
     if (this.role === 'guest') return;
     this.activeCheckpoint = checkpointNumber;
-    this.emitSfx(this.viralLastStand ? 'greedSting' : 'levelUp', this.player);
+    this.emitSfx(this.room.mission?.kind === 'survive' ? 'greedSting' : 'levelUp', this.player);
     this.setMode('checkpoint');
     this.pushSnapshotNow();
   }
