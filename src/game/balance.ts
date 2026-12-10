@@ -73,7 +73,9 @@ export const MODES: Record<'survive' | 'hunt' | 'descent', ModeProfile> = {
     flank: 0.7,
     frenzy: true,
     relicPower: 2.5,
-    levelCost: { first: 0.6, perLevel: 0.09 },
+    // The LEVELS base already grows ~10x by level 30, so the survive multiplier starts high and eases down:
+    // measured income puts pick 10 near 3:00 and pick 29 near 12:00 (see scripts/verify-heat.mjs runs).
+    levelCost: { first: 2.01, perLevel: -0.0264 },
     gold: 0.35,
     hearts: 0.8,
   },

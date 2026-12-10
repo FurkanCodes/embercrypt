@@ -133,7 +133,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'crit_focus',
     name: 'Solar Prism',
     tag: 'Critical',
-    desc: '+8% crit chance for 2x damage and ember sparks.',
+    desc: 'Crits hit much harder and spark with embers.',
     icon: 'crit_focus',
     maxStacks: 3,
     apply: (p) => {

@@ -257,11 +257,12 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
 }
 
 /** Everyone each aura covers right now. Two of the same don't stack: a hero is listed once. */
-export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
+export function coveredByAuras(players: Player[], survive = false): Map<AuraSkill, Covered[]> {
   const out = new Map<AuraSkill, Covered[]>();
   const standing = players.filter((p) => !p.downed && !p.extracted);
   for (const wearer of standing) {
-    if (wearer.burnoutTimer > 0) continue;
+    // Burnout silences auras in Last Stand only; Hunt/Descent keep the frozen behavior.
+    if (survive && wearer.burnoutTimer > 0) continue;
     for (let slot = 0; slot < SLOTS; slot++) {
       const skill = getSkill(wearer.gear.skills[slot]);
       if (skill?.kind !== 'aura' || !isAuraOn(wearer, slot)) continue;
@@ -279,7 +280,7 @@ export function coveredByAuras(players: Player[]): Map<AuraSkill, Covered[]> {
 
 export function updateAuras(host: EngineHost, dt: number): void {
   if (Math.floor(host.time / PULSE_SEC) === Math.floor((host.time - dt) / PULSE_SEC)) return;
-  for (const [skill, covered] of coveredByAuras(host.players)) {
+  for (const [skill, covered] of coveredByAuras(host.players, host.room.mission?.kind === 'survive')) {
     skill.pulse(host, covered);
     const wearers = new Set<Player>();
     for (const { hero, wearer, boost } of covered) {

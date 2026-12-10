@@ -1149,7 +1149,7 @@ export class ThreeHD2DRenderer {
       }
     }
 
-    for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players)) {
+    for (const [skill, covered] of isMenuBgMode(engine.mode) ? [] : coveredByAuras(engine.players, engine.room.mission?.kind === 'survive')) {
       for (const { hero, boost } of covered) drawStanding(this.vfxPool, tinted(skill.id, boost.tint), hero.x, hero.y, engine.time, { scale: boost.size, lights: vfxLights });
     }
 
