@@ -47,7 +47,7 @@ export const GEMS: GemDef[] = [
   { id: 'ember', name: 'Ember', desc: 'Turns the skill to fire.', colors: ['#8a1c1c', '#ff5a2a', '#ffd2a0'], heat: GEM_HEAT, element: 'fire' },
   { id: 'pierce', name: 'Pierce', desc: 'Ignores resistance.', colors: ['#5a4a2a', '#c9b074', '#fff6d8'], heat: GEM_HEAT },
   { id: 'catalyst', name: 'Catalyst', desc: 'Reactions it sets off are bigger and hit harder.', colors: ['#2e5c12', '#84d62f', '#e8ffbc'], heat: GEM_HEAT },
-  { id: 'linger', name: 'Linger', desc: 'Its marks last twice as long.', colors: ['#6a2a52', '#d9679f', '#ffd6ea'], heat: GEM_HEAT },
+  { id: 'linger', name: 'Linger', desc: 'Element marks it leaves last twice as long.', colors: ['#6a2a52', '#d9679f', '#ffd6ea'], heat: GEM_HEAT },
   { id: 'prism', name: 'Prism', desc: 'Each cast is the next element in turn: fire, ice, lightning.', colors: ['#7a3fb8', '#6fe8e0', '#fff0a0'], heat: GEM_HEAT, rare: true },
   { id: 'reflex', name: 'Reflex', desc: 'The skill casts itself when you dash and it is ready. Its key stops working.', colors: ['#7a5a08', '#ffe03a', '#ffffff'], heat: GEM_HEAT, rare: true },
 ];

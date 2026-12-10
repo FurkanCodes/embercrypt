@@ -233,6 +233,19 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     }
   }
 
+  // Onboarding coach marks: three quiet floating hints in the first minute, wording by control scheme.
+  const COACH: Array<[number, string, string]> = [
+    [8, 'WASD MOVE · CLICK ATTACK', 'MOVE — WEAPONS FIRE THEMSELVES'],
+    [22, 'ATTACK BUILDS HEAT FOR SKILLS', 'HEAT BUILDS YOUR NOVA BLAST'],
+    [50, '3:00 — BANK IT OR GREED IT', '3:00 — BANK IT OR GREED IT'],
+  ];
+  const coachIdx = mission.coach ?? 0;
+  if (coachIdx < COACH.length && time >= COACH[coachIdx][0]) {
+    mission.coach = coachIdx + 1;
+    const pl = host.players[0];
+    if (pl && !pl.downed) host.spawnFloatingText(pl.x, pl.y - 22, pl.viralAuto ? COACH[coachIdx][2] : COACH[coachIdx][1], PALETTE.GOLD);
+  }
+
   spawnTimer -= dt;
   if (spawnTimer > 0 || time < CALM_SEC) return;
   spawnTimer = SPAWN_EVERY;

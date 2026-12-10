@@ -7,6 +7,7 @@ import { MISSION_KINDS, missionName, PLACES } from '../../game/missions';
 import { getSkill, SLOT_KEYS } from '../../game/skills';
 import { elementIcon } from '../../game/skills/icons';
 import { getCryptMasteryState, gearFor } from '../../game/stash';
+import { GLOSSARY_TERMS } from '../../game/glossary';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
 import { WEAPON_LIST, WEAPONS } from '../../game/weapons';
@@ -513,7 +514,7 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sprites, sound } = ctx;
   const { panel, tips } = menuPanel(ctx, 'overlay--menu');
   const { trials: doneIds } = getCryptMasteryState();
-  let tab: 'stats' | 'relics' | 'trials' = 'stats';
+  let tab: 'stats' | 'relics' | 'trials' | 'words' = 'stats';
 
   const draw = (focusId?: string): void => {
     panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((child) => child.remove());
@@ -522,7 +523,7 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
 
     const tabs = el('div', 'altar-tabs');
     tabs.style.gridTemplateColumns = 'repeat(3, 1fr)';
-    for (const [id, name] of [['stats', 'Records'], ['relics', `Relics · ${UPGRADES.length}`], ['trials', `Trials · ${doneIds.length}/${TRIALS.length}`]] as const) {
+    for (const [id, name] of [['stats', 'Records'], ['relics', `Relics · ${UPGRADES.length}`], ['trials', `Trials · ${doneIds.length}/${TRIALS.length}`], ['words', `Words · ${GLOSSARY_TERMS.length}`]] as const) {
       const btn = createTipButton(sound, tips, { id: `rec-tab-${id}`, className: `altar-tab${tab === id ? ' is-picked' : ''}`, label: name, tip: null, onClick: () => {
         tab = id;
         draw(`rec-tab-${id}`);
@@ -558,6 +559,17 @@ export function renderRecordsScreen(ctx: ScreenContext): HTMLElement {
         tray.appendChild(tile);
       }
       body.appendChild(tray);
+    } else if (tab === 'words') {
+      body.appendChild(el('p', 'altar-empty', 'Every keyword in the game, in one place. Same words on every card, every time.'));
+      const list = el('div', 'altar-rows');
+      for (const { term, def } of GLOSSARY_TERMS) {
+        const row = el('div', 'altar-member');
+        const words = el('span', 'altar-member-words');
+        words.append(el('span', 'altar-row-label', term), el('span', 'altar-row-value', def));
+        row.appendChild(words);
+        list.appendChild(row);
+      }
+      body.appendChild(list);
     } else {
       const list = el('div', 'altar-rows');
       for (const trial of TRIALS) {

@@ -31,6 +31,8 @@ export interface RoomMission {
   nextOvertimeAt?: number;
   /** Last Stand: enemy kinds already announced this run (arrival banners fire once per kind). */
   seenKinds?: EnemyKind[];
+  /** Last Stand: next onboarding coach-mark index shown this run. */
+  coach?: number;
 }
 
 export const SEALS = 3;

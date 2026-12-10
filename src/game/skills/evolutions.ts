@@ -37,7 +37,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Tempest',
     name: 'Tempest',
     color: '#6fb8ff',
-    desc: '-22% cooldown and hits arc Chain Lightning (3 leaps) through Shocked foes.',
+    desc: '-22% cooldown and hits arc Chain Lightning (3 leaps) through lightning-marked (Shocked) foes.',
     fits: (skill, activeGems, element) =>
       skill.kind !== 'buff' &&
       (element === 'lightning' || skill.element === 'lightning' || hasAny(skill.gems, ['storm', 'split', 'echo']) || hasAny(activeGems, ['storm', 'split', 'echo'])),
@@ -57,7 +57,7 @@ export const SKILL_EVOLUTIONS: SkillEvolutionDef[] = [
     prefix: 'Singularity',
     name: 'Singularity',
     color: '#d98cff',
-    desc: 'Pulls foes inward on hit (building Boss Compression) and refunds 0.35s cooldown per kill.',
+    desc: 'Pulls foes inward on hit (bosses build Compression and take extra damage) and refunds 0.35s cooldown per kill.',
     fits: (skill, activeGems) =>
       skill.kind === 'attack' &&
       (hasAny(skill.gems, ['vacuum', 'widen', 'soulfeed', 'echo']) || hasAny(activeGems, ['vacuum', 'soulfeed'])),
