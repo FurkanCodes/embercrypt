@@ -3,9 +3,11 @@ const LEVELS = [1, 0.85, 0.72, 0.6];
 const WINDOW_FRAMES = 40;
 /** Frames ignored after a change, while the new buffers are allocated. */
 const SETTLE_FRAMES = 8;
-/** Slower than this on average means frames are being missed at 60 Hz. */
-const SLOW_MS = 18.5;
-const SMOOTH_MS = 17.2;
+/** A window averaging slower than this multiple of the target frame time steps down. */
+const SLOW_FACTOR = 1.11;
+const SMOOTH_FACTOR = 1.03;
+/** Target frame time (ms) before the caller says otherwise: 60 fps. */
+const DEFAULT_TARGET_MS = 1000 / 60;
 /** Longer gaps are tab switches or loading, not rendering cost. */
 const MAX_SAMPLE_MS = 120;
 
@@ -18,6 +20,7 @@ export class ResolutionGovernor {
   private frames = -SETTLE_FRAMES;
   private total = 0;
   private lastAvg = 0;
+  private targetMs = DEFAULT_TARGET_MS;
   private fullResAvg = 0;
   /** Lower resolution didn't help (slow CPU, or a browser capped at 30 fps), so stay at full. */
   private locked = false;
@@ -36,7 +39,8 @@ export class ResolutionGovernor {
   }
 
   /** Feed one frame interval. Returns true when the scale changed. */
-  public sample(ms: number): boolean {
+  public sample(ms: number, targetMs = DEFAULT_TARGET_MS): boolean {
+    this.targetMs = targetMs;
     if (this.locked || ms > MAX_SAMPLE_MS) return false;
     this.frames++;
     if (this.frames <= 0) return false;
@@ -46,7 +50,7 @@ export class ResolutionGovernor {
     const avg = this.total / this.frames;
     this.lastAvg = avg;
     this.restartWindow(0);
-    if (avg <= SLOW_MS) return false;
+    if (avg <= this.targetMs * SLOW_FACTOR) return false;
 
     if (this.level === LEVELS.length - 1) {
       if (avg < this.fullResAvg * 0.92) return false;
@@ -64,7 +68,7 @@ export class ResolutionGovernor {
   /** Returns true when the scale changed. */
   public onRoomChange(): boolean {
     const canRaise =
-      this.level > 0 && this.lastAvg > 0 && this.lastAvg < SMOOTH_MS && this.timesTooSlow[this.level - 1] < 2;
+      this.level > 0 && this.lastAvg > 0 && this.lastAvg < this.targetMs * SMOOTH_FACTOR && this.timesTooSlow[this.level - 1] < 2;
     if (canRaise) this.level--;
     this.lastAvg = 0;
     this.restartWindow();

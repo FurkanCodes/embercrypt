@@ -8,7 +8,7 @@ export interface GameSettings {
 }
 
 export const FRAME_LIMITS = [60, 120, 0];
-const FRAME_LIMIT_DEFAULT = 120;
+const FRAME_LIMIT_DEFAULT = 60;
 
 export const FOV_MIN = 34;
 export const FOV_MAX = 50;

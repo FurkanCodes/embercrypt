@@ -76,12 +76,12 @@ const MAX_VERTICAL_FOV = 55;
  * the result up and the HUD stays at full resolution. Every pixel is lit by up to
  * 12 lights, so native 4K costs four times as much for little visible gain.
  */
-const MAX_SCENE_PIXELS = 1920 * 1200;
+const MAX_SCENE_PIXELS = 1600 * 900;
 const BOOST_SCENE_PIXELS = 1280 * 800;
 const MIN_SCENE_PIXELS = 854 * 480;
 /** Use even-sized scene pixels if that keeps at least this much of the scene's pixels. */
 const MIN_EVEN_SHARE = 0.8;
-const MAX_BLOOM_W = 960;
+const MAX_BLOOM_W = 640;
 const HERO_SHADOW_W = 23;
 /** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
 const ENEMY_SHADOW_SCALE = 3.2;
@@ -201,6 +201,8 @@ export class ThreeHD2DRenderer {
   private lastCamFocusX = WORLD_W / 2;
   private lastCamFocusZ = WORLD_H / 2;
   private lastRenderTime = performance.now();
+  /** The frozen frame is already on screen; a paused game needn't redraw it 30 times a second. */
+  private pausedShown = false;
   private readonly shadowLights: Array<{ x: number; z: number; r: number }> = [];
   private shadowLightCount = 0;
 
@@ -225,7 +227,10 @@ export class ThreeHD2DRenderer {
       canvas,
       // The scene renders into the composer's own buffers, so canvas MSAA would only cost fill rate.
       antialias: false,
-      powerPreference: 'high-performance',
+      stencil: false,
+      // Let the browser pick the efficient GPU unless Performance Boost asks for the fast one:
+      // forcing the discrete GPU on dual-GPU laptops is a fan-noise machine.
+      powerPreference: getSettings().performanceBoost ? 'high-performance' : 'default',
     });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -320,6 +325,7 @@ export class ThreeHD2DRenderer {
 
   public resize(cssW: number, cssH: number): void {
     if (!this.renderer) return;
+    this.pausedShown = false;
     this.cssW = cssW;
     this.cssH = cssH;
     this.governor.reset();
@@ -459,13 +465,16 @@ export class ThreeHD2DRenderer {
   }
 
   public render(engine: GameEngine): void {
+    if (engine.mode === 'paused' && this.pausedShown) return;
     const now = performance.now();
     const frameMs = now - this.lastRenderTime;
     const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000));
     this.lastRenderTime = now;
     engine.camMargin = this.camMargin;
     // Menus run at 30 fps on purpose, which says nothing about the GPU.
-    if (engine.mode === 'playing' && this.governor.sample(frameMs)) this.applySceneResolution();
+    const limit = getSettings().frameLimit;
+    const targetMs = limit > 0 ? 1000 / limit : 1000 / 60;
+    if (engine.mode === 'playing' && this.governor.sample(frameMs, targetMs)) this.applySceneResolution();
 
     if (this.cachedRoomVersion !== engine.roomVersion) {
       perf.begin('bake');
@@ -534,6 +543,7 @@ export class ThreeHD2DRenderer {
 
     perf.begin('present');
     this.drawScene();
+    this.pausedShown = engine.mode === 'paused';
     perf.end('present');
 
     perf.begin('hud');
