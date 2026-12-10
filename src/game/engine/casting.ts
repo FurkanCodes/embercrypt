@@ -179,29 +179,46 @@ export function castReflexes(host: EngineHost, p: Player): void {
   }
 }
 
-/** Casts whatever the player pressed. */
+/** Casts whatever the player pressed. In the viral slice the hero casts by themselves. */
 export function updateCasting(host: EngineHost, p: Player, dt: number): void {
   const pressed = p.input.casts;
   p.input.casts = 0;
+  const viral = Boolean(p.viralAuto);
   for (let slot = 0; slot < SLOTS; slot++) {
     p.cooldowns[slot] = Math.max(0, p.cooldowns[slot] - dt * (host.room.roomType === 'hub' ? HUB_SPEED : 1));
     p.castBuffer[slot] = Math.max(0, p.castBuffer[slot] - dt);
-    const isNew = Boolean((pressed >> slot) & 1);
+    const manual = Boolean((pressed >> slot) & 1);
+    const isNew = manual || viral;
     if (isNew) p.castBuffer[slot] = BUFFER_SEC;
     const skill = getSkill(p.gear.skills[slot]);
     if (p.castBuffer[slot] <= 0 || !skill || p.localModal !== 'none') continue;
     if (skill.kind === 'aura') {
       p.castBuffer[slot] = 0;
+      if (viral && isAuraOn(p, slot)) continue;
+      if (viral && aurasRunning(p) >= MAX_AURAS) continue;
       toggleAura(host, p, slot, skill);
       continue;
     }
-    // A Reflex gem takes the key away.
-    if (boostFor(p, slot).gems.includes('reflex')) {
+    // A Reflex gem takes the key away — except there is no dash to wait for in the viral slice.
+    if (boostFor(p, slot).gems.includes('reflex') && !viral) {
       p.castBuffer[slot] = 0;
-      if (isNew) host.spawnFloatingText(p.x, p.y - 12, 'DASH TO CAST IT', PALETTE.BONE_SHADE);
+      if (manual) host.spawnFloatingText(p.x, p.y - 12, 'DASH TO CAST IT', PALETTE.BONE_SHADE);
       continue;
     }
-    if (isNew && skill.again?.(host, p)) {
+    // Viral: attack skills go off by themselves at monsters in reach. The Nova fires itself
+    // when Heat is high and a crowd is close — or instantly on a manual press (right-click).
+    if (viral && skill.kind === 'vent' && !manual) {
+      p.castBuffer[slot] = 0;
+      const clustered = host.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 170).length;
+      if (!(p.heat >= 60 && clustered >= 3)) continue;
+    }
+    if (viral && skill.kind !== 'vent') {
+      const near = host.enemies.some(
+        (e) => e.hp > 0 && !e.asleep && e.state !== 'spawning' && Math.hypot(e.x - p.x, e.y - p.y) < 420
+      );
+      if (!near) continue;
+    }
+    if (manual && skill.again?.(host, p)) {
       p.castBuffer[slot] = 0;
       continue;
     }
@@ -211,7 +228,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     if (need > 0 && isNew && host.room.roomType === 'hub') p.heat = Math.max(p.heat, need);
     const why = whyNot(p, slot, skill);
     if (why) {
-      if (isNew) host.spawnFloatingText(p.x, p.y - 12, why, PALETTE.BONE_SHADE);
+      if (manual) host.spawnFloatingText(p.x, p.y - 12, why, PALETTE.BONE_SHADE);
       continue;
     }
     p.castBuffer[slot] = 0;

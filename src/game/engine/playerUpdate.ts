@@ -34,7 +34,7 @@ export function syncAimCoords(host: {
   }
 }
 import { isHubStation } from '../hub';
-import { Player, Prop } from '../types';
+import { Enemy, Player, Prop } from '../types';
 import { damageSceneryNear } from './breakables';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer, firePlayerVolley, triggerDashNova } from './combat';
@@ -274,7 +274,9 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     host.nearbyInteractable = nearProp;
   }
 
-  if (p.input.interactPressed) {
+  // Viral slice: walking into a shrine is enough to tempt fate.
+  const wantsInteract = p.input.interactPressed || (p.viralAuto && nearProp?.kind === 'shrine');
+  if (wantsInteract) {
     p.input.interactPressed = false;
     if (nearProp) {
       if (nearProp.kind === 'merchant') {
@@ -292,6 +294,25 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     }
   }
 
+  // Viral slice: the hero aims at the nearest monster by themselves.
+  let viralTarget: Enemy | null = null;
+  if (p.viralAuto) {
+    let best = 420 * 420;
+    for (const e of host.enemies) {
+      if (e.hp <= 0 || e.asleep || e.isDecoy || e.state === 'spawning') continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const d = dx * dx + dy * dy;
+      if (d < best) {
+        best = d;
+        viralTarget = e;
+      }
+    }
+    if (viralTarget) {
+      p.input.mouseX = viralTarget.x;
+      p.input.mouseY = viralTarget.y;
+    }
+  }
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
   updateCasting(host, p, dt);
@@ -507,7 +528,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (hasCapstone(p, 'lancer') || hasNode(p, 'lancer.5')) strikeThrough(host, p);
   }
 
-  if (p.input.firing && p.fireTimer <= 0) {
+  if ((p.input.firing || (p.viralAuto && viralTarget)) && p.fireTimer <= 0) {
     firePlayerVolley(host, p);
     const zeal = p.zeal && p.zeal.until > host.time ? p.zeal.rate : 1;
     const burnt = p.burnoutTimer > 0 ? (hasCapstone(p, 'furnace') ? 1.3 : 0.5) : 1;

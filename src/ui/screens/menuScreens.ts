@@ -96,17 +96,17 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
 
   const sub = document.createElement('p');
   sub.className = 'brand-sub';
-  sub.textContent = 'Kindle dark vaults, surf Overdrive Heat, and shatter ancient bosses.';
+  sub.textContent = 'Move only: your wand and skills fire themselves. Bank it or greed it at every checkpoint.';
 
   const menu = document.createElement('div');
   menu.className = 'menu-stack';
 
   const btnPlay = createScreenButton(sound, {
     id: 'btn-play',
-    label: 'Play Solo',
+    label: '▶ Play Last Stand',
     variant: 'primary',
     size: 'menu',
-    onClick: () => engine.enterHub(),
+    onClick: () => engine.startViralLastStand(),
   });
   menu.appendChild(btnPlay);
   menu.appendChild(
@@ -189,11 +189,10 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   const controls = document.createElement('div');
   controls.className = 'controls-line';
   controls.innerHTML = `
-    <span><kbd>WASD</kbd>Move</span>
-    <span><kbd>LMB</kbd>Attack</span>
-    <span><kbd>RMB Q E F</kbd>Skills</span>
-    <span><kbd>G</kbd>Use</span>
+    <span><kbd>WASD</kbd>Move only</span>
+    <span><kbd>Auto</kbd>Wand + Skills</span>
     <span><kbd>Space</kbd>Dash</span>
+    <span><kbd>RMB</kbd>Nova · <kbd>1-3</kbd>Relic</span>
   `;
   footer.appendChild(controls);
 

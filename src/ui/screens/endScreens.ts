@@ -4,7 +4,9 @@ import { buildForgeCallout, type CombatReport, type DamageCategory } from '../..
 import { weaponName } from '../../game/gear';
 import { type Materials, MATERIALS, materialsFor } from '../../game/materials';
 import { missionName, SURVIVE_SEC } from '../../game/missions';
+import { getSkill } from '../../game/skills';
 import { gemIcon } from '../../game/skills/icons';
+import { getUpgradeById } from '../../game/upgrades';
 import { getDiagnosticStash } from '../../game/stash';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -116,6 +118,19 @@ function sideButtons(ctx: ScreenContext, footer: HTMLElement): void {
   footer.appendChild(row);
 }
 
+/** Viral receipt: the build that just cooked, in one strip. */
+function buildBuildStrip(ctx: ScreenContext, body: HTMLElement): void {
+  if (!ctx.engine.viralLastStand) return;
+  const p = ctx.engine.player;
+  const skills = p.gear.skills.map((id) => getSkill(id)?.name ?? id);
+  const relics = p.relicOrder.map((id) => getUpgradeById(id)?.name ?? id);
+  const box = el('div', 'altar-chosen');
+  box.appendChild(el('div', 'altar-chosen-name', skills.join(' · ') || 'Wand'));
+  if (relics.length > 0) box.appendChild(el('div', 'altar-chosen-cost', relics.join(' · ')));
+  body.appendChild(el('h3', 'gear-slot-title', 'Your build'));
+  body.appendChild(box);
+}
+
 /** What the mission gave, and what failing it cost. */
 function buildRewards(ctx: ScreenContext, body: HTMLElement, tips: TipCard): void {
   const { engine, sprites } = ctx;
@@ -123,6 +138,8 @@ function buildRewards(ctx: ScreenContext, body: HTMLElement, tips: TipCard): voi
     body.appendChild(el('h3', 'gear-slot-title', text));
   };
   let any = false;
+  buildBuildStrip(ctx, body);
+  if (engine.viralLastStand) any = true;
 
   const mastery = engine.masteryGain;
   if (mastery) {
@@ -220,6 +237,7 @@ const CATEGORY_META: Array<{ key: DamageCategory; label: string }> = [
 function buildDiagnosis(ctx: ScreenContext, body: HTMLElement, report: CombatReport): void {
   const { engine, sound } = ctx;
   const local = engine.player;
+  buildBuildStrip(ctx, body);
 
   if (report.totalHpLost > 0 || report.totalWardAbsorbed > 0 || report.recentHits.length > 0) {
     const box = el('div', 'death-diag');
@@ -360,6 +378,13 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
     stats,
     actions: (footer) => {
       if (engine.role === 'guest') return footer.appendChild(waiting('Waiting for host...'));
+      if (engine.viralLastStand) {
+        footer.appendChild(
+          createScreenButton(sound, { id: 'btn-run-again', label: '▶ RUN AGAIN', variant: 'primary', onClick: () => engine.startViralLastStand() })
+        );
+        footer.appendChild(nextMissionButton(ctx, 'secondary'));
+        return;
+      }
       if (isDescent && !local.extracted && engine.room.floor >= DESCENT.totalFloors) {
         footer.appendChild(
           createScreenButton(sound, { id: 'btn-endless', label: `Continue Endless (Floor ${DESCENT.totalFloors + 1}+)`, variant: 'primary', onClick: () => engine.continueEndless() })
@@ -389,6 +414,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
     stats.push(['Extinction', formatTime(local.runTime)]);
     if (otKills > 0) stats.push(['Overtime', otKills]);
   }
+  if (engine.viralLastStand) stats.unshift(['Time', formatTime(local.runTime)]);
 
   return summaryPanel(ctx, {
     kicker: extractedEarly ? `Extracted Safely after Floor ${engine.descentExtractedFloor}` : `Slain in ${engine.room.biomeName}`,
@@ -397,7 +423,14 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
     stats,
     report: extractedEarly ? undefined : engine.getCombatReport(),
     actions: (footer) => {
-      footer.appendChild(createScreenButton(sound, { id: 'btn-retry', label: 'Try Again', variant: 'primary', onClick: () => engine.startNewRun() }));
+      footer.appendChild(
+        createScreenButton(sound, {
+          id: 'btn-run-again',
+          label: engine.viralLastStand ? '▶ RUN AGAIN' : 'Try Again',
+          variant: 'primary',
+          onClick: () => (engine.viralLastStand ? engine.startViralLastStand() : engine.startNewRun()),
+        })
+      );
       if (engine.role !== 'guest') footer.appendChild(nextMissionButton(ctx, 'secondary'));
     },
   });
@@ -459,14 +492,14 @@ export function renderCheckpointScreen(ctx: ScreenContext): HTMLElement {
       footer.append(
         choiceCard(ctx, {
           id: 'btn-cp-continue',
-          title: finalCp ? 'Enter Extinction' : 'Continue fighting',
+          title: engine.viralLastStand ? (finalCp ? 'GREED IT — Enter Extinction' : 'GREED IT — Keep fighting') : finalCp ? 'Enter Extinction' : 'Continue fighting',
           lines: ['Restores 30% HP.', finalCp ? 'Overtime Champions join the fight.' : 'Stronger evolutions and rewards ahead.'],
           main: !finalCp,
           onClick: () => engine.resolveCheckpoint('continue'),
         }),
         choiceCard(ctx, {
           id: 'btn-cp-extract',
-          title: 'Extract safely',
+          title: engine.viralLastStand ? 'BANK IT — Extract safely' : 'Extract safely',
           lines: ['Nothing is lost. You keep the payout above.'],
           main: finalCp,
           onClick: () => engine.resolveCheckpoint('extract'),

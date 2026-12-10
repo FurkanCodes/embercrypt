@@ -43,6 +43,8 @@ export interface EngineHost {
   onDamage?: (damage: number, source: string) => void;
   onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   selectedMission: Mission;
+  /** Viral Last Stand slice is running (solo, move-only). */
+  viralLastStand: boolean;
   players: Player[];
   room: RoomState;
   shadowOccluders: Rect[];
@@ -136,6 +138,7 @@ export interface EngineHost {
   /** Takes the items and gems dropped for this player since it last looked. */
   takeFinds(): void;
   startNewRun(): void;
+  startViralLastStand(): void;
   startCoopRun(members: import('../net').LobbyMember[], ascension: number): void;
   initGuestRun(members: import('../net').LobbyMember[], ascension: number): void;
   enterSharedRoom(room: RoomState, fresh: boolean): void;

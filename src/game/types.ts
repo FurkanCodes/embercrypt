@@ -258,6 +258,8 @@ export interface Player {
   /** Last unlocked Descent floor vote and whether this hero extracted to spectate teammates. */
   extracted?: boolean;
   descentVote?: 'pending' | 'continue' | 'extract';
+  /** Viral Last Stand slice: wand/skills auto-fire at the nearest monster; dash still works. */
+  viralAuto?: boolean;
   /** Runtime-only Forge cooldowns & transient combat states (never persisted). */
   forgeIcd?: Record<string, number>;
   spearCharged?: boolean;

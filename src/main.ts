@@ -453,15 +453,17 @@ window.addEventListener(
     }
 
     if (e.code === 'Enter') {
-      if (engine.mode === 'gameover') {
-        engine.startNewRun();
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && engine.viralLastStand)) {
+        if (engine.viralLastStand) engine.startViralLastStand();
+        else engine.startNewRun();
       }
       return;
     }
 
     if (e.code === 'KeyR' && !e.repeat) {
-      if (engine.mode === 'gameover') {
-        engine.startNewRun();
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && engine.viralLastStand)) {
+        if (engine.viralLastStand) engine.startViralLastStand();
+        else engine.startNewRun();
       } else if (canPickRelic()) {
         engine.rerollDraft();
       }
@@ -613,6 +615,11 @@ async function boot(): Promise<void> {
   if (engine.playtest) {
     setTestRoom(engine.playtest.room);
     engine.startNewRun();
+  }
+  // ?viral (or ?laststand) drops straight into the move-only Last Stand slice.
+  const params = new URLSearchParams(location.search);
+  if (!engine.playtest && (params.has('viral') || params.has('laststand'))) {
+    engine.startViralLastStand();
   }
 
   perf.info = () => renderer.describePerf(engine);

@@ -270,6 +270,7 @@ export function updateMission(host: EngineHost, dt: number): boolean {
         host.emitShockwave(pl.x, pl.y, 120, 0.05, 0.45, PALETTE.EMBER_BRIGHT);
       }
       dropGems(host, 1);
+      if (host.viralLastStand) host.showBanner('CHECKPOINT · BANK IT OR GREED IT?', 2.8);
       host.openCheckpoint(cpIdx + 1);
     }
   }

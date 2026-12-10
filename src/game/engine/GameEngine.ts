@@ -173,6 +173,8 @@ export class GameEngine implements EngineHost {
   public onDamage?: (damage: number, source: string) => void;
   public onHurt?: (lost: number, warded: number, srcX: number, srcY: number) => void;
   public selectedMission: Mission = { kind: 'hunt', place: 1 };
+  /** Viral Last Stand slice: Play goes straight into a move-only Last Stand. */
+  public viralLastStand = false;
   /** Set when the Level Designer is testing a room. Records aren't saved then. */
   public playtest: Playtest | null = null;
   /** Builds the same areas every solo run, for testing. Such runs aren't recorded. */
@@ -954,6 +956,10 @@ export class GameEngine implements EngineHost {
 
   /** Names where a run begins. */
   private announceRun(): void {
+    if (this.viralLastStand && this.selectedMission.kind === 'survive') {
+      this.showBanner('LAST STAND · MOVE · SURVIVE', 2.6);
+      return;
+    }
     const name = this.isDescent() ? `FLOOR ${this.room.floor} · ${this.room.biomeName}` : missionName(this.selectedMission);
     this.showBanner(name.toUpperCase(), 2.4);
   }
@@ -1003,6 +1009,17 @@ export class GameEngine implements EngineHost {
     this.net.startRun();
   }
 
+  /** Front door for the viral slice: straight into Last Stand, solo and move-only. */
+  public startViralLastStand(): void {
+    if (this.role === 'guest') return;
+    if (this.role === 'host' && this.lobbyMembers.length > 0) return;
+    this.viralLastStand = true;
+    this.selectedWeapon = 'wand';
+    this.selectedAscension = 0;
+    this.selectedMission = { kind: 'survive', place: 1 };
+    this.startNewRun();
+  }
+
   public startNewRun(): void {
     this.claimFloorGems();
     this.sound.unlock();
@@ -1022,6 +1039,9 @@ export class GameEngine implements EngineHost {
     this.players = [
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
     ];
+    const viral = this.viralLastStand && this.selectedMission.kind === 'survive' && !this.playtest;
+    this.viralLastStand = viral;
+    if (viral) for (const p of this.players) p.viralAuto = true;
     this.resetRunState();
     this.activeModifiers = this.playtest ? [] : readModifiers(this.selectedMission.modifiers);
     for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
@@ -1061,6 +1081,7 @@ export class GameEngine implements EngineHost {
       ];
     }
     this.resetRunState();
+    this.viralLastStand = false;
     this.findsAtRisk = false;
     this.activeModifiers = [];
     this.enterRoom(generateHubRoom(), 1, false);
@@ -1081,6 +1102,7 @@ export class GameEngine implements EngineHost {
   }
 
   public startCoopRun(members: LobbyMember[], ascension: number): void {
+    this.viralLastStand = false;
     this.role = 'host';
     this.localPlayerId = 'p1';
     this.players = members.map((m) =>
@@ -1097,6 +1119,7 @@ export class GameEngine implements EngineHost {
   }
 
   public initGuestRun(members: LobbyMember[], ascension: number): void {
+    this.viralLastStand = false;
     this.role = 'guest';
     this.players = members.map((m) =>
       createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
@@ -1175,6 +1198,7 @@ export class GameEngine implements EngineHost {
     }
     this.forfeitFinds();
     this.net?.disconnect();
+    this.viralLastStand = false;
     this.role = 'solo';
     this.localPlayerId = 'p1';
     this.roomCode = '';
