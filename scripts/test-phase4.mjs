@@ -25,7 +25,9 @@ try {
   const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
   const { updateMission, surviveScalingAt } = await load('/src/game/engine/missionRun.ts');
-  const { onEnemyKilled } = await load('/src/game/engine/combat.ts');
+  const { onEnemyKilled, triggerFlareNova } = await load('/src/game/engine/combat.ts');
+  const { updateCasting } = await load('/src/game/engine/casting.ts');
+  const { boostFor: boostForHeat } = await load('/src/game/skills/index.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
   const { rollUpgradeChoices } = await load('/src/game/upgrades.ts');
   const { grantRelic } = await load('/src/game/engine/progression.ts');
@@ -109,7 +111,60 @@ try {
     assert.ok(s3.dmgMult > s0.dmgMult && s6.dmgMult > s3.dmgMult && s12.dmgMult >= 3 && s15.dmgMult > s12.dmgMult);
   }
 
-  // 3. Branching Skill Evolutions across all 3 heroes.
+  // 3. Heat economy regression: kills feed it (burst-capped), Burnout means a full bar even with auras on,
+  //    Release does nothing at 0 Heat and locks out briefly after firing.
+  {
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    const killOne = () => {
+      const e = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      onEnemyKilled(engine, e, false, p);
+    };
+
+    // Burst cap: twenty instant kills gain at most the 14-point window allowance.
+    p.heat = 0; p.heatWindowAt = undefined; p.heatWindowGain = 0; p.burnoutTimer = 0;
+    for (let i = 0; i < 20; i++) killOne();
+    assert.ok(p.heat <= 14.01, `burst cap: 20 instant kills gave ${p.heat} Heat`);
+
+    // Auras do not lower the Burnout threshold in Last Stand: 90 Heat + a kill is still safe...
+    p.aurasOn = 1 << 3; p.heat = 90; p.burnoutTimer = 0; p.heatWindowAt = undefined; p.heatWindowGain = 0;
+    killOne();
+    assert.equal(p.burnoutTimer, 0, 'aura on: 90.8 Heat must not Burn Out below a full bar');
+    // ...but crossing 100 from a kill does.
+    p.heat = 99.5; p.heatWindowAt = undefined; p.heatWindowGain = 0;
+    killOne();
+    assert.ok(p.burnoutTimer > 0, 'crossing 100 Heat from a kill must Burn Out');
+    p.aurasOn = 0; p.burnoutTimer = 0;
+
+    // Release at 0 Heat: nothing happens.
+    p.heat = 0;
+    const rings = engine.flareRings.length;
+    triggerFlareNova(engine, p, boostForHeat(p, 0));
+    assert.equal(engine.flareRings.length, rings, 'Release at 0 Heat must do nothing');
+
+    // Release through the vent slot: fires, spends all Heat, then locks out (~1.2s) against spam.
+    const slot = p.gear.skills.findIndex((id) => id === 'flare_nova');
+    assert.ok(slot >= 0, 'starter gear carries the vent skill');
+    const foe = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+    engine.enemies.push(foe);
+    p.input.mouseX = foe.x; p.input.mouseY = foe.y;
+    p.heat = 50; p.cooldowns[slot] = 0; p.heatWindowAt = undefined;
+    p.input.casts = 0;
+    updateCasting(engine, p, 1 / 60);
+    p.input.casts = 1 << slot;
+    updateCasting(engine, p, 1 / 60);
+    assert.equal(p.heat, 0, 'Release spends all Heat');
+    assert.ok(p.cooldowns[slot] >= 1.1, `Release lockout must bite, cooldown is ${p.cooldowns[slot]}`);
+    p.heat = 50;
+    p.input.casts = 1 << slot;
+    updateCasting(engine, p, 1 / 60);
+    assert.equal(p.heat, 50, 'immediate second Release must be locked out');
+  }
+
+  // 4. Branching Skill Evolutions across all 3 heroes.
   for (const [hero, skillId] of [
     ['wand', 'pyre_pillar'],
     ['scattergun', 'blast_keg'],

@@ -33,6 +33,40 @@ function applyRelic(p: Player, choice: UpgradeDef): void {
   for (const key of ['pierce', 'bounces', 'chainTargets'] as const) s[key] = before[key] + (s[key] - before[key]) * Math.floor(power);
 }
 
+const fmtNum = (v: number): string => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
+
+/**
+ * The real before → after of a draft card, computed by applying the relic to a clone
+ * (so Last Stand's relicPower multiplier is already inside the numbers).
+ * Empty string when the relic changes nothing numeric a player can read.
+ */
+export function previewRelicGain(p: Player, choice: UpgradeDef): string {
+  let fake: Player;
+  try {
+    fake = JSON.parse(JSON.stringify(p)) as Player;
+  } catch {
+    return '';
+  }
+  const before = { ...p.stats };
+  const beforeMaxHp = p.maxHp;
+  const beforeArmour = p.armour;
+  grantRelic(fake, choice);
+  const after = fake.stats;
+  const parts: string[] = [];
+  if (after.damage !== before.damage) parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
+  if (after.fireRate !== before.fireRate) parts.push(`Fire rate ${fmtNum(before.fireRate)}→${fmtNum(after.fireRate)}`);
+  if (after.critChance !== before.critChance) parts.push(`Crit ${Math.round(before.critChance * 100)}%→${Math.round(after.critChance * 100)}%`);
+  for (const [key, label] of [['pierce', 'Pierce'], ['bounces', 'Bounce'], ['chainTargets', 'Arc'], ['extraProjectiles', 'Projectiles']] as const) {
+    if (after[key] !== before[key]) parts.push(`${label} +${after[key] - before[key]}`);
+  }
+  if (after.moveSpeed !== before.moveSpeed) parts.push(`Speed ${fmtNum(before.moveSpeed)}→${fmtNum(after.moveSpeed)}`);
+  if (after.heatCoolRate !== before.heatCoolRate) parts.push(`Cooling ${fmtNum(before.heatCoolRate)}→${fmtNum(after.heatCoolRate)}`);
+  if (after.magnetRadius !== before.magnetRadius) parts.push(`Magnet +${Math.round(after.magnetRadius - before.magnetRadius)}`);
+  if (fake.maxHp !== beforeMaxHp) parts.push(`Max HP ${beforeMaxHp}→${fake.maxHp}`);
+  if (fake.armour !== beforeArmour) parts.push(`Armour +${fake.armour - beforeArmour}`);
+  return parts.slice(0, 2).join(' · ');
+}
+
 export function grantRelic(p: Player, choice: UpgradeDef): void {
   applyRelic(p, choice);
   p.relics[choice.id] = (p.relics[choice.id] ?? 0) + 1;

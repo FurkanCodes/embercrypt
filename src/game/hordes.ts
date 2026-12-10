@@ -90,6 +90,8 @@ interface PackPlan {
   kind: ModeKind;
   players: number;
   pack: number;
+  /** Pin the leader count (default: ~1 per 12 monsters, none in trickle packs). */
+  leaders?: number;
   modifiers?: readonly GateModifierId[];
   rnd: () => number;
 }
@@ -123,7 +125,9 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const weakHp = Math.round((6 + (power - 1) * 4.5) * ascHp * DIFFICULTY.monsterHealth);
   const soldierHp = Math.round((30 + (power - 1) * 26) * ascHp * (1 + (players - 1) * 0.15) * DIFFICULTY.monsterHealth);
   const leaderHp = 1 + (power - 1) * 0.3;
-  const leaderCount = places.length >= (mode === 'hunt' ? 10 : TWO_LEADERS) ? 2 : 1;
+  // Leaders at most ~1 in 12 of the crowd (trickle packs of 2–4 carry none);
+  // placed/test packs can pin an explicit count via plan.leaders.
+  const leaderCount = plan.leaders ?? (places.length >= 24 ? 2 : places.length >= 12 ? 1 : 0);
   const soldierShare = mode === 'hunt' ? 0.55 : SOLDIER_SHARE;
   const casters = stage < 2 ? 0 : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0);
   const main = weak[variety % weak.length];

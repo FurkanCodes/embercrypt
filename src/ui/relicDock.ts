@@ -3,6 +3,8 @@ import type { GameEngine } from '../game/engine';
 import type { SpriteBank } from '../game/sprites';
 import type { UpgradeDef } from '../game/types';
 import { upgradeFamily } from '../game/upgrades';
+import { previewRelicGain } from '../game/engine/progression';
+import { getSkill } from '../game/skills';
 import { createPixelIcon } from './screens/screenHelpers';
 import { windowZoom } from './screens/tipCard';
 
@@ -84,7 +86,16 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
           el('span', 'relic-dock__name', choice.name),
           el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, badge)
         );
-        words.append(top, el('span', 'relic-dock__desc', choice.desc));
+        const descWords = choice.desc.split(/\s+/);
+        const shortDesc = descWords.length > 12 ? `${descWords.slice(0, 12).join(' ')}…` : choice.desc;
+        words.append(top, el('span', 'relic-dock__desc', shortDesc));
+        // Which skill this touches (evolutions evolve one; skill/gem relics belong to one), with real numbers.
+        const skillId = ['evo:', 'gem:', 'power:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
+        const skillName = skillId ? getSkill(skillId)?.name : undefined;
+        const gainLine = [skillName ? (kind === 'evolution' ? `Evolves ${skillName}` : `For ${skillName}`) : '', previewRelicGain(p, choice)]
+          .filter(Boolean)
+          .join(' · ');
+        if (gainLine) words.append(el('span', 'relic-dock__gain', gainLine));
         row.append(el('span', 'relic-key', String(idx + 1)), icon, words);
 
         row.addEventListener('mouseenter', () => sound.uiHover());

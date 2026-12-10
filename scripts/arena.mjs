@@ -50,7 +50,7 @@ try {
     process.exit();
   }
   const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-  const results = runArena({ engine: () => new GameEngine(silent), seed, tier, runs, only, limit: LIMIT_SEC, frame: FRAME });
+  const results = runArena({ engine: () => new GameEngine(silent), seed, tier, runs, only, limit: LIMIT_SEC, frame: FRAME, viral: process.argv.includes('--viral') });
   const encounters = [...new Set(results.map((r) => r.encounter))];
   const builds = [...new Set(results.map((r) => r.build))];
   console.log(`Tier ${tier}, ${runs} runs each. Seconds to win (share won), damage taken with no death, damage a second.`);

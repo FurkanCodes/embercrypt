@@ -1110,6 +1110,8 @@ export class GameEngine implements EngineHost {
     this.players = members.map((m) =>
       createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
     );
+    // Co-op Last Stand is move-only for every player, guests included (host simulates their auto-fire).
+    if (this.selectedMission.kind === 'survive') for (const p of this.players) p.viralAuto = true;
     this.resetRunState();
     this.activeModifiers = readModifiers(this.selectedMission.modifiers);
     for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
@@ -1126,6 +1128,7 @@ export class GameEngine implements EngineHost {
     this.players = members.map((m) =>
       createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
     );
+    if (this.selectedMission.kind === 'survive') for (const p of this.players) p.viralAuto = true;
     this.resetRunState();
     this.activeModifiers = readModifiers(this.selectedMission.modifiers);
     for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);

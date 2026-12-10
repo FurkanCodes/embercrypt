@@ -2117,6 +2117,13 @@ img {
   }
 }
 
+.relic-dock__gain {
+  font-family: var(--ec-font-body);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ec-gold-300);
+}
+
 .relic-dock__card:hover {
   border-color: var(--ec-gold-300);
   background: rgba(34, 25, 18, 0.94);

@@ -118,6 +118,8 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
     if (empowered && !inDebt) host.spawnFloatingText(p.x, p.y - 16, 'EMPOWERED!', PALETTE.EMBER_BRIGHT);
   }
   p.cooldowns[slot] += cooldownOf(p, slot);
+  // Release cannot be spammed in Last Stand: a short lockout after every vent.
+  if (host.room.mission?.kind === 'survive' && skill.kind === 'vent') p.cooldowns[slot] = Math.max(p.cooldowns[slot], 1.2);
   p.castDuration = p.castTimer = 0.38;
   const boost = boostFor(p, slot);
   if (keeps(p, 'inversion') && skill.kind === 'attack' && !cried) boost.power *= spendCharge(p);
@@ -166,8 +168,11 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
 /** What stops a slot from being cast right now, if anything. */
 function whyNot(host: EngineHost, p: Player, slot: number, skill: CastSkill): string | undefined {
   if (skill.kind === 'vent' && p.burnoutTimer > 0) return 'BURNOUT';
-  // Last Stand skills neither cost nor are gated by Heat; Release (vent) is handled by its caller.
-  if (host.room.mission?.kind === 'survive') return skill.blocked?.(p);
+  // Last Stand skills neither cost nor are gated by Heat — except Release, which needs Heat to spend.
+  if (host.room.mission?.kind === 'survive') {
+    if (skill.kind === 'vent' && p.heat <= 0) return 'NO HEAT';
+    return skill.blocked?.(p);
+  }
   const need = heatNeeded(p, slot);
   const heat = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
   return heat || skill.blocked?.(p);

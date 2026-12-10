@@ -35,7 +35,7 @@ export const WEAPONS: Record<WeaponId, HeroDef> = {
     heroTitle: 'Vault Breaker',
     name: 'Ash Scattergun',
     tagline: '5-Pellet Blast · Barrel & Nova Bruiser',
-    desc: 'Wide close-range blast that tears through two rows and builds Heat fast for Flare Novas.',
+    desc: 'Wide close-range blast that tears through two rows and builds Heat fast for big Releases.',
     passiveName: "Scrapper's Grit",
     passiveDesc: '+20 Max HP and +40% Ember Barrel explosion radius.',
     capeColor: PALETTE.CRIMSON_DARK,

@@ -286,8 +286,10 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const risenAll: Enemy[] = [];
     for (const [col, row] of picked) risenAll.push(...raise(host, col, row, per, power, false));
     if (!owed) continue;
-    const leader = risenAll.find((e) => e.elite);
+    // Trickle packs carry no leaders (1-in-12 rule), so a scheduled champion crowns the toughest risen foe.
+    const leader = [...risenAll].sort((a, b) => b.maxHp - a.maxHp)[0];
     if (!leader) continue;
+    leader.elite = true;
     makeChampion(leader);
     if (time >= SURVIVE_SEC) {
       leader.overtimeChampion = true;

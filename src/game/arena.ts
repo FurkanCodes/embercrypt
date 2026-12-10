@@ -97,10 +97,11 @@ function randomBuild(): TestBuild {
 
 let nextWave: (tier: number) => Enemy[];
 
-function enter(engine: GameEngine, build: TestBuild, encounter: string, tier: number): Player {
+function enter(engine: GameEngine, build: TestBuild, encounter: string, tier: number, viral = false): Player {
   const hero = build.hero ?? 'wand';
   const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
   const p = createInitialPlayer('p1', 0, 'P1', hero, tier - 1, gear);
+  if (viral) p.viralAuto = true;
   for (const id of build.relics ?? []) getUpgradeById(id)!.apply(p);
   engine.players = [p];
   engine.mode = 'playing';
@@ -111,7 +112,7 @@ function enter(engine: GameEngine, build: TestBuild, encounter: string, tier: nu
   const middle = { x: (ROOM_COLS / 2) * TILE_SIZE, y: (ROOM_ROWS / 2) * TILE_SIZE };
   const pack = (size: number, power: number, stage = 1): Enemy[] => {
     const places = Array.from({ length: size }, (_, i) => ({ x: middle.x - 130 + (i % 10) * 28, y: middle.y - 130 + Math.floor(i / 10) * 18 }));
-    return buildPack(hall.room.tiles, places, { theme: 'crypt', stage, variety: 0, power, ascension: tier - 1, kind: 'hunt', players: 1, pack: 1, rnd: Math.random });
+    return buildPack(hall.room.tiles, places, { theme: 'crypt', stage, variety: 0, power, ascension: tier - 1, kind: 'hunt', players: 1, pack: 1, ...(size < 12 ? { leaders: 1 } : {}), rnd: Math.random });
   };
   nextWave = () => around(pack(14, 2), middle).map((e) => Object.assign(e, { asleep: false, roaming: false, xpValue: 0 }));
   let foes: Enemy[];
@@ -272,7 +273,7 @@ function play(engine: GameEngine, p: Player, build: TestBuild, held: number[], g
   }
 }
 
-export function runArena(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; runs: number; only?: string; limit: number; frame: number }): Result[] {
+export function runArena(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; runs: number; only?: string; limit: number; frame: number; viral?: boolean }): Result[] {
   const results: Result[] = [];
   const builds = [...TEST_BUILDS.map((b) => () => b), randomBuild];
   for (const make of builds) {
@@ -283,7 +284,7 @@ export function runArena(o: { engine: () => GameEngine; seed: (n: number) => voi
       for (const encounter of ENCOUNTERS) {
         o.seed(run * 100 + 7);
         const engine = o.engine();
-        const p = enter(engine, build, encounter, o.tier);
+        const p = enter(engine, build, encounter, o.tier, o.viral);
         const r: Result = { build: build.name, encounter, cleared: false, lived: true, sec: 0, dealt: 0, taken: 0, warded: 0, burnouts: 0, sources: {}, lowest: p.maxHp, left: 0 };
         const waves = encounter === 'Sustained' ? Array.from({ length: WAVES - 1 }, () => nextWave(o.tier)) : [];
         let health = engine.enemies.reduce((sum, e) => sum + e.maxHp, 0);
@@ -377,7 +378,7 @@ function hitName(engine: GameEngine, x: number, y: number): string {
 }
 
 /** A whole mission in the Crypt, from the door to the boss, with the same simple bot. */
-export function runMission(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; run: number; build: string; relics: boolean; kind?: MissionKind; limit: number; frame: number }): MissionResult {
+export function runMission(o: { engine: () => GameEngine; seed: (n: number) => void; tier: number; run: number; build: string; relics: boolean; kind?: MissionKind; limit: number; frame: number; viral?: boolean }): MissionResult {
   o.seed(o.run * 100 + 11);
   const build = o.build === 'Random builds' ? randomBuild() : TEST_BUILDS.find((b) => b.name === o.build)!;
   const hero = build.hero ?? 'wand';
@@ -390,6 +391,7 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
   engine.startNewRun();
   const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
   const p = createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
+  if (o.viral) p.viralAuto = true;
   Object.assign(p, { x: engine.players[0].x, y: engine.players[0].y, lastSafeX: engine.players[0].x, lastSafeY: engine.players[0].y });
   engine.players = [p];
   const r: MissionResult = { build: build.name, relics: o.relics, won: false, sec: 0, seals: 0, boss: false, bossLeft: 1, lowest: p.maxHp, taken: 0, warded: 0, revived: 0, taken_relics: 0, firstLevel: 0, killedBy: '', sources: {} };

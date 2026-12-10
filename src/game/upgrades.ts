@@ -156,8 +156,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: 'frost_vent',
     name: 'Rime Vent',
-    tag: 'Flare Nova',
-    desc: 'Flare Nova chills enemies (-50% speed for 3s) & +35% radius.',
+    tag: 'Release',
+    desc: 'Your Release chills enemies (-50% speed for 3s) and grows 35% wider.',
     icon: 'frost_vent',
     maxStacks: 2,
     apply: (p) => {

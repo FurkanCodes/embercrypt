@@ -232,6 +232,8 @@ export interface Player {
   /** Last Stand kill-Heat burst cap: window start (engine time) and Heat gained inside it. */
   heatWindowAt?: number;
   heatWindowGain?: number;
+  /** Last Stand direct Release (no vent skill equipped): engine time when it can fire again. */
+  releaseReadyAt?: number;
   /** One bit for each slot whose aura is on. */
   aurasOn: number;
   /** Attack skills that will be empowered for free. */

@@ -51,7 +51,7 @@ try {
   for (const build of BUILDS) {
     if (only && !build.toLowerCase().includes(only.toLowerCase())) continue;
     for (const relics of [false, true]) {
-      const of = Array.from({ length: runs }, (_, run) => runMission({ engine: () => new GameEngine(silent), seed, tier, run, build, relics, kind, limit: kind === 'descent' ? 1500 : 900, frame: 1 / 60 }));
+      const of = Array.from({ length: runs }, (_, run) => runMission({ engine: () => new GameEngine(silent), seed, tier, run, build, relics, kind, limit: kind === 'descent' ? 1500 : 900, frame: 1 / 60, viral: process.argv.includes('--viral') }));
       const won = of.filter((r) => r.won);
       const causes = of.filter((r) => !r.won).map((r) => r.killedBy);
       console.log(

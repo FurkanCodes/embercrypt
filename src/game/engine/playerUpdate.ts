@@ -227,6 +227,14 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.dashBufferTimer > 0) p.dashBufferTimer = Math.max(0, p.dashBufferTimer - dt);
   if (p.overdriveWarnTimer > 0) p.overdriveWarnTimer = Math.max(0, p.overdriveWarnTimer - dt);
 
+  // Time stopped (solo Last Stand draft): the world is frozen — no casts, Releases, dashes or auto-attacks.
+  if (dt <= 0) {
+    p.input.casts = 0;
+    p.input.dashPressed = false;
+    p.input.interactPressed = false;
+    return;
+  }
+
   if (p.capeHistory.length > 0) {
     p.capeHistory[0] = { x: p.x, y: p.y + 1 };
     for (let c = 1; c < p.capeHistory.length; c++) {
@@ -321,8 +329,9 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (host.room.mission?.kind === 'survive' && p.viralAuto && (p.input.casts & 1) !== 0 && p.burnoutTimer <= 0 && p.heat > 0) {
     const ventSlot = p.gear.skills.findIndex((id) => getSkill(id)?.kind === 'vent');
     if (ventSlot >= 0) p.input.casts |= 1 << ventSlot;
-    else {
+    else if (host.time >= (p.releaseReadyAt ?? 0)) {
       triggerFlareNova(host, p, boostFor(p, 0));
+      p.releaseReadyAt = host.time + 1.2;
       p.input.casts = 0;
     }
   }
