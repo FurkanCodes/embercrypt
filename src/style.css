@@ -2043,6 +2043,31 @@ img {
   transform: none;
 }
 
+/* Solo Last Stand: time stops, the draft takes the centre stage. */
+.relic-dock.is-centered {
+  left: 50%;
+  bottom: auto;
+  top: 46%;
+  width: min(560px, 92vw);
+  transform: translate(-50%, -50%);
+}
+
+.relic-dock.is-centered.is-open {
+  transform: translate(-50%, -50%);
+}
+
+.relic-dock.is-centered .relic-dock__card {
+  padding: 12px 14px;
+}
+
+.relic-dock.is-centered .relic-dock__title {
+  font-size: 17px;
+}
+
+.relic-dock.is-centered .relic-dock__desc {
+  font-size: 14px;
+}
+
 .relic-dock__head {
   display: flex;
   align-items: baseline;

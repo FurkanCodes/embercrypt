@@ -566,7 +566,8 @@ export function addHeat(host: EngineHost, p: Player, amount: number): void {
     if (keeps(p, 'imprisonment')) return erupt(host, p);
     // Burning out always costs the full wait, however low the limit.
     p.heat = 100;
-    p.burnoutTimer = hasNode(p, 'furnace.6') ? (hasCapstone(p, 'furnace') ? 2.6 : 1.6) : 2.0;
+    p.burnoutTimer =
+      host.room.mission?.kind === 'survive' ? 3 : hasNode(p, 'furnace.6') ? (hasCapstone(p, 'furnace') ? 2.6 : 1.6) : 2.0;
     p.burnoutFlashTimer = 0.35;
     p.inOverdrive = false;
     recordBurnout((host.combatReports[p.id] ??= createCombatReport()));
@@ -611,7 +612,8 @@ export function firePlayerVolley(host: EngineHost, p: Player): void {
 
   // Attacks pay debt instead of adding to it.
   const volley = keeps(p, 'thermal_debt') ? { paid: false } : undefined;
-  if (!volley) addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
+  // Last Stand Heat comes from kills, not shots (see onEnemyKilled).
+  if (!volley && host.room.mission?.kind !== 'survive') addHeat(host, p, p.stats.heatPerShot * p.stats.heatGainMult);
   p.recoilTimer = 0.12;
   p.attackAnimDuration = p.weaponId === 'scattergun' ? 0.28 : p.weaponId === 'lance' ? 0.26 : 0.22;
   p.attackAnimTimer = p.attackAnimDuration;
@@ -1084,6 +1086,21 @@ export function onEnemyKilled(
 
   killer.kills += 1;
   killer.score += enemy.scoreValue;
+  // Last Stand Heat economy: kills feed Heat (and hold the drain off briefly); stop killing and it cools.
+  if (host.room.mission?.kind === 'survive') {
+    const killHeat = enemy.kind === 'boss' ? 15 : enemy.champion ? 10 : enemy.elite ? 5 : enemy.soldier ? 1.6 : 0.8;
+    // Cap the climb per quarter-second: one AoE frame must not dump a whole Burnout on the player.
+    if (killer.heatWindowAt === undefined || host.time - killer.heatWindowAt > 0.25) {
+      killer.heatWindowAt = host.time;
+      killer.heatWindowGain = 0;
+    }
+    const gain = Math.min(killHeat, Math.max(0, 8 - (killer.heatWindowGain ?? 0)));
+    if (gain > 0) {
+      addHeat(host, killer, gain);
+      killer.heatWindowGain = (killer.heatWindowGain ?? 0) + gain;
+      if (!keeps(killer, 'inversion')) killer.heatCoolDelay = 1.2;
+    }
+  }
   popFused(host, killer, enemy);
   onKeywordKill(host, killer, enemy);
   // In a hunt the boss is one drop of several; in the Descent bosses are all there is.

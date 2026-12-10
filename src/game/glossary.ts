@@ -25,5 +25,5 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
   { term: 'Parry', def: 'Raise Aegis at the exact moment an enemy hits you: no damage taken, and shots are thrown back.' },
   { term: 'Aura', def: 'A toggleable field around you. Friends who stand close share it — and each active aura brings Burnout closer.' },
   { term: 'Echo', def: 'The skill casts again half a second later at reduced strength.' },
-  { term: 'Vent / Flare Nova', def: 'Release your Heat in a blast around you. More Heat spent, bigger blast — and it clears enemy shots.' },
+  { term: 'Release', def: 'Spend your Heat in a blast around you. More Heat spent, bigger blast — and it clears enemy shots. You choose when.' },
 ];

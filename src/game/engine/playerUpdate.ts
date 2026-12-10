@@ -5,7 +5,7 @@ import { hasBurningNear, onForgeDashStart, onForgeOverdriveEnter, updateForgePla
 import { coolOff, keeps, reachesOverdrive } from '../laws';
 import { hasCapstone, hasNode } from '../passives';
 import { damageEnemy } from './combat';
-import { heatLimit } from '../skills';
+import { boostFor, getSkill, heatLimit } from '../skills';
 import { BIOMES, PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
 
@@ -37,7 +37,7 @@ import { isHubStation } from '../hub';
 import { Enemy, Player, Prop } from '../types';
 import { damageSceneryNear } from './breakables';
 import { moveCircleWithCollisions } from './collision';
-import { damagePlayer, firePlayerVolley, triggerDashNova } from './combat';
+import { damagePlayer, firePlayerVolley, triggerDashNova, triggerFlareNova } from './combat';
 import type { EngineHost } from './EngineContext';
 import { getGroundSpeedMult, isSafeGroundTile } from './groundDamage';
 import { destroyProps, kindleNearbyTorches } from './hazards';
@@ -139,9 +139,10 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
       dt = baseDt * host.slowMoScale;
     }
   }
-  // A lone hero's game doesn't stop for a relic, but it slows while one waits.
+  // A lone hero's game slows for a relic in most modes — but in Last Stand it stops dead:
+  // three big centred cards, pick, then the horde resumes.
   if (host.role === 'solo' && host.mode === 'playing' && localPlayer && localPlayer.draftChoices.length > 0) {
-    dt = Math.min(dt, baseDt * RELIC_DRAFT.soloSlow);
+    dt = host.room.mission?.kind === 'survive' ? 0 : Math.min(dt, baseDt * RELIC_DRAFT.soloSlow);
   }
   host.time += dt;
 
@@ -315,6 +316,16 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   }
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
+  // Last Stand Release: right-click (cast bit 0) vents all Heat as a blast, whatever slot the vent skill is in.
+  // It never fires by itself — this is the one button the player owns besides movement and dash.
+  if (host.room.mission?.kind === 'survive' && p.viralAuto && (p.input.casts & 1) !== 0 && p.burnoutTimer <= 0 && p.heat > 0) {
+    const ventSlot = p.gear.skills.findIndex((id) => getSkill(id)?.kind === 'vent');
+    if (ventSlot >= 0) p.input.casts |= 1 << ventSlot;
+    else {
+      triggerFlareNova(host, p, boostFor(p, 0));
+      p.input.casts = 0;
+    }
+  }
   updateCasting(host, p, dt);
   if (!hasBurningNear(host, p)) fadeWard(p, dt);
   updateForgePlayerTick(host, p, dt);

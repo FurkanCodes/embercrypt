@@ -2,7 +2,7 @@ import type { SoundEngine } from '../game/audio';
 import type { GameEngine } from '../game/engine';
 import type { SpriteBank } from '../game/sprites';
 import type { UpgradeDef } from '../game/types';
-import { FAMILY_LABELS, upgradeFamily } from '../game/upgrades';
+import { upgradeFamily } from '../game/upgrades';
 import { createPixelIcon } from './screens/screenHelpers';
 import { windowZoom } from './screens/tipCard';
 
@@ -47,6 +47,7 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
       const p = engine.player;
       const choices = p.draftChoices;
       const open = engine.mode === 'playing' && choices.length > 0;
+      dock.classList.toggle('is-centered', engine.role === 'solo' && engine.room.mission?.kind === 'survive');
       dock.classList.toggle('is-open', open);
       if (!open) return;
 
@@ -77,9 +78,10 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
         icon.appendChild(createPixelIcon(sprites.relicIcons[choice.icon], 'relic-canvas'));
         const words = el('span', 'relic-dock__words');
         const top = el('span', 'relic-dock__top');
+        const badge = kind === 'evolution' ? 'Evolve' : owned > 0 ? `Stronger · have ${owned}` : 'New';
         top.append(
           el('span', 'relic-dock__name', choice.name),
-          el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, owned > 0 ? `${FAMILY_LABELS[family]} · have ${owned}` : FAMILY_LABELS[family])
+          el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, badge)
         );
         words.append(top, el('span', 'relic-dock__desc', choice.desc));
         row.append(el('span', 'relic-key', String(idx + 1)), icon, words);

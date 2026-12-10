@@ -73,7 +73,7 @@ export const MODES: Record<'survive' | 'hunt' | 'descent', ModeProfile> = {
     flank: 0.7,
     frenzy: true,
     relicPower: 2.5,
-    levelCost: { first: 0.72, perLevel: 0.2 },
+    levelCost: { first: 0.6, perLevel: 0.09 },
     gold: 0.35,
     hearts: 0.8,
   },

@@ -229,6 +229,9 @@ export interface Player {
   castBuffer: number[];
   /** Whether each slot was castable last frame (Heat-ready chime fires on the upward crossing). */
   heatReadyPrev?: boolean[];
+  /** Last Stand kill-Heat burst cap: window start (engine time) and Heat gained inside it. */
+  heatWindowAt?: number;
+  heatWindowGain?: number;
   /** One bit for each slot whose aura is on. */
   aurasOn: number;
   /** Attack skills that will be empowered for free. */

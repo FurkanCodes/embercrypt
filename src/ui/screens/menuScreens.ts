@@ -193,7 +193,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
     <span><kbd>WASD</kbd>Move only</span>
     <span><kbd>Auto</kbd>Wand + Skills</span>
     <span><kbd>Space</kbd>Dash</span>
-    <span><kbd>RMB</kbd>Nova · <kbd>1-3</kbd>Relic</span>
+    <span><kbd>RMB</kbd>Release · <kbd>1-3</kbd>Relic</span>
   `;
   footer.appendChild(controls);
 

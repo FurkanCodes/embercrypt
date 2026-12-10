@@ -5,7 +5,7 @@ import type { CastSkill } from './types';
 
 export const flareNova: CastSkill = {
   id: 'flare_nova',
-  name: 'Flare Nova',
+  name: 'Heat Release',
   desc: 'Lets out all your Heat in a blast that also clears enemy shots and helps up fallen friends. More Heat, bigger blast.',
   kind: 'vent',
   element: 'fire',

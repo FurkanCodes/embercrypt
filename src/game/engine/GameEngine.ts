@@ -1040,9 +1040,9 @@ export class GameEngine implements EngineHost {
     this.players = [
       createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
     ];
-    // Auto-combat snapshot for this run: the quick entry forces it on; otherwise the saved setting rules.
+    // Auto-combat snapshot: Last Stand is move/dash/Release only, always. Other modes follow the saved setting.
     // (Co-op parity is deferred — see release plan workstream V.)
-    const autoCombat = !this.playtest && (this.viralLastStand || getSettings().autoFire);
+    const autoCombat = !this.playtest && (this.selectedMission.kind === 'survive' || this.viralLastStand || getSettings().autoFire);
     if (autoCombat) for (const p of this.players) p.viralAuto = true;
     this.resetRunState();
     this.activeModifiers = this.playtest ? [] : readModifiers(this.selectedMission.modifiers);

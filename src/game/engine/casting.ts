@@ -103,7 +103,8 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   const inDebt = keeps(p, 'thermal_debt');
   // Under Imprisonment, Heat only rises.
   // An Overburn skill gets no such relief: it adds its Heat even in Overdrive.
-  const spends = overdrive && !keeps(p, 'imprisonment') && !p.gear.gems[slot].includes('overburn');
+  // Last Stand: skills neither cost nor add Heat — kills feed it, Release spends it.
+  const spends = overdrive && !keeps(p, 'imprisonment') && !p.gear.gems[slot].includes('overburn') && host.room.mission?.kind !== 'survive';
   const cried = skill.kind === 'attack' && p.warCries > 0;
   const empowered = cried || isEmpowered(p, skill.kind);
   if (skill.kind !== 'vent') {
@@ -145,7 +146,7 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   if (boost.gems.includes('echo')) {
     host.echoes.push({ at: host.time + ECHO_SEC, playerId: p.id, skillId: skill.id, empowered, boost, aim: { x: p.input.mouseX, y: p.input.mouseY } });
   }
-  const heat = inDebt ? LAW_RULES.debt.cost : spends ? 0 : skill.heat;
+  const heat = host.room.mission?.kind === 'survive' && skill.kind !== 'vent' ? 0 : inDebt ? LAW_RULES.debt.cost : spends ? 0 : skill.heat;
   if (!cried && heat > 0) addHeat(host, p, heat * heatFactor(p, slot) * p.stats.heatGainMult);
 }
 
@@ -163,8 +164,10 @@ function toggleAura(host: EngineHost, p: Player, slot: number, skill: AuraSkill)
 }
 
 /** What stops a slot from being cast right now, if anything. */
-function whyNot(p: Player, slot: number, skill: CastSkill): string | undefined {
+function whyNot(host: EngineHost, p: Player, slot: number, skill: CastSkill): string | undefined {
   if (skill.kind === 'vent' && p.burnoutTimer > 0) return 'BURNOUT';
+  // Last Stand skills neither cost nor are gated by Heat; Release (vent) is handled by its caller.
+  if (host.room.mission?.kind === 'survive') return skill.blocked?.(p);
   const need = heatNeeded(p, slot);
   const heat = need === 0 ? '' : p.burnoutTimer > 0 ? 'BURNOUT' : p.heat < need ? `NEED ${need}% HEAT` : '';
   return heat || skill.blocked?.(p);
@@ -175,7 +178,7 @@ export function castReflexes(host: EngineHost, p: Player): void {
   for (let slot = 0; slot < SLOTS; slot++) {
     const skill = getSkill(p.gear.skills[slot]);
     if (!skill || skill.kind === 'aura' || p.localModal !== 'none' || waitFor(p, slot) > 0) continue;
-    if (boostFor(p, slot).gems.includes('reflex') && !whyNot(p, slot, skill)) castSkill(host, p, slot, skill);
+    if (boostFor(p, slot).gems.includes('reflex') && !whyNot(host, p, slot, skill)) castSkill(host, p, slot, skill);
   }
 }
 
@@ -194,7 +197,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     // Heat-ready cue: chime once on the upward crossing into castable (manual play only;
     // auto-fire casts the instant it can, so there is nothing to announce).
     if (!viral && skill && skill.kind !== 'aura' && p.localModal === 'none') {
-      const readyNow = waitFor(p, slot) <= 0 && !whyNot(p, slot, skill);
+      const readyNow = waitFor(p, slot) <= 0 && !whyNot(host, p, slot, skill);
       const prev = (p.heatReadyPrev ??= Array(SLOTS).fill(false));
       if (readyNow && !prev[slot] && heatNeeded(p, slot) > 0) host.emitSfx('heatReady', p);
       prev[slot] = readyNow;
@@ -213,10 +216,11 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
       if (manual) host.spawnFloatingText(p.x, p.y - 12, 'DASH TO CAST IT', PALETTE.BONE_SHADE);
       continue;
     }
-    // Viral: attack skills go off by themselves at monsters in reach. The Nova fires itself
-    // when Heat is high and a crowd is close — or instantly on a manual press (right-click).
+    // Auto-fire: attack skills go off by themselves at monsters in reach. In Last Stand the
+    // Release NEVER fires itself — the player chooses the moment. (Other modes keep the cluster auto-Nova.)
     if (viral && skill.kind === 'vent' && !manual) {
       p.castBuffer[slot] = 0;
+      if (host.room.mission?.kind === 'survive') continue;
       const clustered = host.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 170).length;
       if (!(p.heat >= 60 && clustered >= 3)) continue;
     }
@@ -234,7 +238,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     const need = heatNeeded(p, slot);
     // There is nothing in the hub to build up Heat on.
     if (need > 0 && isNew && host.room.roomType === 'hub') p.heat = Math.max(p.heat, need);
-    const why = whyNot(p, slot, skill);
+    const why = whyNot(host, p, slot, skill);
     if (why) {
       if (manual) host.spawnFloatingText(p.x, p.y - 12, why, PALETTE.BONE_SHADE);
       continue;

@@ -68,7 +68,8 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     .slice(0, size * 2)
     .sort(() => Math.random() - 0.5)
     .slice(0, size);
-  if (places.length < 4) return [];
+  // Spawn whatever open tiles we found — trickle packs of two must not vanish for want of a crowd.
+  if (places.length === 0) return [];
   const pack = host.enemies.reduce((max, e) => Math.max(max, e.pack ?? 0), 0) + 1;
   // Last Stand timeline: the roster itself levels up with the clock (stage gates kinds in buildPack).
   const surviveCap =
