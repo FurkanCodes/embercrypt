@@ -24,7 +24,7 @@ const HORDES: Record<BiomeId, { weak: EnemyKind[]; leaders: EnemyKind[] }> = {
   sanctum: { weak: ['imp', 'skeleton', 'shade', 'skeleton'], leaders: ['skeleton', 'brute', 'imp', 'shade', 'brute'] },
 };
 
-const RUSH_SPEED: Record<EnemyKind, number> = { slime: 60, mini_slime: 78, skeleton: 66, imp: 56, shade: 74, brute: 46, boss: 0 };
+const RUSH_SPEED: Record<EnemyKind, number> = { slime: 60, mini_slime: 78, skeleton: 66, imp: 56, shade: 74, brute: 46, boss: 0, bat: 150, bloater: 26, archer: 48, leech: 78 };
 
 export function hordeTotal(players: number): number {
   return DIFFICULTY.hordeSize[Math.max(1, Math.min(4, players)) - 1];
@@ -96,6 +96,10 @@ interface PackPlan {
   allowedKinds?: readonly EnemyKind[];
   /** Last Stand surge: restrict this pack to these kinds (a subset of the unlocked ones). */
   onlyKinds?: readonly EnemyKind[];
+  /** Last Stand: how many of each new kind are already alive (caps replacement spots). */
+  newKindCounts?: Partial<Record<PackNewKind, number>>;
+  /** Last Stand: alive caps per new kind (the Warden fight tightens them). */
+  newKindCaps?: Partial<Record<PackNewKind, number>>;
   modifiers?: readonly GateModifierId[];
   rnd: () => number;
 }
@@ -109,7 +113,15 @@ export const KIND_STAGE: Record<EnemyKind, number> = {
   shade: 2,
   brute: 3,
   boss: 4,
+  bat: 1,
+  bloater: 3,
+  archer: 4,
+  leech: 5,
 };
+
+/** Round 14 pack kinds (Last Stand only; bats have their own spawner and never ride packs). */
+const PACK_NEW_KINDS = ['bloater', 'archer', 'leech'] as const;
+export type PackNewKind = (typeof PACK_NEW_KINDS)[number];
 
 /** A crowd of weak monsters around one or two tough ones, asleep. */
 export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): Enemy[] {
@@ -151,11 +163,32 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const main = weak[variety % weak.length];
   const other = weak[(variety + 1 + Math.floor(rnd() * (weak.length - 1))) % weak.length];
   const enemies: Enemy[] = [];
+  // Last Stand packs of 6+: up to two places go to unlocked new kinds under their alive
+  // caps. They replace crowd members; they are never leaders.
+  const newCaps: Record<PackNewKind, number> = {
+    bloater: plan.newKindCaps?.bloater ?? LAST_STAND.newMonsters.bloater.aliveCap,
+    archer: plan.newKindCaps?.archer ?? LAST_STAND.newMonsters.archer.aliveCap,
+    leech: plan.newKindCaps?.leech ?? LAST_STAND.newMonsters.leech.aliveCap,
+  };
+  const packNewCounts: Partial<Record<PackNewKind, number>> = {};
+  let newUsed = 0;
+  const pickNewKind = (): PackNewKind | undefined => {
+    if (!survive || places.length < 6 || newUsed >= 2) return undefined;
+    const candidates = PACK_NEW_KINDS.filter(
+      (k) => gate?.includes(k) && (plan.newKindCounts?.[k] ?? 0) + (packNewCounts[k] ?? 0) < newCaps[k]
+    );
+    if (!candidates.length) return undefined;
+    const kind = candidates[(variety + newUsed) % candidates.length];
+    packNewCounts[kind] = (packNewCounts[kind] ?? 0) + 1;
+    newUsed++;
+    return kind;
+  };
   places.forEach((at, n) => {
     const leads = n < leaderCount;
     const casts = !leads && n < leaderCount + casters;
-    const soldier = !leads && !casts && rnd() < soldierShare;
-    const kind = leads ? leaders[(stage + n) % leaders.length] : casts ? 'imp' : rnd() < 0.7 ? main : other;
+    const newKind = !leads && !casts ? pickNewKind() : undefined;
+    const soldier = !leads && !casts && (newKind !== undefined || rnd() < soldierShare);
+    const kind = leads ? leaders[(stage + n) % leaders.length] : casts ? 'imp' : (newKind ?? (rnd() < 0.7 ? main : other));
     const pos = { x: at.x + (rnd() - 0.5) * 4, y: at.y + (rnd() - 0.5) * 4 };
     const enemy = createEnemy(kind, power, tiles, enemies, pos, 0, 1 + (players - 1) * 0.45);
     if (!enemy) return;
@@ -183,6 +216,20 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
       enemy.xpValue = casts || soldier ? 4 : 2;
       enemy.scoreValue = casts || soldier ? 25 : 12;
       if (!casts) enemy.speed = RUSH_SPEED[kind] * (0.82 + rnd() * 0.36) * tier.speed * (RAMP.slowest + (1 - RAMP.slowest) * menace);
+      // Round 14 kinds: never rushers (updateEnemies would run them straight at the hero),
+      // with their own health shapes. Bats never ride packs, but the shape holds if one ever does.
+      if (kind === 'bat' || kind === 'bloater' || kind === 'archer' || kind === 'leech') {
+        enemy.rushes = false;
+        enemy.roaming = false;
+        if (kind === 'bat') {
+          enemy.hp = enemy.maxHp = LAST_STAND.newMonsters.bat.hp;
+          enemy.xpValue = LAST_STAND.newMonsters.bat.xp;
+        } else if (kind === 'bloater') {
+          enemy.hp = enemy.maxHp = Math.round(soldierHp * LAST_STAND.newMonsters.bloater.hpMult);
+        } else if (kind === 'leech') {
+          enemy.hp = enemy.maxHp = Math.round(soldierHp * LAST_STAND.newMonsters.leech.hpMult);
+        }
+      }
     }
     if (modifiers.includes('relentless_horde')) {
       enemy.speed *= CRYPT_MASTERY.modifiers.relentless_horde.speedMult;
@@ -249,7 +296,9 @@ export function layHordes(
     const spots = places.map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }));
     // Last Stand opens with the timeline's first roster everywhere; later kinds arrive by raise().
     const allowedKinds = kind === 'survive' ? (LAST_STAND.timeline[0].kinds as readonly EnemyKind[]) : undefined;
-    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, modifiers, rnd, allowedKinds }));
+    const newKindCounts = { bloater: 0, archer: 0, leech: 0 } as Partial<Record<PackNewKind, number>>;
+    for (const e of enemies) if (e.kind === 'bloater' || e.kind === 'archer' || e.kind === 'leech') newKindCounts[e.kind] = (newKindCounts[e.kind] ?? 0) + 1;
+    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, modifiers, rnd, allowedKinds, newKindCounts }));
   });
   return { enemies, stages };
 }

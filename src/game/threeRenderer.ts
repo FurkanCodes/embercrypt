@@ -42,6 +42,7 @@ import { BLUE_FIRE, PALETTE } from './palette';
 import { Element, ELEMENTS, elementColors, tinted } from './elements';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, enemyDrawScale, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { LAST_STAND } from './balance';
 import { SCENERY } from './scenery';
 import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
@@ -92,7 +93,8 @@ function isRunning(e: Enemy): boolean {
   if (e.asleep) return false;
   if (e.roaming) return true;
   if (e.rushes) return e.stateTimer <= 0;
-  if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade')) return true;
+  if (e.kind === 'bloater') return e.bloaterFuseAt === undefined && e.state === 'chase';
+  if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade' || e.kind === 'bat' || e.kind === 'archer' || e.kind === 'leech')) return true;
   return Math.hypot(e.vx, e.vy) > 6;
 }
 
@@ -145,6 +147,7 @@ const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: numbe
   flame: { style: 1, len: 4.2, width: 3.2, color: '#ff5a1a' },
   spear: { style: 2, len: 8, width: 2.4, color: '#ffd166' },
   quake: { style: 0, len: 6, width: 4, color: '#ffb347' },
+  enemy_arrow: { style: 2, len: 9, width: 1.3, color: '#efe3c4' },
 };
 
 export class ThreeHD2DRenderer {
@@ -1188,10 +1191,17 @@ export class ThreeHD2DRenderer {
         squash = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
       }
       const pop = enemyDrawScale(e) * squash;
+      // A fusing bloater swells toward its burst.
+      const bloaterFuse = e.kind === 'bloater' && e.bloaterFuseAt !== undefined ? Math.min(1, Math.max(0, 1 - (e.bloaterFuseAt - engine.time) / 0.6)) : 0;
+      const bloaterPop = bloaterFuse > 0 ? 1 + bloaterFuse * 0.55 + Math.sin(engine.time * (10 + bloaterFuse * 30)) * 0.08 * bloaterFuse : 1;
+      // Faster and faster white-green flash as the fuse burns down.
+      const bloaterTint = bloaterFuse > 0 && Math.floor(engine.time * (6 + bloaterFuse * 16)) % 2 === 0 ? '#eaffb0' : undefined;
+      // A leech swells as it drinks.
+      const leechPop = e.kind === 'leech' ? 1 + Math.min(0.6, Object.values(e.leechDrankBy ?? {}).reduce((a, b) => a + b, 0) / 60) : 1;
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       // A mini-boss's drawn scale already IS its radius ratio: scale its shadow once, by radius alone.
-      const shadowPop = e.miniBoss ? squash : pop;
+      const shadowPop = (e.miniBoss ? squash : pop) * bloaterPop * leechPop;
       this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * shadowPop * (e.isDecoy ? 0.7 : 1));
       const moving = isRunning(e);
       const prey = e.kind === 'boss' ? engine.player : nearestHero(engine, e);
@@ -1249,9 +1259,9 @@ export class ThreeHD2DRenderer {
           aimAngle: enemyAim,
           flash: e.flashTimer > 0,
           windup: e.state === 'windup',
-          popScale: pop,
+          popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : e.asleep ? ASLEEP_TINT : undefined,
+          tint: e.isDecoy ? PALETTE.VIOLET : bloaterTint ?? (e.asleep ? ASLEEP_TINT : undefined),
         });
       } else if (rig) {
         this.rigPool.acquire({
@@ -1269,12 +1279,27 @@ export class ThreeHD2DRenderer {
           hover: e.kind === 'shade' || e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant !== 'warden'),
           slimeSquish: isSlime,
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
-          popScale: pop,
+          popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : undefined,
+          tint: e.isDecoy ? PALETTE.VIOLET : bloaterTint,
         });
       }
 
+      if (e.kind === 'archer' && e.state === 'windup') {
+        // The aim line, so the shot can be dodged on purpose.
+        this.lineBatch.addSegment(e.x, 2, e.y, e.telegraphX, 2, e.telegraphY, '#e83b5b', 0.75);
+      }
+      if (e.kind === 'leech' && e.leechVictimId !== undefined) {
+        const victim = engine.players.find((pl) => pl.id === e.leechVictimId);
+        if (victim && Math.hypot(victim.x - e.x, victim.y - e.y) <= LAST_STAND.newMonsters.leech.releaseDist) {
+          const dx = victim.x - e.x;
+          const dy = victim.y - e.y;
+          drawStanding(this.vfxPool, 'leech_siphon', e.x, e.y, engine.time, { angle: Math.atan2(dy, dx), change: { radius: Math.hypot(dx, dy) } });
+        }
+      }
+      if (bloaterFuse > 0) {
+        drawStanding(this.vfxPool, 'bloater_fuse', e.x, e.y, engine.time, { change: { hold: bloaterFuse, radius: LAST_STAND.newMonsters.bloater.blastRadius } });
+      }
       if (e.slowTimer > 0) {
         // Frost can slow a whole horde, whose rings would hide the fight.
         const small = e.minor || e.soldier;

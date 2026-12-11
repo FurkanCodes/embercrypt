@@ -9,6 +9,7 @@ import type { Enemy, EnemyKind, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
 import { gainWard } from './keywords';
 import { tilesBySteps } from './pathing';
+import { burstBloater, damagePlayer } from './combat';
 
 const CHAMPION_HP = 3.2;
 
@@ -57,9 +58,11 @@ export function makeChampion(e: Enemy): void {
   e.scoreValue *= 4;
 }
 
-/** Who a scheduled champion crowns: never a mini_slime; elites first, then the toughest body available. */
+const NEW_KINDS: readonly string[] = ['bat', 'bloater', 'archer', 'leech'];
+
+/** Who an Overtime Champion crowns: never a mini_slime or one of the four new kinds; elites first. */
 export function championCandidate(risen: Enemy[]): Enemy | undefined {
-  const pool = risen.filter((e) => e.kind !== 'mini_slime');
+  const pool = risen.filter((e) => e.kind !== 'mini_slime' && !NEW_KINDS.includes(e.kind));
   pool.sort((a, b) => Number(b.elite ?? false) - Number(a.elite ?? false) || b.maxHp - a.maxHp);
   return pool[0];
 }
@@ -103,6 +106,11 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
   const survive = room.mission?.kind === 'survive';
   const runTime = host.players[0]?.runTime ?? 0;
   const stage = survive ? Math.min(4, Math.floor(runTime / 180)) : power < 1.3 ? 0 : Math.floor(Math.random() * 5);
+  const newKindCounts = { bloater: 0, archer: 0, leech: 0 } as Partial<Record<'bloater' | 'archer' | 'leech', number>>;
+  for (const e of host.enemies) {
+    if (!e.asleep && (e.kind === 'bloater' || e.kind === 'archer' || e.kind === 'leech')) newKindCounts[e.kind] = (newKindCounts[e.kind] ?? 0) + 1;
+  }
+  const wardenAlive = survive && Boolean(room.mission?.wardenSpawned && !room.mission.wardenDead);
   const risen = buildPack(room.tiles, places, {
     theme: room.biome,
     stage,
@@ -116,11 +124,23 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     rnd: Math.random,
     allowedKinds: survive ? surviveUnlockedKinds(runTime) : undefined,
     onlyKinds,
+    newKindCounts: survive ? newKindCounts : undefined,
+    newKindCaps: wardenAlive
+      ? {
+          bloater: LAST_STAND.newMonsters.bloater.wardenAliveCap,
+          archer: LAST_STAND.newMonsters.archer.wardenAliveCap,
+          leech: LAST_STAND.newMonsters.leech.wardenAliveCap,
+        }
+      : undefined,
   });
   const surviveScale = room.mission?.kind === 'survive' ? surviveScalingAt(host.players[0]?.runTime ?? 0, room.mission.extinctionStartAt) : null;
+  if (survive) {
+    const newcomer = risen.find((e) => e.kind === 'bloater' || e.kind === 'archer' || e.kind === 'leech');
+    if (newcomer) host.emitSfx(newcomer.kind === 'bloater' ? 'bloaterSpawn' : newcomer.kind === 'archer' ? 'archerSpawn' : 'leechSpawn', newcomer);
+  }
   for (const e of risen) {
     e.asleep = asleep;
-    e.roaming = !asleep;
+    e.roaming = !asleep && e.kind !== 'bat' && e.kind !== 'bloater' && e.kind !== 'archer' && e.kind !== 'leech';
     if (surviveScale) {
       e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * surviveScale.hpMult));
       e.speed = Math.round(e.speed * surviveScale.speedMult);
@@ -142,6 +162,99 @@ function refill(host: EngineHost, share: number, power: number): void {
     if (host.enemies.some((e) => Math.hypot(e.x - x, e.y - y) < 70)) continue;
     left -= raise(host, col, row, Math.min(size, Math.max(8, left)), power, true).length;
   }
+}
+
+export interface BatSwarmPlan {
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  tx: number;
+  ty: number;
+}
+
+/** A swarm's start point: about 440 from the warned point, retried (12) until the map edge does not clamp it under 400. */
+export function batSwarmOrigin(host: EngineHost, hero: Vec2): BatSwarmPlan {
+  let best: BatSwarmPlan | undefined;
+  for (let tries = 0; tries < 12; tries++) {
+    const ang = Math.random() * Math.PI * 2;
+    const ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 440));
+    const oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 440));
+    const len = Math.hypot(hero.x - ox, hero.y - oy) || 1;
+    const plan: BatSwarmPlan = { ox, oy, dx: (hero.x - ox) / len, dy: (hero.y - oy) / len, tx: hero.x, ty: hero.y };
+    if (!best || len > Math.hypot(hero.x - best.ox, hero.y - best.oy)) best = plan;
+    if (len >= 439) return plan;
+  }
+  return best!;
+}
+
+/**
+ * One bat swarm. The warning is read off the hero's position at the warning moment, drawn
+ * there, and only then do the bats launch — from ~440 out, through that same point along the
+ * warning's angle — so warning and flight path always agree, however the hero is moving.
+ * Entry to view (~320 out) lands 0.8s after the warning. Skipped past CROWD_MAX.
+ */
+function scheduleBatSwarm(host: EngineHost): void {
+  const spec = LAST_STAND.newMonsters.bat;
+  const mission = host.room.mission!;
+  const awake = host.enemies.filter((e) => !e.asleep).length;
+  if (awake + spec.swarmSize > CROWD_MAX) return;
+  const living = host.players.filter((p) => !p.downed && !p.extracted);
+  if (!living.length) return;
+  const hero = living[Math.floor(Math.random() * living.length)];
+  const warnAt = host.time + Math.max(0, (700 - 320) / spec.speed - spec.warningSec);
+  host.later.push({
+    at: warnAt,
+    playerId: hero.id,
+    act: () => {
+      if (host.room.mission?.kind !== 'survive') return;
+      if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
+      const now = host.players.find((pl) => pl.id === hero.id);
+      if (!now || now.extracted) return;
+      // Read the warned point once; warning and flight path both key off it.
+      const tx = now.x;
+      const ty = now.y;
+      mission.batWarnPoint = { x: tx, y: ty };
+      const plan = batSwarmOrigin(host, { x: tx, y: ty });
+      const { ox, oy, dx, dy } = plan;
+      host.emitSfx('batScreech', now);
+      // On the hero: an effect that starts out of view is dropped.
+      host.emitVfx('bat_warning', tx, ty, Math.atan2(dy, dx), 1);
+      const dist = Math.hypot(tx - ox, ty - oy);
+      const entryDelay = Math.max(0, (dist - 320) / spec.speed);
+      const launchDelay = Math.max(0, spec.warningSec - entryDelay);
+      host.later.push({
+        at: host.time + launchDelay,
+        playerId: hero.id,
+        act: () => {
+          if (host.room.mission?.kind !== 'survive') return;
+          if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
+          const perpX = -dy;
+          const perpY = dx;
+          for (let i = 0; i < spec.swarmSize; i++) {
+            const off = (i - (spec.swarmSize - 1) / 2) * 18 + (Math.random() * 10 - 5);
+            const b = createEnemy('bat', 1, host.room.tiles, host.enemies, { x: ox + perpX * off, y: oy + perpY * off }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
+            if (!b) continue;
+            b.state = 'chase';
+            b.asleep = false;
+            b.roaming = false;
+            b.rushes = false;
+            b.minor = true;
+            b.soldier = false;
+            b.hp = b.maxHp = spec.hp;
+            b.speed = spec.speed;
+            b.chargeDirX = dx;
+            b.chargeDirY = dy;
+            b.telegraphX = tx;
+            b.telegraphY = ty;
+            b.facing = dx < 0 ? -1 : 1;
+            b.xpValue = spec.xp;
+            host.enemies.push(b);
+          }
+        },
+      });
+    },
+  });
 }
 
 /** Unseen floor tiles in a ring around a hero, where packs and big monsters rise. */
@@ -286,7 +399,7 @@ const riseStates = new WeakMap<Enemy, RiseState>();
  * and no rise at all when no such tile exists.
  */
 function teleportRise(host: EngineHost, e: Enemy, hero: Vec2): boolean {
-  const now = host.time;
+  const now = host.players[0]?.runTime ?? 0; // runTime everywhere: host.time drifts from it after teleports
   const st = riseStates.get(e);
   if (st && now < st.riseAt) return false;
   const within500 = ([c, r]: [number, number]) =>
@@ -426,6 +539,54 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     mission.timelineIdx++;
   }
 
+  // Bat swarms on their own clock (never during the Warden fight).
+  if (time >= 90) {
+    const bat = LAST_STAND.newMonsters.bat;
+    if (mission.batNextAt === undefined) mission.batNextAt = 90;
+    if (time >= mission.batNextAt) {
+      mission.batNextAt = time + (time >= bat.lateFromSec ? bat.swarmEveryLateSec : bat.swarmEverySec);
+      if (!(mission.wardenSpawned && !mission.wardenDead)) scheduleBatSwarm(host);
+    }
+  }
+
+  // Bloater fuses detonate on time (each chain link gets its own 0.6s inside burstBloater).
+  for (const e of [...host.enemies]) {
+    if (e.kind === 'bloater' && e.bloaterFuseAt !== undefined && host.time >= e.bloaterFuseAt) burstBloater(host, e);
+  }
+
+  // Ember leeches drain their latched hero (several never add up past the cap); at 0 Heat they bite.
+  {
+    const spec = LAST_STAND.newMonsters.leech;
+    const byVictim = new Map<string, Enemy[]>();
+    for (const e of host.enemies) {
+      if (e.kind !== 'leech' || e.leechVictimId === undefined) continue;
+      const victim = host.players.find((pl) => pl.id === e.leechVictimId);
+      if (!victim || victim.downed || victim.extracted) continue;
+      if (Math.hypot(victim.x - e.x, victim.y - e.y) > spec.releaseDist) continue;
+      byVictim.set(victim.id, [...(byVictim.get(victim.id) ?? []), e]);
+    }
+    for (const [vid, group] of byVictim) {
+      const victim = host.players.find((pl) => pl.id === vid)!;
+      if (victim.heat > 0) {
+        const wanted = Math.min(spec.drainCapPerSec, spec.drainPerSec * group.length) * dt;
+        const beforeHeat = victim.heat;
+        coolOff(victim, wanted, 'help');
+        const actual = beforeHeat - victim.heat;
+        for (const e of group) {
+          e.leechDrankBy = { ...(e.leechDrankBy ?? {}), [victim.id]: (e.leechDrankBy?.[victim.id] ?? 0) + actual / group.length };
+        }
+      } else {
+        for (const e of group) {
+          e.stateTimer -= dt;
+          if (e.stateTimer <= 0) {
+            e.stateTimer = 1;
+            damagePlayer(host, victim, spec.biteDamage, e.x, e.y, { category: 'melee', name: 'Ember Leech Bite', sourceEnemy: e });
+          }
+        }
+      }
+    }
+  }
+
   // Overtime Champions arrive in Extinction, counted from when it was entered, not from 12:00.
   if (mission.extinction) {
     const nextOt = mission.nextOvertimeAt ?? (mission.extinctionStartAt ?? SURVIVE_SEC) + (LAST_STAND.overtimeFirstSec - SURVIVE_SEC);
@@ -469,11 +630,22 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   for (const e of host.enemies) {
     if (!e.miniBoss && !e.isWarden) continue;
     if (e.state !== 'chase' && e.state !== 'spawning') {
-      riseStates.delete(e);
+      // Freeze the stuck sample (chase time only) but keep the 4s rise cooldown.
+      const st = riseStates.get(e);
+      if (st) {
+        st.at = time;
+        st.x = e.x;
+        st.y = e.y;
+      }
       continue;
     }
     if (e.isWarden && (e.bossCycleState === 'exposure' || e.bossCycleState === 'broken')) {
-      riseStates.delete(e);
+      const st = riseStates.get(e);
+      if (st) {
+        st.at = time;
+        st.x = e.x;
+        st.y = e.y;
+      }
       continue;
     }
     if (!livingHeroes.length) continue;
@@ -497,7 +669,7 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   spawnTimer -= dt;
   if (spawnTimer > 0 || time < CALM_SEC) return;
   spawnTimer = SPAWN_EVERY;
-  const keepable = (e: Enemy) => e.champion || e.miniBoss || e.isWarden || !lost(e);
+  const keepable = (e: Enemy) => (e.kind === 'bat' ? !e.batGone : e.champion || e.miniBoss || e.isWarden || !lost(e));
   if (host.enemies.some((e) => !keepable(e))) host.enemies = host.enemies.filter(keepable);
 
   const env = surviveScalingAt(time, mission.extinctionStartAt);

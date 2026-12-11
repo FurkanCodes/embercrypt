@@ -1200,6 +1200,216 @@ function buildMerchant(): Actor3DRigInstance {
   return rig;
 }
 
+function buildBat(): Actor3DRigInstance {
+  const rig = makeRigShell('bat', 'flyer_wing', 0.35, false);
+  rig.hipHeight = 0;
+  const { chest, head, wingsL, wingsR } = rig.joints;
+  // Small pale-violet body (anything darker vanishes on the crypt floor), head low between the wings.
+  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#e2d8ff', { pos: [0, 4.6, 0], surface: 'demon' });
+  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#efe8ff', { pos: [0.4, 5.6, 0], surface: 'demon' });
+  addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, -0.9], rot: [-0.3, 0, 0], surface: 'bone' });
+  addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, 0.9], rot: [0.3, 0, 0], surface: 'bone' });
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), '#ff4d6d', {
+    pos: [1.5, 0.2, -0.7],
+    emissive: '#ff4d6d',
+    emissiveIntensity: 3.2,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), '#ff4d6d', {
+    pos: [1.5, 0.2, 0.7],
+    emissive: '#ff4d6d',
+    emissiveIntensity: 3.2,
+    noOutline: true,
+  });
+  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#e2d8ff', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
+  wingsL[0].position.set(-0.6, 5.2, -1.4);
+  wingsR[0].position.set(-0.6, 5.2, 1.4);
+  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#bda9f5', { surface: 'demon' });
+  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#bda9f5', { surface: 'demon' });
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildBloater(): Actor3DRigInstance {
+  const rig = makeRigShell('bloater', 'slime_gel', 0.5, false);
+  rig.hipHeight = 0;
+  const core = new THREE.Group();
+  rig.joints.innerCore = core;
+  rig.joints.pelvis.add(core);
+  core.position.set(0, 5.2, 0);
+  // Fat sickly yellow-green dome (nothing like an elite slime), lopsided, with pus boils.
+  const outerMat = addPart(rig, rig.joints.pelvis, geoSphere(9.5, 10, 0.95, 1.12, 0.92), '#b5c93a', {
+    pos: [0, 6.2, 0],
+    rot: [0, 0, 0.14],
+    surface: 'slime',
+    opacity: 0.88,
+    transparent: true,
+    roughness: 0.4,
+    renderOrder: 2,
+  });
+  outerMat.castShadow = true;
+  addPart(rig, rig.joints.pelvis, geoSphere(6.4, 9, 0.8, 1, 1), '#d8e86a', {
+    pos: [1.8, 3.4, 0],
+    surface: 'slime',
+    opacity: 0.9,
+    transparent: true,
+    renderOrder: 1,
+  });
+  // Pus boils under the dome skin.
+  for (const [bx, by, bz, br] of [
+    [4.5, 10.5, -3.5, 2.2],
+    [-3.5, 11.5, 2.5, 1.8],
+    [1.5, 13.5, -1.5, 1.5],
+    [-5.5, 8.5, -4.5, 1.6],
+    [6.5, 7.5, 4.0, 1.4],
+  ] as const) {
+    addPart(rig, rig.joints.pelvis, geoSphere(br, 7), '#eef7a8', {
+      pos: [bx, by, bz],
+      emissive: '#c9d94a',
+      emissiveIntensity: 0.7,
+      noOutline: true,
+      renderOrder: 3,
+    });
+  }
+  // Stubby legs under the sag.
+  for (const [lx, lz] of [
+    [4.5, -4.5],
+    [4.5, 4.5],
+    [-4.5, -4.5],
+    [-4.5, 4.5],
+  ] as const) {
+    addPart(rig, rig.joints.pelvis, geoBox(1.8, 2.6, 1.8), '#5d8a2a', { pos: [lx, 1.2, lz], surface: 'slime' });
+  }
+  addPart(rig, core, geoSphere(3.4, 8), '#e8f77a', {
+    emissive: '#b8d93a',
+    emissiveIntensity: 1.2,
+    noOutline: true,
+    renderOrder: 1,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.1, 1.4, 1.2), '#3a2a12', {
+    pos: [8.2, 5.2, -2.6],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.1, 1.4, 1.2), '#3a2a12', {
+    pos: [8.2, 5.2, 2.6],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildArcher(): Actor3DRigInstance {
+  const rig = makeRigShell('archer', 'skeleton_melee', 0.4);
+  const d: LimbsDims = {
+    scale: 1.02,
+    hipH: 8.6,
+    thighL: 4.3,
+    shinL: 4.3,
+    hipSpread: 1.5,
+    torsoW: 3.6,
+    topW: 4.4,
+    torsoH: 7.2,
+    botD: 2.4,
+    topD: 3.0,
+    uArmL: 3.1,
+    fArmL: 3.0,
+  };
+  rigStandardHumanoidSkeleton(rig, d, {
+    thigh: '#cfc4a8',
+    shin: '#e8dfc4',
+    boot: '#241a30',
+    arm: '#e8dfc4',
+    forearm: '#cfc4a8',
+    glove: '#e8dfc4',
+    chest: '#2e2138',
+    belt: '#4a3620',
+    limbSurface: 'bone',
+    chestSurface: 'cloth',
+    bootSurface: 'cloth',
+  });
+  const { chest, head, weapon } = rig.joints;
+  // Dark hood over a skull, cyan eyes — reads nothing like the melee skeleton at a glance.
+  addPart(rig, head, geoSculptedHead(2.1, 2.2, 2.0), '#e8dfc4', { surface: 'bone' });
+  addPart(rig, head, geoWizardHood(2.9, 3.4), '#33264a', { pos: [-0.4, 1.6, 0], rot: [0, 0, -0.18], surface: 'cloth' });
+  addPart(rig, head, geoBox(0.5, 0.6, 0.6), PALETTE.CYAN, {
+    pos: [1.9, 1.8, -0.8],
+    emissive: PALETTE.CYAN,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.5, 0.6, 0.6), PALETTE.CYAN, {
+    pos: [1.9, 1.8, 0.8],
+    emissive: PALETTE.CYAN,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  // Ribcage slats and a quiver on the back.
+  for (let r = 0; r < 3; r++) {
+    addPart(rig, chest, geoBox(3.0, 0.7, 4.2), r === 2 ? '#e8dfc4' : '#cfc4a8', {
+      pos: [0.1, 2.4 + r * 1.4, 0],
+      surface: 'bone',
+    });
+  }
+  addPart(rig, chest, geoBox(1.4, 4.4, 1.4), '#5e4630', { pos: [-2.6, 1.8, -1.6], rot: [0, 0, 0.35], surface: 'leather' });
+  // The bow: a torus arc in the weapon hand, string drawn as a thin bar.
+  addPart(rig, weapon, geoTorus(3.4, 0.32, 6, 14), '#6e3f24', { pos: [2.2, 0, 0], rot: [0, Math.PI / 2, 0], surface: 'wood' });
+  addPart(rig, weapon, geoBox(0.18, 5.6, 0.18), '#e8dfc4', { pos: [1.2, 0, 0], noOutline: true });
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildLeech(): Actor3DRigInstance {
+  const rig = makeRigShell('leech', 'slime_gel', 0.45, false);
+  rig.hipHeight = 0;
+  const core = new THREE.Group();
+  rig.joints.innerCore = core;
+  rig.joints.pelvis.add(core);
+  core.position.set(2.5, 2.6, 0);
+  // Low segmented body: fat red-orange front tapering back, glowing ember core.
+  addPart(rig, rig.joints.pelvis, geoSphere(5.2, 9, 0.55, 1.15, 1), '#c93a1e', {
+    pos: [2.5, 2.6, 0],
+    surface: 'demon',
+    roughness: 0.5,
+  });
+  addPart(rig, rig.joints.pelvis, geoSphere(4.1, 8, 0.5, 1.1, 0.95), '#e8542a', {
+    pos: [-1.2, 2.2, 0],
+    surface: 'demon',
+  });
+  addPart(rig, rig.joints.pelvis, geoSphere(2.8, 8, 0.45, 1.1, 0.9), '#f24b29', {
+    pos: [-4.4, 1.9, 0],
+    surface: 'demon',
+  });
+  addPart(rig, core, geoSphere(2.0, 8), PALETTE.EMBER_BRIGHT, {
+    emissive: PALETTE.EMBER,
+    emissiveIntensity: 2.0,
+    noOutline: true,
+    renderOrder: 1,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.6, 0.7, 2.2), '#2a0e08', {
+    pos: [7.4, 2.0, 0],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(0.6, 0.7, 0.6), PALETTE.EMBER_BRIGHT, {
+    pos: [5.6, 4.4, -1.8],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(0.6, 0.7, 0.6), PALETTE.EMBER_BRIGHT, {
+    pos: [5.6, 4.4, 1.8],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+    renderOrder: 3,
+  });
+  recordBasePositions(rig);
+  return rig;
+}
+
 const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   wand: buildCinderMage,
   scattergun: buildAshMarauder,
@@ -1212,6 +1422,10 @@ const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   imp: buildImp,
   brute: buildBrute,
   shade: buildShade,
+  bat: buildBat,
+  bloater: buildBloater,
+  archer: buildArcher,
+  leech: buildLeech,
   bossWarden: buildBossWarden,
   bossShade: buildBossShade,
   bossSeraph: buildBossSeraph,

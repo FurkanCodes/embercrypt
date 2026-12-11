@@ -40,7 +40,7 @@ import { applyElement } from './reactions';
 import { DEFENCE, LAST_STAND, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, gainWard, ignite, keywordDamage, onKeywordKill, onSkillHit, pulled } from './keywords';
 import { throughArmour, throughBarrier } from './traits';
-import { coolOff, keeps, payDebt } from '../laws';
+import { coolOff, keeps, payDebt, reachesOverdrive } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
 import { surviveScalingAt } from './missionRun';
@@ -1016,6 +1016,8 @@ export function damageEnemy(
   pure?: 'burn' | 'crush' | 'detonation'
 ): void {
   // One blast can set off another, which may have killed it already.
+  // A fusing bloater cannot be hit at all, whatever its remaining hp.
+  if (enemy.bloaterFuseAt !== undefined) return;
   if (enemy.hp <= 0) return;
   if (boost && !quiet) onSkillHit(host, attacker, enemy, boost);
   if (enemy.hp <= 0) return;
@@ -1077,6 +1079,13 @@ export function damageEnemy(
   }
 
   if (enemy.hp <= 0) {
+    // A bloater does not die clean: it swells for its fuse, then bursts (see burstBloater).
+    if (enemy.kind === 'bloater' && enemy.bloaterFuseAt === undefined && host.room.mission?.kind === 'survive') {
+      enemy.bloaterFuseAt = host.time + LAST_STAND.newMonsters.bloater.fuseSec;
+      enemy.bloaterKillerId = attacker.id;
+      onEnemyKilled(host, enemy, isCrit, attacker);
+      return;
+    }
     const idx = host.enemies.indexOf(enemy);
     if (idx !== -1) host.enemies.splice(idx, 1);
     onEnemyKilled(host, enemy, isCrit, attacker);
@@ -1099,7 +1108,7 @@ export function onEnemyKilled(
     return;
   }
 
-  host.emitSfx('enemyKill', enemy);
+  host.emitSfx(enemy.kind === 'bat' ? 'batDie' : enemy.kind === 'archer' ? 'archerDie' : enemy.kind === 'leech' ? 'leechDie' : 'enemyKill', enemy);
   if (!enemy.minor && !enemy.soldier) {
     host.hitStopTimer = enemy.kind === 'boss' ? 0.09 : wasCrit ? 0.035 : 0.02;
     host.addShake(enemy.kind === 'boss' ? 0.35 : 0.08, enemy.kind === 'boss' ? 4 : 1.5, enemy);
@@ -1163,6 +1172,19 @@ export function onEnemyKilled(
       host.room.mission.overtimeKills = (host.room.mission.overtimeKills ?? 0) + 1;
       dropGems(host, 1);
       host.spawnFloatingText(enemy.x, enemy.y - 18, 'OVERTIME BOUNTY!', PALETTE.GOLD);
+    }
+  }
+  // A slain leech gives each hero back their own share — never lowering anyone's Heat, never into Burnout.
+  if (enemy.kind === 'leech') {
+    for (const [vid, drank] of Object.entries(enemy.leechDrankBy ?? {})) {
+      const victim = host.players.find((pl) => pl.id === vid);
+      if (!victim || drank <= 0 || victim.extracted) continue;
+      const cap = host.room.mission?.kind === 'survive' ? 99 : Math.max(0, heatLimit(victim) - 1);
+      const giveBack = Math.max(0, Math.min(drank, cap - victim.heat));
+      if (giveBack <= 0) continue;
+      victim.heat += giveBack;
+      if (victim.burnoutTimer <= 0 && !victim.burntOut) victim.inOverdrive = reachesOverdrive(victim);
+      host.spawnBurst(victim.x, victim.y, 14, PALETTE.EMBER_BRIGHT, 90);
     }
   }
 
@@ -1278,6 +1300,48 @@ export function onEnemyKilled(
   if (killer.kills % BELL_KILLS === 0 && !killer.downed && wears(killer, 'grave_bell')) {
     host.emitSfx('skillParry', killer);
     triggerDashNova(host, killer, ...BELL_BLAST);
+  }
+}
+
+/**
+ * A fused bloater bursts (sickly green, unlike the safe orange leader blast): minors and
+ * soldiers die, leaders lose a share, mini-bosses/Warden a small share, heroes are hurt.
+ * Other bloaters only start their own fuse — no recursion. Kills credit the bloater's killer.
+ */
+export function burstBloater(host: EngineHost, e: Enemy): void {
+  const idx = host.enemies.indexOf(e);
+  if (idx === -1) return;
+  host.enemies.splice(idx, 1);
+  const spec = LAST_STAND.newMonsters.bloater;
+  host.spawnBurst(e.x, e.y, 22, '#a4e84d', 120);
+  host.emitVfx('bloater_burst', e.x, e.y, 0, spec.blastRadius / 64);
+  host.emitShockwave(e.x, e.y, spec.blastRadius, 0.05, 0.4, '#7ac74f');
+  host.emitSfx('bloaterBurst', e);
+  const killer = host.players.find((pl) => pl.id === e.bloaterKillerId) ?? host.players[0];
+  for (const v of [...host.enemies]) {
+    if (v.hp <= 0 || Math.hypot(v.x - e.x, v.y - e.y) > spec.blastRadius + v.radius) continue;
+    if (v.kind === 'bloater') {
+      if (v.bloaterFuseAt === undefined) {
+        v.bloaterFuseAt = host.time + spec.fuseSec;
+        v.bloaterKillerId = killer.id;
+        v.hp = 0;
+        // Counted once, credited to whoever set off the chain; shooting it now does nothing.
+        onEnemyKilled(host, v, false, killer);
+      }
+      continue;
+    }
+    if (v.minor || v.soldier) {
+      damageEnemy(host, v, 1e9, 0, 0, false, killer, true, undefined, 'detonation');
+    } else {
+      const share = v.isWarden || v.miniBoss ? spec.bossShare : spec.leaderShare;
+      damageEnemy(host, v, Math.max(1, Math.round(v.maxHp * share)), 0, 0, false, killer, true, undefined, 'detonation');
+    }
+  }
+  for (const pl of host.players) {
+    if (pl.downed || pl.extracted) continue;
+    if (Math.hypot(pl.x - e.x, pl.y - e.y) <= spec.blastRadius + pl.radius) {
+      damagePlayer(host, pl, spec.heroDamage, e.x, e.y, { category: 'hazard', name: 'Bloater Burst', sourceEnemy: e });
+    }
   }
 }
 
@@ -1434,9 +1498,16 @@ export function damagePlayer(
   p.ward -= warded;
   if (warded > 0) onForgeWardAbsorbed(host, p);
   onForgeBastionHit(host, p, hadWard);
-  // No single Warden or mini-boss hit in Last Stand takes more than the cap share of a hero's max health.
-  const cappedAttacker = source.sourceEnemy?.isWarden || source.sourceEnemy?.miniBoss;
-  const capShare = host.room.mission?.kind === 'survive' && cappedAttacker ? LAST_STAND.warden.hitCapShare : undefined;
+  // No single Warden/mini-boss hit (40%) or new-monster hit (30%) in Last Stand exceeds its share of max health.
+  const srcKind = source.sourceEnemy?.kind;
+  const capShare =
+    host.room.mission?.kind === 'survive' && source.sourceEnemy
+      ? source.sourceEnemy.isWarden || source.sourceEnemy.miniBoss
+        ? LAST_STAND.warden.hitCapShare
+        : srcKind === 'bat' || srcKind === 'bloater' || srcKind === 'archer' || srcKind === 'leech'
+          ? LAST_STAND.newMonsters.hitCapShare
+          : undefined
+      : undefined;
   const lost = Math.min(Math.round(hit - warded), capShare === undefined ? Infinity : Math.round(p.maxHp * capShare));
   const hpLost = Math.min(p.hp, lost);
   const armourSaved = Math.max(0, Math.round(raw) - hit);

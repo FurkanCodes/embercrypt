@@ -836,6 +836,38 @@
       "layers": [
         {"kind":"ember","shape":"fireball","duration":5,"radius":50,"height":9,"count":2,"size":6.65,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
       ]
+    },
+    "bat_warning": {
+      "duration": 0.8,
+      "layers": [
+        {"kind":"ember","shape":"flyway","duration":0.8,"radius":380,"height":104,"count":9,"size":3.4,"colorEdge":"#6a5bb0","colorOuter":"#a99be8","colorCore":"#e0d8ff","colorHot":"#ffffff"}
+      ]
+    },
+    "bloater_fuse": {
+      "duration": 0.6,
+      "layers": [
+        {"kind":"ember","shape":"pool","duration":0.6,"hold":0,"radius":70,"height":8,"count":12,"size":2.6,"colorEdge":"#2c5216","colorOuter":"#7fb52b","colorCore":"#dcf25c","colorHot":"#fbffd0"}
+      ]
+    },
+    "leech_siphon": {
+      "duration": 1,
+      "loop": true,
+      "layers": [
+        {"kind":"ember","shape":"siphon","duration":1,"repeat":true,"radius":45,"height":9,"count":7,"size":2.6,"colorEdge":"#a3201a","colorOuter":"#ff6a1f","colorCore":"#ffd05a"}
+      ]
+    },
+    "bloater_burst": {
+      "duration": 1,
+      "layers": [
+        {"kind":"shader","shader":"groundScorch","delay":0.05,"duration":0.95,"radiusStart":40,"radiusEnd":66,"colorOuter":"#3f6b1c","colorCore":"#a8d63a","alpha":0.85,"ease":"easeOut"},
+        {"kind":"ember","shape":"crown","duration":0.5,"radius":64,"height":13,"count":0,"size":2.8,"colorEdge":"#2c5216","colorOuter":"#7fb52b","colorCore":"#dcf25c","colorHot":"#fbffd0"},
+        {"kind":"ember","shape":"blast","duration":0.5,"radius":34,"height":30,"count":8,"size":12,"colorEdge":"#2c5216","colorOuter":"#7fb52b","colorCore":"#dcf25c","colorHot":"#fbffd0"},
+        {"kind":"ember","shape":"jets","delay":0.03,"duration":0.62,"radius":66,"height":34,"count":13,"size":3,"colorEdge":"#2c5216","colorOuter":"#7fb52b","colorCore":"#dcf25c","colorHot":"#fbffd0"},
+        {"kind":"ember","shape":"sparks","delay":0.05,"duration":0.8,"radius":72,"height":-16,"count":22,"size":2,"colorEdge":"#2c5216","colorOuter":"#7fb52b","colorCore":"#dcf25c","colorHot":"#fbffd0"},
+        {"kind":"ember","shape":"smoke","delay":0.22,"duration":0.75,"radius":40,"height":26,"count":5,"size":8,"colorEdge":"#1f3314","colorOuter":"#4a6b24","colorCore":"#83a63a"},
+        {"kind":"light","delay":0,"duration":0.4,"color":"#b4f04d","intensity":120,"distance":160,"offsetY":20},
+        {"kind":"shake","delay":0,"intensity":2.2,"duration":0.18}
+      ]
     }
   }
 }
