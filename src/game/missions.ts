@@ -12,6 +12,25 @@ export interface Mission {
   modifiers?: GateModifierId[];
 }
 
+export type FindKind = 'chest' | 'altar' | 'shrine';
+
+/** Something to find in a last stand. Plain JSON, kept by the host. */
+export interface Find {
+  id: number;
+  kind: FindKind;
+  x: number;
+  y: number;
+  /** 0 to 1: how far it is opened, charged or taken. */
+  progress: number;
+  /** A chest's price in gold. */
+  cost?: number;
+  /** It has been used. It stays a few seconds to show it, then goes. */
+  taken?: boolean;
+}
+
+/** An altar's circle. */
+export const ALTAR_RADIUS = 70;
+
 /** What the mission still asks for. Part of the room, so plain JSON. */
 export interface RoomMission {
   kind: MissionKind;
@@ -49,6 +68,10 @@ export interface RoomMission {
   wardenSampleAt?: number;
   wardenSampleX?: number;
   wardenSampleY?: number;
+  /** Last Stand: what there is to find. */
+  finds?: Find[];
+  /** Last Stand: the run time a shrine's curse ends, while there is one. */
+  curseEndsAt?: number;
   /** Last Stand: next onboarding coach-mark index shown this run. */
   coach?: number;
 }

@@ -4,7 +4,7 @@ import { getDescentFloor } from '../descent';
 import { TRAITS } from '../traitLooks';
 import { elementIcon } from '../skills/icons';
 import { gemIcon } from '../skills/icons';
-import { SEALS, SURVIVE_SEC } from '../missions';
+import { ALTAR_RADIUS, Find, SEALS, SURVIVE_SEC } from '../missions';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 import { GameEngine } from '../engine';
@@ -19,6 +19,7 @@ import { getSettings, updateSettings } from '../settings';
 import { getUpgradeById } from '../upgrades';
 import { isNearView } from '../engine/helpers';
 import { AreaMap } from './areaMap';
+import { drawFindIcon, FIND_COLORS } from './findLooks';
 import { WeaponId } from '../types';
 
 /** What a mission still asks for, for the top bar. */
@@ -261,6 +262,8 @@ export class HudOverlay3D {
       drawChamferPlate(ctx, pos.x - w / 2, pos.y - 7, w, 13, 3, PALETTE.EMBER_BRIGHT);
       this.drawOutlinedText(ctx, prompt, pos.x, pos.y, 6.5, PALETTE.EMBER_BRIGHT);
     }
+
+    if (showHud) this.drawFinds(engine, camera);
 
     // 2. Guildrun-style Overhead Health & Heat Bars on Fighters
     if (showHud) {
@@ -628,6 +631,67 @@ export class HudOverlay3D {
       ctx.fillStyle = pl.extracted ? PALETTE.GOLD : pl.hp <= pl.maxHp * 0.35 ? PALETTE.CRIMSON : '#3de085';
       ctx.fillRect(x + 14.6, y + 7.6, pl.downed || pl.extracted ? 0 : Math.max(0, pl.hp / pl.maxHp) * 32.8, 2.2);
     });
+  }
+
+  /** Last Stand: what each find near the hero asks for, an arrow to the nearest one out of view, and how long a curse lasts. */
+  private drawFinds(engine: GameEngine, camera: THREE.Camera): void {
+    const mission = engine.room.mission;
+    const p = engine.player;
+    const ctx = this.uctx;
+    if (mission?.curseEndsAt !== undefined) {
+      const left = Math.max(0, Math.ceil(mission.curseEndsAt - engine.players[0].runTime));
+      const hurry = left <= 5 && Math.floor(engine.time * 5) % 2 === 0;
+      // Below the boss bar, if there is one.
+      const y = engine.enemies.some((e) => e.kind === 'boss' || e.miniBoss) ? 44 : 24;
+      drawFindIcon(ctx, 'shrine', this.viewW / 2 - 31, y, 8);
+      this.drawOutlinedText(ctx, `CURSED · ${left}s`, this.viewW / 2 + 4, y, 8, hurry ? '#ffffff' : FIND_COLORS.shrine);
+    }
+    let nearest: { dist: number; find: Find; x: number; y: number } | undefined;
+    for (const find of mission?.finds ?? []) {
+      if (find.taken) continue;
+      const dist = Math.hypot(find.x - p.x, find.y - p.y);
+      const at = this.projectToLogical(find.x, 0, find.y, camera);
+      const seen = isNearView(engine, find.x, find.y) && at.x > 12 && at.x < this.viewW - 12 && at.y > 12 && at.y < this.viewH - 12;
+      if (!seen) {
+        if (!nearest || dist < nearest.dist) nearest = { dist, find, x: find.x - p.x, y: find.y - p.y };
+        continue;
+      }
+      const color = FIND_COLORS[find.kind];
+      const top = this.projectToLogical(find.x, find.kind === 'chest' ? 24 : 42, find.y, camera);
+      if (find.kind === 'chest') {
+        const poor = p.gold < (find.cost ?? 0);
+        this.drawOutlinedText(ctx, `${find.cost ?? 0} GOLD`, top.x, top.y, 7, poor ? '#ff5a5a' : color);
+      } else if (find.kind === 'altar') {
+        const inside = dist < ALTAR_RADIUS;
+        const word = find.progress > 0 ? `${Math.floor(find.progress * 100)}%` : 'STAND HERE';
+        if (inside || find.progress > 0 || dist < 160) this.drawOutlinedText(ctx, word, top.x, top.y - 8, find.progress > 0 ? 9 : 7, inside ? '#ffffff' : color);
+      } else {
+        this.drawOutlinedText(ctx, 'CURSE', top.x, top.y - (dist < 90 ? 9 : 0), 7, color);
+        if (dist < 90) this.drawOutlinedText(ctx, 'Survive 40s for a reward', top.x, top.y, 6, '#f4e8d1');
+      }
+    }
+    if (!nearest) return;
+    // On an oval inside the edges, clear of the orbs along the bottom.
+    const turn = Math.atan2(nearest.y, nearest.x);
+    const y = Math.min(this.viewH - 84, this.viewH * 0.44 + Math.sin(turn) * (this.viewH * 0.44 - 34));
+    // And of the map in the corner.
+    const x = Math.min(this.viewW / 2 + Math.cos(turn) * (this.viewW / 2 - 30), y < 90 ? this.viewW - 100 : this.viewW);
+    const bob = Math.sin(engine.time * 5) * 1.5;
+    drawFindIcon(ctx, nearest.find.kind, x, y, 11);
+    ctx.save();
+    ctx.translate(x + Math.cos(turn) * (12 + bob), y + Math.sin(turn) * (12 + bob));
+    ctx.rotate(turn);
+    ctx.fillStyle = FIND_COLORS[nearest.find.kind];
+    ctx.strokeStyle = '#07050c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(-2, -4);
+    ctx.lineTo(-2, 4);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
   }
 
   /** Last Stand: the key and the word, under the hero, for as long as Release is worth pressing. */

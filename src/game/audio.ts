@@ -54,6 +54,12 @@ export const SFX_NAMES = [
   'archerDie',
   'leechSpawn',
   'leechDie',
+  'chestOpen',
+  'chestDenied',
+  'altarCall',
+  'altarLit',
+  'curseTaken',
+  'curseLifted',
 ] as const satisfies readonly (keyof SoundEngine)[];
 
 export type SfxName = (typeof SFX_NAMES)[number];
@@ -794,6 +800,50 @@ export class SoundEngine {
   /** A skill just became castable (Heat threshold crossed, cooldown done) — manual modes only. */
   public heatReady(): void {
     this.bell(990, 0.16, 0.032, 0, 0.22, 'sfx');
+  }
+
+  /** A chest swings open: a wooden clunk, then a run of bright coins. */
+  public chestOpen(): void {
+    this.thump(120, 0.12, 0.08, 0, 0.2);
+    this.noise({ from: 900, to: 300, dur: 0.12, peak: 0.05, q: 1.4, verb: 0.2 });
+    [659, 831, 988, 1319].forEach((f, i) => this.bell(f, 0.4, 0.04, 0.1 + i * 0.06, 0.35));
+  }
+
+  /** Not enough gold: two dull knocks. */
+  public chestDenied(): void {
+    this.thump(150, 0.08, 0.05, 0, 0.1);
+    this.thump(120, 0.1, 0.05, 0.11, 0.1);
+  }
+
+  /** An altar wakes the horde: a war horn over a deep drum. */
+  public altarCall(): void {
+    this.tone('sawtooth', 98, 110, 0.8, 0.07, 0, { verb: 0.45, drive: true, lp: 700, attack: 0.09 });
+    this.tone('sawtooth', 147, 165, 0.75, 0.045, 0.03, { verb: 0.45, lp: 900, attack: 0.1 });
+    this.thump(55, 0.5, 0.1, 0, 0.35);
+    this.thump(55, 0.5, 0.08, 0.3, 0.35);
+  }
+
+  /** An altar catches: a rush of fire under a rising chord. */
+  public altarLit(): void {
+    this.noise({ from: 300, to: 2400, dur: 0.5, peak: 0.07, q: 0.9, verb: 0.35 });
+    this.thump(70, 0.45, 0.1, 0.1, 0.3);
+    [440, 554, 659, 880, 1109].forEach((f, i) => this.bell(f, 0.8, 0.045, 0.12 + i * 0.07, 0.4));
+    this.crackle(6, 0.6, 0.02, 0.2, 0.2);
+  }
+
+  /** A curse is taken: a sour toll and something breathing in. */
+  public curseTaken(): void {
+    this.bell(147, 1.1, 0.07, 0.25, 0.5);
+    this.bell(156, 1.1, 0.05, 0.27, 0.5);
+    this.noise({ from: 200, to: 1600, dur: 0.35, peak: 0.05, q: 2, verb: 0.4 });
+    this.tone('sawtooth', 110, 52, 0.7, 0.06, 0.25, { verb: 0.4, drive: true, lp: 500 });
+  }
+
+  /** The curse lifts: the sour toll resolves into a clear one. */
+  public curseLifted(): void {
+    this.bell(156, 0.4, 0.04, 0, 0.4);
+    [392, 494, 587, 784].forEach((f, i) => this.bell(f, 0.7, 0.045, 0.14 + i * 0.08, 0.4));
+    this.noise({ from: 1800, to: 500, dur: 0.4, peak: 0.03, verb: 0.35 });
   }
 
   /** Bat swarm warning: a thin descending screech. */
