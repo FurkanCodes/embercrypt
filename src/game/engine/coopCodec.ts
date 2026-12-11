@@ -400,6 +400,10 @@ export function packMember(p: Player): PartyMember {
     shrineUsed: p.shrineUsed,
     relics: p.relics,
     relicOrder: p.relicOrder,
+    goalStats: { ...(p.goalStats ?? { time: 0, bestReleaseKills: 0, miniBossKills: 0, chestsOpened: 0, evolutions: 0, cursesSurvived: 0, wardenKills: 0 }) },
+    lsDoneGoals: [...(p.lsDoneGoals ?? [])],
+    lsBoosts: { ...(p.lsBoosts ?? {}) },
+    goalsDoneThisRun: [...(p.goalsDoneThisRun ?? [])],
   };
 }
 

@@ -24,7 +24,7 @@ try {
   const { runGearFor } = await load('/src/game/gear.ts');
   const { gearFor } = await load('/src/game/stash.ts');
   const { rollUpgradeChoices, getUpgradeById, RUN_RELIC_POOL, RUN_SKILL_POOL_MAGE, runEvolutionReady, rollRunRelicChoices } = await load('/src/game/upgrades.ts');
-  const { RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } = await load('/src/game/balance.ts');
+  const { GOALS, RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } = await load('/src/game/balance.ts');
   const { grantRelic, previewRelicGain } = await load('/src/game/engine/progression.ts');
   const { triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
@@ -36,6 +36,8 @@ try {
     const p = createInitialPlayer('p1', 0, 'P1', 'wand', 0, runGearFor());
     p.lawIgnored = true;
     p.relicPower = 2.5;
+    // Draft-composition checks below are for a fully unlocked player; locks have their own suite.
+    p.lsDoneGoals = GOALS.map((g) => g.id);
     return p;
   };
   const rankOf = (p, id) => p.relics[`skill:${id}`] ?? 0;

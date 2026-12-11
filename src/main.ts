@@ -42,6 +42,7 @@ import { renderShrineScreen } from './ui/screens/shrineScreen';
 import { renderMissionGateScreen } from './ui/screens/missionGateScreen';
 import { ScreenContext } from './ui/screens/screenHelpers';
 import { renderSettingsScreen } from './ui/screens/settingsScreen';
+import { renderLsBoostsScreen } from './ui/screens/lsBoostScreen';
 
 const stage = document.getElementById('stage') as HTMLElement;
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -112,6 +113,7 @@ const screenCtx: ScreenContext = {
   rerender: (mode) => renderOverlay(mode),
   openSettings: () => openSettings(),
   openGear: () => openGear(),
+  openLsBoosts: () => openLsBoosts(),
   returnToHubStation: (station) => {
     if (engine.role === 'guest') return;
     engine.chooseMission();
@@ -189,6 +191,15 @@ function openSettings(): void {
       onClose: closeSettings,
     })
   );
+}
+
+function openLsBoosts(): void {
+  setHubStation(null);
+  settingsOver = engine.mode;
+  layerButton = 'btn-ls-boosts';
+  syncDiorama(engine.mode);
+  clearOverlay();
+  uiLayer.appendChild(renderLsBoostsScreen(screenCtx, closeSettings));
 }
 
 function openGear(): void {

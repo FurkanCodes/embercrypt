@@ -6,7 +6,8 @@ import { readMissionLog } from '../../game/missionLog';
 import { MISSION_KINDS, missionName, PLACES } from '../../game/missions';
 import { getSkill, SLOT_KEYS } from '../../game/skills';
 import { elementIcon } from '../../game/skills/icons';
-import { getCryptMasteryState, gearFor } from '../../game/stash';
+import { getCryptMasteryState, gearFor, getLsState } from '../../game/stash';
+import { goalById, heroGoalId, lsHeroOpen } from '../../game/goals';
 import { GLOSSARY_TERMS } from '../../game/glossary';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { UPGRADES } from '../../game/upgrades';
@@ -121,6 +122,15 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   );
   menu.appendChild(
     createScreenButton(sound, {
+      id: 'btn-ls-boosts',
+      label: 'Ember Boosts',
+      variant: 'secondary',
+      size: 'menu',
+      onClick: () => ctx.openLsBoosts?.(),
+    })
+  );
+  menu.appendChild(
+    createScreenButton(sound, {
       id: 'btn-coop',
       label: 'Online Co-op',
       variant: 'secondary',
@@ -229,17 +239,20 @@ function buildMissionPicker(ctx: ScreenContext, tips: TipCard, body: HTMLElement
   const { kind, place } = engine.selectedMission;
   body.appendChild(el('h3', 'gear-slot-title', 'Mission'));
   const tray = el('div', 'altar-tray is-three');
+  const modesOpen = getLsState().modesOpen;
   for (const m of MISSION_KINDS) {
     const picked = m.kind === kind;
+    const locked = m.kind !== 'survive' && !modesOpen;
     const tile = createTipButton(sound, tips, {
       id: `mission-${m.kind}`,
-      className: `altar-tile menu-kind${picked ? ' is-used' : ''}`,
-      label: `${m.name}, ${m.length}`,
-      tip: () => ({ title: m.name, meta: m.length, text: m.desc }),
+      className: `altar-tile menu-kind${picked ? ' is-used' : ''}${locked ? ' is-locked is-unfit' : ''}`,
+      label: locked ? `${m.name}, locked` : `${m.name}, ${m.length}`,
+      tip: () => ({ title: m.name, meta: m.length, text: m.desc, note: locked ? 'Locked · Kill the Warden in Last Stand to open this.' : undefined }),
       onClick: choose(`mission-${m.kind}`, () => engine.setMission({ kind: m.kind, place })),
     });
+    tile.disabled = locked;
     tile.setAttribute('aria-pressed', String(picked));
-    tile.append(el('span', 'menu-kind-name', m.name), el('span', 'menu-kind-length', m.length));
+    tile.append(el('span', 'menu-kind-name', m.name), el('span', 'menu-kind-length', locked ? 'Locked · Kill the Warden' : m.length));
     tray.appendChild(tile);
   }
   body.appendChild(tray);
@@ -271,7 +284,15 @@ export function renderMissionsScreen(ctx: ScreenContext): HTMLElement {
   appendSectionHeader(panel, 'Choose a Mission', { kicker: `Playing as ${WEAPONS[engine.selectedWeapon].heroName}` });
   const body = el('div', 'altar-body');
   buildMissionPicker(ctx, tips, body);
-  const start = createScreenButton(sound, { id: 'btn-start-mission', label: 'Start', variant: 'primary', onClick: () => engine.startNewRun() });
+  const start = createScreenButton(sound, {
+    id: 'btn-start-mission',
+    label: 'Start',
+    variant: 'primary',
+    onClick: () => {
+      if (engine.selectedMission.kind === 'survive' && !lsHeroOpen(engine.selectedWeapon, getLsState().goals)) engine.setSelectedWeapon('wand');
+      engine.startNewRun();
+    },
+  });
   const gear = createScreenButton(sound, { id: 'btn-gear', label: 'Gear', variant: 'secondary', size: 'sm', showRunes: false, onClick: ctx.openGear });
   const change = createScreenButton(sound, { id: 'btn-change-hero', label: 'Change Hero', variant: 'secondary', size: 'sm', showRunes: false, onClick: () => engine.openScreen('heroes') });
   panel.append(body, footerOf(start, footerRow(gear, change, backButton(ctx, () => engine.returnToTitle()))), tips.card);
@@ -302,21 +323,33 @@ export function renderHeroesScreen(ctx: ScreenContext): HTMLElement {
   const body = el('div', 'altar-body');
 
   const tray = el('div', 'altar-tray is-three');
+  const doneGoals = getLsState().goals;
   for (const h of WEAPON_LIST) {
     const picked = engine.selectedWeapon === h.id;
     const wins = engine.records.winsByWeapon[h.id] ?? 0;
+    const lockGoalId = heroGoalId(h.id);
+    const lockGoal = lockGoalId ? goalById(lockGoalId) : undefined;
+    const locked = Boolean(lockGoal) && !lsHeroOpen(h.id, doneGoals);
     const tile = createTipButton(sound, tips, {
       id: `hero-card-${h.id}`,
-      className: `altar-tile menu-hero-tile${picked ? ' is-used' : ''}`,
-      label: `${h.heroName}, ${h.name}`,
-      tip: () => ({ title: h.heroName, meta: `${h.name} · ${HERO_ROLES[h.id]}${wins > 0 ? ` · ★ ${wins}` : ''}`, text: h.passiveDesc }),
+      className: `altar-tile menu-hero-tile${picked ? ' is-used' : ''}${locked ? ' is-locked' : ''}`,
+      label: locked ? `${h.heroName}, locked in Last Stand` : `${h.heroName}, ${h.name}`,
+      tip: () => ({
+        title: h.heroName,
+        meta: `${h.name} · ${HERO_ROLES[h.id]}${wins > 0 ? ` · ★ ${wins}` : ''}`,
+        text: h.passiveDesc,
+        note: locked && lockGoal ? `Locked in Last Stand · ${lockGoal.label} (${lockGoal.unlockLabel}).` : undefined,
+      }),
       onClick: choose(`hero-card-${h.id}`, () => {
         engine.setSelectedWeapon(h.id);
         ctx.onHeroPreview?.();
       }),
     });
     tile.setAttribute('aria-pressed', String(picked));
-    tile.append(getPixelHeroFullArt(h.id, 'menu-hero-art'), el('span', 'menu-kind-name', h.heroName));
+    const art = getPixelHeroFullArt(h.id, 'menu-hero-art');
+    if (locked) art.style.filter = 'grayscale(1) brightness(0.5)';
+    tile.append(art, el('span', 'menu-kind-name', h.heroName));
+    if (locked && lockGoal) tile.appendChild(el('span', 'menu-hero-lock', `Locked in Last Stand · ${lockGoal.label}`));
     tray.appendChild(tile);
   }
   body.appendChild(tray);
@@ -371,20 +404,27 @@ function heroSwitcher(ctx: ScreenContext, tips: TipCard, body: HTMLElement): voi
   const { engine, sound } = ctx;
   body.appendChild(el('h3', 'gear-slot-title', 'Your hero'));
   const tray = el('div', 'altar-tray is-three');
+  const doneGoals = getLsState().goals;
   for (const h of WEAPON_LIST) {
     const picked = engine.selectedWeapon === h.id;
+    const lockGoalId = heroGoalId(h.id);
+    const lockGoal = lockGoalId ? goalById(lockGoalId) : undefined;
+    const locked = Boolean(lockGoal) && !lsHeroOpen(h.id, doneGoals);
     const tile = createTipButton(sound, tips, {
       id: `lobby-hero-${h.id}`,
-      className: `altar-tile menu-hero-tile is-small${picked ? ' is-used' : ''}`,
-      label: `${h.heroName}, ${h.name}`,
-      tip: () => ({ title: h.heroName, meta: h.name, text: h.passiveDesc }),
+      className: `altar-tile menu-hero-tile is-small${picked ? ' is-used' : ''}${locked ? ' is-locked' : ''}`,
+      label: locked ? `${h.heroName}, locked in Last Stand` : `${h.heroName}, ${h.name}`,
+      tip: () => ({ title: h.heroName, meta: h.name, text: h.passiveDesc, note: locked && lockGoal ? `Locked in Last Stand · ${lockGoal.label}.` : undefined }),
       onClick: choose(`lobby-hero-${h.id}`, () => {
         engine.setSelectedWeapon(h.id);
         ctx.onHeroPreview?.();
       }),
     });
     tile.setAttribute('aria-pressed', String(picked));
-    tile.append(createHeroPortrait(h.id, 'altar-hero-portrait'), el('span', 'menu-kind-name', h.heroName));
+    const portrait = createHeroPortrait(h.id, 'altar-hero-portrait');
+    if (locked) portrait.style.filter = 'grayscale(1) brightness(0.5)';
+    tile.append(portrait, el('span', 'menu-kind-name', h.heroName));
+    if (locked && lockGoal) tile.appendChild(el('span', 'menu-hero-lock', `Locked · ${lockGoal.label}`));
     tray.appendChild(tile);
   }
   body.appendChild(tray);

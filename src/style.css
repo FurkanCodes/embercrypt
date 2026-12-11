@@ -549,6 +549,87 @@ img {
   opacity: 0.4;
 }
 
+.altar-tile.is-locked {
+  opacity: 0.55;
+}
+
+.menu-hero-lock,
+.menu-kind-length {
+  display: block;
+}
+
+.menu-hero-lock {
+  color: var(--ec-gold-300);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ls-goal {
+  margin: 4px 0 14px;
+}
+
+.ls-goal-text {
+  color: var(--ec-parchment-100);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.ls-goal-bar {
+  height: 12px;
+  border: 2px solid #5a4632;
+  background: #241a12;
+}
+
+.ls-goal-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7b29, #ffd166);
+  transition: width 0.4s ease;
+}
+
+.ls-unlock-wrap {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.ls-unlock-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+@keyframes ls-unlock-rise {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.ls-unlock-tile {
+  animation: ls-unlock-rise 0.65s ease-out both;
+}
+
+.ls-boost-grid {
+  align-items: stretch;
+}
+
+.ls-boost-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ls-boost-main {
+  flex: 1;
+}
+
+.ls-end-actions {
+  justify-content: center;
+}
+
 .altar-icon {
   width: 36px;
   height: 36px;

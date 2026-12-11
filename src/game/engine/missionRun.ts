@@ -12,6 +12,7 @@ import type { EngineHost } from './EngineContext';
 import { gainWard } from './keywords';
 import { tilesBySteps } from './pathing';
 import { burstBloater, damagePlayer } from './combat';
+import { bumpGoal, ensureGoalStats } from '../goals';
 
 const CHAMPION_HP = 3.2;
 
@@ -575,6 +576,7 @@ export function completeCurse(host: EngineHost): void {
   let first = true;
   for (const pl of host.players) {
     if (pl.downed || pl.extracted) continue;
+    bumpGoal(pl, 'cursesSurvived');
     host.emitVfx('curse_lifted', pl.x, pl.y, 0, 1);
     if (first) {
       host.emitSfx('curseLifted', pl);
@@ -684,6 +686,7 @@ function updateFinds(host: EngineHost, dt: number, time: number): void {
       }
       f.progress = Math.min(1, f.progress + dt / spec.chest.channelSec);
       if (f.progress >= 1) {
+        bumpGoal(hero, 'chestsOpened');
         const relic = rollRunRelicChoices(hero, 1)[0];
         if (relic) hero.gold -= f.cost ?? 0;
         mission.chestOpened = (mission.chestOpened ?? 0) + 1;
@@ -754,6 +757,11 @@ function updateFinds(host: EngineHost, dt: number, time: number): void {
 function updateLastStand(host: EngineHost, dt: number, last: number): void {
   const mission = host.room.mission!;
   const time = host.players[0].runTime;
+  for (const pl of host.players) {
+    const stats = ensureGoalStats(pl);
+    const whole = Math.floor(pl.runTime);
+    if (whole > stats.time) stats.time = whole;
+  }
   const lost = (e: Enemy) => host.players.every((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) > LOST_DIST);
   // The timeline: every row fires exactly once per run, however several come due at once.
   if (mission.timelineIdx === undefined) {

@@ -5,12 +5,14 @@ import { weaponName } from '../../game/gear';
 import { type Materials, MATERIALS, materialsFor } from '../../game/materials';
 import { missionName, SURVIVE_SEC } from '../../game/missions';
 import { getSkill } from '../../game/skills';
-import { gemIcon } from '../../game/skills/icons';
+import { gemIcon, penIcon, skillIcon } from '../../game/skills/icons';
 import { FAMILY_LABELS, getUpgradeById, upgradeFamily, type DraftFamily } from '../../game/upgrades';
-import { getDiagnosticStash } from '../../game/stash';
+import { getDiagnosticStash, getLsState } from '../../game/stash';
+import { ensureGoalStats, formatGoalAmount, goalById, nearestGoal } from '../../game/goals';
+import type { WeaponId } from '../../game/types';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
-import { appendSectionHeader, createPixelIcon, createScreenButton, formatTime, materialChip, ScreenContext } from './screenHelpers';
+import { appendSectionHeader, createHeroPortrait, createPixelIcon, createScreenButton, formatTime, materialChip, ScreenContext } from './screenHelpers';
 import { createTipButton, createTipCard, type TipCard, zoomToWindow } from './tipCard';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -46,6 +48,130 @@ function pictureTile(
   tile.appendChild(createPixelIcon(opts.icon, 'altar-icon'));
   if (opts.badge) tile.appendChild(el('span', `altar-badge${opts.mood === 'lost' ? ' is-lost' : ''}`, opts.badge));
   return tile;
+}
+
+/** Ember particles over the unlock tiles: under a second, and any key (or click) skips them. */
+function startUnlockFx(ctx: ScreenContext, host: HTMLElement): void {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'ls-unlock-fx';
+  host.appendChild(canvas);
+  const rect = host.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(rect.width));
+  canvas.height = Math.max(1, Math.round(rect.height));
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const parts = Array.from({ length: 44 }, () => ({
+    x: Math.random() * canvas.width,
+    y: canvas.height * 0.8 + (Math.random() - 0.5) * 24,
+    vx: (Math.random() - 0.5) * 36,
+    vy: -(50 + Math.random() * 110),
+    max: 0.5 + Math.random() * 0.4,
+    size: 2 + Math.random() * 3,
+    gold: Math.random() < 0.4,
+  }));
+  let raf = 0;
+  const t0 = performance.now();
+  const stop = (): void => {
+    cancelAnimationFrame(raf);
+    canvas.remove();
+    window.removeEventListener('keydown', stop, true);
+  };
+  const step = (now: number): void => {
+    const t = (now - t0) / 1000;
+    if (t >= 0.9) {
+      stop();
+      return;
+    }
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (const part of parts) {
+      const dt = 1 / 60;
+      part.x += part.vx * dt;
+      part.y += part.vy * dt;
+      part.vy -= 30 * dt;
+      const left = Math.max(0, 1 - t / part.max);
+      g.globalAlpha = left;
+      g.fillStyle = part.gold ? '#ffd166' : '#ff7b29';
+      g.fillRect(part.x, part.y, part.size, part.size);
+    }
+    g.globalAlpha = 1;
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  window.addEventListener('keydown', stop, true);
+  canvas.addEventListener('pointerdown', stop);
+  ctx.onCleanup(() => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', stop, true);
+  });
+}
+
+/** What this run opened, as rising tiles. Returns true when anything opened. */
+function buildOpenedThisRun(ctx: ScreenContext, body: HTMLElement, tips: TipCard): boolean {
+  const p = ctx.engine.player;
+  const doneRun = p.goalsDoneThisRun ?? [];
+  if (!doneRun.length) return false;
+  body.appendChild(el('h3', 'gear-slot-title', 'Opened this run'));
+  const wrap = el('div', 'ls-unlock-wrap');
+  const tray = el('div', 'altar-tray');
+  let idx = 0;
+  const addTile = (icon: HTMLCanvasElement | undefined, title: string, meta: string, text: string): void => {
+    const tile = pictureTile(ctx, tips, { id: `ls-opened-${idx++}`, icon, title, meta, text, badge: 'New' });
+    tile.classList.add('ls-unlock-tile');
+    tray.appendChild(tile);
+  };
+  for (const id of doneRun) {
+    const goal = goalById(id);
+    if (!goal) continue;
+    for (const unlock of goal.unlocks) {
+      if (goal.unlockKind === 'skill') {
+        const skill = getSkill(unlock);
+        if (skill) addTile(skillIcon(skill), skill.name, 'Skill opens', skill.desc);
+      } else if (goal.unlockKind === 'relic') {
+        const def = getUpgradeById(unlock);
+        if (def) addTile(ctx.sprites.relicIcons[unlock], def.name, 'Relic opens', def.desc);
+      } else {
+        // hero, or hero+modes
+        const hero = WEAPONS[unlock as WeaponId];
+        if (hero) {
+          addTile(createHeroPortrait(hero.id, 'altar-icon'), hero.heroName, 'Hero opens', hero.passiveDesc);
+        } else {
+          const modeName = unlock === 'hunt' ? 'Boss Hunt' : 'The Descent';
+          const icon = penIcon(`goal-mode-${unlock}`, (pen) => {
+            pen(8, 2, 2, 12, '#ffd166');
+            pen(6, 4, 6, 2, '#ff7b29');
+            pen(3, 14, 12, 2, '#8a5a2a');
+            pen(9, 10, 6, 2, '#c8c8c8');
+          });
+          addTile(icon, modeName, 'Mode opens', unlock === 'hunt' ? 'Three seal bearers, then the boss.' : 'Five floors, deeper each time.');
+        }
+      }
+    }
+  }
+  wrap.appendChild(tray);
+  body.appendChild(wrap);
+  startUnlockFx(ctx, wrap);
+  return true;
+}
+
+/** The unfinished goal this run got closest to, as a bar. */
+function buildNearestGoal(ctx: ScreenContext, body: HTMLElement): void {
+  const p = ctx.engine.player;
+  const stats = ensureGoalStats(p);
+  const near = nearestGoal(stats, getLsState().goals);
+  body.appendChild(el('h3', 'gear-slot-title', 'Nearest goal'));
+  if (!near) {
+    body.appendChild(el('p', 'altar-empty', 'All goals complete. The crypt has nothing left to promise you.'));
+    return;
+  }
+  const opens = near.goal.unlockLabel.replace(/ opens?$/, '');
+  const box = el('div', 'ls-goal');
+  box.appendChild(el('div', 'ls-goal-text', `${near.goal.label} · ${formatGoalAmount(near.goal, near.current)} / ${formatGoalAmount(near.goal, near.target)} → ${opens}`));
+  const bar = el('div', 'ls-goal-bar');
+  const fill = el('div', 'ls-goal-fill');
+  fill.style.width = `${Math.round(near.ratio * 100)}%`;
+  bar.appendChild(fill);
+  box.appendChild(bar);
+  body.appendChild(box);
 }
 
 /** The left-hand panel every end screen shares: the story on top, the answers in the body, the choices pinned below. */
@@ -151,6 +277,12 @@ function buildRewards(ctx: ScreenContext, body: HTMLElement, tips: TipCard): voi
   let any = false;
   buildBuildStrip(ctx, body);
   if (engine.viralLastStand) any = true;
+
+  if (engine.selectedMission.kind === 'survive') {
+    if (buildOpenedThisRun(ctx, body, tips)) any = true;
+    buildNearestGoal(ctx, body);
+    any = true;
+  }
 
   const mastery = engine.masteryGain;
   if (mastery) {
@@ -422,6 +554,68 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
   });
 }
 
+/** Last Stand death screen: time and record, what opened, the nearest goal, the take, then one-key restart. */
+function surviveGameOverPanel(ctx: ScreenContext, totalKills: number): HTMLElement {
+  const { engine, sound } = ctx;
+  const local = engine.player;
+  const h = WEAPONS[local.weaponId];
+  const secs = Math.round(local.runTime);
+  const isRecord = secs > 0 && secs > engine.bestSurviveAtStart;
+  const record = Math.max(engine.records.bestSurviveSec ?? 0, secs);
+  return endPanel(ctx, {
+    kicker: `Slain in ${engine.room.biomeName}`,
+    title: local.runTime >= SURVIVE_SEC ? 'Extinction Ended' : 'Run Ended',
+    sub: `${h.heroName} (${weaponName(local.weaponId, local.gear)}) · ${formatTime(local.runTime)}`,
+    stats: [
+      ['Time', formatTime(local.runTime)],
+      ['Record', `${formatTime(record)}${isRecord ? ' · NEW RECORD' : ''}`],
+      ['Kills', totalKills],
+      ['Level', local.level],
+    ],
+    body: (body, tips) => {
+      buildOpenedThisRun(ctx, body, tips);
+      buildNearestGoal(ctx, body);
+      body.appendChild(el('h3', 'gear-slot-title', 'Materials earned'));
+      const kept: Materials = {};
+      for (const { id } of MATERIALS) {
+        const count = (engine.materialsGain[id] ?? 0) + (engine.materialsFound[id] ?? 0);
+        if (count > 0) kept[id] = count;
+      }
+      const strip = materialChips(kept);
+      const gold = engine.lastBanked.gold;
+      if (gold > 0) strip.prepend(el('span', 'altar-stat', `+${gold}G`));
+      body.appendChild(Object.keys(kept).length > 0 || gold > 0 ? strip : el('p', 'altar-empty', 'Nothing earned this time.'));
+    },
+    footer: (footer) => {
+      const row = el('div', 'action-row ls-end-actions');
+      row.append(
+        createScreenButton(sound, {
+          id: 'btn-run-again',
+          label: engine.viralLastStand || local.viralAuto ? '▶ RUN AGAIN (R)' : 'Run Again (R)',
+          variant: 'primary',
+          onClick: () => (engine.viralLastStand ? engine.startViralLastStand() : engine.startNewRun()),
+        }),
+        createScreenButton(sound, {
+          id: 'btn-ls-boosts',
+          label: 'Ember Boosts',
+          variant: 'secondary',
+          showRunes: false,
+          onClick: () => ctx.openLsBoosts?.(),
+        }),
+        createScreenButton(sound, {
+          id: 'btn-menu',
+          label: 'Menu',
+          variant: 'ghost',
+          showRunes: false,
+          isBack: true,
+          onClick: () => engine.returnToTitle(),
+        })
+      );
+      footer.appendChild(row);
+    },
+  });
+}
+
 export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
   const { engine, sound } = ctx;
   const local = engine.player;
@@ -429,6 +623,7 @@ export function renderGameOverScreen(ctx: ScreenContext): HTMLElement {
   const totalKills = engine.players.reduce((s, pl) => s + pl.kills, 0);
   const totalScore = engine.players.reduce((s, pl) => s + pl.score, 0);
   const isSurvive = engine.selectedMission.kind === 'survive';
+  if (isSurvive) return surviveGameOverPanel(ctx, totalKills);
   const extractedEarly = engine.selectedMission.kind === 'descent' && engine.descentExtractedFloor > 0;
   const otKills = engine.room.mission?.overtimeKills ?? 0;
   const stats: Array<[string, string | number]> = [

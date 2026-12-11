@@ -6,7 +6,8 @@ import { type MissionKind, MISSION_KINDS, missionName, PLACES } from '../../game
 import { MATERIALS, materialsFor } from '../../game/materials';
 import { boostFor, getSkill } from '../../game/skills';
 import { elementIcon } from '../../game/skills/icons';
-import { gearFor, loadoutsFor } from '../../game/stash';
+import { gearFor, getLsState, loadoutsFor } from '../../game/stash';
+import { goalById, heroGoalId, lsHeroOpen } from '../../game/goals';
 import { PLAYER_ACCENTS } from '../../game/types';
 import { WEAPONS } from '../../game/weapons';
 import { createEmberPanel } from '../components';
@@ -153,6 +154,13 @@ export function renderMissionGateScreen(ctx: ScreenContext, onClose: () => void)
           label: isCoop ? `Embark (${engine.lobbyMembers.length}/4)` : 'Embark',
           variant: 'primary',
           onClick: () => {
+            if (mission.kind === 'survive' && !lsHeroOpen(hero, getLsState().goals)) {
+              const gid = heroGoalId(hero);
+              const g = gid ? goalById(gid) : undefined;
+              refused = g ? `${WEAPONS[hero].heroName} is locked in Last Stand · ${g.label} (${g.unlockLabel}).` : 'That hero is locked in Last Stand.';
+              sound.uiBack();
+              return draw('btn-embark');
+            }
             onClose();
             engine.startNewRun();
           },
@@ -211,17 +219,20 @@ export function renderMissionGateScreen(ctx: ScreenContext, onClose: () => void)
     // ---- What to do. ----
     heading('Mission');
     const kinds = grid('gate-row gate-row--3');
+    const modesOpen = getLsState().modesOpen;
     for (const m of MISSION_KINDS) {
       const on = mission.kind === m.kind;
+      const locked = m.kind !== 'survive' && !modesOpen;
       const tile = button(
         `mission-${m.kind}`,
-        `altar-tile gate-tile${on ? ' is-used' : ''}`,
-        `${m.name}, ${m.length}${on ? ', chosen' : ''}`,
-        () => ({ title: m.name, meta: m.length, text: m.desc, note: isGuest ? 'The host chooses.' : on ? 'Chosen.' : 'Click to choose it.' }),
+        `altar-tile gate-tile${on ? ' is-used' : ''}${locked ? ' is-locked is-unfit' : ''}`,
+        locked ? `${m.name}, locked` : `${m.name}, ${m.length}${on ? ', chosen' : ''}`,
+        () => ({ title: m.name, meta: m.length, text: m.desc, note: locked ? 'Locked · Kill the Warden in Last Stand to open this.' : isGuest ? 'The host chooses.' : on ? 'Chosen.' : 'Click to choose it.' }),
         () => choose(`mission-${m.kind}`, () => engine.setMission({ ...mission, kind: m.kind }))
       );
+      tile.disabled = locked;
       tile.setAttribute('aria-pressed', String(on));
-      tile.append(el('span', 'gate-tile-name', m.name), el('span', 'gate-tile-sub', m.length));
+      tile.append(el('span', 'gate-tile-name', m.name), el('span', 'gate-tile-sub', locked ? 'Locked · Kill the Warden' : m.length));
       kinds.appendChild(tile);
     }
 

@@ -1,4 +1,5 @@
-import { DROPS, FORGE, MASTERY, MIGRATION_REFUNDS, PRICES } from './balance';
+import { DROPS, FORGE, LS_BOOSTS, type LsBoostId, MASTERY, MIGRATION_REFUNDS, PRICES } from './balance';
+import { completedGoalIds, normalizeLsBoosts, validateGoalIds } from './goals';
 import { type CosmeticId, readCosmetic, TRIALS, type TrialDef } from './cryptMastery';
 import { FORGE_STAGES, Forged, ForgeStage, forgeUnlockCost, getForgeMod, modFits, readForged } from './forge';
 import { canWear, forgeKeyFor, Gear, GEAR_SLOTS, GearSlot, getItem, ItemDef, ITEMS, itemSlotForKey, starterWeaponKey } from './gear';
@@ -10,7 +11,7 @@ import { readPassives } from './passives';
 import { gemFits, getSkill, readForm, readSkills, readSockets, skillsFor, startingSkills } from './skills';
 import { ELEMENT_GEMS, GemDef, GemId, GEMS, getGem, MAX_COPIES, SOCKETS } from './skills/gems';
 import type { SkillForm } from './skills/types';
-import type { BossVariant, WeaponId } from './types';
+import type { BossVariant, GoalStats, WeaponId } from './types';
 
 /**
  * Everything a player owns, kept on their own computer. When the shape changes,
@@ -65,6 +66,10 @@ export interface Stash {
   cosmetics: string[];
   /** Active equipped VFX cosmetic per hero. */
   equippedCosmetic: Partial<Record<WeaponId, CosmeticId>>;
+  /** Last Stand goals done, forever. Never taken back. */
+  goals: string[];
+  /** Last Stand Ember Dust boost ranks, by boost id. */
+  lsBoosts: Record<string, number>;
 }
 
 export interface SavedLoadout {
@@ -104,7 +109,7 @@ export interface BossDropResult extends DropResult {
 }
 
 const STORAGE_KEY = 'embercrypt_stash';
-export const STASH_VERSION = 11;
+export const STASH_VERSION = 12;
 /** So there is something to try at the Ember Altar. */
 const STARTER_GEMS = { split: 1, scorch: 1, frost: 1, storm: 1, vacuum: 1 };
 const BOSS_VARIANTS: BossVariant[] = ['warden', 'shade', 'seraph'];
@@ -148,6 +153,8 @@ function emptyStash(): Stash {
     modeWins: {},
     cosmetics: [],
     equippedCosmetic: {},
+    goals: [],
+    lsBoosts: {},
   };
 }
 
@@ -160,8 +167,10 @@ function addMaterials(target: Materials, gain: Materials, times = 1): void {
 }
 
 /**
- * Normalizes and migrates any saved stash object to `STASH_VERSION` (v11).
- * Idempotent: running on a v11 stash never awards duplicate migration compensation.
+ * Normalizes and migrates any saved stash object to `STASH_VERSION` (v12).
+ * Idempotent: running on a v12 stash never awards duplicate migration compensation.
+ * v12 adds Last Stand `goals`/`lsBoosts` (default empty); older saves keep their modes
+ * open through `modeWins`, while Last Stand hero locks apply to every save.
  */
 export function migrateStash(saved: unknown): Stash {
   if (!isRecord(saved) || !isRecord(saved.items)) return emptyStash();
@@ -312,6 +321,8 @@ export function migrateStash(saved: unknown): Stash {
       if (cos && cosmetics.includes(cos)) equippedCosmetic[hero] = cos;
     }
   }
+  const goals = validateGoalIds(saved.goals);
+  const lsBoosts = normalizeLsBoosts(saved.lsBoosts);
   return {
     version: Math.max(STASH_VERSION, savedVersion),
     items,
@@ -339,6 +350,8 @@ export function migrateStash(saved: unknown): Stash {
     modeWins,
     cosmetics,
     equippedCosmetic,
+    goals,
+    lsBoosts,
   };
 }
 
@@ -1270,6 +1283,51 @@ export function recordModeWin(kind: MissionKind): Partial<Record<MissionKind, nu
   stash.modeWins[kind] = (stash.modeWins[kind] ?? 0) + 1;
   write(stash);
   return { ...stash.modeWins };
+}
+
+export interface LsState {
+  goals: string[];
+  lsBoosts: Record<string, number>;
+  /** Boss Hunt/Descent: open by the Warden goal, or kept open by wins before goals existed. */
+  modesOpen: boolean;
+}
+
+export function getLsState(): LsState {
+  const stash = read();
+  const modesOpen =
+    UNLOCK_ALL || stash.goals.includes('kill_warden') || (stash.modeWins.hunt ?? 0) > 0 || (stash.modeWins.descent ?? 0) > 0;
+  return { goals: [...stash.goals], lsBoosts: { ...stash.lsBoosts }, modesOpen };
+}
+
+/** Marks goals done, forever. Returns only the newly completed ones; writes only then. */
+export function recordGoalsCompleted(ids: readonly string[]): string[] {
+  const valid = validateGoalIds(ids);
+  if (!valid.length) return [];
+  const stash = read();
+  const fresh = valid.filter((id) => !stash.goals.includes(id));
+  if (!fresh.length) return [];
+  stash.goals.push(...fresh);
+  write(stash);
+  return fresh;
+}
+
+/** Marks every goal these run stats satisfy. Call at run end and when a goal completes. */
+export function recordGoalStats(stats: GoalStats): string[] {
+  return recordGoalsCompleted(completedGoalIds(stats));
+}
+
+/** Pays Ember Dust for the next rank of a Last Stand boost. */
+export function buyLsBoost(id: LsBoostId): boolean {
+  const def = LS_BOOSTS[id];
+  if (!def) return false;
+  const stash = read();
+  const rank = stash.lsBoosts[id] ?? 0;
+  const cost = def.costs[rank];
+  if (cost === undefined || (stash.materials.dust ?? 0) < cost) return false;
+  stash.materials.dust = (stash.materials.dust ?? 0) - cost;
+  stash.lsBoosts[id] = rank + 1;
+  write(stash);
+  return true;
 }
 
 /**

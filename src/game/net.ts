@@ -33,6 +33,10 @@ export interface LobbyMember {
   weaponId: WeaponId;
   gear: Gear;
   isHost: boolean;
+  /** This player's Last Stand boost ranks, so the host can run their hero with them. */
+  lsBoosts?: Record<string, number>;
+  /** This player's Last Stand goals done, for hero/skill locks on the host. */
+  lsGoals?: string[];
 }
 
 /** About one hero: what rarely changes. The rest is in every snapshot. */
@@ -58,6 +62,10 @@ export interface PartyMember
     | 'shrineUsed'
     | 'relics'
     | 'relicOrder'
+    | 'goalStats'
+    | 'lsDoneGoals'
+    | 'lsBoosts'
+    | 'goalsDoneThisRun'
   > {
   dashCooldown: number;
   lightRadiusMult: number;
@@ -203,8 +211,8 @@ type HostMessage =
   | { type: 'bye' };
 
 type GuestMessage =
-  | { type: 'join'; weaponId: WeaponId; gear: Gear; canUnzip: boolean }
-  | { type: 'lobby_config'; weaponId: WeaponId; gear: Gear }
+  | { type: 'join'; weaponId: WeaponId; gear: Gear; canUnzip: boolean; lsBoosts?: Record<string, number>; lsGoals?: string[] }
+  | { type: 'lobby_config'; weaponId: WeaponId; gear: Gear; lsBoosts?: Record<string, number>; lsGoals?: string[] }
   | { type: 'input'; seq: number; input: InputState }
   | { type: 'action'; action: ClientAction }
   | { type: 'ping' }
@@ -224,7 +232,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v34-';
+const PEER_PREFIX = 'embercrypt-v35-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
@@ -294,7 +302,7 @@ export class NetClient {
   public onLobbyUpdate?: (data: LobbyState) => void;
   public onRunStarted?: (data: LobbyState) => void;
   public onRunEnded?: (data: LobbyState) => void;
-  public onMemberConfig?: (playerId: string, weaponId: WeaponId, gear: Gear) => void;
+  public onMemberConfig?: (playerId: string, weaponId: WeaponId, gear: Gear, ls?: { lsBoosts?: Record<string, number>; lsGoals?: string[] }) => void;
   public onGuestInput?: (fromPlayerId: string, input: InputState) => void;
   public onGuestAction?: (fromPlayerId: string, action: ClientAction) => void;
   /** Someone joined a run that is already going. */
@@ -317,7 +325,7 @@ export class NetClient {
   }
 
   /** Resolves once the room is open, or quietly if disconnect() cancels it. */
-  public async hostRoom(weaponId: WeaponId, gear: Gear, ascensionLevel: number, mission: Mission): Promise<void> {
+  public async hostRoom(weaponId: WeaponId, gear: Gear, ascensionLevel: number, mission: Mission, ls?: { lsBoosts: Record<string, number>; lsGoals: string[] }): Promise<void> {
     this.disconnect();
     return this.attempt(async (isCurrent, settle) => {
       const { Peer } = await import('peerjs');
@@ -335,7 +343,7 @@ export class NetClient {
           this.role = 'host';
           this.started = true;
           this.inHub = true;
-          const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, gear, isHost: true };
+          const self: LobbyMember = { playerId: 'p1', slot: 0, name: 'P1', weaponId, gear, isHost: true, lsBoosts: ls?.lsBoosts, lsGoals: ls?.lsGoals };
           const cleanMission = { ...mission, modifiers: readModifiers(mission.modifiers) };
           this.lobby = { code, mission: cleanMission, ascensionLevel, members: [self] };
           this.startPings();
@@ -359,7 +367,7 @@ export class NetClient {
   }
 
   /** Resolves once the host has let us in, or quietly if disconnect() cancels it. */
-  public async joinRoom(code: string, weaponId: WeaponId, gear: Gear): Promise<void> {
+  public async joinRoom(code: string, weaponId: WeaponId, gear: Gear, ls?: { lsBoosts: Record<string, number>; lsGoals: string[] }): Promise<void> {
     this.disconnect();
     return this.attempt(async (isCurrent, settle) => {
       const { Peer } = await import('peerjs');
@@ -376,7 +384,7 @@ export class NetClient {
           if (isCurrent()) settle(new Error(DIRECT_BLOCKED));
         }, LINK_TIMEOUT_MS);
 
-        conn.on('open', () => this.sendTo(link, { type: 'join', weaponId, gear, canUnzip: 'DecompressionStream' in window }));
+        conn.on('open', () => this.sendTo(link, { type: 'join', weaponId, gear, canUnzip: 'DecompressionStream' in window, lsBoosts: ls?.lsBoosts, lsGoals: ls?.lsGoals }));
         conn.on('close', () => {
           if (!this.links.includes(link)) return;
           if (isCurrent()) settle(new Error(DIRECT_BLOCKED));
@@ -398,12 +406,12 @@ export class NetClient {
     }, SERVICE_TIMEOUT_MS);
   }
 
-  public updateLobbyConfig(weaponId: WeaponId, gear: Gear, ascensionLevel?: number): void {
+  public updateLobbyConfig(weaponId: WeaponId, gear: Gear, ascensionLevel?: number, ls?: { lsBoosts: Record<string, number>; lsGoals: string[] }): void {
     if (this.role === 'guest') {
-      this.sendTo(this.links[0], { type: 'lobby_config', weaponId, gear });
+      this.sendTo(this.links[0], { type: 'lobby_config', weaponId, gear, lsBoosts: ls?.lsBoosts, lsGoals: ls?.lsGoals });
     } else if (this.role === 'host') {
       if (ascensionLevel !== undefined) this.lobby.ascensionLevel = ascensionLevel;
-      this.setMemberHero('p1', weaponId, gear);
+      this.setMemberHero('p1', weaponId, gear, ls);
     }
   }
 
@@ -592,7 +600,7 @@ export class NetClient {
     }
     if (msg.type === 'join') {
       link.canUnzip = msg.canUnzip === true && 'CompressionStream' in window;
-      if (!link.member) this.admitGuest(link, asWeapon(msg.weaponId), msg.gear);
+      if (!link.member) this.admitGuest(link, asWeapon(msg.weaponId), msg.gear, { lsBoosts: msg.lsBoosts, lsGoals: msg.lsGoals });
       return;
     }
     if (!link.member) return;
@@ -602,8 +610,9 @@ export class NetClient {
       // During a mission the hero is fixed, but gear may be changed for the next one; in the hub both update live.
       if (!this.started || this.inHub || weaponId === link.member.weaponId) {
         const gear = readGear(msg.gear, weaponId);
-        this.setMemberHero(playerId, weaponId, gear);
-        this.onMemberConfig?.(playerId, weaponId, gear);
+        const ls = { lsBoosts: msg.lsBoosts, lsGoals: msg.lsGoals };
+        this.setMemberHero(playerId, weaponId, gear, ls);
+        this.onMemberConfig?.(playerId, weaponId, gear, ls);
       }
     } else if (msg.type === 'input') {
       if (!msg.input || typeof msg.input !== 'object' || typeof msg.seq !== 'number') return;
@@ -617,7 +626,7 @@ export class NetClient {
     }
   }
 
-  private admitGuest(link: Link, weaponId: WeaponId, gear: unknown): void {
+  private admitGuest(link: Link, weaponId: WeaponId, gear: unknown, ls?: { lsBoosts?: Record<string, number>; lsGoals?: string[] }): void {
     const { members } = this.lobby;
     if (members.length >= MAX_PLAYERS) {
       this.sendTo(link, { type: 'refused' });
@@ -626,7 +635,7 @@ export class NetClient {
     let slot = 1;
     while (members.some((m) => m.slot === slot)) slot++;
     const playerId = `p${slot + 1}`;
-    link.member = { playerId, slot, name: `P${slot + 1}`, weaponId, gear: readGear(gear, weaponId), isHost: false };
+    link.member = { playerId, slot, name: `P${slot + 1}`, weaponId, gear: readGear(gear, weaponId), isHost: false, lsBoosts: ls?.lsBoosts, lsGoals: ls?.lsGoals };
     this.lobby.members = [...members, link.member].sort((a, b) => a.slot - b.slot);
     this.sendTo(link, { type: 'room_joined', ...this.lobby, playerId, slot });
     this.publishLobby();
@@ -647,9 +656,9 @@ export class NetClient {
     this.onGuestLeft?.(member.playerId);
   }
 
-  private setMemberHero(playerId: string, weaponId: WeaponId, gear: Gear): void {
+  private setMemberHero(playerId: string, weaponId: WeaponId, gear: Gear, ls?: { lsBoosts?: Record<string, number>; lsGoals?: string[] }): void {
     const member = this.lobby.members.find((m) => m.playerId === playerId);
-    if (member) Object.assign(member, { weaponId, gear });
+    if (member) Object.assign(member, { weaponId, gear, lsBoosts: ls?.lsBoosts ?? member.lsBoosts, lsGoals: ls?.lsGoals ?? member.lsGoals });
     this.publishLobby();
   }
 

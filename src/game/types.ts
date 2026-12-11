@@ -105,6 +105,8 @@ export interface PlayerStats {
   heatPerShot: number;
   heatGainMult: number;
   heatCoolRate: number;
+  /** XP gained multiplier (Last Stand Quick Learner boost; 1 elsewhere). */
+  xpMult: number;
   overdriveMin: number;
   flareRadius: number;
   flareFreeze: boolean;
@@ -126,6 +128,19 @@ export interface Afterimage {
   y: number;
   alpha: number;
   facing: number;
+}
+
+/** Per-run Last Stand goal counters. The host counts; each player's own game saves the goals they imply. */
+export interface GoalStats {
+  /** Longest run time reached this run, in seconds. */
+  time: number;
+  /** Most monsters killed by a single Release this run. */
+  bestReleaseKills: number;
+  miniBossKills: number;
+  chestsOpened: number;
+  evolutions: number;
+  cursesSurvived: number;
+  wardenKills: number;
 }
 
 export interface Player {
@@ -281,6 +296,14 @@ export interface Player {
   scrapperLoaded?: boolean;
   lancerCrit?: boolean;
   stats: PlayerStats;
+  /** This run's goal counters (Last Stand). Host-counted, synced to each player's own game. */
+  goalStats: GoalStats;
+  /** Goals already done when this run started; fixes which skills/relics this run may offer. */
+  lsDoneGoals: string[];
+  /** Goals completed during this run, in order. */
+  goalsDoneThisRun: string[];
+  /** Ember Dust boost ranks this hero runs with (Last Stand only). */
+  lsBoosts: Record<string, number>;
   relics: Record<string, number>;
   relicOrder: string[];
   afterimages: Afterimage[];

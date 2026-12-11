@@ -633,6 +633,48 @@ export const RUN_EVOLUTIONS: Record<string, RunEvolutionPair> = {
   ash_skin: { relic: 'vital_vessel', evolution: 'bastion', desc: 'Ash skin grants Ward whenever you cast it.' },
 };
 
+/**
+ * Last Stand goals (Round 16): each is done once, forever, and opens one thing for later runs.
+ * `metric` names a `GoalStats` field in types.ts; `target` is in that metric's units (seconds for `time`).
+ */
+export const GOALS = [
+  { id: 'survive_3m', label: 'Survive 3:00', metric: 'time', target: 180, unlockKind: 'skill', unlocks: ['rime_aura'], unlockLabel: 'Rime Aura opens' },
+  { id: 'release_50', label: 'Kill 50 with one Release', metric: 'bestReleaseKills', target: 50, unlockKind: 'skill', unlocks: ['zeal_aura'], unlockLabel: 'Zeal Aura opens' },
+  { id: 'first_miniboss', label: 'Kill the first mini-boss', metric: 'miniBossKills', target: 1, unlockKind: 'skill', unlocks: ['cinder_well'], unlockLabel: 'Cinder Well opens' },
+  { id: 'chests_3', label: 'Open 3 chests in one run', metric: 'chestsOpened', target: 3, unlockKind: 'relic', unlocks: ['ember_pierce'], unlockLabel: 'Ember Pierce opens' },
+  { id: 'first_evolution', label: 'Evolve a skill', metric: 'evolutions', target: 1, unlockKind: 'relic', unlocks: ['furnace_heart'], unlockLabel: 'Furnace Heart opens' },
+  { id: 'curse_survived', label: "Survive a shrine's curse", metric: 'cursesSurvived', target: 1, unlockKind: 'relic', unlocks: ['vampiric_sigil'], unlockLabel: 'Vampiric Sigil opens' },
+  { id: 'survive_8m', label: 'Survive 8:00', metric: 'time', target: 480, unlockKind: 'hero', unlocks: ['scattergun'], unlockLabel: 'Ash Marauder opens' },
+  { id: 'kill_warden', label: 'Kill the Warden', metric: 'wardenKills', target: 1, unlockKind: 'hero+modes', unlocks: ['lance', 'hunt', 'descent'], unlockLabel: 'Solarian Knight, Boss Hunt and the Descent open' },
+] as const;
+
+export type GoalId = (typeof GOALS)[number]['id'];
+
+/** Last Stand skills locked behind goals (Mage). Everything else in the Mage pool starts open. */
+export const LS_LOCKED_SKILLS: Record<string, GoalId> = {
+  rime_aura: 'survive_3m',
+  zeal_aura: 'release_50',
+  cinder_well: 'first_miniboss',
+};
+
+/** Last Stand relics locked behind goals. Everything else in the relic pool starts open. */
+export const LS_LOCKED_RELICS: Record<string, GoalId> = {
+  ember_pierce: 'chests_3',
+  furnace_heart: 'first_evolution',
+  vampiric_sigil: 'curse_survived',
+};
+
+/** Permanent Ember Dust boosts, Last Stand only. Small on purpose: the run build must matter more. */
+export const LS_BOOSTS = {
+  vigour: { name: 'Vigour', desc: '+8 max health per rank', costs: [30, 60, 100], healthPerRank: 8 },
+  quick_learner: { name: 'Quick Learner', desc: '+5% XP per rank', costs: [30, 60, 100], xpPerRank: 0.05 },
+  light_step: { name: 'Light Step', desc: '+4% move speed per rank', costs: [40, 80], speedPerRank: 0.04 },
+  second_choice: { name: 'Second Choice', desc: '+1 reroll per run, per rank', costs: [50, 100], rerollsPerRank: 1 },
+  steady_flame: { name: 'Steady Flame', desc: 'Heat drains 10% slower per rank', costs: [50, 100], drainSlowPerRank: 0.1 },
+} as const;
+
+export type LsBoostId = keyof typeof LS_BOOSTS;
+
 /** A relic waits in the corner of the screen and the game never stops. Alone, though, the world slows while one is offered. */
 export const RELIC_DRAFT = {
   /** How fast time runs (1 is normal) for a lone hero while a relic is waiting to be picked. */
