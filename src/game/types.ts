@@ -236,6 +236,8 @@ export interface Player {
   releaseReadyAt?: number;
   /** Last Stand Burnout latch: at 100 Heat until the player presses Release to cool down. */
   burntOut?: boolean;
+  /** Laws do nothing this run (Last Stand only). The saved Law choice itself is untouched. */
+  lawIgnored?: boolean;
   /** One bit for each slot whose aura is on. */
   aurasOn: number;
   /** Attack skills that will be empowered for free. */

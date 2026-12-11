@@ -444,6 +444,56 @@ try {
     assert.ok(victim.hp <= 0, 'Release at 99 Heat still blasts');
   }
 
+  // 7. Laws do nothing in Last Stand (run-local only): all three latch Burnout at 100,
+  //    Overdrive/cooling behave lawlessly, and the saved choice is untouched.
+  //    Ember Siphon no longer clears Burnout here either.
+  {
+    const { keeps, reachesOverdrive, coolOff } = await load('/src/game/laws.ts');
+    for (const law of ['thermal_debt', 'imprisonment', 'inversion']) {
+      store.clear();
+      const engine = new GameEngine(silent);
+      engine.selectedMission = { kind: 'survive', place: 1 };
+      engine.startNewRun();
+      const p = engine.player;
+      assert.equal(p.lawIgnored, true, `${law}: survive run marks the Law ignored`);
+      p.gear.law = law;
+      assert.equal(keeps(p, law), false, `${law}: inert while ignored`);
+      assert.equal(p.gear.law, law, `${law}: saved choice itself untouched`);
+
+      const victim = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      p.heat = 99.5; p.heatWindowAt = undefined; p.heatWindowGain = 0; p.burnoutTimer = 0; p.burntOut = false;
+      onEnemyKilled(engine, victim, false, p);
+      assert.equal(p.burntOut, true, `${law}: crossing 100 latches Burnout (no erupt bypass, no debt stall)`);
+
+      p.burntOut = false; p.burnoutTimer = 0; p.heat = 60; p.charge = 0; p.inOverdrive = false;
+      assert.equal(reachesOverdrive(p), true, `${law}: Overdrive is normal while ignored`);
+      coolOff(p, 10, 'time');
+      assert.ok(p.heat < 60, `${law}: cooling works while ignored (heat=${p.heat})`);
+      assert.equal(p.charge, 0, `${law}: no inversion charge while ignored`);
+
+      p.lawIgnored = false;
+      assert.equal(keeps(p, law), true, `${law}: still kept outside Last Stand`);
+    }
+
+    // Ember Siphon: gold yes, Burnout clear no (neither recovery timer nor the latch).
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    p.stats.emberSiphon = true;
+    p.inLightPool = true;
+    p.burnoutTimer = 1.5;
+    const v1 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+    onEnemyKilled(engine, v1, false, p);
+    assert.equal(p.burnoutTimer, 1.5, 'Ember Siphon must not clear recovery Burnout in Last Stand');
+    p.burnoutTimer = 0;
+    p.burntOut = true;
+    const v2 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+    onEnemyKilled(engine, v2, false, p);
+    assert.equal(p.burntOut, true, 'Ember Siphon must not clear the Burnout latch in Last Stand');
+  }
+
   console.log('All Phase 4 Endless Last Stand & Branching Skill Evolutions checks passed.');
 } finally {
   await server.close();

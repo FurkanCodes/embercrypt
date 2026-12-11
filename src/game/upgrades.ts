@@ -181,7 +181,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'ember_siphon',
     name: 'Ember Siphon',
     tag: 'Torchlight',
-    desc: 'Kills inside torchlight clear Burnout and often give +1 Gold.',
+    desc: 'Kills in torchlight often give +1 Gold.',
     icon: 'ember_siphon',
     maxStacks: 1,
     apply: (p) => {

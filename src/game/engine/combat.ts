@@ -1152,7 +1152,8 @@ export function onEnemyKilled(
   }
 
   if (killer.stats.emberSiphon && killer.inLightPool) {
-    killer.burnoutTimer = 0;
+    // Last Stand Burnout is the player's to press out of — Ember Siphon no longer clears it there.
+    if (host.room.mission?.kind !== 'survive') killer.burnoutTimer = 0;
     if (!enemy.minor || Math.random() < 0.2) killer.gold += 1;
   }
   if (killer.stats.vampiricThreshold > 0) {

@@ -1,5 +1,7 @@
 # Embercrypt Master Design Contract (v2)
 
+> **Last Stand is now the core of the game; Boss Hunt and the Descent are frozen. See `LAST_STAND.md`, which wins wherever the two disagree.**
+
 **Identity:** *Three ways to play. One persistent character. Endless ways to build.*
 - **Last Stand** — *Vampire Survivors*: escalating power fantasy (~25% permanent / ~75% in-mission)
 - **Boss Hunt** — *Path of Exile 2*: mechanical build test (~75% permanent / ~25% in-mission)

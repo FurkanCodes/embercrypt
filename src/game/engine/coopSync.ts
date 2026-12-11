@@ -36,7 +36,7 @@ function addLatePlayer(host: EngineHost, member: LobbyMember): void {
   const friend = team.find((pl) => !pl.downed) ?? team[0];
   const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
   const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, member.gear);
-  if (host.selectedMission.kind === 'survive') p.viralAuto = true;
+  if (host.selectedMission.kind === 'survive') { p.viralAuto = true; p.lawIgnored = true; }
   const spot = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => ({ x: friend.x + Math.cos((i * Math.PI) / 4) * 20, y: friend.y + Math.sin((i * Math.PI) / 4) * 20 }))
     .find(({ x, y }) => isPointWalkable(x, y, p.radius + 1, host.room.tiles, false));

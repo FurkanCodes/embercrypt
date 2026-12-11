@@ -38,7 +38,7 @@ export const LAWS: LawDef[] = [
   },
 ];
 
-type Geared = { gear: { law?: LawId } };
+type Geared = { gear: { law?: LawId }; lawIgnored?: boolean };
 
 /** Comes from saves and from other players, so nothing is taken on trust. */
 export function readLaw(value: unknown): LawId | undefined {
@@ -46,7 +46,8 @@ export function readLaw(value: unknown): LawId | undefined {
 }
 
 export function keeps(p: Geared, law: LawId): boolean {
-  return p.gear.law === law;
+  // Run-local ignorance (Last Stand): the saved choice stays, it just does nothing this run.
+  return !p.lawIgnored && p.gear.law === law;
 }
 
 /** Whether a hero this hot is in Overdrive. */
