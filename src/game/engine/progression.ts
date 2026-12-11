@@ -1,4 +1,4 @@
-import { MODES, RUN_SKILL_RANKS } from '../balance';
+import { MODES, RUN_EVOLUTIONS, RUN_EVOLUTION_RANK, RUN_SKILL_RANKS } from '../balance';
 import { wears } from '../gear';
 import { isDropped, MATERIALS } from '../materials';
 import { giveMaterial } from './loot';
@@ -88,7 +88,11 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
               : next % 2 === 0
                 ? 'power ×1.3'
                 : 'stronger';
-    return `Rank ${next}: ${describe}`;
+    // Reaching evolution rank with its relic in hand: say so alongside what the rank adds.
+    const pair = RUN_EVOLUTIONS[sid];
+    const readyToEvolve =
+      next === RUN_EVOLUTION_RANK && pair && (p.relics[pair.relic] ?? 0) > 0 && !p.relics[`evo:${pair.evolution}:${sid}`];
+    return `Rank ${next}: ${describe}` + (readyToEvolve ? ' · ready to evolve' : '');
   }
   let fake: Player;
   try {
@@ -105,7 +109,8 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   // Skill relics (power:/gem:/evo:) change a skill's boosted power, not raw stats — preview that directly.
   const skillId = ['power:', 'gem:', 'evo:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
   const slot = skillId ? p.gear.skills.indexOf(skillId) : -1;
-  if (slot >= 0) {
+  // Evolve cards in Last Stand skip the Skill power line (its sentence says what changes).
+  if (slot >= 0 && !(p.lawIgnored && choice.id.startsWith('evo:'))) {
     const pb = boostFor(p, slot).power;
     const pa = boostFor(fake, slot).power;
     if (pa !== pb) parts.push(`Skill power ×${fmtNum(pb)}→×${fmtNum(pa)}`);

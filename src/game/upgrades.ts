@@ -1,6 +1,6 @@
 import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
 import { getSkill, skillsFor } from './skills';
-import { RUN_EVOLUTIONS } from './balance';
+import { RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } from './balance';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -313,12 +313,12 @@ export interface ReadyEvolution {
   evolutionId: string;
 }
 
-/** Last Stand evolutions ready to offer: skill at rank 5, matching relic owned, not yet evolved. */
+/** Last Stand evolutions ready to offer: skill at evolution rank, matching relic owned, not yet evolved. */
 export function runEvolutionReady(p: Player): ReadyEvolution[] {
   return Object.entries(RUN_EVOLUTIONS)
     .filter(
       ([skillId, pair]) =>
-        (p.relics[`skill:${skillId}`] ?? 0) >= 5 &&
+        (p.relics[`skill:${skillId}`] ?? 0) >= RUN_EVOLUTION_RANK &&
         (p.relics[pair.relic] ?? 0) > 0 &&
         !(p.relics[`evo:${pair.evolution}:${skillId}`] ?? 0)
     )

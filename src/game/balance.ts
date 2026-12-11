@@ -478,9 +478,11 @@ export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRank
 };
 
 /**
- * Last Stand evolutions (Round 11): a skill evolves at rank 5 while the hero owns its
- * matching relic (any rank). One per skill; id travels as `evo:<evolution>:<skill>`.
+ * Last Stand evolutions (Round 11): a skill evolves at `RUN_EVOLUTION_RANK` while the hero
+ * owns its matching relic (any rank). One per skill; id travels as `evo:<evolution>:<skill>`.
+ * Rank 5 stays available, evolved or not, and still improves the skill.
  */
+export const RUN_EVOLUTION_RANK = 4;
 export interface RunEvolutionPair {
   relic: string;
   evolution: string;

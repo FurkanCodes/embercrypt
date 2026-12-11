@@ -24,7 +24,7 @@ try {
   const { runGearFor } = await load('/src/game/gear.ts');
   const { gearFor } = await load('/src/game/stash.ts');
   const { rollUpgradeChoices, getUpgradeById, RUN_RELIC_POOL, RUN_SKILL_POOL_MAGE, runEvolutionReady, rollRunRelicChoices } = await load('/src/game/upgrades.ts');
-  const { RUN_EVOLUTIONS } = await load('/src/game/balance.ts');
+  const { RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } = await load('/src/game/balance.ts');
   const { grantRelic, previewRelicGain } = await load('/src/game/engine/progression.ts');
   const { triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
@@ -211,20 +211,20 @@ try {
       const noEvoIn = (p, label) => {
         for (let i = 0; i < 30; i++) assert.equal(evoCards(rollUpgradeChoices(p, 3, false), evoId).length, 0, `${skillId}: Evolve card appeared ${label}`);
       };
-      // Rank 5 alone, relic alone, rank 4 + relic: never offered.
+      // Evolution rank alone, relic alone, one rank below + relic: never offered.
       let p = freshRunPlayer();
       p.gear.skills[0] = skillId;
-      p.relics[`skill:${skillId}`] = 5;
-      noEvoIn(p, 'at rank 5 without its relic');
+      p.relics[`skill:${skillId}`] = RUN_EVOLUTION_RANK;
+      noEvoIn(p, 'at evolution rank without its relic');
       p = freshRunPlayer();
       p.gear.skills[0] = skillId;
       p.relics[`skill:${skillId}`] = 1;
       p.relics[pair.relic] = 1;
       noEvoIn(p, 'with its relic at rank 1');
-      p.relics[`skill:${skillId}`] = 4;
-      noEvoIn(p, 'with its relic at rank 4');
+      p.relics[`skill:${skillId}`] = RUN_EVOLUTION_RANK - 1;
+      noEvoIn(p, `with its relic at rank ${RUN_EVOLUTION_RANK - 1}`);
       // Both halves: guaranteed in every draft.
-      p.relics[`skill:${skillId}`] = 5;
+      p.relics[`skill:${skillId}`] = RUN_EVOLUTION_RANK;
       for (let i = 0; i < 20; i++) assert.equal(evoCards(rollUpgradeChoices(p, 3, false), evoId).length, 1, `${skillId}: ready evolution missing from draft`);
       // Once only, and taking it touches neither cap.
       const learnedBefore = p.gear.skills.filter(Boolean).length;
@@ -240,8 +240,8 @@ try {
       const p = freshRunPlayer();
       p.gear.skills[0] = 'fireball';
       p.gear.skills[1] = 'pyre_pillar';
-      p.relics['skill:fireball'] = 5;
-      p.relics['skill:pyre_pillar'] = 5;
+      p.relics['skill:fireball'] = RUN_EVOLUTION_RANK;
+      p.relics['skill:pyre_pillar'] = RUN_EVOLUTION_RANK;
       p.relics['heavy_cinder'] = 1;
       p.relics['chain_spark'] = 1;
       assert.equal(runEvolutionReady(p).length, 2, 'two evolutions ready');
@@ -256,11 +256,48 @@ try {
     }
   }
 
+  // Round 11.1 cards: reaching evolution rank names it; Evolve cards carry no Skill power line.
+  {
+    const mk = (skillId, rank, withRelic, evolved) => {
+      const p = freshRunPlayer();
+      p.gear.skills[0] = skillId;
+      p.relics[`skill:${skillId}`] = rank;
+      const pair = RUN_EVOLUTIONS[skillId];
+      if (withRelic) p.relics[pair.relic] = 1;
+      if (evolved) grantRelic(p, getUpgradeById(`evo:${pair.evolution}:${skillId}`));
+      return p;
+    };
+    const line = previewRelicGain(mk('fireball', RUN_EVOLUTION_RANK - 1, true, false), getUpgradeById('skill:fireball'));
+    assert.ok(line.includes(`Rank ${RUN_EVOLUTION_RANK}:`) && line.includes('ready to evolve'), `rank-${RUN_EVOLUTION_RANK} skill card must say ready to evolve: ${line}`);
+    assert.ok(!previewRelicGain(mk('fireball', RUN_EVOLUTION_RANK - 1, false, false), getUpgradeById('skill:fireball')).includes('ready to evolve'), 'no ready-to-evolve line without the relic');
+    assert.ok(!previewRelicGain(mk('fireball', RUN_EVOLUTION_RANK - 1, true, true), getUpgradeById('skill:fireball')).includes('ready to evolve'), 'no ready-to-evolve line once evolved');
+    for (const [skillId, pair] of Object.entries(RUN_EVOLUTIONS)) {
+      const p = mk(skillId, RUN_EVOLUTION_RANK, true, false);
+      assert.equal(previewRelicGain(p, getUpgradeById(`evo:${pair.evolution}:${skillId}`)), '', `${skillId}: Evolve card must drop the Skill power line`);
+    }
+    // Rank 5 stays available and still improves an evolved skill.
+    const sigAt = (skillId, rank) => {
+      const p = mk(skillId, rank, true, true);
+      const b = boostFor(p, 0);
+      return JSON.stringify({ power: b.power, size: b.size, slowFactor: b.slowFactor ?? null, warCries: b.warCries ?? null, gems: [...b.gems].sort(), cooldown: cooldownOf(p, 0) });
+    };
+    for (const skillId of Object.keys(RUN_EVOLUTIONS)) {
+      assert.notEqual(sigAt(skillId, RUN_EVOLUTION_RANK), sigAt(skillId, 5), `${skillId}: rank 5 must still improve an evolved skill`);
+    }
+    const p = mk('fireball', RUN_EVOLUTION_RANK, true, true);
+    let sawRank5Offer = false;
+    for (let i = 0; i < 60 && !sawRank5Offer; i++) {
+      sawRank5Offer = rollUpgradeChoices(p, 3, false).some((o) => o.id === 'skill:fireball');
+    }
+    assert.ok(sawRank5Offer, 'rank 5 pick must stay offerable after evolving');
+  }
+
   // Evolution pacing over 1000 simulated 30-pick runs, random vs evolution-seeking.
   {
     const simulate = (seeker, seedBase) => {
       const firsts = [];
       let evolved = 0;
+      let by17 = 0;
       for (let run = 0; run < 1000; run++) {
         rng(seedBase + run * 131);
         const p = freshRunPlayer();
@@ -288,18 +325,20 @@ try {
         if (first !== null) {
           evolved++;
           firsts.push(first);
+          if (first <= 17) by17++;
         }
       }
       firsts.sort((a, b) => a - b);
-      return { share: evolved / 1000, medianFirst: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };
+      return { share: evolved / 1000, by17: by17 / 1000, medianFirst: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };
     };
     const random = simulate(false, 777001);
     const seeker = simulate(true, 424243);
-    console.log(`EVOLUTIONS random: share=${(random.share * 100).toFixed(1)}% medianFirstPick=${random.medianFirst}`);
-    console.log(`EVOLUTIONS seeking: share=${(seeker.share * 100).toFixed(1)}% medianFirstPick=${seeker.medianFirst}`);
+    console.log(`EVOLUTIONS random: share=${(random.share * 100).toFixed(1)}% byPick17=${(random.by17 * 100).toFixed(1)}% medianFirstPick=${random.medianFirst}`);
+    console.log(`EVOLUTIONS seeking: share=${(seeker.share * 100).toFixed(1)}% byPick17=${(seeker.by17 * 100).toFixed(1)}% medianFirstPick=${seeker.medianFirst}`);
     assert.ok(random.share > 0.2, `random runs evolve too rarely (${random.share})`);
     assert.ok(seeker.share > 0.7, `seeking runs must nearly all evolve (${seeker.share})`);
     assert.ok(seeker.medianFirst !== null && seeker.medianFirst <= 20, `first evolution far too late (${seeker.medianFirst})`);
+    assert.ok(seeker.by17 > random.by17, 'hint-following picks must evolve earlier than random');
   }
 
   // Every evolution's real effect, evolved vs plain rank 5 (beyond boost numbers).
