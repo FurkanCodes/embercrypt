@@ -1200,6 +1200,80 @@ function buildMerchant(): Actor3DRigInstance {
   return rig;
 }
 
+function buildBat(): Actor3DRigInstance {
+  const rig = makeRigShell('bat', 'flyer_wing', 0.35, false);
+  rig.hipHeight = 0;
+  const { chest, head, wingsL, wingsR } = rig.joints;
+  // Small dark body, head low between the wings.
+  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#241a2e', { pos: [0, 4.6, 0], surface: 'demon' });
+  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#2e2138', { pos: [0.4, 5.6, 0], surface: 'demon' });
+  addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, -0.9], rot: [-0.3, 0, 0], surface: 'bone' });
+  addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, 0.9], rot: [0.3, 0, 0], surface: 'bone' });
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), PALETTE.CRIMSON, {
+    pos: [1.5, 0.2, -0.7],
+    emissive: '#ff2b4a',
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), PALETTE.CRIMSON, {
+    pos: [1.5, 0.2, 0.7],
+    emissive: '#ff2b4a',
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#241a2e', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
+  wingsL[0].position.set(-0.6, 5.2, -1.4);
+  wingsR[0].position.set(-0.6, 5.2, 1.4);
+  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#180f1e', { surface: 'demon' });
+  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#180f1e', { surface: 'demon' });
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildBloater(): Actor3DRigInstance {
+  const rig = makeRigShell('bloater', 'slime_gel', 0.5, false);
+  rig.hipHeight = 0;
+  const core = new THREE.Group();
+  rig.joints.innerCore = core;
+  rig.joints.pelvis.add(core);
+  core.position.set(0, 5.2, 0);
+  // Fat sickly dome over a pale swollen belly.
+  const outerMat = addPart(rig, rig.joints.pelvis, geoSphere(9.5, 10, 0.95, 1.05, 1.05), '#7ac74f', {
+    pos: [0, 6.2, 0],
+    surface: 'slime',
+    opacity: 0.88,
+    transparent: true,
+    roughness: 0.4,
+    renderOrder: 2,
+  });
+  outerMat.castShadow = true;
+  addPart(rig, rig.joints.pelvis, geoSphere(6.4, 9, 0.8, 1, 1), '#c9e88a', {
+    pos: [1.8, 3.4, 0],
+    surface: 'slime',
+    opacity: 0.9,
+    transparent: true,
+    renderOrder: 1,
+  });
+  addPart(rig, core, geoSphere(3.4, 8), '#e8f77a', {
+    emissive: '#b8d93a',
+    emissiveIntensity: 1.2,
+    noOutline: true,
+    renderOrder: 1,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.1, 1.4, 1.2), '#3a2a12', {
+    pos: [8.2, 5.2, -2.6],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.1, 1.4, 1.2), '#3a2a12', {
+    pos: [8.2, 5.2, 2.6],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  recordBasePositions(rig);
+  return rig;
+}
+
 const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   wand: buildCinderMage,
   scattergun: buildAshMarauder,
@@ -1212,6 +1286,8 @@ const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   imp: buildImp,
   brute: buildBrute,
   shade: buildShade,
+  bat: buildBat,
+  bloater: buildBloater,
   bossWarden: buildBossWarden,
   bossShade: buildBossShade,
   bossSeraph: buildBossSeraph,

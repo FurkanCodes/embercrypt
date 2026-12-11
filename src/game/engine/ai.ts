@@ -1,4 +1,4 @@
-import { CRYPT_MASTERY, ENEMY_HITS, MODES, PRESSURE, RAMP } from '../balance';
+import { CRYPT_MASTERY, ENEMY_HITS, LAST_STAND, MODES, PRESSURE, RAMP } from '../balance';
 import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
@@ -56,6 +56,10 @@ const KIND_LABELS: Record<Enemy['kind'], string> = {
   brute: 'Brute',
   shade: 'Shade',
   boss: 'Boss',
+  bat: 'Bat',
+  bloater: 'Bloater',
+  archer: 'Bone Archer',
+  leech: 'Ember Leech',
 };
 
 export function enemyDisplayName(e: Enemy): string {
@@ -227,6 +231,18 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       const way = dist < PRESSURE.menderKeeps ? -1 : dist > PRESSURE.menderKeeps + 60 ? 1 : 0;
       const [hx, hy] = way > 0 ? headToward(host.room, e, target.x, target.y) : [nx * way, ny * way];
       moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
+    } else if (e.kind === 'bat') {
+      // Straight line over pits and walls, never turning; past its line it is gone silently.
+      e.vx = e.chargeDirX * e.speed;
+      e.vy = e.chargeDirY * e.speed;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      if ((e.x - e.telegraphX) * e.chargeDirX + (e.y - e.telegraphY) * e.chargeDirY > LAST_STAND.newMonsters.bat.pastHeroDist) e.batGone = true;
+    } else if (e.kind === 'bloater') {
+      if (e.bloaterFuseAt === undefined) {
+        const [hx, hy] = headToward(host.room, e, target.x, target.y);
+        moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
+      }
     } else if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const flies = e.kind === 'imp' || e.kind === 'shade';
@@ -393,6 +409,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
 
     for (let j = i - 1; j >= 0; j--) {
       const other = host.enemies[j];
+      if (e.kind === 'bat' || other.kind === 'bat') continue; // bats never shove or get shoved
       if (other.state === 'spawning' || other.asleep) continue;
       const sdx = e.x - other.x;
       const sdy = e.y - other.y;
@@ -411,6 +428,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       if (
         !pl.downed &&
         !pl.extracted &&
+        e.bloaterFuseAt === undefined &&
         pl.invulnTimer <= 0 &&
         Math.hypot(pl.x - e.x, pl.y - e.y) < pl.radius + e.radius - 1
       ) {

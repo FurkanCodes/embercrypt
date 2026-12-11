@@ -761,7 +761,7 @@ function buildWaves(
 }
 
 export function enemyRadius(kind: EnemyKind): number {
-  return kind === 'mini_slime' ? 5 : kind === 'brute' ? 10 : kind === 'boss' ? 14 : 7;
+  return kind === 'mini_slime' ? 5 : kind === 'brute' ? 10 : kind === 'boss' ? 14 : kind === 'bat' ? 4 : kind === 'bloater' ? 11 : kind === 'archer' ? 6 : kind === 'leech' ? 8 : 7;
 }
 
 /** How big a monster is drawn, relative to its kind's model. Mini-bosses draw at their true radius. */
@@ -811,6 +811,10 @@ export function createEnemy(
     imp: { hp: Math.round(18 * scale), speed: 64, damage: ENEMY_HITS.touch, xp: 5, score: 85 },
     brute: { hp: Math.round(48 * scale), speed: 32, damage: ENEMY_HITS.bruteTouch, xp: 9, score: 125 },
     shade: { hp: Math.round(24 * scale), speed: 58, damage: ENEMY_HITS.touch, xp: 6, score: 95 },
+    bat: { hp: 6, speed: 150, damage: ENEMY_HITS.touch, xp: 1, score: 10 },
+    bloater: { hp: Math.round(44 * scale), speed: 26, damage: ENEMY_HITS.touch, xp: 6, score: 90 },
+    archer: { hp: Math.round(30 * scale), speed: 48, damage: ENEMY_HITS.shot, xp: 6, score: 100 },
+    leech: { hp: Math.round(60 * scale), speed: 78, damage: ENEMY_HITS.touch, xp: 8, score: 120 },
   };
 
   const s = statsByKind[kind === 'boss' ? 'brute' : kind];

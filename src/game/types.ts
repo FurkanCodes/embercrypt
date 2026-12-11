@@ -286,7 +286,7 @@ export interface Player {
   afterimages: Afterimage[];
 }
 
-export type EnemyKind = 'slime' | 'mini_slime' | 'skeleton' | 'imp' | 'brute' | 'shade' | 'boss';
+export type EnemyKind = 'slime' | 'mini_slime' | 'skeleton' | 'imp' | 'brute' | 'shade' | 'boss' | 'bat' | 'bloater' | 'archer' | 'leech';
 
 export type EnemyState = 'spawning' | 'chase' | 'windup' | 'attack' | 'recover';
 
@@ -365,6 +365,14 @@ export interface Enemy {
   miniBoss?: 'king_slime' | 'crypt_brute';
   /** The Last Stand Warden: killing him wins the run. */
   isWarden?: boolean;
+  /** Bloater fuse: swelling for 0.6s before it bursts (host only). */
+  bloaterFuseAt?: number;
+  bloaterKillerId?: string;
+  /** Leech: Heat drunk this latch, and whose it was (host only). */
+  leechDrank?: number;
+  leechVictimId?: string;
+  /** Bat flown past its line: remove silently, no XP/kill/drops. */
+  batGone?: boolean;
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */

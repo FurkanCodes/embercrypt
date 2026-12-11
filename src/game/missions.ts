@@ -33,6 +33,8 @@ export interface RoomMission {
   seenKinds?: EnemyKind[];
   /** Last Stand: next timeline row (index into LAST_STAND.timeline) still to fire. */
   timelineIdx?: number;
+  /** Last Stand: run time of the next bat swarm. */
+  batNextAt?: number;
   /** Last Stand: the Warden has risen / is dead (killing him wins the run). */
   wardenSpawned?: boolean;
   wardenDead?: boolean;

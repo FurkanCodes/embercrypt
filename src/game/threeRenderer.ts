@@ -42,6 +42,7 @@ import { BLUE_FIRE, PALETTE } from './palette';
 import { Element, ELEMENTS, elementColors, tinted } from './elements';
 import { perf } from './perf';
 import { CANVAS_H, CANVAS_W, enemyDrawScale, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { LAST_STAND } from './balance';
 import { SCENERY } from './scenery';
 import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
@@ -1188,10 +1189,13 @@ export class ThreeHD2DRenderer {
         squash = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
       }
       const pop = enemyDrawScale(e) * squash;
+      // A fusing bloater swells toward its burst.
+      const bloaterFuse = e.kind === 'bloater' && e.bloaterFuseAt !== undefined ? Math.min(1, Math.max(0, 1 - (e.bloaterFuseAt - engine.time) / 0.6)) : 0;
+      const bloaterPop = bloaterFuse > 0 ? 1 + bloaterFuse * 0.55 : 1;
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       // A mini-boss's drawn scale already IS its radius ratio: scale its shadow once, by radius alone.
-      const shadowPop = e.miniBoss ? squash : pop;
+      const shadowPop = (e.miniBoss ? squash : pop) * bloaterPop;
       this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * shadowPop * (e.isDecoy ? 0.7 : 1));
       const moving = isRunning(e);
       const prey = e.kind === 'boss' ? engine.player : nearestHero(engine, e);
@@ -1249,7 +1253,7 @@ export class ThreeHD2DRenderer {
           aimAngle: enemyAim,
           flash: e.flashTimer > 0,
           windup: e.state === 'windup',
-          popScale: pop,
+          popScale: pop * bloaterPop,
           alpha: e.isDecoy ? 0.62 : 1,
           tint: e.isDecoy ? PALETTE.VIOLET : e.asleep ? ASLEEP_TINT : undefined,
         });
@@ -1269,12 +1273,16 @@ export class ThreeHD2DRenderer {
           hover: e.kind === 'shade' || e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant !== 'warden'),
           slimeSquish: isSlime,
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
-          popScale: pop,
+          popScale: pop * bloaterPop,
           alpha: e.isDecoy ? 0.62 : 1,
           tint: e.isDecoy ? PALETTE.VIOLET : undefined,
         });
       }
 
+      if (bloaterFuse > 0) {
+        // Sickly blast ring while the fuse burns.
+        this.lineBatch.addRing(e.x, e.y, LAST_STAND.newMonsters.bloater.blastRadius, '#a4e84d', 0.55 + bloaterFuse * 0.4, 2.5, 28);
+      }
       if (e.slowTimer > 0) {
         // Frost can slow a whole horde, whose rings would hide the fight.
         const small = e.minor || e.soldier;

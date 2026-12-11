@@ -45,12 +45,15 @@ try {
   // No kind before its time (the unlocked sets themselves).
   const unlockedAt = (t) => surviveUnlockedKinds(t).sort().join(',');
   assert.equal(unlockedAt(0), 'mini_slime,slime');
-  assert.equal(unlockedAt(149), 'mini_slime,slime', 'skeletons must not unlock early');
-  assert.equal(unlockedAt(150), 'mini_slime,skeleton,slime');
-  assert.equal(unlockedAt(329), 'mini_slime,skeleton,slime', 'imps must not unlock early');
-  assert.equal(unlockedAt(330), 'imp,mini_slime,skeleton,slime');
-  assert.equal(unlockedAt(569), 'imp,mini_slime,skeleton,slime', 'brutes must not unlock early');
-  assert.equal(unlockedAt(570), 'brute,imp,mini_slime,skeleton,slime');
+  assert.equal(unlockedAt(89), 'mini_slime,slime', 'bats must not unlock early');
+  assert.ok(unlockedAt(90).includes('bat'));
+  assert.equal(unlockedAt(149), 'bat,mini_slime,slime', 'skeletons must not unlock early');
+  assert.equal(unlockedAt(150), 'bat,mini_slime,skeleton,slime');
+  assert.ok(!unlockedAt(269).includes('bloater'), 'bloaters must not unlock early');
+  assert.ok(unlockedAt(270).includes('bloater'));
+  assert.ok(!unlockedAt(329).includes('imp'), 'imps must not unlock early');
+  assert.ok(unlockedAt(330).includes('imp'));
+  assert.ok(!unlockedAt(569).includes('brute'), 'brutes must not unlock early');
   assert.ok(!unlockedAt(900).includes('shade'), 'shade is not in the Last Stand timeline');
 
   // buildPack gating: casters and leaders cannot bypass the table.
@@ -85,7 +88,7 @@ try {
       p.runTime = row.at;
       const before = idsBefore();
       tick(engine, 3);
-      if (row.at === 420) {
+      if (row.at === 660) {
         surgeNew = engine.enemies.filter((e) => !before.has(e.id));
       }
       if (row.miniBoss === 'king_slime') {
@@ -101,8 +104,7 @@ try {
       if (!row.banner) continue;
       assert.equal(banners.filter((b) => b === row.banner).length, 1, `banner "${row.banner}" must fire exactly once`);
     }
-    assert.ok(surgeNew.length >= 12, `7:00 skeleton surge too small (${surgeNew.length})`);
-    assert.ok(surgeNew.every((e) => e.kind === 'skeleton'), '7:00 surge must be skeletons only');
+    assert.ok(surgeNew.length >= 25, `11:00 everything-surge too small (${surgeNew.length})`);
     assert.equal(engine.room.mission.timelineIdx, LAST_STAND.timeline.length, 'all rows consumed');
     // Stepping time again must not re-fire anything.
     const bannerCount = banners.length;
@@ -381,7 +383,126 @@ try {
     }
   }
 
-  console.log('All Last Stand world (Part 1 + Part 2 + 13.1) checks passed.');
+  // ---- Round 14 commit 1: bats & bloaters, Hunt/Descent exclusion, clock fix ----
+  {
+    const { createEnemy } = await load('/src/game/rooms.ts');
+
+    // Hunt/Descent packs never contain the new kinds.
+    {
+      const engine = newEngine();
+      const places = Array.from({ length: 20 }, (_, i) => ({ x: engine.player.x + (i % 5) * 20 - 40, y: engine.player.y + Math.floor(i / 5) * 20 - 30 }));
+      for (const kind of ['hunt', 'descent']) {
+        const pack = buildPack(engine.room.tiles, places, {
+          theme: 'crypt', stage: 4, variety: 1, power: 2, ascension: 0, kind,
+          players: 1, pack: 1, modifiers: [], rnd: Math.random,
+        });
+        const kinds = new Set(pack.map((e) => e.kind));
+        for (const nk of ['bat', 'bloater', 'archer', 'leech']) assert.ok(!kinds.has(nk), `${kind} must never spawn ${nk}`);
+      }
+    }
+
+    // Bat swarm: straight line, silent exit (no kill, no XP).
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const kills0 = p.kills;
+      p.runTime = 89;
+      tick(engine, 2);
+      p.runTime = 90;
+      tick(engine, 2);
+      let bat = null;
+      for (let i = 0; i < 180 && !bat; i++) {
+        tick(engine, 1);
+        bat = engine.enemies.find((e) => e.kind === 'bat');
+      }
+      assert.ok(bat, 'bats must arrive at 1:30');
+      const x1 = bat.x, y1 = bat.y;
+      tick(engine, 30);
+      assert.ok(engine.enemies.includes(bat), 'bat still flying');
+      const cross = Math.abs((bat.x - x1) * bat.chargeDirY - (bat.y - y1) * bat.chargeDirX);
+      assert.ok(cross < 1.5, `bat must fly dead straight (cross deviation ${cross})`);
+      const dirTravel = (bat.x - x1) * bat.chargeDirX + (bat.y - y1) * bat.chargeDirY;
+      assert.ok(dirTravel > 40, `bat must travel along its line (${dirTravel})`);
+      for (let i = 0; i < 900 && engine.enemies.includes(bat); i++) tick(engine, 1);
+      assert.ok(!engine.enemies.includes(bat), 'bat must leave silently past the hero line');
+      assert.equal(p.kills, kills0, 'a bat leaving must count no kill');
+    }
+
+    // Bloater: fuse first (no harm), burst after 0.6s (hurts monsters and heroes), chain of 5 ends.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const mkBloater = (dx) => {
+        const b = createEnemy('bloater', 1, engine.room.tiles, [], { x: p.x + dx, y: p.y }, 0);
+        b.state = 'chase';
+        b.hp = b.maxHp = 500;
+        engine.enemies.push(b);
+        return b;
+      };
+      const soldier = createEnemy('skeleton', 1, engine.room.tiles, [], { x: p.x + 130, y: p.y }, 0);
+      soldier.state = 'chase';
+      soldier.soldier = true;
+      soldier.hp = soldier.maxHp = 500;
+      engine.enemies.push(soldier);
+      const b = mkBloater(60);
+      damageEnemy(engine, b, 1e9, 0, 0, false, p);
+      assert.ok(engine.enemies.includes(b), 'bloater stays while fusing');
+      assert.ok(b.bloaterFuseAt !== undefined, 'bloater fuse set on death');
+      for (let i = 0; i < 18; i++) { p.invulnTimer = 0; engine.update(1 / 60); }
+      assert.equal(soldier.hp, 500, 'no burst before the fuse burns');
+      assert.equal(p.hp, p.maxHp, 'no hero damage before the burst');
+      for (let i = 0; i < 30; i++) { p.invulnTimer = 0; engine.update(1 / 60); }
+      assert.ok(!engine.enemies.includes(b), 'bloater bursts and is gone');
+      assert.ok(soldier.hp <= 0 || !engine.enemies.includes(soldier), 'burst kills the nearby soldier');
+      assert.ok(p.hp < p.maxHp, 'burst hurts heroes too');
+    }
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const chain = [];
+      for (let i = 0; i < 5; i++) {
+        const b = createEnemy('bloater', 1, engine.room.tiles, [], { x: p.x + 100 + i * 50, y: p.y }, 0);
+        b.state = 'chase';
+        b.hp = b.maxHp = 100;
+        engine.enemies.push(b);
+        chain.push(b);
+      }
+      damageEnemy(engine, chain[0], 1e9, 0, 0, false, p);
+      for (let i = 0; i < 60 * 6; i++) { p.hp = p.maxHp; p.invulnTimer = 1; engine.update(1 / 60); }
+      assert.ok(chain.every((b) => !engine.enemies.includes(b)), 'a chain of 5 bloaters must end (no recursion hang)');
+    }
+
+    // Clock fix: a mini-boss rises a second time even with host.time far ahead of runTime.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      p.runTime = 239;
+      tick(engine, 2);
+      p.runTime = 240;
+      tick(engine, 3);
+      const king = engine.enemies.find((e) => e.miniBoss === 'king_slime');
+      assert.ok(king, 'King Slime present for clock test');
+      engine.time = 100000; // host clock far ahead of runTime (240)
+      king.x = p.x + 5000;
+      king.y = p.y;
+      const rises = [];
+      let px = king.x;
+      for (let i = 0; i < 60 * 12; i++) {
+        tick(engine, 1);
+        if (Math.hypot(king.x - px, king.y - p.y) > 200 || Math.abs(king.x - px) > 200) rises.push(p.runTime);
+        px = king.x;
+        // Keep re-stranding him so a second rise is required.
+        if (engine.enemies.includes(king) && Math.hypot(king.x - p.x, king.y - p.y) < 900) { king.x = p.x + 5000; king.y = p.y; px = king.x; }
+      }
+      assert.ok(rises.length >= 2, `mini-boss must rise twice despite clock drift (got ${rises.length})`);
+    }
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14C1) checks passed.');
 } finally {
   await server.close();
 }

@@ -23,7 +23,7 @@ export function isNearPlayer(room: RoomState, p: Vec2, at: Vec2): boolean {
   return Math.abs(at.x - p.x) < 560 && dy > -480 && dy < 300;
 }
 
-const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade'];
+const KINDS: EnemyKind[] = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade', 'bat', 'bloater', 'archer', 'leech'];
 const STATES: EnemyState[] = ['spawning', 'chase', 'windup', 'attack', 'recover'];
 const PICKUPS: Pickup['kind'][] = ['xp', 'gold', 'heart', 'gem', 'dust', 'iron', 'soul'];
 const STYLES: (ProjectileStyle | undefined)[] = [

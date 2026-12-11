@@ -46,6 +46,14 @@ export const SFX_NAMES = [
   'overdriveWarn',
   'heatReady',
   'greedSting',
+  'batScreech',
+  'batDie',
+  'bloaterSpawn',
+  'bloaterBurst',
+  'archerSpawn',
+  'archerDie',
+  'leechSpawn',
+  'leechDie',
 ] as const satisfies readonly (keyof SoundEngine)[];
 
 export type SfxName = (typeof SFX_NAMES)[number];
@@ -786,6 +794,56 @@ export class SoundEngine {
   /** A skill just became castable (Heat threshold crossed, cooldown done) — manual modes only. */
   public heatReady(): void {
     this.bell(990, 0.16, 0.032, 0, 0.22, 'sfx');
+  }
+
+  /** Bat swarm warning: a thin descending screech. */
+  public batScreech(): void {
+    this.tone('sawtooth', 2100, 900, 0.28, 0.028, 0, { verb: 0.25, lp: 4200 });
+    this.tone('sawtooth', 2400, 1100, 0.22, 0.02, 0.05, { verb: 0.25, lp: 4200 });
+    this.noise({ from: 3200, to: 1400, dur: 0.2, peak: 0.02, q: 4, verb: 0.25 });
+  }
+
+  /** A bat folds out of the air. */
+  public batDie(): void {
+    this.tone('square', 900, 300, 0.09, 0.024, 0, { verb: 0.15, lp: 2400 });
+    this.noise({ from: 2600, to: 900, dur: 0.09, peak: 0.022, q: 3, verb: 0.15 });
+  }
+
+  /** A bloater shoulders its way in: wet low wobble. */
+  public bloaterSpawn(): void {
+    this.tone('sine', 140, 70, 0.35, 0.06, 0, { verb: 0.2, lp: 600 });
+    this.noise({ from: 500, to: 160, dur: 0.3, peak: 0.03, q: 1.4, verb: 0.2 });
+  }
+
+  /** The bloater bursts: sickly wet pop over a low thump. */
+  public bloaterBurst(): void {
+    this.noise({ from: 1800, to: 200, dur: 0.32, peak: 0.09, q: 1, verb: 0.35 });
+    this.tone('sine', 180, 55, 0.3, 0.08, 0, { verb: 0.3, lp: 700 });
+    this.crackle(3, 0.05, 0.02, 0.02, 0.25);
+  }
+
+  /** Bone archers rising: dry rattling draw. */
+  public archerSpawn(): void {
+    this.noise({ from: 3000, to: 1200, dur: 0.16, peak: 0.028, q: 5, verb: 0.18 });
+    this.crackle(3, 0.05, 0.02, 0.03, 0.18);
+  }
+
+  /** An archer folds: brief bone clatter. */
+  public archerDie(): void {
+    this.noise({ from: 2400, to: 500, dur: 0.14, peak: 0.035, q: 3, verb: 0.18 });
+    this.crackle(3, 0.06, 0.022, 0.01, 0.16);
+  }
+
+  /** An ember leech surfaces: wet hiss. */
+  public leechSpawn(): void {
+    this.noise({ from: 900, to: 2400, dur: 0.24, peak: 0.026, q: 2.5, verb: 0.2 });
+    this.tone('sine', 320, 180, 0.2, 0.02, 0.02, { verb: 0.2, lp: 1200 });
+  }
+
+  /** A leech pops, giving its stolen heat back. */
+  public leechDie(): void {
+    this.noise({ from: 1600, to: 300, dur: 0.2, peak: 0.045, q: 1.6, verb: 0.28 });
+    this.tone('triangle', 520, 880, 0.14, 0.03, 0.02, { verb: 0.3 });
   }
 
   public greedSting(): void {

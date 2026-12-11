@@ -1077,6 +1077,13 @@ export function damageEnemy(
   }
 
   if (enemy.hp <= 0) {
+    // A bloater does not die clean: it swells for its fuse, then bursts (see burstBloater).
+    if (enemy.kind === 'bloater' && enemy.bloaterFuseAt === undefined && host.room.mission?.kind === 'survive') {
+      enemy.bloaterFuseAt = host.time + LAST_STAND.newMonsters.bloater.fuseSec;
+      enemy.bloaterKillerId = attacker.id;
+      onEnemyKilled(host, enemy, isCrit, attacker);
+      return;
+    }
     const idx = host.enemies.indexOf(enemy);
     if (idx !== -1) host.enemies.splice(idx, 1);
     onEnemyKilled(host, enemy, isCrit, attacker);
@@ -1099,7 +1106,7 @@ export function onEnemyKilled(
     return;
   }
 
-  host.emitSfx('enemyKill', enemy);
+  host.emitSfx(enemy.kind === 'bat' ? 'batDie' : enemy.kind === 'archer' ? 'archerDie' : enemy.kind === 'leech' ? 'leechDie' : 'enemyKill', enemy);
   if (!enemy.minor && !enemy.soldier) {
     host.hitStopTimer = enemy.kind === 'boss' ? 0.09 : wasCrit ? 0.035 : 0.02;
     host.addShake(enemy.kind === 'boss' ? 0.35 : 0.08, enemy.kind === 'boss' ? 4 : 1.5, enemy);
@@ -1281,6 +1288,44 @@ export function onEnemyKilled(
   }
 }
 
+/**
+ * A fused bloater bursts (sickly green, unlike the safe orange leader blast): minors and
+ * soldiers die, leaders lose a share, mini-bosses/Warden a small share, heroes are hurt.
+ * Other bloaters only start their own fuse — no recursion. Kills credit the bloater's killer.
+ */
+export function burstBloater(host: EngineHost, e: Enemy): void {
+  const idx = host.enemies.indexOf(e);
+  if (idx === -1) return;
+  host.enemies.splice(idx, 1);
+  const spec = LAST_STAND.newMonsters.bloater;
+  host.spawnBurst(e.x, e.y, 22, '#a4e84d', 120);
+  host.emitShockwave(e.x, e.y, spec.blastRadius, 0.05, 0.4, '#7ac74f');
+  host.emitSfx('bloaterBurst', e);
+  const killer = host.players.find((pl) => pl.id === e.bloaterKillerId) ?? host.players[0];
+  for (const v of [...host.enemies]) {
+    if (v.hp <= 0 || Math.hypot(v.x - e.x, v.y - e.y) > spec.blastRadius + v.radius) continue;
+    if (v.kind === 'bloater') {
+      if (v.bloaterFuseAt === undefined) {
+        v.bloaterFuseAt = host.time + spec.fuseSec;
+        v.bloaterKillerId = killer.id;
+      }
+      continue;
+    }
+    if (v.minor || v.soldier) {
+      damageEnemy(host, v, 1e9, 0, 0, false, killer, true, undefined, 'detonation');
+    } else {
+      const share = v.isWarden || v.miniBoss ? spec.bossShare : spec.leaderShare;
+      damageEnemy(host, v, Math.max(1, Math.round(v.maxHp * share)), 0, 0, false, killer, true, undefined, 'detonation');
+    }
+  }
+  for (const pl of host.players) {
+    if (pl.downed || pl.extracted) continue;
+    if (Math.hypot(pl.x - e.x, pl.y - e.y) <= spec.blastRadius + pl.radius) {
+      damagePlayer(host, pl, spec.heroDamage, e.x, e.y, { category: 'hazard', name: 'Bloater Burst', sourceEnemy: e });
+    }
+  }
+}
+
 /** The King Slime bursts into about ten slimes instead of dying clean. */
 function burstKingSlime(host: EngineHost, enemy: Enemy, killer: Player): void {
   const places = Array.from({ length: 10 }, (_, i) => {
@@ -1434,9 +1479,16 @@ export function damagePlayer(
   p.ward -= warded;
   if (warded > 0) onForgeWardAbsorbed(host, p);
   onForgeBastionHit(host, p, hadWard);
-  // No single Warden or mini-boss hit in Last Stand takes more than the cap share of a hero's max health.
-  const cappedAttacker = source.sourceEnemy?.isWarden || source.sourceEnemy?.miniBoss;
-  const capShare = host.room.mission?.kind === 'survive' && cappedAttacker ? LAST_STAND.warden.hitCapShare : undefined;
+  // No single Warden/mini-boss hit (40%) or new-monster hit (30%) in Last Stand exceeds its share of max health.
+  const srcKind = source.sourceEnemy?.kind;
+  const capShare =
+    host.room.mission?.kind === 'survive' && source.sourceEnemy
+      ? source.sourceEnemy.isWarden || source.sourceEnemy.miniBoss
+        ? LAST_STAND.warden.hitCapShare
+        : srcKind === 'bat' || srcKind === 'bloater' || srcKind === 'archer' || srcKind === 'leech'
+          ? LAST_STAND.newMonsters.hitCapShare
+          : undefined
+      : undefined;
   const lost = Math.min(Math.round(hit - warded), capShare === undefined ? Infinity : Math.round(p.maxHp * capShare));
   const hpLost = Math.min(p.hp, lost);
   const armourSaved = Math.max(0, Math.round(raw) - hit);
