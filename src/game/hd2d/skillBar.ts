@@ -193,9 +193,8 @@ export class SkillBar {
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
     else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
     else if (survive && p.heat >= 85) {
-      const urgent = p.heat >= NEARLY_BURNT && Math.floor(now * 6) % 2 === 0;
+      // The big word is the HUD's Release prompt, above the bar.
       say('SPACE', HEAT_X, ORB_Y + 2, 9, SHINE);
-      say('RELEASE!', HEAT_X, ORB_Y - ORB_R - 18, 11 + Math.sin(now * 9) * 0.6, urgent ? '#ffffff' : PALETTE.GOLD);
     }
     else if (p.inOverdrive) say('OVERDRIVE', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
     return H * px;

@@ -25,6 +25,16 @@ function kindOf(choice: UpgradeDef): 'cursed' | 'evolution' | 'skill' | 'plain' 
   return 'plain';
 }
 
+/** The gain line, with "3.8→4.6" spaced out and the new value in its own colour. */
+function gainEl(line: string): HTMLElement {
+  const node = el('span', 'relic-dock__gain');
+  line.split(/→(\S+)/).forEach((bit, i) => {
+    if (i % 2 === 0) node.append(bit);
+    else node.append(' → ', el('strong', 'relic-dock__after', bit));
+  });
+  return node;
+}
+
 /**
  * Relics wait in the corner while you play: click one, or press 1, 2 or 3. Alone, time slows while it is open;
  * in co-op nothing stops. It is on screen only while there is a pick to make.
@@ -93,7 +103,7 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
         const gainLine = [skillName ? (kind === 'evolution' ? `Evolves ${skillName}` : `For ${skillName}`) : '', previewRelicGain(p, choice)]
           .filter(Boolean)
           .join(' · ');
-        if (gainLine) words.append(el('span', 'relic-dock__gain', gainLine));
+        if (gainLine) words.append(gainEl(gainLine));
         row.append(el('span', 'relic-key', String(idx + 1)), icon, words);
 
         row.addEventListener('mouseenter', () => sound.uiHover());
