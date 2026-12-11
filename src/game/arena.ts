@@ -390,7 +390,8 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
   engine.selectedMission = { kind: o.kind ?? 'hunt', place: 1 };
   engine.startNewRun();
   const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
-  const p = createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
+  // Survive bots play real run builds: keep the engine's fresh run-gear player (drafts fill it).
+  const p = o.kind === 'survive' ? engine.players[0] : createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
   if (o.viral) p.viralAuto = true;
   Object.assign(p, { x: engine.players[0].x, y: engine.players[0].y, lastSafeX: engine.players[0].x, lastSafeY: engine.players[0].y });
   engine.players = [p];

@@ -1,4 +1,5 @@
 import type { Element } from '../elements';
+import { RUN_SKILL_RANKS } from '../balance';
 import { keeps } from '../laws';
 import { hasCapstone, skillBonus } from '../passives';
 import type { Player, WeaponId } from '../types';
@@ -134,6 +135,11 @@ export function setElement(boost: Boost, skill: SkillDef | undefined, element: E
   boost.tint = element !== skill?.element ? element : undefined;
 }
 
+/** Last Stand run-build rank of a skill: how many times it was picked this run (0 = not learned). */
+export function runSkillRank(p: Player, id: string): number {
+  return p.relics[`skill:${id}`] ?? 0;
+}
+
 export function boostFor(p: Player, slot: number): Boost {
   const id = p.gear.skills[slot];
   const skill = getSkill(id);
@@ -151,6 +157,28 @@ export function boostFor(p: Player, slot: number): Boost {
     form: p.gear.forms[slot] || undefined,
     evolution,
   };
+  // Last Stand run ranks (balance.ts table): power/size/gem effects by rank, never relicPower-scaled.
+  const rank = runSkillRank(p, id);
+  if (skill && rank > 0) {
+    const table = RUN_SKILL_RANKS[id];
+    if (table) {
+      for (let r = 2; r <= rank; r++) {
+        const eff = table[r];
+        if (!eff) continue;
+        boost.power *= eff.power ?? 1;
+        boost.size *= eff.size ?? 1;
+        if (eff.gem && !gems.includes(eff.gem as GemId)) gems.push(eff.gem as GemId);
+      }
+    } else if (skill.kind === 'aura') {
+      if (rank >= 2) boost.power *= 1.3;
+      if (rank >= 3) boost.size *= 1.25;
+      if (rank >= 4) boost.power *= 1.3;
+      if (rank >= 5) boost.size *= 1.25;
+    } else {
+      if (rank >= 2) boost.power *= 1.3;
+      if (rank >= 4) boost.power *= 1.3;
+    }
+  }
   boost.prism = changer?.id === 'prism';
   // Until a cast says otherwise, a Prism stands at its first element.
   setElement(boost, skill, changer ? (changer.element ?? 'fire') : skill?.element);
@@ -204,7 +232,13 @@ export function cooldownOf(p: Player, slot: number): number {
   const boost = boostFor(p, slot);
   const gems = boost.gems.reduce((sum, id) => sum * (getGem(id)?.cooldown ?? 1), 1);
   const evoMult = boost.evolution === 'tempest' ? 0.78 : boost.evolution === 'overclock' ? 0.75 : 1;
-  return skill.cooldown * gems * skillBonus(p, 'cooldown') * evoMult * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
+  let rankCd = 1;
+  const table = RUN_SKILL_RANKS[p.gear.skills[slot]];
+  if (table) {
+    const rank = runSkillRank(p, p.gear.skills[slot]);
+    for (let r = 2; r <= rank; r++) rankCd *= table[r]?.cooldown ?? 1;
+  }
+  return skill.cooldown * gems * skillBonus(p, 'cooldown') * evoMult * rankCd * (p.gear.charm === 'cracked_hourglass' ? 0.8 : 1);
 }
 
 export function chargesOf(p: Player, slot: number): number {

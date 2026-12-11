@@ -340,15 +340,18 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     host.emitSfx('torchSnuff', p);
     host.spawnFloatingText(p.x, p.y - 16, 'COOLED DOWN', PALETTE.CYAN);
   }
-  // Last Stand Release: right-click (cast bit 0) vents all Heat as a blast, whatever slot the vent skill is in.
-  // It never fires by itself — this is the one button the player owns besides movement and dash.
-  if (host.room.mission?.kind === 'survive' && p.viralAuto && (p.input.casts & 1) !== 0 && p.burnoutTimer <= 0 && p.heat > 0) {
-    const ventSlot = p.gear.skills.findIndex((id) => getSkill(id)?.kind === 'vent');
-    if (ventSlot >= 0) p.input.casts |= 1 << ventSlot;
-    else if (host.time >= (p.releaseReadyAt ?? 0)) {
-      triggerFlareNova(host, p, boostFor(p, 0));
-      p.releaseReadyAt = host.time + 1.2;
-      p.input.casts = 0;
+  // Last Stand Release: Space/right-click (cast bit 0) vents all Heat. Bit 0 is always consumed here —
+  // it must never cast whatever skill sits in slot 0, at any Heat. Release takes no slot of its own:
+  // a vent skill if one is somehow equipped, else a neutral boost (slot 0 must not strengthen it).
+  if (host.room.mission?.kind === 'survive' && p.viralAuto && (p.input.casts & 1) !== 0) {
+    p.input.casts &= ~1;
+    if (p.burnoutTimer <= 0 && p.heat > 0) {
+      const ventSlot = p.gear.skills.findIndex((id) => getSkill(id)?.kind === 'vent');
+      if (ventSlot >= 0) p.input.casts |= 1 << ventSlot;
+      else if (host.time >= (p.releaseReadyAt ?? 0)) {
+        triggerFlareNova(host, p, { slot: 0, power: 1, size: 1, gems: [], fed: { sec: 0 } });
+        p.releaseReadyAt = host.time + 1.2;
+      }
     }
     // Lesson dismissal on a real Release is handled in triggerFlareNova (hit = learned, miss = retry later).
   }

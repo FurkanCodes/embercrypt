@@ -449,6 +449,30 @@ export const CRYPT_MASTERY = {
   },
 };
 
+/**
+ * Last Stand run-build ranks (Round 10): rank = picks taken. Multipliers are cumulative
+ * thresholds (rank 2 applies at rank >=2, etc.) and are NOT scaled by relicPower.
+ * Attacks: +30% power at 2 and 4, a gem effect at 3 and 5.
+ * Auras/buffs use power/size/cooldown — the fields their casts actually read.
+ */
+export interface RunSkillRankEffect {
+  power?: number;
+  size?: number;
+  cooldown?: number;
+  gem?: string;
+}
+
+export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRankEffect>>> = {
+  fireball: { 2: { power: 1.3 }, 3: { gem: 'split' }, 4: { power: 1.3 }, 5: { gem: 'scorch' } },
+  pyre_pillar: { 2: { power: 1.3 }, 3: { gem: 'echo' }, 4: { power: 1.3 }, 5: { gem: 'reserve' } },
+  cinder_well: { 2: { power: 1.3 }, 3: { gem: 'widen' }, 4: { power: 1.3 }, 5: { gem: 'echo' } },
+  cinder_aura: { 2: { power: 1.3 }, 3: { size: 1.25 }, 4: { power: 1.3 }, 5: { size: 1.25 } },
+  rime_aura: { 2: { power: 1.3 }, 3: { size: 1.25 }, 4: { power: 1.3 }, 5: { size: 1.25 } },
+  zeal_aura: { 2: { power: 1.3 }, 3: { size: 1.25 }, 4: { power: 1.3 }, 5: { size: 1.25 } },
+  war_cry: { 2: { power: 1.3 }, 3: { cooldown: 0.8 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
+  ash_skin: { 2: { power: 1.3 }, 3: { cooldown: 0.75 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
+};
+
 /** A relic waits in the corner of the screen and the game never stops. Alone, though, the world slows while one is offered. */
 export const RELIC_DRAFT = {
   /** How fast time runs (1 is normal) for a lone hero while a relic is waiting to be picked. */

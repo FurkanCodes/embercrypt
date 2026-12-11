@@ -1,17 +1,18 @@
-import { MODES } from '../balance';
+import { MODES, RUN_SKILL_RANKS } from '../balance';
 import { wears } from '../gear';
 import { isDropped, MATERIALS } from '../materials';
 import { giveMaterial } from './loot';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
 import { Player, ShrineOption, UpgradeDef } from '../types';
-import { getUpgradeById, rollUpgradeChoices } from '../upgrades';
+import { getUpgradeById, rollRunRelicChoices, rollUpgradeChoices } from '../upgrades';
 import { findNearestLivingPlayer } from './ai';
 import { revivePlayer } from './combat';
 import { TILE_SIZE } from '../rooms';
 import type { EngineHost } from './EngineContext';
 import { clamp, xpForLevel } from './helpers';
-import { boostFor } from '../skills';
+import { boostFor, getSkill } from '../skills';
+import { getGem } from '../skills/gems';
 
 export function syncLocalModalToScreenMode(host: EngineHost): void {
   const local = host.player;
@@ -42,6 +43,29 @@ const fmtNum = (v: number): string => (Math.abs(v) >= 10 ? String(Math.round(v))
  * Empty string when the relic changes nothing numeric a player can read.
  */
 export function previewRelicGain(p: Player, choice: UpgradeDef): string {
+  // Run skill picks: the rank line is the number that matters.
+  if (choice.id.startsWith('skill:')) {
+    const sid = choice.id.slice('skill:'.length);
+    const next = (p.relics[choice.id] ?? 0) + 1;
+    const eff = RUN_SKILL_RANKS[sid]?.[next];
+    const skill = getSkill(sid);
+    const describe = eff?.gem
+      ? `adds ${getGem(eff.gem as never)?.name ?? eff.gem}`
+      : eff?.power
+        ? `power ×${eff.power}`
+        : eff?.size
+          ? `area ×${eff.size}`
+          : eff?.cooldown
+            ? `ready ${Math.round((1 - eff.cooldown) * 100)}% sooner`
+            : skill?.kind === 'aura'
+              ? next % 2 === 1
+                ? 'area ×1.25'
+                : 'power ×1.3'
+              : next % 2 === 0
+                ? 'power ×1.3'
+                : 'stronger';
+    return `Rank ${next}: ${describe}`;
+  }
   let fake: Player;
   try {
     fake = JSON.parse(JSON.stringify(p)) as Player;
@@ -100,7 +124,7 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       apply: (pl) => {
         pl.hp = Math.max(1, pl.hp - 20);
         pl.rerolls += 1;
-        const picks = rollUpgradeChoices(pl, 1, true);
+        const picks = pl.lawIgnored ? rollRunRelicChoices(pl, 1) : rollUpgradeChoices(pl, 1, true);
         if (picks[0]) {
           grantRelic(pl, picks[0]);
           host.spawnFloatingText(pl.x, pl.y - 14, picks[0].name.toUpperCase(), PALETTE.EMBER_BRIGHT);
@@ -179,7 +203,7 @@ export function checkLevelUp(host: EngineHost): void {
     }
     const power = MODES[host.room.mission?.kind ?? 'descent'].relicPower;
     const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
-    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
+    openRelicDraft(host, host.room.mission?.kind === 'survive' ? `LEVEL ${host.partyLevel} · LEVEL UP${note}` : `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
 }
 

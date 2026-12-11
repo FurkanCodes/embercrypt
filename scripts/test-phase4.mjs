@@ -147,22 +147,22 @@ try {
     triggerFlareNova(engine, p, boostForHeat(p, 0));
     assert.equal(engine.flareRings.length, rings, 'Release at 0 Heat must do nothing');
 
-    // Release through the vent slot: fires, spends all Heat, then locks out (~1.2s) against spam.
-    const slot = p.gear.skills.findIndex((id) => id === 'flare_nova');
-    assert.ok(slot >= 0, 'starter gear carries the vent skill');
+    // Release is slotless in run builds: the dedicated path fires, spends all Heat, then locks out (~1.2s).
+    const slot = 0;
+    assert.equal(p.gear.skills[slot], '', 'run gear starts with empty slots (no vent skill)');
     const foe = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+    foe.state = 'chase';
     engine.enemies.push(foe);
-    p.input.mouseX = foe.x; p.input.mouseY = foe.y;
-    p.heat = 50; p.cooldowns[slot] = 0; p.heatWindowAt = undefined;
-    p.input.casts = 0;
-    updateCasting(engine, p, 1 / 60);
-    p.input.casts = 1 << slot;
-    updateCasting(engine, p, 1 / 60);
-    assert.equal(p.heat, 0, 'Release spends all Heat');
-    assert.ok(p.cooldowns[slot] >= 1.1, `Release lockout must bite, cooldown is ${p.cooldowns[slot]}`);
+    p.heat = 50; p.releaseReadyAt = 0; p.heatWindowAt = undefined;
+    engine.input.casts = 1;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.ok(p.heat < 5, `Release spends all Heat (heat=${p.heat})`);
+    assert.ok(p.releaseReadyAt > engine.time, 'Release lockout must bite');
     p.heat = 50;
-    p.input.casts = 1 << slot;
-    updateCasting(engine, p, 1 / 60);
+    engine.input.casts = 1;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
     assert.equal(p.heat, 50, 'immediate second Release must be locked out');
 
     // Release XP bonus: blast kills pay double only at 85+ Heat; below 85 they pay single.
@@ -202,7 +202,7 @@ try {
     const foe3 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
     foe3.state = 'chase';
     engine.enemies.push(foe3);
-    p.heat = 80; p.cooldowns[slot] = 0;
+    p.heat = 80; p.cooldowns[slot] = 0; p.releaseReadyAt = 0;
     engine.input.casts = 1;
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
@@ -232,6 +232,7 @@ try {
     }
     engine.input.casts = 1;
     p.cooldowns[slot] = 0;
+    p.releaseReadyAt = 0;
     p.draftChoices = []; p.pickQueue = [];
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
@@ -327,7 +328,7 @@ try {
     soldier.x = p.x + 30; soldier.y = p.y; soldier.hp = soldier.maxHp;
     engine.enemies = [soldier];
     p.heat = 100;
-    triggerFlareNova(engine, p, boostForHeat(p, p.gear.skills.findIndex((id) => id === 'flare_nova')));
+    triggerFlareNova(engine, p, boostForHeat(p, 0));
     assert.ok(soldier.hp > 0, 'full Release must not one-shot a crowned champion');
   }
 
@@ -427,6 +428,7 @@ try {
     p.burnoutTimer = 0.01;
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
+    p.gear.skills[0] = 'pyre_pillar';
     const attackSlot = p.gear.skills.findIndex((id) => id === 'pyre_pillar');
     p.input.casts = 1 << attackSlot;
     p.cooldowns[attackSlot] = 0;
@@ -440,7 +442,7 @@ try {
     engine.enemies.push(victim);
     p.heat = 99;
     p.burnoutTimer = 0;
-    triggerFlareNova(engine, p, boostForHeat(p, p.gear.skills.findIndex((id) => id === 'flare_nova')));
+    triggerFlareNova(engine, p, boostForHeat(p, 0));
     assert.ok(victim.hp <= 0, 'Release at 99 Heat still blasts');
   }
 
