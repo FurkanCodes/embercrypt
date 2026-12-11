@@ -659,7 +659,7 @@ try {
     const { createEnemy } = await load('/src/game/rooms.ts');
     const { batSwarmOrigin } = await load('/src/game/engine/missionRun.ts');
 
-    // Bat starts are never within 450 units, over 200 swarms at random spots.
+    // Bat starts are never within 400 units, over 200 swarms at random spots.
     {
       const engine = newEngine();
       const p = engine.player;
@@ -668,8 +668,43 @@ try {
         p.y = 100 + Math.random() * (engine.room.worldH - 200);
         const plan = batSwarmOrigin(engine, p);
         const d = Math.hypot(plan.ox - p.x, plan.oy - p.y);
-        assert.ok(d >= 450, `bat swarm start too close (${Math.round(d)})`);
+        assert.ok(d >= 400, `bat swarm start too close (${Math.round(d)})`);
       }
+    }
+
+    // Moving hero: the swarm's centre line passes through the warned point, along the warned
+    // angle, and every bat starts at least 400 from that point. Edge hero included.
+    for (const edgeX of [null, 40]) {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      if (edgeX !== null) p.x = edgeX;
+      p.runTime = 89;
+      tick(engine, 2);
+      p.runTime = 90;
+      let warned = null;
+      const spawnDist = [];
+      const spawns = [];
+      const seen = new Set();
+      for (let i = 0; i < 900; i++) {
+        engine.input.right = true;
+        tick(engine, 1);
+        if (!warned && engine.room.mission.batWarnPoint) warned = { ...engine.room.mission.batWarnPoint };
+        for (const b of engine.enemies) {
+          if (b.kind !== 'bat' || seen.has(b.id)) continue;
+          seen.add(b.id);
+          spawns.push({ x: b.x, y: b.y, dx: b.chargeDirX, dy: b.chargeDirY });
+          spawnDist.push(Math.hypot(b.x - warned.x, b.y - warned.y));
+        }
+        if (seen.size >= 12) break;
+      }
+      assert.ok(warned, 'warning point recorded');
+      assert.equal(seen.size, 12, 'whole swarm spawned');
+      const cx = spawns.reduce((a, s) => a + s.x, 0) / spawns.length;
+      const cy = spawns.reduce((a, s) => a + s.y, 0) / spawns.length;
+      const perp = Math.abs((warned.x - cx) * spawns[0].dy - (warned.y - cy) * spawns[0].dx);
+      assert.ok(perp <= 5, `swarm centre line must pass through the warned point (perp ${perp.toFixed(2)})`);
+      assert.ok(Math.min(...spawnDist) >= 395, `every bat starts ≥400 from the warned point (min ${Math.min(...spawnDist).toFixed(0)})`);
     }
 
     // A chained bloater shot mid-fuse still bursts, and counts as exactly one kill.

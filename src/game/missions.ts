@@ -35,6 +35,8 @@ export interface RoomMission {
   timelineIdx?: number;
   /** Last Stand: run time of the next bat swarm. */
   batNextAt?: number;
+  /** Last Stand: the point the current bat warning is drawn through (host-set). */
+  batWarnPoint?: { x: number; y: number };
   /** Last Stand: the Warden has risen / is dead (killing him wins the run). */
   wardenSpawned?: boolean;
   wardenDead?: boolean;

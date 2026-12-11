@@ -1292,38 +1292,13 @@ export class ThreeHD2DRenderer {
       if (e.kind === 'leech' && e.leechVictimId !== undefined) {
         const victim = engine.players.find((pl) => pl.id === e.leechVictimId);
         if (victim && Math.hypot(victim.x - e.x, victim.y - e.y) <= LAST_STAND.newMonsters.leech.releaseDist) {
-          // Thick wavy tether with ember blobs flowing hero→leech: obvious even in a crowd.
-          const tLen = Math.hypot(victim.x - e.x, victim.y - e.y) || 1;
-          const ux = (victim.x - e.x) / tLen;
-          const uy = (victim.y - e.y) / tLen;
-          const px = -uy;
-          const py = ux;
-          const wavy = (t: number, strand: number) => {
-            const off = Math.sin(t * 9 + engine.time * 10 + strand * 2.1) * 6 * Math.sin(t * Math.PI) * (strand === 0 ? 0.4 : 1);
-            return { x: e.x + (victim.x - e.x) * t + px * off, y: e.y + (victim.y - e.y) * t + py * off };
-          };
-          for (const strand of [-1, 0, 1]) {
-            let prev = wavy(0, strand);
-            for (let s = 1; s <= 5; s++) {
-              const pt = wavy(s / 5, strand);
-              this.lineBatch.addSegment(prev.x, 3, prev.y, pt.x, 3, pt.y, strand === 0 ? '#ffb347' : '#ff7b29', strand === 0 ? 0.95 : 0.7);
-              prev = pt;
-            }
-          }
-          for (let k = 0; k < 3; k++) {
-            const t = (engine.time * 0.7 + k / 3) % 1; // flowing victim → leech
-            const pt = { x: victim.x + (e.x - victim.x) * t, y: victim.y + (e.y - victim.y) * t };
-            this.vfxPool.spawnSigil(pt.x, pt.y, 9, '#ffb347', 0.9, engine.time);
-          }
+          const dx = victim.x - e.x;
+          const dy = victim.y - e.y;
+          drawStanding(this.vfxPool, 'leech_siphon', e.x, e.y, engine.time, { angle: Math.atan2(dy, dx), change: { radius: Math.hypot(dx, dy) } });
         }
       }
       if (bloaterFuse > 0) {
-        // Filled sickly disc (concentric rings) with a thick edge while the fuse burns.
-        const blastR = LAST_STAND.newMonsters.bloater.blastRadius;
-        for (const rr of [blastR, blastR * 0.82, blastR * 0.64, blastR * 0.46, blastR * 0.28]) {
-          this.lineBatch.addRing(e.x, e.y, rr, '#a4e84d', 0.1 + bloaterFuse * 0.14, 0.3, 28);
-        }
-        this.lineBatch.addRing(e.x, e.y, blastR, '#d8f77a', 0.85, 3.2, 32);
+        drawStanding(this.vfxPool, 'bloater_fuse', e.x, e.y, engine.time, { change: { hold: bloaterFuse, radius: LAST_STAND.newMonsters.bloater.blastRadius } });
       }
       if (e.slowTimer > 0) {
         // Frost can slow a whole horde, whose rings would hide the fight.

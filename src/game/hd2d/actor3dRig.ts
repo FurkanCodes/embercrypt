@@ -1204,9 +1204,9 @@ function buildBat(): Actor3DRigInstance {
   const rig = makeRigShell('bat', 'flyer_wing', 0.35, false);
   rig.hipHeight = 0;
   const { chest, head, wingsL, wingsR } = rig.joints;
-  // Small dusty-violet body (near-black vanished on the dark floor), head low between the wings.
-  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#6b5b8f', { pos: [0, 4.6, 0], surface: 'demon' });
-  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#7d6ba3', { pos: [0.4, 5.6, 0], surface: 'demon' });
+  // Small pale-violet body (anything darker vanishes on the crypt floor), head low between the wings.
+  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#e2d8ff', { pos: [0, 4.6, 0], surface: 'demon' });
+  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#efe8ff', { pos: [0.4, 5.6, 0], surface: 'demon' });
   addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, -0.9], rot: [-0.3, 0, 0], surface: 'bone' });
   addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, 0.9], rot: [0.3, 0, 0], surface: 'bone' });
   addPart(rig, head, geoBox(0.45, 0.5, 0.5), '#ff4d6d', {
@@ -1221,11 +1221,11 @@ function buildBat(): Actor3DRigInstance {
     emissiveIntensity: 3.2,
     noOutline: true,
   });
-  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#6b5b8f', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
+  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#e2d8ff', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
   wingsL[0].position.set(-0.6, 5.2, -1.4);
   wingsR[0].position.set(-0.6, 5.2, 1.4);
-  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#4a3a63', { surface: 'demon' });
-  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#4a3a63', { surface: 'demon' });
+  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#bda9f5', { surface: 'demon' });
+  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#bda9f5', { surface: 'demon' });
   recordBasePositions(rig);
   return rig;
 }

@@ -1498,7 +1498,89 @@ const beacon: Collect = (s, _u, age, dab) => {
   }
 };
 
-const SHAPES = { effigy, husk, wraith, shade, echoes, brush, wake, fissure, hedge, scar, hearth, wisp, sigil, beacon, maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
+/** Where something is about to fly: rows of wings sweeping along a lane `height` to each side and `radius` to each end. They start faint and end bright. */
+const flyway: Collect = (s, u, age, dab) => {
+  const show = clamp01(u * 7) * clamp01((1 - u) * 6);
+  const gap = (s.radius * 2) / s.count;
+  const span = s.height * 0.3;
+  for (let i = 0; i < s.count; i++) {
+    for (let lane = -1; lane <= 1; lane++) {
+      const ahead = ((i + (lane ? 0.5 : 0) + age * 2.4) % s.count) * gap - s.radius;
+      const near = clamp01((1 - Math.abs(ahead) / s.radius) * 2.5) * show;
+      if (near < 0.1) continue;
+      const heat = clamp01(0.12 + u * 0.75) * (lane ? 0.85 : 1);
+      // A bat from above: wings whose front edge bends back past the wrist, with a scalloped back edge, round a body with a head and a tail.
+      for (let k = -9; k <= 9; k++) {
+        const t = Math.abs(k) / 9;
+        const front = t < 0.4 ? -0.2 * (t / 0.4) : -0.2 + 0.85 * ((t - 0.4) / 0.6) ** 1.5;
+        const depth = (0.5 - 0.24 * Math.abs(Math.sin(t * Math.PI * 2.5))) * (1 - t);
+        for (let n = 0; n < 3; n++) {
+          const back = (front + depth * (n / 2)) * span;
+          dab(ahead - back, lane * s.height * 0.64 + (k / 9) * span, 0.6, s.size * (0.7 - t * 0.25) * near, clamp01(heat - t * 0.12 + (n ? 0 : 0.15)), u > 0.15);
+        }
+      }
+      for (let n = 0; n < 5; n++) dab(ahead + span * (0.3 - n * 0.2), lane * s.height * 0.64, 0.8, s.size * (n === 4 ? 0.6 : 0.95) * near, clamp01(heat + 0.15), u > 0.15);
+    }
+  }
+  // The lane's two edges.
+  const dashes = Math.ceil(s.radius / 9);
+  for (let i = 0; i < dashes; i++) {
+    const ahead = (((i + age * 5) % dashes) / dashes) * s.radius * 2 - s.radius;
+    const near = clamp01((1 - Math.abs(ahead) / s.radius) * 2.5) * show;
+    for (const side of [-1, 1]) for (let k = 0; k < 3; k++) dab(ahead - k * 2.4, side * s.height, 0.5, s.size * 0.65 * near, 0.2 + u * 0.6);
+  }
+};
+
+/** A pool that swells up before a burst: a thick rim `radius` out, thin slime inside it and `count` bubbles. It flashes faster as it goes. */
+const pool: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const flash = Math.floor(age * (5 + u * 11)) % 2 === 0;
+  const reach = s.radius * easeOut(0.45 + u * 2.2);
+  // See-through, as cool dabs dither.
+  const inside = Math.ceil((reach * reach) / 26);
+  for (let i = 0; i < inside; i++) {
+    const out = reach * 0.96 * Math.sqrt((i + 0.5) / inside);
+    const x = Math.cos(i * 2.39996) * out;
+    const z = Math.sin(i * 2.39996) * out;
+    // Not over the body of what is about to burst, which stands up the screen from the middle.
+    if ((x / 19) ** 2 + ((z + 13) / 23) ** 2 < 1) continue;
+    dab(x, z, 0.3, 4.2, flash ? 0.13 : 0.04);
+  }
+  const beads = Math.ceil((TAU * reach) / (s.size * 0.9));
+  for (let i = 0; i < beads; i++) {
+    const turn = (i / beads) * TAU;
+    const lump = 0.8 + 0.3 * Math.sin(turn * 9 + age * 6) + 0.2 * hash(i + frame);
+    dab(Math.cos(turn) * reach, Math.sin(turn) * reach, 0.6, s.size * lump, flash ? 0.9 : 0.45, true);
+  }
+  for (let i = 0; i < s.count; i++) {
+    const beat = age * (1.4 + hash(i)) + hash(i + 9);
+    const t = beat % 1;
+    const out = reach * 0.85 * Math.sqrt(hash(i + 20 + Math.floor(beat) * 7));
+    const turn = i * 2.4;
+    const r = s.size * 1.5 * t * (t > 0.85 ? 0.5 : 1);
+    dab(Math.cos(turn) * out, Math.sin(turn) * out, 0.8 + r * 0.6 + s.height * t * 0.2, r, 0.35 + t * 0.6, true);
+  }
+};
+
+/** Fire sucked along a rope from `radius` ahead back to here, in gulps. `height` is how high it bows. */
+const siphon: Collect = (s, _u, age, dab) => {
+  const frame = flicker(age);
+  const beads = Math.max(4, Math.ceil(s.radius / (s.size * 0.6)));
+  for (let k = 0; k < beads; k++) {
+    const t = k / (beads - 1);
+    const bow = Math.sin(t * Math.PI);
+    const gulp = Math.max(0, Math.sin((t * s.radius) / 5.5 + age * 15)) ** 2;
+    dab(t * s.radius, Math.sin(t * s.radius * 0.1 + age * 7) * s.height * 0.35 * bow, 6 + s.height * bow, s.size * (0.6 + 0.75 * gulp), 0.4 + 0.6 * gulp, true);
+  }
+  // Embers torn off the one it drinks from.
+  for (let i = 0; i < s.count; i++) {
+    const t = (age * (1.1 + hash(i) * 0.6) + hash(i + 5)) % 1;
+    const loose = (1 - t) * s.height;
+    dab(s.radius * (1 - t * 0.9), Math.sin(i * 2.4 + age * 4) * loose, 8 + Math.cos(i * 2.4 + age * 5) * loose * 0.7 + s.height * 0.5, s.size * 0.5 * (0.7 + 0.5 * hash(i + frame)), 0.95 - t * 0.4, true);
+  }
+};
+
+const SHAPES = { flyway, pool, siphon, effigy, husk, wraith, shade, echoes, brush, wake, fissure, hedge, scar, hearth, wisp, sigil, beacon, maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 

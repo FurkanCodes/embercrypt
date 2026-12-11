@@ -173,73 +173,86 @@ export interface BatSwarmPlan {
   ty: number;
 }
 
-/** A swarm's start point: clamped into the world, retried until it is at least 450 from the hero. */
+/** A swarm's start point: about 440 from the warned point, retried (12) until the map edge does not clamp it under 400. */
 export function batSwarmOrigin(host: EngineHost, hero: Vec2): BatSwarmPlan {
   let best: BatSwarmPlan | undefined;
   for (let tries = 0; tries < 12; tries++) {
     const ang = Math.random() * Math.PI * 2;
-    const ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 700));
-    const oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 700));
+    const ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 440));
+    const oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 440));
     const len = Math.hypot(hero.x - ox, hero.y - oy) || 1;
     const plan: BatSwarmPlan = { ox, oy, dx: (hero.x - ox) / len, dy: (hero.y - oy) / len, tx: hero.x, ty: hero.y };
     if (!best || len > Math.hypot(hero.x - best.ox, hero.y - best.oy)) best = plan;
-    if (len >= 450) return plan;
+    if (len >= 439) return plan;
   }
   return best!;
 }
 
 /**
- * One bat swarm: 12 bats in a loose line launch at once and fly dead straight through where a
- * random living hero stood. A pale warning streak crosses the hero's ground 0.8s before they
- * enter view. Skipped past CROWD_MAX.
+ * One bat swarm. The warning is read off the hero's position at the warning moment, drawn
+ * there, and only then do the bats launch — from ~440 out, through that same point along the
+ * warning's angle — so warning and flight path always agree, however the hero is moving.
+ * Entry to view (~320 out) lands 0.8s after the warning. Skipped past CROWD_MAX.
  */
 function scheduleBatSwarm(host: EngineHost): void {
   const spec = LAST_STAND.newMonsters.bat;
+  const mission = host.room.mission!;
   const awake = host.enemies.filter((e) => !e.asleep).length;
   if (awake + spec.swarmSize > CROWD_MAX) return;
   const living = host.players.filter((p) => !p.downed && !p.extracted);
   if (!living.length) return;
   const hero = living[Math.floor(Math.random() * living.length)];
-  const plan = batSwarmOrigin(host, hero);
-  const { ox, oy, dx, dy, tx, ty } = plan;
-  const spawnBats = () => {
-    if (host.room.mission?.kind !== 'survive') return;
-    if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
-    const perpX = -dy;
-    const perpY = dx;
-    for (let i = 0; i < spec.swarmSize; i++) {
-      const off = (i - (spec.swarmSize - 1) / 2) * 18 + (Math.random() * 10 - 5);
-      const b = createEnemy('bat', 1, host.room.tiles, host.enemies, { x: ox + perpX * off, y: oy + perpY * off }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
-      if (!b) continue;
-      b.state = 'chase';
-      b.asleep = false;
-      b.roaming = false;
-      b.rushes = false;
-      b.minor = true;
-      b.soldier = false;
-      b.hp = b.maxHp = spec.hp;
-      b.speed = spec.speed;
-      b.chargeDirX = dx;
-      b.chargeDirY = dy;
-      b.telegraphX = tx;
-      b.telegraphY = ty;
-      b.facing = dx < 0 ? -1 : 1;
-      b.xpValue = spec.xp;
-      host.enemies.push(b);
-    }
-  };
-  spawnBats();
-  // The warning lands 0.8s before the swarm enters the hero's view (~320 units out).
-  const travel = Math.hypot(tx - ox, ty - oy);
-  const warnIn = Math.max(0, (travel - 320) / spec.speed - spec.warningSec);
+  const warnAt = host.time + Math.max(0, (700 - 320) / spec.speed - spec.warningSec);
   host.later.push({
-    at: host.time + warnIn,
+    at: warnAt,
     playerId: hero.id,
     act: () => {
       if (host.room.mission?.kind !== 'survive') return;
-      const now = host.players.find((pl) => pl.id === hero.id) ?? hero;
+      if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
+      const now = host.players.find((pl) => pl.id === hero.id);
+      if (!now || now.extracted) return;
+      // Read the warned point once; warning and flight path both key off it.
+      const tx = now.x;
+      const ty = now.y;
+      mission.batWarnPoint = { x: tx, y: ty };
+      const plan = batSwarmOrigin(host, { x: tx, y: ty });
+      const { ox, oy, dx, dy } = plan;
       host.emitSfx('batScreech', now);
-      host.emitVfx('bat_warning', now.x - dx * 520, now.y - dy * 520, Math.atan2(dy, dx), 2.2);
+      // On the hero: an effect that starts out of view is dropped.
+      host.emitVfx('bat_warning', tx, ty, Math.atan2(dy, dx), 1);
+      const dist = Math.hypot(tx - ox, ty - oy);
+      const entryDelay = Math.max(0, (dist - 320) / spec.speed);
+      const launchDelay = Math.max(0, spec.warningSec - entryDelay);
+      host.later.push({
+        at: host.time + launchDelay,
+        playerId: hero.id,
+        act: () => {
+          if (host.room.mission?.kind !== 'survive') return;
+          if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
+          const perpX = -dy;
+          const perpY = dx;
+          for (let i = 0; i < spec.swarmSize; i++) {
+            const off = (i - (spec.swarmSize - 1) / 2) * 18 + (Math.random() * 10 - 5);
+            const b = createEnemy('bat', 1, host.room.tiles, host.enemies, { x: ox + perpX * off, y: oy + perpY * off }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
+            if (!b) continue;
+            b.state = 'chase';
+            b.asleep = false;
+            b.roaming = false;
+            b.rushes = false;
+            b.minor = true;
+            b.soldier = false;
+            b.hp = b.maxHp = spec.hp;
+            b.speed = spec.speed;
+            b.chargeDirX = dx;
+            b.chargeDirY = dy;
+            b.telegraphX = tx;
+            b.telegraphY = ty;
+            b.facing = dx < 0 ? -1 : 1;
+            b.xpValue = spec.xp;
+            host.enemies.push(b);
+          }
+        },
+      });
     },
   });
 }

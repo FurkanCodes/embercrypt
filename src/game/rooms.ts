@@ -767,6 +767,7 @@ export function enemyRadius(kind: EnemyKind): number {
 /** How big a monster is drawn, relative to its kind's model. Mini-bosses draw at their true radius. */
 export function enemyDrawScale(e: { kind: EnemyKind; radius: number; miniBoss?: unknown; champion?: boolean; elite?: boolean; soldier?: boolean }): number {
   if (e.miniBoss) return e.radius / enemyRadius(e.kind);
+  if (e.kind === 'bat') return 1.25;
   return e.champion ? 1.9 : e.elite ? 1.35 : e.soldier ? 1.16 : 1;
 }
 
