@@ -6,6 +6,7 @@ import { getGem } from '../skills/gems';
 import { skillIcon } from '../skills/icons';
 import type { SkillDef } from '../skills/types';
 import type { Player } from '../types';
+import { OrbFire } from './orbFire';
 
 /**
  * The bar at the bottom: a health orb, the skill slots and a Heat orb. It is
@@ -18,6 +19,12 @@ const IRON = ['#1c182b', '#352f4d', '#625685', '#8f84b5'];
 const BLOOD = ['#3a0a1c', '#7d1935', '#b3264a', '#e83b5b', '#ff8a94'];
 const FIRE = ['#4a1408', '#b83d14', '#ff7b29', '#ffb347', '#ffe9a0'];
 const ASH = ['#14121c', '#2a2735', '#41475e', '#5d6580', '#7e88a6'];
+/** Heat worth a big Release: blue, then close to white when Burnout is near. */
+const BLUE = ['#0b1a4a', '#1c49a8', '#4f9cff', '#9fd4ff', '#f2fbff'];
+const WHITE_HOT = ['#1c49a8', '#4f9cff', '#9fd4ff', '#dff3ff', '#ffffff'];
+const BLUE_IRON = ['#0c1f4a', '#1d4fa8', '#4f9cff', '#cfe9ff'];
+const HOT = 85;
+const NEARLY_BURNT = 95;
 const SHINE = '#f4eed8';
 const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -51,6 +58,8 @@ interface OrbLook {
   ramp: string[];
   fill: number;
   boiling: boolean;
+  /** The metal around it, dark to light. */
+  rim?: string[];
   /** Share of the orb above which Burnout starts, if it isn't the top. */
   limit?: number;
 }
@@ -68,12 +77,12 @@ class Orb {
     this.pixels = new Uint32Array(this.image.data.buffer);
   }
 
-  public paint(time: number, { ramp, fill, boiling, limit }: OrbLook): HTMLCanvasElement {
+  public paint(time: number, { ramp, fill, boiling, limit, rim = IRON }: OrbLook): HTMLCanvasElement {
     const r = ORB_R;
     const mid = r + 3;
     const colors = ramp.map(rgb);
     const [ink, shine, glass, empty] = [INK, SHINE, '#1d1a2b', '#100e19'].map(rgb);
-    const iron = IRON.map(rgb);
+    const iron = rim.map(rgb);
     const limitY = limit === undefined ? null : Math.round(r - 2 * r * limit);
     for (let y = -mid; y <= mid; y++) {
       for (let x = -mid; x <= mid; x++) {
@@ -117,6 +126,9 @@ export class SkillBar {
   private paintedAt = -1;
   private shownHp = 1;
   private shownHeat = 0;
+  private readonly fire = new OrbFire();
+  /** How tall the fire around the Heat orb is now. */
+  private flame = 0;
 
   constructor() {
     this.canvas.width = W;
@@ -149,6 +161,11 @@ export class SkillBar {
     const top = Math.round((view.h - H * px) * view.unit) / view.unit;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+    // Behind the bar, so it never covers the dash slot.
+    if (this.flame > 0.5) {
+      const { canvas, midX, midY } = this.fire;
+      ctx.drawImage(canvas, left + (HEAT_X - midX) * px, top + (ORB_Y - midY) * px, canvas.width * px, canvas.height * px);
+    }
     ctx.drawImage(this.canvas, left, top, W * px, H * px);
     ctx.restore();
 
@@ -172,7 +189,11 @@ export class SkillBar {
     if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
     else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
-    else if (survive && p.heat >= 85) say('RELEASE!', HEAT_X, ORB_Y - ORB_R - 8, 9, PALETTE.GOLD);
+    else if (survive && p.heat >= 85) {
+      const urgent = p.heat >= NEARLY_BURNT && Math.floor(now * 6) % 2 === 0;
+      say('SPACE', HEAT_X, ORB_Y + 2, 9, SHINE);
+      say('RELEASE!', HEAT_X, ORB_Y - ORB_R - 18, 11 + Math.sin(now * 9) * 0.6, urgent ? '#ffffff' : PALETTE.GOLD);
+    }
     else if (p.inOverdrive) say('OVERDRIVE', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
     return H * px;
   }
@@ -223,54 +244,30 @@ export class SkillBar {
     const burnt = p.burnoutTimer > 0;
     const limit = (survive ? 100 : heatLimit(p)) / 100;
     this.orb(HEALTH_X, this.health.paint(now, { ramp: BLOOD, fill: this.shownHp, boiling: p.hp <= p.maxHp * 0.25 }));
+    const raging = survive && p.inOverdrive && !burnt;
+    const hot = raging && p.heat >= HOT;
+    const white = hot && p.heat >= NEARLY_BURNT && Math.floor(now * 6) % 2 === 0;
     this.orb(
       HEAT_X,
-      this.heat.paint(now, burnt ? { ramp: ASH, fill: 1, boiling: false } : { ramp: FIRE, fill: this.shownHeat, boiling: p.inOverdrive, limit: limit < 1 ? limit : undefined })
+      this.heat.paint(
+        now,
+        burnt
+          ? { ramp: ASH, fill: 1, boiling: false }
+          : {
+              ramp: white ? WHITE_HOT : hot ? BLUE : FIRE,
+              fill: this.shownHeat,
+              boiling: p.inOverdrive,
+              limit: limit < 1 ? limit : undefined,
+              rim: raging ? BLUE_IRON : undefined,
+            }
+      )
     );
     if (burnt) this.crack();
 
-    // Hand-drawn blue scribble around the Heat orb in Overdrive: the orb itself says RELEASE!
-    // (Last Stand only — the old hero ring is gone.)
-    if (survive && p.inOverdrive && !burnt) {
-      const hot = p.heat >= 85;
-      const boil = Math.floor(now * 9);
-      const hash = (i: number, pass: number) => {
-        const x = Math.sin((i + 1) * 12.9898 + boil * 78.233 + pass * 37.7) * 43758.5453;
-        return x - Math.floor(x);
-      };
-      const scribble = (pass: number, radius: number, color: string, width: number) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 26; i++) {
-          if (hash(i, pass) < 0.14) continue;
-          const a0 = (i / 26) * Math.PI * 2;
-          const a1 = ((i + 1.35) / 26) * Math.PI * 2;
-          const r0 = radius + (hash(i, pass) - 0.5) * 3.2 + (hot ? Math.sin(now * 16 + i) * 1.1 : 0);
-          const r1 = radius + (hash(i + 40, pass) - 0.5) * 3.2 + (hot ? Math.sin(now * 16 + i + 1) * 1.1 : 0);
-          ctx.beginPath();
-          ctx.moveTo(HEAT_X + Math.cos(a0) * r0, ORB_Y + Math.sin(a0) * r0);
-          ctx.lineTo(HEAT_X + Math.cos(a1) * r1, ORB_Y + Math.sin(a1) * r1);
-          ctx.stroke();
-        }
-      };
-      scribble(0, ORB_R + 5, '#6fb8ff', 2.1);
-      if (hot) {
-        scribble(1, ORB_R + 8, '#cfe9ff', 1.3);
-        // Flame ticks licking off the top of the ring.
-        ctx.strokeStyle = '#6fb8ff';
-        ctx.lineWidth = 1.6;
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI / 2 + (i - 2) * 0.42;
-          const r0 = ORB_R + 7;
-          const r1 = r0 + 3 + hash(i, 7) * 4;
-          ctx.beginPath();
-          ctx.moveTo(HEAT_X + Math.cos(a) * r0, ORB_Y + Math.sin(a) * r0);
-          ctx.lineTo(HEAT_X + Math.cos(a + 0.08) * r1, ORB_Y + Math.sin(a + 0.08) * r1);
-          ctx.stroke();
-        }
-      }
-    }
+    // It smoulders in Overdrive, and roars once a Release is worth making.
+    const tall = !raging ? 0 : hot ? (p.heat >= NEARLY_BURNT ? 27 : 21) : 8;
+    this.flame += (tall - this.flame) * 0.3;
+    if (this.flame > 0.5) this.fire.paint(now, ORB_R + 2, this.flame);
   }
 
   private cell(
