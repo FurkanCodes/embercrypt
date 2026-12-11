@@ -172,6 +172,7 @@ export class SkillBar {
     if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
     else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
+    else if (survive && p.heat >= 85) say('RELEASE!', HEAT_X, ORB_Y - ORB_R - 8, 9, PALETTE.GOLD);
     else if (p.inOverdrive) say('OVERDRIVE', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
     return H * px;
   }
@@ -227,6 +228,49 @@ export class SkillBar {
       this.heat.paint(now, burnt ? { ramp: ASH, fill: 1, boiling: false } : { ramp: FIRE, fill: this.shownHeat, boiling: p.inOverdrive, limit: limit < 1 ? limit : undefined })
     );
     if (burnt) this.crack();
+
+    // Hand-drawn blue scribble around the Heat orb in Overdrive: the orb itself says RELEASE!
+    // (Last Stand only — the old hero ring is gone.)
+    if (survive && p.inOverdrive && !burnt) {
+      const hot = p.heat >= 85;
+      const boil = Math.floor(now * 9);
+      const hash = (i: number, pass: number) => {
+        const x = Math.sin((i + 1) * 12.9898 + boil * 78.233 + pass * 37.7) * 43758.5453;
+        return x - Math.floor(x);
+      };
+      const scribble = (pass: number, radius: number, color: string, width: number) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 26; i++) {
+          if (hash(i, pass) < 0.14) continue;
+          const a0 = (i / 26) * Math.PI * 2;
+          const a1 = ((i + 1.35) / 26) * Math.PI * 2;
+          const r0 = radius + (hash(i, pass) - 0.5) * 3.2 + (hot ? Math.sin(now * 16 + i) * 1.1 : 0);
+          const r1 = radius + (hash(i + 40, pass) - 0.5) * 3.2 + (hot ? Math.sin(now * 16 + i + 1) * 1.1 : 0);
+          ctx.beginPath();
+          ctx.moveTo(HEAT_X + Math.cos(a0) * r0, ORB_Y + Math.sin(a0) * r0);
+          ctx.lineTo(HEAT_X + Math.cos(a1) * r1, ORB_Y + Math.sin(a1) * r1);
+          ctx.stroke();
+        }
+      };
+      scribble(0, ORB_R + 5, '#6fb8ff', 2.1);
+      if (hot) {
+        scribble(1, ORB_R + 8, '#cfe9ff', 1.3);
+        // Flame ticks licking off the top of the ring.
+        ctx.strokeStyle = '#6fb8ff';
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + (i - 2) * 0.42;
+          const r0 = ORB_R + 7;
+          const r1 = r0 + 3 + hash(i, 7) * 4;
+          ctx.beginPath();
+          ctx.moveTo(HEAT_X + Math.cos(a) * r0, ORB_Y + Math.sin(a) * r0);
+          ctx.lineTo(HEAT_X + Math.cos(a + 0.08) * r1, ORB_Y + Math.sin(a + 0.08) * r1);
+          ctx.stroke();
+        }
+      }
+    }
   }
 
   private cell(
