@@ -9,7 +9,7 @@ import type { Enemy, EnemyKind, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
 import { gainWard } from './keywords';
 import { tilesBySteps } from './pathing';
-import { burstBloater } from './combat';
+import { burstBloater, damagePlayer } from './combat';
 
 const CHAMPION_HP = 3.2;
 
@@ -190,6 +190,7 @@ function scheduleBatSwarm(host: EngineHost): void {
     playerId: hero.id,
     act: () => {
       if (host.room.mission?.kind !== 'survive') return;
+      if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
       const perpX = -dy;
       const perpY = dx;
       for (let i = 0; i < spec.swarmSize; i++) {
@@ -511,6 +512,37 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   // Bloater fuses detonate on time (each chain link gets its own 0.6s inside burstBloater).
   for (const e of [...host.enemies]) {
     if (e.kind === 'bloater' && e.bloaterFuseAt !== undefined && host.time >= e.bloaterFuseAt) burstBloater(host, e);
+  }
+
+  // Ember leeches drain their latched hero (several never add up past the cap); at 0 Heat they bite.
+  {
+    const spec = LAST_STAND.newMonsters.leech;
+    const byVictim = new Map<string, Enemy[]>();
+    for (const e of host.enemies) {
+      if (e.kind !== 'leech' || e.leechVictimId === undefined) continue;
+      const victim = host.players.find((pl) => pl.id === e.leechVictimId);
+      if (!victim || victim.downed || victim.extracted) continue;
+      if (Math.hypot(victim.x - e.x, victim.y - e.y) > spec.releaseDist) continue;
+      byVictim.set(victim.id, [...(byVictim.get(victim.id) ?? []), e]);
+    }
+    for (const [vid, group] of byVictim) {
+      const victim = host.players.find((pl) => pl.id === vid)!;
+      if (victim.heat > 0) {
+        const wanted = Math.min(spec.drainCapPerSec, spec.drainPerSec * group.length) * dt;
+        const beforeHeat = victim.heat;
+        coolOff(victim, wanted, 'help');
+        const actual = beforeHeat - victim.heat;
+        for (const e of group) e.leechDrank = (e.leechDrank ?? 0) + actual / group.length;
+      } else {
+        for (const e of group) {
+          e.stateTimer -= dt;
+          if (e.stateTimer <= 0) {
+            e.stateTimer = 1;
+            damagePlayer(host, victim, spec.biteDamage, e.x, e.y, { category: 'melee', name: 'Ember Leech Bite', sourceEnemy: e });
+          }
+        }
+      }
+    }
   }
 
   // Overtime Champions arrive in Extinction, counted from when it was entered, not from 12:00.

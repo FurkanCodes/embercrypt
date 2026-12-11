@@ -46,6 +46,7 @@ const STYLES: (ProjectileStyle | undefined)[] = [
   'quake',
   // The plain 'orb' is listed above.
   ...ORB_SHOTS.map((shot) => shot.style).filter((style) => style !== 'orb'),
+  'enemy_arrow',
 ];
 const MODALS: Player['localModal'][] = ['none', 'merchant', 'shrine'];
 

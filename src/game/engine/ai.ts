@@ -3,7 +3,7 @@ import { updateTraits } from './traits';
 import { updateMarks } from './reactions';
 import { PALETTE } from '../palette';
 import { allocId } from '../rooms';
-import { Enemy, Player, ProjectileStyle, Prop } from '../types';
+import { Enemy, Player, Projectile, ProjectileStyle, Prop } from '../types';
 import { updateBossEntity } from './bosses';
 import { moveCircleWithCollisions } from './collision';
 import { damagePlayer } from './combat';
@@ -81,11 +81,11 @@ export function spawnEnemyProjectile(
   fromBoss = false,
   sourceName?: string,
   sourceEnemy?: Enemy
-): void {
+): Projectile {
   const modDmg = !fromBoss && host.hasModifier('relentless_horde')
     ? Math.max(1, Math.round(damage * CRYPT_MASTERY.modifiers.relentless_horde.damageMult))
     : damage;
-  host.projectiles.push({
+  const proj: Projectile = {
     id: allocId(),
     owner: 'enemy',
     fromBoss,
@@ -108,7 +108,9 @@ export function spawnEnemyProjectile(
     isCrit: false,
     hitIds: new Set<number>(),
     trail: [],
-  });
+  };
+  host.projectiles.push(proj);
+  return proj;
 }
 
 /** Whether the way is open almost up to the hero. Someone with their back to a wall is fair game. */
@@ -243,6 +245,52 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         const [hx, hy] = headToward(host.room, e, target.x, target.y);
         moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
       }
+    } else if (e.kind === 'archer') {
+      const spec = LAST_STAND.newMonsters.archer;
+      if (e.state === 'chase') {
+        e.stateTimer -= dt;
+        let mx = 0;
+        let my = 0;
+        if (dist < spec.keepMin) {
+          mx = -nx;
+          my = -ny;
+        } else if (dist > spec.keepMax) {
+          [mx, my] = headToward(host.room, e, target.x, target.y);
+        }
+        moveCircleWithCollisions(host.room, e, (mx * e.speed * slowMult + e.vx) * dt, (my * e.speed * slowMult + e.vy) * dt, false);
+        if (e.stateTimer <= 0 && dist <= spec.range) {
+          e.state = 'windup';
+          e.stateTimer = spec.drawSec;
+          e.telegraphDuration = spec.drawSec;
+          e.telegraphX = target.x;
+          e.telegraphY = target.y;
+        }
+      } else if (e.state === 'windup') {
+        e.stateTimer -= dt;
+        e.telegraphX = target.x;
+        e.telegraphY = target.y;
+        moveCircleWithCollisions(host.room, e, e.vx * dt, e.vy * dt, false);
+        if (e.stateTimer <= 0) {
+          const ang = Math.atan2(e.telegraphY - e.y, e.telegraphX - e.x);
+          const arrow = spawnEnemyProjectile(host, e.x, e.y, ang, spec.arrowSpeed, shotDamage(e), '#efe3c4', 'enemy_arrow', false, enemyDisplayName(e), e);
+          arrow.life = spec.arrowRange / spec.arrowSpeed;
+          e.state = 'chase';
+          e.stateTimer = spec.cooldownSec;
+        }
+      }
+    } else if (e.kind === 'leech') {
+      const spec = LAST_STAND.newMonsters.leech;
+      const latched = e.leechVictimId !== undefined && dist <= spec.releaseDist;
+      if (!latched) e.leechVictimId = undefined;
+      if (dist > spec.latchDist || !latched) {
+        const [hx, hy] = headToward(host.room, e, target.x, target.y);
+        moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
+        if (dist <= spec.latchDist) {
+          e.leechVictimId = target.id;
+          e.leechDrank = 0;
+        }
+      }
+      // Latched: stopped, no touch damage (the touch loop skips latched leeches); missionRun drains.
     } else if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const flies = e.kind === 'imp' || e.kind === 'shade';
@@ -429,6 +477,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         !pl.downed &&
         !pl.extracted &&
         e.bloaterFuseAt === undefined &&
+        !(e.kind === 'leech' && e.leechVictimId !== undefined) &&
         pl.invulnTimer <= 0 &&
         Math.hypot(pl.x - e.x, pl.y - e.y) < pl.radius + e.radius - 1
       ) {

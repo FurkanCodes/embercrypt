@@ -40,7 +40,7 @@ import { applyElement } from './reactions';
 import { DEFENCE, LAST_STAND, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, gainWard, ignite, keywordDamage, onKeywordKill, onSkillHit, pulled } from './keywords';
 import { throughArmour, throughBarrier } from './traits';
-import { coolOff, keeps, payDebt } from '../laws';
+import { coolOff, keeps, payDebt, reachesOverdrive } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
 import { surviveScalingAt } from './missionRun';
@@ -1170,6 +1170,17 @@ export function onEnemyKilled(
       host.room.mission.overtimeKills = (host.room.mission.overtimeKills ?? 0) + 1;
       dropGems(host, 1);
       host.spawnFloatingText(enemy.x, enemy.y - 18, 'OVERTIME BOUNTY!', PALETTE.GOLD);
+    }
+  }
+  // A slain leech gives the Heat it drank back to its victim — capped below Burnout, always.
+  if (enemy.kind === 'leech' && enemy.leechVictimId) {
+    const victim = host.players.find((pl) => pl.id === enemy.leechVictimId);
+    const drank = enemy.leechDrank ?? 0;
+    if (victim && drank > 0 && !victim.downed && !victim.extracted) {
+      const cap = host.room.mission?.kind === 'survive' ? 99 : Math.max(0, heatLimit(victim) - 1);
+      victim.heat = Math.min(victim.heat + drank, cap);
+      if (victim.burnoutTimer <= 0 && !victim.burntOut) victim.inOverdrive = reachesOverdrive(victim);
+      host.spawnBurst(victim.x, victim.y, 14, PALETTE.EMBER_BRIGHT, 90);
     }
   }
 

@@ -1274,6 +1274,116 @@ function buildBloater(): Actor3DRigInstance {
   return rig;
 }
 
+function buildArcher(): Actor3DRigInstance {
+  const rig = makeRigShell('archer', 'skeleton_melee', 0.4);
+  const d: LimbsDims = {
+    scale: 1.02,
+    hipH: 8.6,
+    thighL: 4.3,
+    shinL: 4.3,
+    hipSpread: 1.5,
+    torsoW: 3.6,
+    topW: 4.4,
+    torsoH: 7.2,
+    botD: 2.4,
+    topD: 3.0,
+    uArmL: 3.1,
+    fArmL: 3.0,
+  };
+  rigStandardHumanoidSkeleton(rig, d, {
+    thigh: '#cfc4a8',
+    shin: '#e8dfc4',
+    boot: '#241a30',
+    arm: '#e8dfc4',
+    forearm: '#cfc4a8',
+    glove: '#e8dfc4',
+    chest: '#2e2138',
+    belt: '#4a3620',
+    limbSurface: 'bone',
+    chestSurface: 'cloth',
+    bootSurface: 'cloth',
+  });
+  const { chest, head, weapon } = rig.joints;
+  // Dark hood over a skull, cyan eyes — reads nothing like the melee skeleton at a glance.
+  addPart(rig, head, geoSculptedHead(2.1, 2.2, 2.0), '#e8dfc4', { surface: 'bone' });
+  addPart(rig, head, geoWizardHood(2.9, 3.4), '#33264a', { pos: [-0.4, 1.6, 0], rot: [0, 0, -0.18], surface: 'cloth' });
+  addPart(rig, head, geoBox(0.5, 0.6, 0.6), PALETTE.CYAN, {
+    pos: [1.9, 1.8, -0.8],
+    emissive: PALETTE.CYAN,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  addPart(rig, head, geoBox(0.5, 0.6, 0.6), PALETTE.CYAN, {
+    pos: [1.9, 1.8, 0.8],
+    emissive: PALETTE.CYAN,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+  });
+  // Ribcage slats and a quiver on the back.
+  for (let r = 0; r < 3; r++) {
+    addPart(rig, chest, geoBox(3.0, 0.7, 4.2), r === 2 ? '#e8dfc4' : '#cfc4a8', {
+      pos: [0.1, 2.4 + r * 1.4, 0],
+      surface: 'bone',
+    });
+  }
+  addPart(rig, chest, geoBox(1.4, 4.4, 1.4), '#5e4630', { pos: [-2.6, 1.8, -1.6], rot: [0, 0, 0.35], surface: 'leather' });
+  // The bow: a torus arc in the weapon hand, string drawn as a thin bar.
+  addPart(rig, weapon, geoTorus(3.4, 0.32, 6, 14), '#6e3f24', { pos: [2.2, 0, 0], rot: [0, Math.PI / 2, 0], surface: 'wood' });
+  addPart(rig, weapon, geoBox(0.18, 5.6, 0.18), '#e8dfc4', { pos: [1.2, 0, 0], noOutline: true });
+  recordBasePositions(rig);
+  return rig;
+}
+
+function buildLeech(): Actor3DRigInstance {
+  const rig = makeRigShell('leech', 'slime_gel', 0.45, false);
+  rig.hipHeight = 0;
+  const core = new THREE.Group();
+  rig.joints.innerCore = core;
+  rig.joints.pelvis.add(core);
+  core.position.set(2.5, 2.6, 0);
+  // Low segmented body: fat red-orange front tapering back, glowing ember core.
+  addPart(rig, rig.joints.pelvis, geoSphere(5.2, 9, 0.55, 1.15, 1), '#c93a1e', {
+    pos: [2.5, 2.6, 0],
+    surface: 'demon',
+    roughness: 0.5,
+  });
+  addPart(rig, rig.joints.pelvis, geoSphere(4.1, 8, 0.5, 1.1, 0.95), '#e8542a', {
+    pos: [-1.2, 2.2, 0],
+    surface: 'demon',
+  });
+  addPart(rig, rig.joints.pelvis, geoSphere(2.8, 8, 0.45, 1.1, 0.9), '#f24b29', {
+    pos: [-4.4, 1.9, 0],
+    surface: 'demon',
+  });
+  addPart(rig, core, geoSphere(2.0, 8), PALETTE.EMBER_BRIGHT, {
+    emissive: PALETTE.EMBER,
+    emissiveIntensity: 2.0,
+    noOutline: true,
+    renderOrder: 1,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(1.6, 0.7, 2.2), '#2a0e08', {
+    pos: [7.4, 2.0, 0],
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(0.6, 0.7, 0.6), PALETTE.EMBER_BRIGHT, {
+    pos: [5.6, 4.4, -1.8],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+    renderOrder: 3,
+  });
+  addPart(rig, rig.joints.pelvis, geoBox(0.6, 0.7, 0.6), PALETTE.EMBER_BRIGHT, {
+    pos: [5.6, 4.4, 1.8],
+    emissive: PALETTE.EMBER_BRIGHT,
+    emissiveIntensity: 2.2,
+    noOutline: true,
+    renderOrder: 3,
+  });
+  recordBasePositions(rig);
+  return rig;
+}
+
 const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   wand: buildCinderMage,
   scattergun: buildAshMarauder,
@@ -1288,6 +1398,8 @@ const BUILDERS: Record<string, () => Actor3DRigInstance> = {
   shade: buildShade,
   bat: buildBat,
   bloater: buildBloater,
+  archer: buildArcher,
+  leech: buildLeech,
   bossWarden: buildBossWarden,
   bossShade: buildBossShade,
   bossSeraph: buildBossSeraph,

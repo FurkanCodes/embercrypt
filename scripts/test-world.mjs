@@ -54,6 +54,10 @@ try {
   assert.ok(!unlockedAt(329).includes('imp'), 'imps must not unlock early');
   assert.ok(unlockedAt(330).includes('imp'));
   assert.ok(!unlockedAt(569).includes('brute'), 'brutes must not unlock early');
+  assert.ok(!unlockedAt(419).includes('archer'), 'archers must not unlock early');
+  assert.ok(unlockedAt(420).includes('archer'));
+  assert.ok(!unlockedAt(524).includes('leech'), 'leeches must not unlock early');
+  assert.ok(unlockedAt(525).includes('leech'));
   assert.ok(!unlockedAt(900).includes('shade'), 'shade is not in the Last Stand timeline');
 
   // buildPack gating: casters and leaders cannot bypass the table.
@@ -502,7 +506,132 @@ try {
     }
   }
 
-  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14C1) checks passed.');
+  // ---- Round 14 commit 2: archers, leeches, caps, 30% hit cap, codec ----
+  {
+    const { createEnemy } = await load('/src/game/rooms.ts');
+
+    // Alive caps hold over a simulated minute at 9:00, and tighten during the Warden fight.
+    const capRun = (startAt, caps, label) => {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      p.runTime = startAt - 1;
+      tick(engine, 2);
+      p.runTime = startAt;
+      tick(engine, 2);
+      if (label === 'warden') engine.enemies = engine.enemies.filter((e) => e.isWarden);
+      for (let f = 0; f < 60 * 60; f += 60) {
+        tick(engine, 60);
+        for (const [kind, cap] of Object.entries(caps)) {
+          const n = engine.enemies.filter((e) => e.kind === kind && !e.asleep && e.hp > 0).length;
+          assert.ok(n <= cap, `${label}: ${kind} alive ${n} exceeds cap ${cap}`);
+        }
+        if (label === 'warden') assert.ok(!engine.enemies.some((e) => e.kind === 'bat'), 'no bat swarms during the Warden fight');
+      }
+      return engine;
+    };
+    capRun(540, { bloater: 5, archer: 8, leech: 3 }, '9:00');
+    capRun(720, { bloater: 2, archer: 3, leech: 1 }, 'warden');
+
+    // Archer: never rushes, holds its distance, and its arrow flies and hurts.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const archer = createEnemy('archer', 1, engine.room.tiles, [], { x: p.x + 200, y: p.y }, 0);
+      archer.state = 'chase';
+      archer.rushes = false;
+      engine.enemies = [archer];
+      for (let i = 0; i < 180; i++) { p.invulnTimer = 1; engine.update(1 / 60); }
+      const dist = Math.hypot(archer.x - p.x, archer.y - p.y);
+      assert.ok(dist >= 120 && dist <= 260, `archer must hold its range (dist ${Math.round(dist)})`);
+      assert.equal(archer.rushes, false);
+      p.invulnTimer = 0;
+      let arrowSeen = false;
+      for (let i = 0; i < 60 * 6 && p.hp >= p.maxHp; i++) {
+        p.invulnTimer = 0;
+        engine.update(1 / 60);
+        if (engine.projectiles.some((pr) => pr.style === 'enemy_arrow')) arrowSeen = true;
+      }
+      assert.ok(arrowSeen, 'archer must loose a visible arrow');
+      assert.ok(p.hp < p.maxHp, 'the arrow must hurt the hero');
+    }
+
+    // Leech: drains at 8/s, lets go past 80, returns Heat on death, never burns the hero out.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      p.heat = 99;
+      const leech = createEnemy('leech', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      leech.state = 'chase';
+      engine.enemies = [leech];
+      tick(engine, 60);
+      assert.ok((leech.leechDrank ?? 0) > 6, `latched leech drains ~8/s (drank ${leech.leechDrank})`);
+      assert.ok(p.heat < 99, 'heat falls while latched');
+      assert.ok(!p.burntOut && p.burnoutTimer === 0, 'draining must never cause Burnout');
+      const drankBeforeRelease = leech.leechDrank ?? 0;
+      leech.x = p.x + 200;
+      tick(engine, 30);
+      assert.ok(Math.abs((leech.leechDrank ?? 0) - drankBeforeRelease) < 0.01, 'leech must stop draining past 80 units');
+      // Death returns the drunk Heat, capped below Burnout.
+      leech.x = p.x + 30;
+      leech.leechVictimId = p.id;
+      leech.leechDrank = 20;
+      p.heat = 95;
+      damageEnemy(engine, leech, 1e9, 0, 0, false, p);
+      assert.ok(p.heat <= 99 && p.heat > 95, `slain leech returns Heat capped (heat ${p.heat})`);
+      assert.ok(!p.burntOut && p.burnoutTimer === 0, 'returned Heat must never tip into Burnout');
+    }
+
+    // No hit from the four exceeds 30% of max HP at 12:00.
+    {
+      const { ENEMY_HITS: HITS } = await load('/src/game/balance.ts');
+      for (const kind of ['bat', 'bloater', 'archer', 'leech']) {
+        const engine = newEngine();
+        const p = engine.player;
+        p.runTime = 720;
+        p.invulnTimer = 0;
+        p.ward = 0;
+        const src = createEnemy(kind, 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+        engine.enemies = [src];
+        const hp0 = p.hp;
+        damagePlayer(engine, p, 9999, src.x, src.y, { category: 'melee', name: kind, sourceEnemy: src });
+        assert.ok(hp0 - p.hp <= Math.round(p.maxHp * 0.3), `${kind} hit capped at 30% (lost ${hp0 - p.hp})`);
+        void HITS;
+      }
+      // …and the bloater's burst, whose source is already dead when it pops.
+      const engine = newEngine();
+      const p = engine.player;
+      p.runTime = 720;
+      const b = createEnemy('bloater', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      b.state = 'chase';
+      b.hp = b.maxHp = 50;
+      b.bloaterFuseAt = engine.time;
+      b.bloaterKillerId = p.id;
+      engine.enemies = [b];
+      p.invulnTimer = 0;
+      const hp0 = p.hp;
+      const { burstBloater } = await load('/src/game/engine/combat.ts');
+      burstBloater(engine, b);
+      assert.ok(p.hp < hp0 && hp0 - p.hp <= Math.round(p.maxHp * 0.3), `bloater burst capped at 30% (lost ${hp0 - p.hp})`);
+    }
+
+    // All four kinds survive the co-op codec round trip.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      const { packMobs, unpackMobs } = await load('/src/game/engine/coopCodec.ts');
+      for (const kind of ['bat', 'bloater', 'archer', 'leech']) {
+        const e = createEnemy(kind, 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+        e.hp = e.maxHp;
+        const [round] = unpackMobs(packMobs([e]), new Map());
+        assert.equal(round.kind, kind, `${kind} must survive packMobs/unpackMobs`);
+      }
+    }
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14) checks passed.');
 } finally {
   await server.close();
 }

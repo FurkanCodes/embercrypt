@@ -146,6 +146,7 @@ const SPECIAL_SHOTS: Partial<Record<ProjectileStyle, { style: number; len: numbe
   flame: { style: 1, len: 4.2, width: 3.2, color: '#ff5a1a' },
   spear: { style: 2, len: 8, width: 2.4, color: '#ffd166' },
   quake: { style: 0, len: 6, width: 4, color: '#ffb347' },
+  enemy_arrow: { style: 2, len: 9, width: 1.3, color: '#efe3c4' },
 };
 
 export class ThreeHD2DRenderer {
@@ -1192,10 +1193,12 @@ export class ThreeHD2DRenderer {
       // A fusing bloater swells toward its burst.
       const bloaterFuse = e.kind === 'bloater' && e.bloaterFuseAt !== undefined ? Math.min(1, Math.max(0, 1 - (e.bloaterFuseAt - engine.time) / 0.6)) : 0;
       const bloaterPop = bloaterFuse > 0 ? 1 + bloaterFuse * 0.55 : 1;
+      // A leech swells as it drinks.
+      const leechPop = e.kind === 'leech' ? 1 + Math.min(0.6, (e.leechDrank ?? 0) / 60) : 1;
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       // A mini-boss's drawn scale already IS its radius ratio: scale its shadow once, by radius alone.
-      const shadowPop = (e.miniBoss ? squash : pop) * bloaterPop;
+      const shadowPop = (e.miniBoss ? squash : pop) * bloaterPop * leechPop;
       this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * shadowPop * (e.isDecoy ? 0.7 : 1));
       const moving = isRunning(e);
       const prey = e.kind === 'boss' ? engine.player : nearestHero(engine, e);
@@ -1253,7 +1256,7 @@ export class ThreeHD2DRenderer {
           aimAngle: enemyAim,
           flash: e.flashTimer > 0,
           windup: e.state === 'windup',
-          popScale: pop * bloaterPop,
+          popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
           tint: e.isDecoy ? PALETTE.VIOLET : e.asleep ? ASLEEP_TINT : undefined,
         });
@@ -1273,12 +1276,23 @@ export class ThreeHD2DRenderer {
           hover: e.kind === 'shade' || e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant !== 'warden'),
           slimeSquish: isSlime,
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
-          popScale: pop * bloaterPop,
+          popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
           tint: e.isDecoy ? PALETTE.VIOLET : undefined,
         });
       }
 
+      if (e.kind === 'archer' && e.state === 'windup') {
+        // The aim line, so the shot can be dodged on purpose.
+        this.lineBatch.addSegment(e.x, 2, e.y, e.telegraphX, 2, e.telegraphY, '#e83b5b', 0.75);
+      }
+      if (e.kind === 'leech' && e.leechVictimId !== undefined) {
+        const victim = engine.players.find((pl) => pl.id === e.leechVictimId);
+        if (victim && Math.hypot(victim.x - e.x, victim.y - e.y) <= LAST_STAND.newMonsters.leech.releaseDist) {
+          // Glowing tether to the hero it is drinking from.
+          this.lineBatch.addSegment(e.x, 3, e.y, victim.x, 3, victim.y, '#ff7b29', 0.95);
+        }
+      }
       if (bloaterFuse > 0) {
         // Sickly blast ring while the fuse burns.
         this.lineBatch.addRing(e.x, e.y, LAST_STAND.newMonsters.bloater.blastRadius, '#a4e84d', 0.55 + bloaterFuse * 0.4, 2.5, 28);

@@ -3,7 +3,7 @@ import { Actor3DRigInstance, createActor3DRig } from './actor3dRig';
 import { createCrowdMaterial } from './pixelCelShader';
 
 /** The monsters that come in hordes. */
-export const CROWD_KINDS = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade', 'bat', 'bloater'] as const;
+export const CROWD_KINDS = ['slime', 'mini_slime', 'skeleton', 'imp', 'brute', 'shade', 'bat', 'bloater', 'archer', 'leech'] as const;
 
 /** The most of one kind drawn at once. */
 const CAPACITY = 192;

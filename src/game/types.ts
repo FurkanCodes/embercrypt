@@ -409,7 +409,8 @@ export type ProjectileStyle =
   | 'enemy_skeleton'
   | 'enemy_shade'
   | 'enemy_seraph'
-  | 'enemy_warden';
+  | 'enemy_warden'
+  | 'enemy_arrow';
 
 /** An effect with no recipe: a shot struck a wall or column, which the renderer marks. */
 export const WALL_HIT = 'wall_hit';
