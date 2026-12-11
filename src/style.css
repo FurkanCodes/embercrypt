@@ -21,6 +21,20 @@
   padding: 0;
 }
 
+/* Dyslexia-friendly swap: Adys carries body/read text everywhere the sans fonts do. */
+html.dyslexia-font {
+  --ec-font-body: var(--ec-font-dyslexia);
+  --ec-font-read: var(--ec-font-dyslexia);
+}
+
+/* Main menu voice: Berylium, the jagged serif (boss fights share it in the HUD canvas). */
+.title-top,
+.title-top .kicker,
+.title-top .brand-sub,
+.title-top button {
+  font-family: var(--ec-font-menu);
+}
+
 html,
 body {
   width: 100%;
@@ -2065,7 +2079,19 @@ img {
 }
 
 .relic-dock.is-centered .relic-dock__desc {
-  font-size: 14px;
+  font-size: 16px;
+}
+
+.relic-dock.is-centered .relic-dock__gain {
+  font-size: 18px;
+}
+
+.relic-dock.is-centered .relic-dock__name {
+  font-size: 16px;
+}
+
+.relic-dock.is-centered .relic-dock__words {
+  gap: 3px;
 }
 
 .relic-dock__head {
@@ -2118,10 +2144,17 @@ img {
 }
 
 .relic-dock__gain {
-  font-family: var(--ec-font-body);
-  font-size: 12px;
+  font-family: var(--ec-font-read);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--ec-bone-300);
+}
+
+.relic-dock__after {
   font-weight: 700;
-  color: var(--ec-gold-300);
+  color: #ffd166;
 }
 
 .relic-dock__card:hover {
@@ -2185,10 +2218,10 @@ img {
 }
 
 .relic-dock__desc {
-  font-family: var(--ec-font-body);
-  font-size: 12px;
+  font-family: var(--ec-font-read);
+  font-size: 14px;
   line-height: 1.3;
-  color: var(--ec-bone-300);
+  color: #ece4d2;
 }
 
 .relic-dock__foot {

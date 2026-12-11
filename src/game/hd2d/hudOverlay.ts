@@ -106,6 +106,8 @@ export class HudOverlay3D {
   private lessonShows = 0;
   private lessonReadyAtLocal = 0;
   private lessonKillsAtShow = 0;
+  /** When the Release prompt came up, in seconds; 0 while it is away. */
+  private releaseUpAt = 0;
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
   private dpr = 1;
@@ -179,7 +181,8 @@ export class HudOverlay3D {
     align: CanvasTextAlign = 'center',
     font = 'EmbercryptDisplay'
   ): void {
-    ctx.font = `700 ${sizePx}px "${font}", "Crimson Pro", Georgia, serif`;
+    const family = getSettings().dyslexiaFont && font === 'EmbercryptDisplay' ? 'Adys' : font;
+    ctx.font = `700 ${sizePx}px "${family}", "Crimson Pro", Georgia, serif`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -338,7 +341,7 @@ export class HudOverlay3D {
             const lessonVisible =
               !seen &&
               (engine.releaseLessonActive ||
-                (pl.heat >= 60 && inBlast >= 5 && this.lessonShows < 3 && performance.now() >= this.lessonReadyAtLocal));
+                (engine.role === 'guest' && pl.heat >= 60 && inBlast >= 5 && this.lessonShows < 3 && performance.now() >= this.lessonReadyAtLocal));
             if (lessonVisible && !this.lessonWasUp) {
               this.lessonWasUp = true;
               this.lessonShows++;
@@ -418,7 +421,9 @@ export class HudOverlay3D {
       if (engine.players.length === 1 && p.selfRevives > 0) {
         this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, this.viewH - barH - 1, 5, PALETTE.CYAN);
       }
-      if (engine.mode === 'playing' && engine.findCards.length > 0) this.drawFindCard(engine, sprites);
+      const findUp = engine.mode === 'playing' && engine.findCards.length > 0;
+      if (findUp) this.drawFindCard(engine, sprites);
+      this.drawReleasePrompt(engine, findUp ? this.viewH - 92 : this.viewH - barH - 17);
 
       // Bottom-left Relic Chips
       if (p.relicOrder.length > 0) {
@@ -619,6 +624,46 @@ export class HudOverlay3D {
     });
   }
 
+  /** Last Stand: the key and the word, under the hero, for as long as Release is worth pressing. */
+  private drawReleasePrompt(engine: GameEngine, y: number): void {
+    const p = engine.player;
+    const ready =
+      engine.room.mission?.kind === 'survive' && engine.mode === 'playing' && p.inOverdrive && !p.burntOut && !p.downed && !p.extracted;
+    if (!ready) {
+      this.releaseUpAt = 0;
+      return;
+    }
+    const now = performance.now() / 1000;
+    if (this.releaseUpAt === 0) this.releaseUpAt = now;
+    // The first-time lesson already says it over the hero.
+    if (engine.releaseLessonActive || this.lessonWasUp) return;
+
+    // At 85 Heat the blast pays double XP; at 95 Burnout is close.
+    const big = p.heat >= 85;
+    const urgent = p.heat >= 95 && Math.floor(now * 6) % 2 === 0;
+    const color = urgent ? '#ffffff' : big ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT;
+    const arrive = Math.max(0, 1 - (now - this.releaseUpAt) / 0.18);
+    const scale = 1 + arrive * 0.5 + (big ? Math.sin(now * 9) * 0.04 : 0);
+    const size = big ? 17 : 13;
+    const keySize = size * 0.55;
+    const word = big ? 'RELEASE!' : 'RELEASE';
+
+    const ctx = this.uctx;
+    ctx.save();
+    ctx.translate(this.viewW / 2, y);
+    ctx.scale(scale, scale);
+    ctx.font = `700 ${keySize}px "${getSettings().dyslexiaFont ? 'Adys' : 'EmbercryptDisplay'}", "Crimson Pro", Georgia, serif`;
+    const keyW = ctx.measureText('SPACE').width + keySize;
+    const keyH = keySize * 1.8;
+    ctx.font = `700 ${size}px "${getSettings().dyslexiaFont ? 'Adys' : 'EmbercryptDisplay'}", "Crimson Pro", Georgia, serif`;
+    const gap = size * 0.45;
+    const left = -(keyW + gap + ctx.measureText(word).width) / 2;
+    drawChamferPlate(ctx, left, -keyH / 2, keyW, keyH, 2, color, 'rgba(13, 12, 22, 0.92)');
+    this.drawOutlinedText(ctx, 'SPACE', left + keyW / 2, 0.4, keySize, '#f4e8d1');
+    this.drawOutlinedText(ctx, word, left + keyW + gap, 0, size, color, 'left');
+    ctx.restore();
+  }
+
   /** The item just found, above the hero bar. */
   private drawFindCard(engine: GameEngine, sprites: SpriteBank): void {
     const ctx = this.uctx;
@@ -702,7 +747,16 @@ export class HudOverlay3D {
         mctx.save();
         mctx.globalAlpha = Math.min(1, Math.sin(Math.min(1, prog) * Math.PI) * 1.45);
         drawChamferPlate(mctx, this.viewW / 2 - 140, this.viewH / 2 - 22, 280, 44, 6, PALETTE.GOLD);
-        this.drawOutlinedText(mctx, engine.bossIntro.bossName.toUpperCase(), this.viewW / 2, this.viewH / 2 - 5, 14, '#ffd166');
+        this.drawOutlinedText(
+          mctx,
+          engine.bossIntro.bossName.toUpperCase(),
+          this.viewW / 2,
+          this.viewH / 2 - 5,
+          14,
+          '#ffd166',
+          'center',
+          activeBoss?.bossVariant === 'shade' ? 'Fette UNZ Fraktur' : 'Berylium'
+        );
         this.drawOutlinedText(mctx, engine.bossIntro.subtitle, this.viewW / 2, this.viewH / 2 + 11, 8, '#cfc4ad', 'center', 'Crimson Pro');
         mctx.restore();
       }

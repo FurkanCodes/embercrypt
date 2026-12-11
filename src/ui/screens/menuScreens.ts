@@ -97,7 +97,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
 
   const sub = document.createElement('p');
   sub.className = 'brand-sub';
-  sub.textContent = 'Move only: your wand and skills fire themselves. Bank it or greed it at every checkpoint.';
+  sub.textContent = 'Move only. Release your Heat before it burns you out.';
 
   const menu = document.createElement('div');
   menu.className = 'menu-stack';

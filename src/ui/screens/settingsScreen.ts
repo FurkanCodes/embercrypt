@@ -80,6 +80,25 @@ export function renderSettingsScreen(
     syncAutoFire();
   });
 
+  const dyslexia = document.createElement('button');
+  dyslexia.type = 'button';
+  dyslexia.id = 'setting-dyslexia';
+  dyslexia.className = 'setting-switch';
+  dyslexia.setAttribute('role', 'switch');
+  dyslexia.setAttribute('aria-describedby', 'setting-dyslexia-desc');
+  const syncDyslexia = (): void => {
+    const on = getSettings().dyslexiaFont;
+    dyslexia.setAttribute('aria-checked', String(on));
+    dyslexia.textContent = on ? 'On' : 'Off';
+  };
+  syncDyslexia();
+  wireMenuSound(sound, dyslexia);
+  dyslexia.addEventListener('click', () => {
+    apply({ dyslexiaFont: !getSettings().dyslexiaFont });
+    document.documentElement.classList.toggle('dyslexia-font', getSettings().dyslexiaFont);
+    syncDyslexia();
+  });
+
   const frameLimit = document.createElement('select');
   frameLimit.id = 'setting-frame-limit';
   frameLimit.className = 'setting-select';
@@ -127,6 +146,12 @@ export function renderSettingsScreen(
       'Auto-fire',
       'Your wand and skills aim and fire themselves at the nearest monster. You only move and dash. Applies on the next run.',
       autoFire
+    ),
+    createSettingRow(
+      dyslexia.id,
+      'Dyslexia-friendly font',
+      'Reads menus and text in Adys, designed for easier reading. Font: Adys by Kristina Kostova, CC BY-ND 4.0.',
+      dyslexia
     ),
     createSettingRow(
       frameLimit.id,

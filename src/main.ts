@@ -64,26 +64,29 @@ function syncDiorama(mode: ScreenMode): void {
 }
 
 if ('FontFace' in window) {
-  const displayFont = new FontFace(
-    'EmbercryptDisplay',
-    `url("${assetUrl('assets/fonts/EmbercryptDisplay.otf')}") format("opentype")`,
-    { weight: '400 900', style: 'normal', display: 'swap' }
-  );
-  displayFont
-    .load()
-    .then((loaded) => document.fonts.add(loaded))
-    .catch(() => {});
-
-  const pixelFont = new FontFace(
-    'EmbercryptPixel',
-    `url("${assetUrl('assets/fonts/EmbercryptPixel.otf')}") format("opentype")`,
-    { weight: '400 900', style: 'normal', display: 'swap' }
-  );
-  pixelFont
-    .load()
-    .then((loaded) => document.fonts.add(loaded))
-    .catch(() => {});
+  // [family, file, weight] — Dosis body, Nova Flat pixel display, Berylium menu/boss, Fraktur for the Shade, Adys accessibility.
+  const fontFiles: Array<[string, string, string]> = [
+    ['EmbercryptDisplay', 'EmbercryptDisplay.otf', '400 900'],
+    ['EmbercryptPixel', 'EmbercryptPixel.otf', '400 900'],
+    ['Dosis', 'Dosis-Regular.ttf', '400'],
+    ['Dosis', 'Dosis-SemiBold.ttf', '600'],
+    ['Dosis', 'Dosis-Bold.ttf', '700'],
+    ['Nova Flat', 'NovaFlat-Regular.ttf', '400'],
+    ['Berylium', 'Berylium-Regular.otf', '400'],
+    ['Berylium', 'Berylium-Bold.otf', '700'],
+    ['Fette UNZ Fraktur', 'FetteUNZFraktur.ttf', '400'],
+    ['Adys', 'Adys-Regular.otf', '400'],
+  ];
+  for (const [family, file, weight] of fontFiles) {
+    const format = file.endsWith('.otf') ? 'opentype' : 'truetype';
+    new FontFace(family, `url("${assetUrl(`assets/fonts/${file}`)}") format("${format}")`, { weight, style: 'normal', display: 'swap' })
+      .load()
+      .then((loaded) => document.fonts.add(loaded))
+      .catch(() => {});
+  }
 }
+// Dyslexia-friendly font from the first paint, refreshed by the Settings toggle.
+document.documentElement.classList.toggle('dyslexia-font', getSettings().dyslexiaFont);
 
 let activeCleanups: Array<() => void> = [];
 /**
