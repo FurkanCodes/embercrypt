@@ -1,0 +1,20 @@
+Embercrypt font licences
+========================
+
+Dosis (Dosis-SemiBold.ttf, Dosis-Bold.ttf)
+  Copyright 2011 The Dosis Project Authors (https://github.com/googlefonts/dosis-vf)
+  Licensed under the SIL Open Font License, Version 1.1.
+  Full text: Dosis-OFL.txt in this folder.
+  Source: Google Fonts (https://fonts.google.com/specimen/Dosis)
+
+Berylium (Berylium-Regular.otf, Berylium-Bold.otf)
+  Copyright Typodermic Fonts (Ray Larabie).
+  Released under Typodermic's free desktop / public domain licence:
+  free for personal and commercial use, including embedding in games.
+  Source: https://typodermicfonts.com/public-domain
+
+EmbercryptDisplay / EmbercryptPixel
+  Original fonts made for this game (see scripts/build-font.mjs).
+
+Third-party fonts Nova Flat, Fette UNZ Fraktur and Adys were removed
+from this build (Round 9 font revision: two new fonts only).

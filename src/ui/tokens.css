@@ -31,18 +31,14 @@
   --ec-crimson-700: #8a1b36;
 
   /* === LAYER 2: SEMANTICS ===
-     Dosis (classic) carries body text so sentences stay readable;
-     Nova Flat (pixel) carries headings and labels;
-     Berylium carries the main menu and boss fights;
-     Fette UNZ Fraktur is reserved for the Shade, our Dracula;
-     Adys is the dyslexia-friendly swap (html.dyslexia-font). */
-  --ec-font-display: 'Nova Flat', 'EmbercryptPixel', monospace;
+     Dosis (600/700) carries body and read text so sentences stay readable;
+     EmbercryptPixel carries headings and small labels (relic names stay pixel);
+     Berylium is for large titles and boss names only. */
+  --ec-font-display: 'EmbercryptPixel', monospace;
   --ec-font-body: 'Dosis', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Sentences and numbers read in a hurry, where the pixel font is too slow. */
   --ec-font-read: 'Dosis', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ec-font-menu: 'Berylium', Georgia, serif;
-  --ec-font-dracula: 'Fette UNZ Fraktur', Georgia, serif;
-  --ec-font-dyslexia: 'Adys', 'Dosis', system-ui, sans-serif;
 
   --ec-text-hero: 30px;
   --ec-text-h1: 22px;

@@ -21,17 +21,15 @@
   padding: 0;
 }
 
-/* Dyslexia-friendly swap: Adys carries body/read text everywhere the sans fonts do. */
-html.dyslexia-font {
-  --ec-font-body: var(--ec-font-dyslexia);
-  --ec-font-read: var(--ec-font-dyslexia);
-}
-
-/* Main menu voice: Berylium, the jagged serif (boss fights share it in the HUD canvas). */
+/* Large titles only: Berylium, the jagged serif (boss names share it in the HUD canvas).
+   Small labels and relic names stay on the pixel display font. */
 .title-top,
 .title-top .kicker,
-.title-top .brand-sub,
-.title-top button {
+.title-top .brand-sub {
+  font-family: var(--ec-font-menu);
+}
+
+.ec-panel .section-title {
   font-family: var(--ec-font-menu);
 }
 

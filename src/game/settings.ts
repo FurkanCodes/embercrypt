@@ -5,8 +5,7 @@ export interface GameSettings {
   autoFire: boolean;
   /** The one-time "SPACE: RELEASE" lesson has been seen and dismissed. */
   releaseLessonSeen: boolean;
-  /** Read menus and text in Adys, the dyslexia-friendly font. */
-  dyslexiaFont: boolean;
+
   /** Vertical camera field of view, in degrees. */
   fov: number;
   /** Most frames drawn per second; 0 is unlimited. */
@@ -38,12 +37,11 @@ function loadSettings(): GameSettings {
       performanceBoost: parsed.performanceBoost === true,
       autoFire: parsed.autoFire !== false,
       releaseLessonSeen: parsed.releaseLessonSeen === true,
-      dyslexiaFont: parsed.dyslexiaFont === true,
       fov: normalizeFov(parsed.fov),
       frameLimit: normalizeFrameLimit(parsed.frameLimit),
     };
   } catch {
-    return { performanceBoost: false, autoFire: true, releaseLessonSeen: false, dyslexiaFont: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
+    return { performanceBoost: false, autoFire: true, releaseLessonSeen: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
   }
 }
 

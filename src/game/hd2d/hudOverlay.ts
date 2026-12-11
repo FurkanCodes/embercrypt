@@ -181,8 +181,7 @@ export class HudOverlay3D {
     align: CanvasTextAlign = 'center',
     font = 'EmbercryptDisplay'
   ): void {
-    const family = getSettings().dyslexiaFont && font === 'EmbercryptDisplay' ? 'Adys' : font;
-    ctx.font = `700 ${sizePx}px "${family}", "Crimson Pro", Georgia, serif`;
+    ctx.font = `700 ${sizePx}px "${font}", "Crimson Pro", Georgia, serif`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -652,10 +651,10 @@ export class HudOverlay3D {
     ctx.save();
     ctx.translate(this.viewW / 2, y);
     ctx.scale(scale, scale);
-    ctx.font = `700 ${keySize}px "${getSettings().dyslexiaFont ? 'Adys' : 'EmbercryptDisplay'}", "Crimson Pro", Georgia, serif`;
+    ctx.font = `700 ${keySize}px "EmbercryptDisplay", "Crimson Pro", Georgia, serif`;
     const keyW = ctx.measureText('SPACE').width + keySize;
     const keyH = keySize * 1.8;
-    ctx.font = `700 ${size}px "${getSettings().dyslexiaFont ? 'Adys' : 'EmbercryptDisplay'}", "Crimson Pro", Georgia, serif`;
+    ctx.font = `700 ${size}px "EmbercryptDisplay", "Crimson Pro", Georgia, serif`;
     const gap = size * 0.45;
     const left = -(keyW + gap + ctx.measureText(word).width) / 2;
     drawChamferPlate(ctx, left, -keyH / 2, keyW, keyH, 2, color, 'rgba(13, 12, 22, 0.92)');
@@ -755,7 +754,7 @@ export class HudOverlay3D {
           14,
           '#ffd166',
           'center',
-          activeBoss?.bossVariant === 'shade' ? 'Fette UNZ Fraktur' : 'Berylium'
+          'Berylium'
         );
         this.drawOutlinedText(mctx, engine.bossIntro.subtitle, this.viewW / 2, this.viewH / 2 + 11, 8, '#cfc4ad', 'center', 'Crimson Pro');
         mctx.restore();
