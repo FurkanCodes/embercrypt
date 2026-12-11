@@ -368,8 +368,8 @@ export interface Enemy {
   /** Bloater fuse: swelling for 0.6s before it bursts (host only). */
   bloaterFuseAt?: number;
   bloaterKillerId?: string;
-  /** Leech: Heat drunk this latch, and whose it was (host only). */
-  leechDrank?: number;
+  /** Leech: Heat drunk from each hero by player id, kept until it dies (host only). */
+  leechDrankBy?: Record<string, number>;
   leechVictimId?: string;
   /** Bat flown past its line: remove silently, no XP/kill/drops. */
   batGone?: boolean;

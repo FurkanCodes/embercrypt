@@ -1016,6 +1016,8 @@ export function damageEnemy(
   pure?: 'burn' | 'crush' | 'detonation'
 ): void {
   // One blast can set off another, which may have killed it already.
+  // A fusing bloater cannot be hit at all, whatever its remaining hp.
+  if (enemy.bloaterFuseAt !== undefined) return;
   if (enemy.hp <= 0) return;
   if (boost && !quiet) onSkillHit(host, attacker, enemy, boost);
   if (enemy.hp <= 0) return;
@@ -1172,13 +1174,15 @@ export function onEnemyKilled(
       host.spawnFloatingText(enemy.x, enemy.y - 18, 'OVERTIME BOUNTY!', PALETTE.GOLD);
     }
   }
-  // A slain leech gives the Heat it drank back to its victim — capped below Burnout, always.
-  if (enemy.kind === 'leech' && enemy.leechVictimId) {
-    const victim = host.players.find((pl) => pl.id === enemy.leechVictimId);
-    const drank = enemy.leechDrank ?? 0;
-    if (victim && drank > 0 && !victim.downed && !victim.extracted) {
+  // A slain leech gives each hero back their own share — never lowering anyone's Heat, never into Burnout.
+  if (enemy.kind === 'leech') {
+    for (const [vid, drank] of Object.entries(enemy.leechDrankBy ?? {})) {
+      const victim = host.players.find((pl) => pl.id === vid);
+      if (!victim || drank <= 0 || victim.extracted) continue;
       const cap = host.room.mission?.kind === 'survive' ? 99 : Math.max(0, heatLimit(victim) - 1);
-      victim.heat = Math.min(victim.heat + drank, cap);
+      const giveBack = Math.max(0, Math.min(drank, cap - victim.heat));
+      if (giveBack <= 0) continue;
+      victim.heat += giveBack;
       if (victim.burnoutTimer <= 0 && !victim.burntOut) victim.inOverdrive = reachesOverdrive(victim);
       host.spawnBurst(victim.x, victim.y, 14, PALETTE.EMBER_BRIGHT, 90);
     }
@@ -1310,6 +1314,7 @@ export function burstBloater(host: EngineHost, e: Enemy): void {
   host.enemies.splice(idx, 1);
   const spec = LAST_STAND.newMonsters.bloater;
   host.spawnBurst(e.x, e.y, 22, '#a4e84d', 120);
+  host.emitVfx('bloater_burst', e.x, e.y, 0, spec.blastRadius / 64);
   host.emitShockwave(e.x, e.y, spec.blastRadius, 0.05, 0.4, '#7ac74f');
   host.emitSfx('bloaterBurst', e);
   const killer = host.players.find((pl) => pl.id === e.bloaterKillerId) ?? host.players[0];
@@ -1319,6 +1324,9 @@ export function burstBloater(host: EngineHost, e: Enemy): void {
       if (v.bloaterFuseAt === undefined) {
         v.bloaterFuseAt = host.time + spec.fuseSec;
         v.bloaterKillerId = killer.id;
+        v.hp = 0;
+        // Counted once, credited to whoever set off the chain; shooting it now does nothing.
+        onEnemyKilled(host, v, false, killer);
       }
       continue;
     }

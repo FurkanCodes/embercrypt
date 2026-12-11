@@ -164,9 +164,34 @@ function refill(host: EngineHost, share: number, power: number): void {
   }
 }
 
+export interface BatSwarmPlan {
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  tx: number;
+  ty: number;
+}
+
+/** A swarm's start point: clamped into the world, retried until it is at least 450 from the hero. */
+export function batSwarmOrigin(host: EngineHost, hero: Vec2): BatSwarmPlan {
+  let best: BatSwarmPlan | undefined;
+  for (let tries = 0; tries < 12; tries++) {
+    const ang = Math.random() * Math.PI * 2;
+    const ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 700));
+    const oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 700));
+    const len = Math.hypot(hero.x - ox, hero.y - oy) || 1;
+    const plan: BatSwarmPlan = { ox, oy, dx: (hero.x - ox) / len, dy: (hero.y - oy) / len, tx: hero.x, ty: hero.y };
+    if (!best || len > Math.hypot(hero.x - best.ox, hero.y - best.oy)) best = plan;
+    if (len >= 450) return plan;
+  }
+  return best!;
+}
+
 /**
- * One bat swarm: a warning screech and ground line, then 12 bats in a loose line flying dead
- * straight through where a random living hero stood at the warning. Skipped past CROWD_MAX.
+ * One bat swarm: 12 bats in a loose line launch at once and fly dead straight through where a
+ * random living hero stood. A pale warning streak crosses the hero's ground 0.8s before they
+ * enter view. Skipped past CROWD_MAX.
  */
 function scheduleBatSwarm(host: EngineHost): void {
   const spec = LAST_STAND.newMonsters.bat;
@@ -175,44 +200,46 @@ function scheduleBatSwarm(host: EngineHost): void {
   const living = host.players.filter((p) => !p.downed && !p.extracted);
   if (!living.length) return;
   const hero = living[Math.floor(Math.random() * living.length)];
-  const ang = Math.random() * Math.PI * 2;
-  let ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 700));
-  let oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 700));
-  const len = Math.hypot(hero.x - ox, hero.y - oy) || 1;
-  const dx = (hero.x - ox) / len;
-  const dy = (hero.y - oy) / len;
-  const tx = hero.x;
-  const ty = hero.y;
-  host.emitSfx('batScreech', hero);
-  host.emitVfx('cinder_well_stream', ox, oy, Math.atan2(dy, dx), len / 160);
+  const plan = batSwarmOrigin(host, hero);
+  const { ox, oy, dx, dy, tx, ty } = plan;
+  const spawnBats = () => {
+    if (host.room.mission?.kind !== 'survive') return;
+    if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
+    const perpX = -dy;
+    const perpY = dx;
+    for (let i = 0; i < spec.swarmSize; i++) {
+      const off = (i - (spec.swarmSize - 1) / 2) * 18 + (Math.random() * 10 - 5);
+      const b = createEnemy('bat', 1, host.room.tiles, host.enemies, { x: ox + perpX * off, y: oy + perpY * off }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
+      if (!b) continue;
+      b.state = 'chase';
+      b.asleep = false;
+      b.roaming = false;
+      b.rushes = false;
+      b.minor = true;
+      b.soldier = false;
+      b.hp = b.maxHp = spec.hp;
+      b.speed = spec.speed;
+      b.chargeDirX = dx;
+      b.chargeDirY = dy;
+      b.telegraphX = tx;
+      b.telegraphY = ty;
+      b.facing = dx < 0 ? -1 : 1;
+      b.xpValue = spec.xp;
+      host.enemies.push(b);
+    }
+  };
+  spawnBats();
+  // The warning lands 0.8s before the swarm enters the hero's view (~320 units out).
+  const travel = Math.hypot(tx - ox, ty - oy);
+  const warnIn = Math.max(0, (travel - 320) / spec.speed - spec.warningSec);
   host.later.push({
-    at: host.time + spec.warningSec,
+    at: host.time + warnIn,
     playerId: hero.id,
     act: () => {
       if (host.room.mission?.kind !== 'survive') return;
-      if (host.room.mission.wardenSpawned && !host.room.mission.wardenDead) return;
-      const perpX = -dy;
-      const perpY = dx;
-      for (let i = 0; i < spec.swarmSize; i++) {
-        const off = (i - (spec.swarmSize - 1) / 2) * 18 + (Math.random() * 10 - 5);
-        const b = createEnemy('bat', 1, host.room.tiles, host.enemies, { x: ox + perpX * off, y: oy + perpY * off }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
-        if (!b) continue;
-        b.state = 'chase';
-        b.asleep = false;
-        b.roaming = false;
-        b.rushes = false;
-        b.minor = true;
-        b.soldier = false;
-        b.hp = b.maxHp = spec.hp;
-        b.speed = spec.speed;
-        b.chargeDirX = dx;
-        b.chargeDirY = dy;
-        b.telegraphX = tx;
-        b.telegraphY = ty;
-        b.facing = dx < 0 ? -1 : 1;
-        b.xpValue = spec.xp;
-        host.enemies.push(b);
-      }
+      const now = host.players.find((pl) => pl.id === hero.id) ?? hero;
+      host.emitSfx('batScreech', now);
+      host.emitVfx('bat_warning', now.x - dx * 520, now.y - dy * 520, Math.atan2(dy, dx), 2.2);
     },
   });
 }
@@ -532,7 +559,9 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
         const beforeHeat = victim.heat;
         coolOff(victim, wanted, 'help');
         const actual = beforeHeat - victim.heat;
-        for (const e of group) e.leechDrank = (e.leechDrank ?? 0) + actual / group.length;
+        for (const e of group) {
+          e.leechDrankBy = { ...(e.leechDrankBy ?? {}), [victim.id]: (e.leechDrankBy?.[victim.id] ?? 0) + actual / group.length };
+        }
       } else {
         for (const e of group) {
           e.stateTimer -= dt;

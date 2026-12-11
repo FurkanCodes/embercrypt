@@ -280,15 +280,16 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       }
     } else if (e.kind === 'leech') {
       const spec = LAST_STAND.newMonsters.leech;
-      const latched = e.leechVictimId !== undefined && dist <= spec.releaseDist;
-      if (!latched) e.leechVictimId = undefined;
-      if (dist > spec.latchDist || !latched) {
-        const [hx, hy] = headToward(host.room, e, target.x, target.y);
+      // A latched leech measures to ITS victim, and lets go if that victim goes down.
+      const victim = e.leechVictimId !== undefined ? host.players.find((pl) => pl.id === e.leechVictimId && !pl.downed && !pl.extracted) : undefined;
+      if (e.leechVictimId !== undefined && !victim) e.leechVictimId = undefined;
+      const hunt = victim ?? target;
+      const huntDist = victim ? Math.hypot(victim.x - e.x, victim.y - e.y) : dist;
+      const latched = victim !== undefined && huntDist <= spec.releaseDist;
+      if (huntDist > spec.latchDist || !latched) {
+        const [hx, hy] = headToward(host.room, e, hunt.x, hunt.y);
         moveCircleWithCollisions(host.room, e, (hx * e.speed * slowMult + e.vx) * dt, (hy * e.speed * slowMult + e.vy) * dt, false);
-        if (dist <= spec.latchDist) {
-          e.leechVictimId = target.id;
-          e.leechDrank = 0;
-        }
+        if (huntDist <= spec.latchDist) e.leechVictimId = hunt.id;
       }
       // Latched: stopped, no touch damage (the touch loop skips latched leeches); missionRun drains.
     } else if (e.kind === 'slime' || e.kind === 'mini_slime' || e.rushes) {

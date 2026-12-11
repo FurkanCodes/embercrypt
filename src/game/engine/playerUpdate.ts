@@ -314,7 +314,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if (p.viralAuto) {
     let best = 420 * 420;
     for (const e of host.enemies) {
-      if (e.hp <= 0 || e.asleep || e.isDecoy || e.state === 'spawning') continue;
+      if (e.hp <= 0 || e.bloaterFuseAt !== undefined || e.asleep || e.isDecoy || e.state === 'spawning') continue;
       const dx = e.x - p.x;
       const dy = e.y - p.y;
       const d = dx * dx + dy * dy;

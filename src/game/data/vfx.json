@@ -836,6 +836,23 @@
       "layers": [
         {"kind":"ember","shape":"fireball","duration":5,"radius":50,"height":9,"count":2,"size":6.65,"hold":0,"colorEdge":"#b3202a","colorOuter":"#ff6a1f","colorCore":"#ffc04a"}
       ]
+    },
+    "bat_warning": {
+      "duration": 0.8,
+      "layers": [
+        {"kind":"ember","shape":"stream","duration":0.75,"radius":480,"height":2,"count":18,"size":9,"spin":2,"colorEdge":"#8f9ff0","colorOuter":"#c3ccff","colorCore":"#ffffff"},
+        {"kind":"ember","shape":"stream","delay":0.35,"duration":0.45,"radius":480,"height":2,"count":24,"size":10,"spin":2,"colorEdge":"#aebfff","colorOuter":"#e3e9ff","colorCore":"#ffffff"}
+      ]
+    },
+    "bloater_burst": {
+      "duration": 0.64,
+      "layers": [
+        {"kind":"spriteSheet","sheet":"ember_explosion","orientation":"upright","delay":0,"duration":0.56,"offsetForward":0,"offsetY":20,"size":70,"alpha":1,"tint":"#c6f77a"},
+        {"kind":"shader","shader":"shockwaveRing","delay":0,"duration":0.34,"radiusStart":10,"radiusEnd":64,"colorOuter":"#7ac74f","colorCore":"#eaffb0","alpha":0.9,"ease":"easeOut"},
+        {"kind":"shader","shader":"groundScorch","delay":0.04,"duration":0.6,"radiusStart":26,"radiusEnd":50,"colorOuter":"#5d8a2a","colorCore":"#d8f77a","alpha":0.9,"ease":"easeOut"},
+        {"kind":"particles","count":24,"delay":0,"duration":0.48,"liftY":8,"speedMin":58,"speedMax":155,"spreadAngle":6.28,"sizeStart":3.4,"sizeEnd":0.9,"gravity":32,"colorStart":"#eaffb0","colorEnd":"#7ac74f","additive":true},
+        {"kind":"light","delay":0,"duration":0.34,"color":"#a4e84d","intensity":66,"distance":135,"offsetY":20}
+      ]
     }
   }
 }

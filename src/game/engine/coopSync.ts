@@ -234,7 +234,7 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
     roomTransitionAlpha: host.roomTransitionAlpha,
     doorVoteCounts: host.doorVoteCounts,
     heroes: host.players.map(packHero),
-    mobs: packMobs(near(host.enemies.filter((e) => e.kind !== 'boss' && !e.isDecoy))),
+    mobs: packMobs(near(host.enemies.filter((e) => e.kind !== 'boss' && !e.isDecoy)), host.time, host.players),
     bosses: host.enemies.filter((e) => e.kind === 'boss' || e.isDecoy).map(packBoss),
     shots: shots.nums,
     tints: shots.tints,
@@ -309,7 +309,7 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   if (snap.descentFloorCleared !== undefined) host.descentFloorsCleared = snap.descentFloorCleared;
 
   const knownEnemies = new Map(host.enemies.map((e) => [e.id, e]));
-  host.enemies = [...unpackMobs(snap.mobs, knownEnemies), ...snap.bosses.map((b) => unpackBoss(b, knownEnemies))];
+  host.enemies = [...unpackMobs(snap.mobs, knownEnemies, host.time, host.players), ...snap.bosses.map((b) => unpackBoss(b, knownEnemies))];
   host.projectiles = unpackShots(snap.shots, snap.tints, new Map(host.projectiles.map((pr) => [pr.id, pr])));
   host.pickups = unpackPickups(snap.pickups, new Map(host.pickups.map((pk) => [pk.id, pk])));
   host.snapActors = false;

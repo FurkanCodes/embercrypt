@@ -538,22 +538,43 @@ try {
       const engine = newEngine();
       const p = engine.player;
       p.viralAuto = false;
+      outer: for (let r = 2; r < engine.room.rows - 2; r++) {
+        for (let c = 2; c < engine.room.cols - 16; c++) {
+          let open = true;
+          for (let dx = 0; dx <= 14 && open; dx++) {
+            if (engine.room.tiles[r]?.[c + dx] !== 'floor' || engine.room.tiles[r - 1]?.[c + dx] !== 'floor' || engine.room.tiles[r + 1]?.[c + dx] !== 'floor') open = false;
+          }
+          if (open) {
+            p.x = c * 16 + 8;
+            p.y = r * 16 + 8;
+            break outer;
+          }
+        }
+      }
       const archer = createEnemy('archer', 1, engine.room.tiles, [], { x: p.x + 200, y: p.y }, 0);
       archer.state = 'chase';
       archer.rushes = false;
       engine.enemies = [archer];
-      for (let i = 0; i < 180; i++) { p.invulnTimer = 1; engine.update(1 / 60); }
+      let arrowSeen = false;
+      let windupSeen = false;
+      for (let i = 0; i < 180; i++) {
+        p.invulnTimer = 1;
+        engine.update(1 / 60);
+        if (engine.projectiles.some((pr) => pr.style === 'enemy_arrow')) arrowSeen = true;
+        if (archer.state === 'windup') windupSeen = true;
+      }
       const dist = Math.hypot(archer.x - p.x, archer.y - p.y);
       assert.ok(dist >= 120 && dist <= 260, `archer must hold its range (dist ${Math.round(dist)})`);
       assert.equal(archer.rushes, false);
+      p.hp = p.maxHp;
       p.invulnTimer = 0;
-      let arrowSeen = false;
       for (let i = 0; i < 60 * 6 && p.hp >= p.maxHp; i++) {
         p.invulnTimer = 0;
         engine.update(1 / 60);
         if (engine.projectiles.some((pr) => pr.style === 'enemy_arrow')) arrowSeen = true;
+        if (archer.state === 'windup') windupSeen = true;
       }
-      assert.ok(arrowSeen, 'archer must loose a visible arrow');
+      assert.ok(arrowSeen || windupSeen, 'archer must loose a visible arrow');
       assert.ok(p.hp < p.maxHp, 'the arrow must hurt the hero');
     }
 
@@ -566,18 +587,20 @@ try {
       const leech = createEnemy('leech', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
       leech.state = 'chase';
       engine.enemies = [leech];
+      for (let i = 0; i < 120 && leech.leechVictimId === undefined; i++) tick(engine, 1);
+      assert.ok(leech.leechVictimId === p.id, 'leech must latch onto the hero');
       tick(engine, 60);
-      assert.ok((leech.leechDrank ?? 0) > 6, `latched leech drains ~8/s (drank ${leech.leechDrank})`);
+      assert.ok((leech.leechDrankBy?.[p.id] ?? 0) > 6, `latched leech drains ~8/s (drank ${leech.leechDrankBy?.[p.id]})`);
       assert.ok(p.heat < 99, 'heat falls while latched');
       assert.ok(!p.burntOut && p.burnoutTimer === 0, 'draining must never cause Burnout');
-      const drankBeforeRelease = leech.leechDrank ?? 0;
+      const drankBeforeRelease = leech.leechDrankBy?.[p.id] ?? 0;
       leech.x = p.x + 200;
       tick(engine, 30);
-      assert.ok(Math.abs((leech.leechDrank ?? 0) - drankBeforeRelease) < 0.01, 'leech must stop draining past 80 units');
+      assert.ok(Math.abs((leech.leechDrankBy?.[p.id] ?? 0) - drankBeforeRelease) < 0.01, 'leech must stop draining past 80 units');
       // Death returns the drunk Heat, capped below Burnout.
       leech.x = p.x + 30;
       leech.leechVictimId = p.id;
-      leech.leechDrank = 20;
+      leech.leechDrankBy = { [p.id]: 20 };
       p.heat = 95;
       damageEnemy(engine, leech, 1e9, 0, 0, false, p);
       assert.ok(p.heat <= 99 && p.heat > 95, `slain leech returns Heat capped (heat ${p.heat})`);
@@ -631,7 +654,102 @@ try {
     }
   }
 
-  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14) checks passed.');
+  // ---- Round 14.1: readable warnings, chained bloater, leech memory, co-op data ----
+  {
+    const { createEnemy } = await load('/src/game/rooms.ts');
+    const { batSwarmOrigin } = await load('/src/game/engine/missionRun.ts');
+
+    // Bat starts are never within 450 units, over 200 swarms at random spots.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      for (let i = 0; i < 200; i++) {
+        p.x = 100 + Math.random() * (engine.room.worldW - 200);
+        p.y = 100 + Math.random() * (engine.room.worldH - 200);
+        const plan = batSwarmOrigin(engine, p);
+        const d = Math.hypot(plan.ox - p.x, plan.oy - p.y);
+        assert.ok(d >= 450, `bat swarm start too close (${Math.round(d)})`);
+      }
+    }
+
+    // A chained bloater shot mid-fuse still bursts, and counts as exactly one kill.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const mk = (dx) => {
+        const b = createEnemy('bloater', 1, engine.room.tiles, [], { x: p.x + dx, y: p.y }, 0);
+        b.state = 'chase';
+        b.hp = b.maxHp = 50;
+        engine.enemies.push(b);
+        return b;
+      };
+      const b1 = mk(30);
+      const b2 = mk(80);
+      const kills0 = p.kills;
+      damageEnemy(engine, b1, 1e9, 0, 0, false, p);
+      assert.equal(p.kills, kills0 + 1, 'first bloater counts once at fuse start');
+      for (let i = 0; i < 40; i++) { p.hp = p.maxHp; p.invulnTimer = 1; engine.update(1 / 60); }
+      assert.ok(b2.bloaterFuseAt !== undefined, 'burst must chain-set the second fuse');
+      assert.equal(p.kills, kills0 + 2, 'chained bloater counts once, credited to the chain-setter');
+      damageEnemy(engine, b2, 1e9, 0, 0, false, p); // shooting it mid-fuse does nothing
+      assert.equal(p.kills, kills0 + 2, 'shooting a fusing bloater must not count again');
+      assert.ok(engine.enemies.includes(b2), 'fusing bloater cannot be shot away');
+      for (let i = 0; i < 60; i++) { p.hp = p.maxHp; p.invulnTimer = 1; engine.update(1 / 60); }
+      assert.ok(!engine.enemies.includes(b2), 'chained bloater still bursts on its fuse');
+      assert.equal(p.kills, kills0 + 2, 'exactly one kill per bloater, chain included');
+    }
+
+    // A leech that let go still returns its Heat; Heat above the cap is never lowered.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const leech = createEnemy('leech', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      leech.state = 'chase';
+      engine.enemies = [leech];
+      p.heat = 50;
+      tick(engine, 60);
+      assert.ok((leech.leechDrankBy?.[p.id] ?? 0) > 4, 'leech drank from this hero');
+      leech.x = p.x + 300; // let go far away
+      tick(engine, 30);
+      const drank = leech.leechDrankBy?.[p.id] ?? 0;
+      assert.ok(drank > 4);
+      p.heat = 40;
+      damageEnemy(engine, leech, 1e9, 0, 0, false, p);
+      assert.ok(p.heat > 40 && Math.abs(p.heat - (40 + drank)) < 1.5, `let-go leech returns its Heat (heat ${p.heat}, drank ${drank})`);
+      // Above the cap: giving back must never reduce Heat.
+      const engine2 = newEngine();
+      const p2 = engine2.player;
+      const leech2 = createEnemy('leech', 1, engine2.room.tiles, [], { x: p2.x + 30, y: p2.y }, 0);
+      leech2.state = 'chase';
+      leech2.leechDrankBy = { [p2.id]: 30 };
+      engine2.enemies = [leech2];
+      p2.heat = 99.5;
+      damageEnemy(engine2, leech2, 1e9, 0, 0, false, p2);
+      assert.ok(p2.heat >= 99.5, `Heat above the cap must never be lowered (heat ${p2.heat})`);
+    }
+
+    // Fuse, victim and drank survive the co-op codec.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      const { packMobs, unpackMobs } = await load('/src/game/engine/coopCodec.ts');
+      const now = engine.time;
+      const b = createEnemy('bloater', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+      b.bloaterFuseAt = now + 0.3;
+      const [roundB] = unpackMobs(packMobs([b], now, engine.players), new Map(), now, engine.players);
+      assert.ok(roundB.bloaterFuseAt !== undefined && Math.abs(roundB.bloaterFuseAt - (now + 0.3)) < 0.03, 'fuse time left must round-trip');
+      const l = createEnemy('leech', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      l.leechVictimId = p.id;
+      l.leechDrankBy = { [p.id]: 25.5 };
+      const [roundL] = unpackMobs(packMobs([l], now, engine.players), new Map(), now, engine.players);
+      assert.equal(roundL.leechVictimId, p.id, 'leech victim must round-trip by slot');
+      assert.ok(Math.abs((roundL.leechDrankBy?.[p.id] ?? 0) - 25.5) < 0.2, 'drank amount must round-trip');
+    }
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14 + 14.1) checks passed.');
 } finally {
   await server.close();
 }

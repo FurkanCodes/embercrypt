@@ -64,7 +64,7 @@ class Reader {
   }
 }
 
-export function packMobs(mobs: Enemy[]): Numbers {
+export function packMobs(mobs: Enemy[], now: number, players: Player[]): Numbers {
   const out: Numbers = [];
   let lastId = 0;
   for (const e of mobs) {
@@ -72,7 +72,7 @@ export function packMobs(mobs: Enemy[]): Numbers {
     const hurt = e.hp < e.maxHp;
     // The mark takes two bits: none, or one of the three.
     const mark = e.mark ? ELEMENTS.indexOf(e.mark) + 1 : 0;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0, e.miniBoss === 'king_slime', e.miniBoss === 'crypt_brute');
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0, e.miniBoss === 'king_slime', e.miniBoss === 'crypt_brute', e.bloaterFuseAt !== undefined, e.kind === 'leech' && ((e.leechDrankBy && Object.keys(e.leechDrankBy).length > 0) || e.leechVictimId !== undefined));
     // Room for sixteen kinds of monster.
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 16 + flags * 128, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
@@ -81,6 +81,13 @@ export function packMobs(mobs: Enemy[]): Numbers {
     if (e.state !== 'chase') {
       const whole = e.state === 'spawning' ? e.spawnDuration : e.telegraphDuration;
       out.push(Math.round(e.stateTimer * 100), Math.round(whole * 100), Math.round(e.telegraphX), Math.round(e.telegraphY));
+    }
+    if (e.bloaterFuseAt !== undefined) out.push(Math.round(Math.max(0, e.bloaterFuseAt - now) * 100));
+    if (e.kind === 'leech' && ((e.leechDrankBy && Object.keys(e.leechDrankBy).length > 0) || e.leechVictimId !== undefined)) {
+      const entries = Object.entries(e.leechDrankBy ?? {});
+      const victimSlot = e.leechVictimId !== undefined ? (players.find((pl) => pl.id === e.leechVictimId)?.slot ?? -1) : -1;
+      out.push(victimSlot, entries.length);
+      for (const [vid, amt] of entries) out.push(players.find((pl) => pl.id === vid)?.slot ?? -1, Math.round(amt * 10));
     }
   }
   return out;
@@ -121,7 +128,7 @@ function newMob(id: number, x: number, y: number): Enemy {
   };
 }
 
-export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
+export function unpackMobs(list: Numbers, known: Map<number, Enemy>, now: number, players: Player[]): Enemy[] {
   const read = new Reader(list);
   const out: Enemy[] = [];
   let id = 0;
@@ -164,6 +171,22 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
       e.spawnDuration = e.telegraphDuration = read.next() / 100;
       e.telegraphX = read.next();
       e.telegraphY = read.next();
+    }
+    e.bloaterFuseAt = on(19) ? now + read.next() / 100 : undefined;
+    if (on(20)) {
+      const victimSlot = read.next();
+      const count = read.next();
+      e.leechVictimId = victimSlot >= 0 ? players.find((pl) => pl.slot === victimSlot)?.id : undefined;
+      e.leechDrankBy = {};
+      for (let i = 0; i < count; i++) {
+        const slot = read.next();
+        const amt = read.next() / 10;
+        const owner = players.find((pl) => pl.slot === slot);
+        if (owner && amt > 0) e.leechDrankBy[owner.id] = amt;
+      }
+    } else {
+      e.leechVictimId = undefined;
+      e.leechDrankBy = undefined;
     }
     glideTo(e, x, y, !old);
     out.push(e);

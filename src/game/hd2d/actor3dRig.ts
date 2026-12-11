@@ -1204,28 +1204,28 @@ function buildBat(): Actor3DRigInstance {
   const rig = makeRigShell('bat', 'flyer_wing', 0.35, false);
   rig.hipHeight = 0;
   const { chest, head, wingsL, wingsR } = rig.joints;
-  // Small dark body, head low between the wings.
-  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#241a2e', { pos: [0, 4.6, 0], surface: 'demon' });
-  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#2e2138', { pos: [0.4, 5.6, 0], surface: 'demon' });
+  // Small dusty-violet body (near-black vanished on the dark floor), head low between the wings.
+  addPart(rig, chest, geoSphere(2.6, 8, 0.8, 1.15, 0.95), '#6b5b8f', { pos: [0, 4.6, 0], surface: 'demon' });
+  addPart(rig, head, geoSphere(1.7, 8, 0.85, 1, 1), '#7d6ba3', { pos: [0.4, 5.6, 0], surface: 'demon' });
   addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, -0.9], rot: [-0.3, 0, 0], surface: 'bone' });
   addPart(rig, head, geoHorn(0.35, 1.6, 0.3), '#d8cfb8', { pos: [0, 1.4, 0.9], rot: [0.3, 0, 0], surface: 'bone' });
-  addPart(rig, head, geoBox(0.45, 0.5, 0.5), PALETTE.CRIMSON, {
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), '#ff4d6d', {
     pos: [1.5, 0.2, -0.7],
-    emissive: '#ff2b4a',
-    emissiveIntensity: 2.2,
+    emissive: '#ff4d6d',
+    emissiveIntensity: 3.2,
     noOutline: true,
   });
-  addPart(rig, head, geoBox(0.45, 0.5, 0.5), PALETTE.CRIMSON, {
+  addPart(rig, head, geoBox(0.45, 0.5, 0.5), '#ff4d6d', {
     pos: [1.5, 0.2, 0.7],
-    emissive: '#ff2b4a',
-    emissiveIntensity: 2.2,
+    emissive: '#ff4d6d',
+    emissiveIntensity: 3.2,
     noOutline: true,
   });
-  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#241a2e', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
+  addPart(rig, chest, geoHorn(0.3, 2.6, 0.5), '#6b5b8f', { pos: [-2.6, 4.2, 0], rot: [0, 0, 1.75], surface: 'demon' });
   wingsL[0].position.set(-0.6, 5.2, -1.4);
   wingsR[0].position.set(-0.6, 5.2, 1.4);
-  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#180f1e', { surface: 'demon' });
-  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#180f1e', { surface: 'demon' });
+  addPart(rig, wingsL[0], geoWingBlade(6.4, 3.0, 1.8, -1), '#4a3a63', { surface: 'demon' });
+  addPart(rig, wingsR[0], geoWingBlade(6.4, 3.0, 1.8, 1), '#4a3a63', { surface: 'demon' });
   recordBasePositions(rig);
   return rig;
 }
@@ -1237,9 +1237,10 @@ function buildBloater(): Actor3DRigInstance {
   rig.joints.innerCore = core;
   rig.joints.pelvis.add(core);
   core.position.set(0, 5.2, 0);
-  // Fat sickly dome over a pale swollen belly.
-  const outerMat = addPart(rig, rig.joints.pelvis, geoSphere(9.5, 10, 0.95, 1.05, 1.05), '#7ac74f', {
+  // Fat sickly yellow-green dome (nothing like an elite slime), lopsided, with pus boils.
+  const outerMat = addPart(rig, rig.joints.pelvis, geoSphere(9.5, 10, 0.95, 1.12, 0.92), '#b5c93a', {
     pos: [0, 6.2, 0],
+    rot: [0, 0, 0.14],
     surface: 'slime',
     opacity: 0.88,
     transparent: true,
@@ -1247,13 +1248,38 @@ function buildBloater(): Actor3DRigInstance {
     renderOrder: 2,
   });
   outerMat.castShadow = true;
-  addPart(rig, rig.joints.pelvis, geoSphere(6.4, 9, 0.8, 1, 1), '#c9e88a', {
+  addPart(rig, rig.joints.pelvis, geoSphere(6.4, 9, 0.8, 1, 1), '#d8e86a', {
     pos: [1.8, 3.4, 0],
     surface: 'slime',
     opacity: 0.9,
     transparent: true,
     renderOrder: 1,
   });
+  // Pus boils under the dome skin.
+  for (const [bx, by, bz, br] of [
+    [4.5, 10.5, -3.5, 2.2],
+    [-3.5, 11.5, 2.5, 1.8],
+    [1.5, 13.5, -1.5, 1.5],
+    [-5.5, 8.5, -4.5, 1.6],
+    [6.5, 7.5, 4.0, 1.4],
+  ] as const) {
+    addPart(rig, rig.joints.pelvis, geoSphere(br, 7), '#eef7a8', {
+      pos: [bx, by, bz],
+      emissive: '#c9d94a',
+      emissiveIntensity: 0.7,
+      noOutline: true,
+      renderOrder: 3,
+    });
+  }
+  // Stubby legs under the sag.
+  for (const [lx, lz] of [
+    [4.5, -4.5],
+    [4.5, 4.5],
+    [-4.5, -4.5],
+    [-4.5, 4.5],
+  ] as const) {
+    addPart(rig, rig.joints.pelvis, geoBox(1.8, 2.6, 1.8), '#5d8a2a', { pos: [lx, 1.2, lz], surface: 'slime' });
+  }
   addPart(rig, core, geoSphere(3.4, 8), '#e8f77a', {
     emissive: '#b8d93a',
     emissiveIntensity: 1.2,

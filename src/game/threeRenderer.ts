@@ -93,7 +93,8 @@ function isRunning(e: Enemy): boolean {
   if (e.asleep) return false;
   if (e.roaming) return true;
   if (e.rushes) return e.stateTimer <= 0;
-  if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade')) return true;
+  if (e.kind === 'bloater') return e.bloaterFuseAt === undefined && e.state === 'chase';
+  if (e.state === 'chase' && (e.kind === 'slime' || e.kind === 'mini_slime' || e.kind === 'brute' || e.kind === 'shade' || e.kind === 'bat' || e.kind === 'archer' || e.kind === 'leech')) return true;
   return Math.hypot(e.vx, e.vy) > 6;
 }
 
@@ -1192,9 +1193,11 @@ export class ThreeHD2DRenderer {
       const pop = enemyDrawScale(e) * squash;
       // A fusing bloater swells toward its burst.
       const bloaterFuse = e.kind === 'bloater' && e.bloaterFuseAt !== undefined ? Math.min(1, Math.max(0, 1 - (e.bloaterFuseAt - engine.time) / 0.6)) : 0;
-      const bloaterPop = bloaterFuse > 0 ? 1 + bloaterFuse * 0.55 : 1;
+      const bloaterPop = bloaterFuse > 0 ? 1 + bloaterFuse * 0.55 + Math.sin(engine.time * (10 + bloaterFuse * 30)) * 0.08 * bloaterFuse : 1;
+      // Faster and faster white-green flash as the fuse burns down.
+      const bloaterTint = bloaterFuse > 0 && Math.floor(engine.time * (6 + bloaterFuse * 16)) % 2 === 0 ? '#eaffb0' : undefined;
       // A leech swells as it drinks.
-      const leechPop = e.kind === 'leech' ? 1 + Math.min(0.6, (e.leechDrank ?? 0) / 60) : 1;
+      const leechPop = e.kind === 'leech' ? 1 + Math.min(0.6, Object.values(e.leechDrankBy ?? {}).reduce((a, b) => a + b, 0) / 60) : 1;
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
       // A mini-boss's drawn scale already IS its radius ratio: scale its shadow once, by radius alone.
@@ -1258,7 +1261,7 @@ export class ThreeHD2DRenderer {
           windup: e.state === 'windup',
           popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : e.asleep ? ASLEEP_TINT : undefined,
+          tint: e.isDecoy ? PALETTE.VIOLET : bloaterTint ?? (e.asleep ? ASLEEP_TINT : undefined),
         });
       } else if (rig) {
         this.rigPool.acquire({
@@ -1278,7 +1281,7 @@ export class ThreeHD2DRenderer {
           wingsFlap: e.kind === 'imp' || (e.kind === 'boss' && e.bossVariant === 'seraph'),
           popScale: pop * bloaterPop * leechPop,
           alpha: e.isDecoy ? 0.62 : 1,
-          tint: e.isDecoy ? PALETTE.VIOLET : undefined,
+          tint: e.isDecoy ? PALETTE.VIOLET : bloaterTint,
         });
       }
 
@@ -1289,13 +1292,38 @@ export class ThreeHD2DRenderer {
       if (e.kind === 'leech' && e.leechVictimId !== undefined) {
         const victim = engine.players.find((pl) => pl.id === e.leechVictimId);
         if (victim && Math.hypot(victim.x - e.x, victim.y - e.y) <= LAST_STAND.newMonsters.leech.releaseDist) {
-          // Glowing tether to the hero it is drinking from.
-          this.lineBatch.addSegment(e.x, 3, e.y, victim.x, 3, victim.y, '#ff7b29', 0.95);
+          // Thick wavy tether with ember blobs flowing hero→leech: obvious even in a crowd.
+          const tLen = Math.hypot(victim.x - e.x, victim.y - e.y) || 1;
+          const ux = (victim.x - e.x) / tLen;
+          const uy = (victim.y - e.y) / tLen;
+          const px = -uy;
+          const py = ux;
+          const wavy = (t: number, strand: number) => {
+            const off = Math.sin(t * 9 + engine.time * 10 + strand * 2.1) * 6 * Math.sin(t * Math.PI) * (strand === 0 ? 0.4 : 1);
+            return { x: e.x + (victim.x - e.x) * t + px * off, y: e.y + (victim.y - e.y) * t + py * off };
+          };
+          for (const strand of [-1, 0, 1]) {
+            let prev = wavy(0, strand);
+            for (let s = 1; s <= 5; s++) {
+              const pt = wavy(s / 5, strand);
+              this.lineBatch.addSegment(prev.x, 3, prev.y, pt.x, 3, pt.y, strand === 0 ? '#ffb347' : '#ff7b29', strand === 0 ? 0.95 : 0.7);
+              prev = pt;
+            }
+          }
+          for (let k = 0; k < 3; k++) {
+            const t = (engine.time * 0.7 + k / 3) % 1; // flowing victim → leech
+            const pt = { x: victim.x + (e.x - victim.x) * t, y: victim.y + (e.y - victim.y) * t };
+            this.vfxPool.spawnSigil(pt.x, pt.y, 9, '#ffb347', 0.9, engine.time);
+          }
         }
       }
       if (bloaterFuse > 0) {
-        // Sickly blast ring while the fuse burns.
-        this.lineBatch.addRing(e.x, e.y, LAST_STAND.newMonsters.bloater.blastRadius, '#a4e84d', 0.55 + bloaterFuse * 0.4, 2.5, 28);
+        // Filled sickly disc (concentric rings) with a thick edge while the fuse burns.
+        const blastR = LAST_STAND.newMonsters.bloater.blastRadius;
+        for (const rr of [blastR, blastR * 0.82, blastR * 0.64, blastR * 0.46, blastR * 0.28]) {
+          this.lineBatch.addRing(e.x, e.y, rr, '#a4e84d', 0.1 + bloaterFuse * 0.14, 0.3, 28);
+        }
+        this.lineBatch.addRing(e.x, e.y, blastR, '#d8f77a', 0.85, 3.2, 32);
       }
       if (e.slowTimer > 0) {
         // Frost can slow a whole horde, whose rings would hide the fight.
