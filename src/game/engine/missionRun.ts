@@ -4,8 +4,8 @@ import { buildPack, hordeTotal, openTilesAround } from '../hordes';
 import { coolOff } from '../laws';
 import { SEALS, SURVIVE_SEC } from '../missions';
 import { PALETTE } from '../palette';
-import { TILE_SIZE } from '../rooms';
-import type { Enemy, Vec2 } from '../types';
+import { createEnemy, TILE_SIZE } from '../rooms';
+import type { Enemy, EnemyKind, Vec2 } from '../types';
 import type { EngineHost } from './EngineContext';
 import { gainWard } from './keywords';
 import { tilesBySteps } from './pathing';
@@ -20,7 +20,6 @@ const PHASE_CURVE = [
   { power: 2.45, crowd: 82 },
   { power: 3.15, crowd: 110 },
 ];
-const FINALE_SEC = 60;
 const CROWD_PER_FRIEND = 0.3;
 /** Most monsters in a last stand at once, whatever the party. */
 const CROWD_MAX = 170;
@@ -31,13 +30,16 @@ const SPAWN_NEAR = 24;
 const SPAWN_FAR = 42;
 /** Left this far behind, they vanish, and others rise nearer. */
 const LOST_DIST = 900;
-/** First sight of a kind is a progression event: banner it once per run. */
-const ARRIVAL_LINES: Partial<Record<import('../types').EnemyKind, string>> = {
-  skeleton: 'THE DEAD STIR · SKELETONS JOIN THE HORDE',
-  imp: 'IMPS DESCEND',
-  shade: 'SHADES UNRAVEL',
-  brute: 'BRUTES STIR',
-};
+
+/** Kinds unlocked by the timeline at `time` — the only kinds alive in Last Stand then. */
+export function surviveUnlockedKinds(time: number): EnemyKind[] {
+  const kinds = new Set<EnemyKind>();
+  for (const row of LAST_STAND.timeline) {
+    if (row.at > time) break;
+    for (const k of row.kinds ?? []) kinds.add(k as EnemyKind);
+  }
+  return [...kinds];
+}
 
 let spawnTimer = 0;
 
@@ -80,7 +82,7 @@ export function crownChampion(e: Enemy, power: number): void {
 }
 
 /** Raises one pack around a tile, out of sight. Returns who came. */
-function raise(host: EngineHost, col: number, row: number, size: number, power: number, asleep: boolean): Enemy[] {
+function raise(host: EngineHost, col: number, row: number, size: number, power: number, asleep: boolean, onlyKinds?: readonly EnemyKind[]): Enemy[] {
   const { room } = host;
   const isFloor = (c: number, r: number) => room.tiles[r]?.[c] === 'floor' && room.floorVariants[r][c] !== LAVA;
   const places = openTilesAround(isFloor, room.cols, col, row)
@@ -97,23 +99,13 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
   // Spawn whatever open tiles we found — trickle packs of two must not vanish for want of a crowd.
   if (places.length === 0) return [];
   const pack = host.enemies.reduce((max, e) => Math.max(max, e.pack ?? 0), 0) + 1;
-  // Last Stand timeline: the roster itself levels up with the clock (stage gates kinds in buildPack).
-  const surviveCap =
-    room.mission?.kind === 'survive'
-      ? (host.players[0]?.runTime ?? 0) < 60
-        ? 0
-        : (host.players[0]?.runTime ?? 0) < 150
-          ? 1
-          : (host.players[0]?.runTime ?? 0) < 270
-            ? 2
-            : (host.players[0]?.runTime ?? 0) < 420
-              ? 3
-              : 4
-      : 4;
-  const stage = Math.floor(Math.random() * (surviveCap + 1));
+  // Last Stand kinds come from the timeline at this moment; nothing appears before its row.
+  const survive = room.mission?.kind === 'survive';
+  const runTime = host.players[0]?.runTime ?? 0;
+  const stage = survive ? Math.min(4, Math.floor(runTime / 180)) : power < 1.3 ? 0 : Math.floor(Math.random() * 5);
   const risen = buildPack(room.tiles, places, {
     theme: room.biome,
-    stage: room.mission?.kind === 'survive' ? stage : power < 1.3 ? 0 : stage,
+    stage,
     variety: pack,
     power,
     ascension: host.players[0].ascensionLevel,
@@ -122,8 +114,10 @@ function raise(host: EngineHost, col: number, row: number, size: number, power: 
     pack,
     modifiers: host.activeModifiers,
     rnd: Math.random,
+    allowedKinds: survive ? surviveUnlockedKinds(runTime) : undefined,
+    onlyKinds,
   });
-  const surviveScale = room.mission?.kind === 'survive' ? surviveScalingAt(host.players[0]?.runTime ?? 0) : null;
+  const surviveScale = room.mission?.kind === 'survive' ? surviveScalingAt(host.players[0]?.runTime ?? 0, room.mission.extinctionStartAt) : null;
   for (const e of risen) {
     e.asleep = asleep;
     e.roaming = !asleep;
@@ -148,6 +142,170 @@ function refill(host: EngineHost, share: number, power: number): void {
     if (host.enemies.some((e) => Math.hypot(e.x - x, e.y - y) < 70)) continue;
     left -= raise(host, col, row, Math.min(size, Math.max(8, left)), power, true).length;
   }
+}
+
+/** Unseen floor tiles in a ring around a hero, where packs and big monsters rise. */
+function unseenRing(host: EngineHost, hero: Vec2): Array<[number, number]> {
+  return tilesBySteps(host.room, hero.x, hero.y, SPAWN_NEAR, SPAWN_FAR).filter(
+    ([c, r]) => host.room.tiles[r]?.[c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
+  );
+}
+
+/** A one-off surge: a ring of monsters rising out of sight on all sides, capped by the crowd ceiling. */
+function spawnSurge(host: EngineHost, count: number, onlyKinds?: readonly EnemyKind[]): void {
+  const hero = host.players.find((p) => !p.downed) ?? host.players[0];
+  if (!hero) return;
+  const awake = host.enemies.filter((e) => !e.asleep).length;
+  const left = Math.min(count, Math.max(0, CROWD_MAX - awake));
+  if (left <= 0) return;
+  const spots = unseenRing(host, hero);
+  if (!spots.length) return;
+  const picked: Array<[number, number]> = [];
+  for (const [c, r] of [...spots].sort(() => Math.random() - 0.5)) {
+    const ang = Math.atan2(r * TILE_SIZE - hero.y, c * TILE_SIZE - hero.x);
+    const tooClose = picked.some(([pc, pr]) => {
+      let d = Math.abs(ang - Math.atan2(pr * TILE_SIZE - hero.y, pc * TILE_SIZE - hero.x));
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      return d < 1.4;
+    });
+    if (tooClose) continue;
+    picked.push([c, r]);
+    if (picked.length >= 4) break;
+  }
+  if (!picked.length) return;
+  const power = surviveScalingAt(host.players[0].runTime).power;
+  const per = Math.max(2, Math.ceil(left / picked.length));
+  let raised = 0;
+  for (const [col, row] of picked) raised += raise(host, col, row, per, power, false, onlyKinds).length;
+  // Blocked spots must not starve the surge: keep trying other unseen tiles (wider ring too) until it lands.
+  if (raised < left) {
+    const used = new Set(picked.map(([c, r]) => `${c},${r}`));
+    const wide = tilesBySteps(host.room, hero.x, hero.y, SPAWN_NEAR, SPAWN_FAR + 24).filter(
+      ([c, r]) => host.room.tiles[r]?.[c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
+    );
+    const rest = [...spots, ...wide].sort(() => Math.random() - 0.5).filter(([c, r]) => !used.has(`${c},${r}`));
+    let tries = 0;
+    for (const [col, row] of rest) {
+      if (raised >= left || tries >= 12) break;
+      tries++;
+      raised += raise(host, col, row, Math.min(4, left - raised), power, false, onlyKinds).length;
+    }
+  }
+}
+
+/** A timeline mini-boss: a giant of its kind, champion-flagged so it is never removed for distance. */
+function spawnMiniBoss(host: EngineHost, which: 'king_slime' | 'crypt_brute'): boolean {
+  const hero = host.players.find((p) => !p.downed) ?? host.players[0];
+  if (!hero) return false;
+  const spots = spaciousSpots(host, hero, LAST_STAND.miniBosses[which].radius);
+  const anySpots = spots.length ? spots : unseenRing(host, hero);
+  if (!anySpots.length) return false;
+  const [c, r] = anySpots[Math.floor(Math.random() * anySpots.length)];
+  const stats = LAST_STAND.miniBosses[which];
+  const kind: EnemyKind = which === 'king_slime' ? 'slime' : 'brute';
+  const e = createEnemy(kind, 1, host.room.tiles, host.enemies, { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
+  if (!e) return false;
+  const env = surviveScalingAt(host.players[0].runTime);
+  e.name = which === 'king_slime' ? 'King Slime' : 'Crypt Brute';
+  e.miniBoss = which;
+  e.champion = true;
+  e.elite = true;
+  e.soldier = false;
+  e.minor = false;
+  e.radius = stats.radius;
+  e.hp = e.maxHp = Math.max(1, Math.round(e.hp * stats.hpMult * env.hpMult));
+  e.speed = Math.round(e.speed * stats.speedMult * env.speedMult);
+  e.xpValue *= 3;
+  e.scoreValue *= 4;
+  e.state = 'chase';
+  e.asleep = false;
+  e.roaming = false;
+  host.enemies.push(e);
+  host.emitSfx('bossRoar', e);
+  return true;
+}
+
+/** The Warden rises near the heroes in the open area and walks to them. No boss room, no gate. */
+function spawnWarden(host: EngineHost): boolean {
+  const mission = host.room.mission!;
+  if (mission.wardenSpawned) return true;
+  const hero = host.players.find((p) => !p.downed) ?? host.players[0];
+  if (!hero) return false;
+  const spots = spaciousSpots(host, hero, LAST_STAND.warden.radius);
+  const anySpots = spots.length ? spots : unseenRing(host, hero);
+  if (!anySpots.length) return false;
+  const [c, r] = anySpots[Math.floor(Math.random() * anySpots.length)];
+  const e = createEnemy('boss', 1, host.room.tiles, host.enemies, { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
+  if (!e) return false;
+  const env = surviveScalingAt(host.players[0].runTime, mission.extinctionStartAt);
+  const coopBossScale = 1 + Math.max(0, host.players.length - 1) * 0.8;
+  e.bossVariant = 'warden';
+  e.name = 'The Cinder Warden';
+  e.isWarden = true;
+  e.radius = LAST_STAND.warden.radius;
+  e.hp = e.maxHp = Math.round(LAST_STAND.warden.hp * coopBossScale);
+  e.speed = Math.round(LAST_STAND.warden.speed * env.speedMult);
+  e.damage = 24; // ENEMY_HITS.bossTouch; the survive curve + hit cap govern what it does (see damagePlayer)
+  e.xpValue = 60;
+  e.scoreValue = 1500;
+  e.state = 'chase';
+  e.asleep = false;
+  e.roaming = false;
+  host.enemies.push(e);
+  mission.wardenSpawned = true;
+  host.emitSfx('bossRoar', e);
+  return true;
+}
+
+/** Spots with room for a whole big body: floor tiles all around, no prop inside the body. */
+function spaciousSpots(host: EngineHost, hero: Vec2, radius: number): Array<[number, number]> {
+  const reach = Math.ceil(radius / TILE_SIZE) + 1;
+  return unseenRing(host, hero).filter(([c, r]) => {
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        if (host.room.tiles[r + dy]?.[c + dx] !== 'floor') return false;
+      }
+    }
+    const cx = c * TILE_SIZE + TILE_SIZE / 2;
+    const cy = r * TILE_SIZE + TILE_SIZE / 2;
+    return !host.props.some((p) => Math.hypot(p.x - cx, p.y - cy) < radius + 6);
+  });
+}
+
+interface RiseState {
+  x: number;
+  y: number;
+  at: number;
+  riseAt: number;
+}
+const riseStates = new WeakMap<Enemy, RiseState>();
+
+/**
+ * Left behind or stuck: rises again on an unseen tile within 500 units straight-line of the
+ * hero, keeping current health. At least 4s between rises; never mid-pattern (callers gate),
+ * and no rise at all when no such tile exists.
+ */
+function teleportRise(host: EngineHost, e: Enemy, hero: Vec2): boolean {
+  const now = host.time;
+  const st = riseStates.get(e);
+  if (st && now < st.riseAt) return false;
+  const within500 = ([c, r]: [number, number]) =>
+    Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - hero.x, r * TILE_SIZE + TILE_SIZE / 2 - hero.y) <= 500;
+  const roomy = spaciousSpots(host, hero, e.radius).filter(within500);
+  const spots = roomy.length ? roomy : unseenRing(host, hero).filter(within500);
+  if (!spots.length) return false;
+  const [c, r] = spots[Math.floor(Math.random() * spots.length)];
+  e.x = c * TILE_SIZE + TILE_SIZE / 2;
+  e.y = r * TILE_SIZE + TILE_SIZE / 2;
+  e.vx = 0;
+  e.vy = 0;
+  e.state = 'spawning';
+  e.stateTimer = 0.35;
+  e.spawnDuration = 0.35;
+  riseStates.set(e, { x: e.x, y: e.y, at: now, riseAt: now + 4 });
+  host.emitSfx('bossRoar', e);
+  host.spawnBurst(e.x, e.y, 16, PALETTE.CRIMSON, 90);
+  return true;
 }
 
 function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
@@ -192,8 +350,10 @@ function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
   }
 }
 
-/** Wave scaling (HP, incoming damage, speed, pack power, crowd) across 0–12+ min Last Stand. */
-export function surviveScalingAt(time: number): {
+/** Wave scaling (HP, incoming damage, speed, pack power, crowd) across 0–12+ min Last Stand.
+ * Before Extinction is entered the curve stops at its 12:00 values (the Warden fight);
+ * Extinction scaling counts minutes from extinctionStartAt, not from 12:00 on the clock. */
+export function surviveScalingAt(time: number, extinctionStartAt?: number | null): {
   power: number;
   crowd: number;
   hpMult: number;
@@ -201,6 +361,25 @@ export function surviveScalingAt(time: number): {
   speedMult: number;
 } {
   const cps = LAST_STAND.checkpoints;
+  if (extinctionStartAt != null && time >= extinctionStartAt) {
+    const extMin = (time - extinctionStartAt) / 60;
+    return {
+      power: PHASE_CURVE[4].power + extMin * LAST_STAND.extinctionPowerPerMin,
+      crowd: Math.min(CROWD_MAX, PHASE_CURVE[4].crowd + extMin * 14),
+      hpMult: LAST_STAND.waveHpMult[4] * Math.pow(LAST_STAND.extinctionHpMultPerMin, extMin),
+      dmgMult: LAST_STAND.waveDamageMult[4] + extMin * LAST_STAND.extinctionDamageAddPerMin,
+      speedMult: Math.min(LAST_STAND.maxWaveSpeedMult, LAST_STAND.waveSpeedMult[4] + extMin * LAST_STAND.extinctionSpeedAddPerMin),
+    };
+  }
+  if (time >= cps[cps.length - 1]) {
+    return {
+      power: PHASE_CURVE[4].power,
+      crowd: PHASE_CURVE[4].crowd,
+      hpMult: LAST_STAND.waveHpMult[4],
+      dmgMult: LAST_STAND.waveDamageMult[4],
+      speedMult: LAST_STAND.waveSpeedMult[4],
+    };
+  }
   if (time < cps[cps.length - 1]) {
     let idx = 0;
     while (idx < cps.length - 1 && time >= cps[idx]) idx++;
@@ -216,13 +395,13 @@ export function surviveScalingAt(time: number): {
       speedMult: lerp(LAST_STAND.waveSpeedMult[idx], LAST_STAND.waveSpeedMult[idx + 1]),
     };
   }
-  const extMin = (time - SURVIVE_SEC) / 60;
+  // Unreachable: the branches above cover every time.
   return {
-    power: PHASE_CURVE[4].power + extMin * LAST_STAND.extinctionPowerPerMin,
-    crowd: Math.min(CROWD_MAX, PHASE_CURVE[4].crowd + extMin * 14),
-    hpMult: LAST_STAND.waveHpMult[4] * Math.pow(LAST_STAND.extinctionHpMultPerMin, extMin),
-    dmgMult: LAST_STAND.waveDamageMult[4] + extMin * LAST_STAND.extinctionDamageAddPerMin,
-    speedMult: Math.min(LAST_STAND.maxWaveSpeedMult, LAST_STAND.waveSpeedMult[4] + extMin * LAST_STAND.extinctionSpeedAddPerMin),
+    power: PHASE_CURVE[4].power,
+    crowd: PHASE_CURVE[4].crowd,
+    hpMult: LAST_STAND.waveHpMult[4],
+    dmgMult: LAST_STAND.waveDamageMult[4],
+    speedMult: LAST_STAND.waveSpeedMult[4],
   };
 }
 
@@ -230,15 +409,26 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   const mission = host.room.mission!;
   const time = host.players[0].runTime;
   const lost = (e: Enemy) => host.players.every((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) > LOST_DIST);
-  const due = LAST_STAND.championsAt.find((at) => time >= at && last < at);
-  if (due !== undefined) mission.owed = (mission.owed ?? 0) + 1;
-  if (time >= SURVIVE_SEC - FINALE_SEC && last < SURVIVE_SEC - FINALE_SEC) {
-    host.showBanner('ONE MINUTE TO EXTINCTION', 2.6);
+  // The timeline: every row fires exactly once per run, however several come due at once.
+  if (mission.timelineIdx === undefined) {
+    let next = LAST_STAND.timeline.findIndex((row) => row.at > time);
+    // A run jumped to/past 12:00 (?at=720) still gets its Warden: leave his row to fire now.
+    if (next < 0) next = time >= LAST_STAND.timeline[LAST_STAND.timeline.length - 1].at ? LAST_STAND.timeline.length - 1 : LAST_STAND.timeline.length;
+    mission.timelineIdx = next;
+  }
+  while (mission.timelineIdx < LAST_STAND.timeline.length) {
+    const row = LAST_STAND.timeline[mission.timelineIdx];
+    if (time < row.at) break;
+    if (row.surge) spawnSurge(host, row.surge, row.surgeKinds as EnemyKind[] | undefined);
+    if (row.miniBoss && !spawnMiniBoss(host, row.miniBoss)) break;
+    if (row.warden && !spawnWarden(host)) break;
+    if (row.banner) host.showBanner(row.banner, 2.6);
+    mission.timelineIdx++;
   }
 
-  // Overtime Champions arrive past 12:00 with escalating HP and guaranteed bonus drops on kill.
-  if (time >= SURVIVE_SEC) {
-    const nextOt = mission.nextOvertimeAt ?? LAST_STAND.overtimeFirstSec;
+  // Overtime Champions arrive in Extinction, counted from when it was entered, not from 12:00.
+  if (mission.extinction) {
+    const nextOt = mission.nextOvertimeAt ?? (mission.extinctionStartAt ?? SURVIVE_SEC) + (LAST_STAND.overtimeFirstSec - SURVIVE_SEC);
     if (time >= nextOt) {
       mission.owed = (mission.owed ?? 0) + 1;
       mission.nextOvertimeAt = nextOt + LAST_STAND.overtimeEverySec;
@@ -270,14 +460,51 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     if (pl && !pl.downed) host.spawnFloatingText(pl.x, pl.y - 22, pl.viralAuto ? COACH[coachIdx][2] : COACH[coachIdx][1], PALETTE.GOLD);
   }
 
+  // Mini-bosses and the Warden are never removed for distance. Left behind (or stuck on
+  // walls/pits while chasing), they rise again nearer, keeping current health — but never
+  // mid-pattern: not in windup/charge/recover, not in the Warden's exposure/broken, at most
+  // once every 4s, and only onto an unseen tile within 500 units. Stuck sampling counts
+  // chase time only.
+  const livingHeroes = host.players.filter((pl) => !pl.downed && !pl.extracted);
+  for (const e of host.enemies) {
+    if (!e.miniBoss && !e.isWarden) continue;
+    if (e.state !== 'chase' && e.state !== 'spawning') {
+      riseStates.delete(e);
+      continue;
+    }
+    if (e.isWarden && (e.bossCycleState === 'exposure' || e.bossCycleState === 'broken')) {
+      riseStates.delete(e);
+      continue;
+    }
+    if (!livingHeroes.length) continue;
+    const hero = livingHeroes.reduce((best, pl) => (Math.hypot(pl.x - e.x, pl.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? pl : best));
+    const heroDist = Math.hypot(hero.x - e.x, hero.y - e.y);
+    const limit = e.isWarden ? LAST_STAND.warden.rejoinDist : LOST_DIST;
+    let shouldRise = heroDist > limit;
+    let st = riseStates.get(e);
+    if (!st) {
+      st = { x: e.x, y: e.y, at: time, riseAt: 0 };
+      riseStates.set(e, st);
+    } else if (time - st.at >= 2) {
+      if (Math.hypot(e.x - st.x, e.y - st.y) < 30 && heroDist > 170) shouldRise = true;
+      st.at = time;
+      st.x = e.x;
+      st.y = e.y;
+    }
+    if (shouldRise) teleportRise(host, e, hero);
+  }
+
   spawnTimer -= dt;
   if (spawnTimer > 0 || time < CALM_SEC) return;
   spawnTimer = SPAWN_EVERY;
-  if (host.enemies.some((e) => !e.champion && lost(e))) host.enemies = host.enemies.filter((e) => e.champion || !lost(e));
+  const keepable = (e: Enemy) => e.champion || e.miniBoss || e.isWarden || !lost(e);
+  if (host.enemies.some((e) => !keepable(e))) host.enemies = host.enemies.filter(keepable);
 
-  const env = surviveScalingAt(time);
+  const env = surviveScalingAt(time, mission.extinctionStartAt);
   const power = env.power;
-  const crowd = denser * env.crowd;
+  // While the Warden lives, spawns drop to a trickle so Heat can still be built.
+  const wardenAlive = Boolean(mission.wardenSpawned && !mission.wardenDead);
+  const crowd = wardenAlive ? LAST_STAND.warden.trickleCrowd : denser * env.crowd;
   const heroes = host.players.filter((pl) => !pl.downed);
   for (const pl of heroes) {
     if (host.enemies.length >= CROWD_MAX) return;
@@ -311,19 +538,14 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const risenAll: Enemy[] = [];
     for (const [col, row] of picked) risenAll.push(...raise(host, col, row, per, power, false));
     if (!owed) continue;
-    // Scheduled champion: crown an elite when the trickle rolled one, else the toughest non-mini foe.
+    // Overtime champion: crown an elite when the trickle rolled one, else the toughest non-mini foe.
     const leader = championCandidate(risenAll);
     if (!leader) continue;
     crownChampion(leader, power);
-    if (time >= SURVIVE_SEC) {
-      leader.overtimeChampion = true;
-      leader.name = 'Overtime Champion';
-      const extScale = 1 + Math.max(0, (time - SURVIVE_SEC) / 60) * 0.25;
-      leader.hp = leader.maxHp = Math.round(leader.maxHp * extScale);
-    } else {
-      host.emitSfx('bossRoar');
-      host.showBanner('A CHAMPION IS COMING', 2.2);
-    }
+    leader.overtimeChampion = true;
+    leader.name = 'Overtime Champion';
+    const extScale = 1 + Math.max(0, (time - (mission.extinctionStartAt ?? SURVIVE_SEC)) / 60) * 0.25;
+    leader.hp = leader.maxHp = Math.round(leader.maxHp * extScale);
     mission.owed = owed - 1;
   }
 }
@@ -337,17 +559,7 @@ export function updateMission(host: EngineHost, dt: number): boolean {
     const last = mission.at ?? 0;
     mission.at = time;
     updateLastStand(host, dt, last);
-    const seenKinds = (mission.seenKinds ??= ['mini_slime', 'slime']);
-    for (const e of host.enemies) {
-      if (e.hp <= 0 || e.asleep || seenKinds.includes(e.kind)) continue;
-      seenKinds.push(e.kind);
-      const line = ARRIVAL_LINES[e.kind];
-      if (line) {
-        host.showBanner(line, 2.2);
-        if (e.kind === 'brute' || e.kind === 'shade') host.emitSfx('bossRoar', e);
-      }
-      break;
-    }
+    // Arrival banners come from the timeline rows only (no per-kind lines).
     // Endless by design: no pausing checkpoints. Death ends the run and pays out
     // (see GameEngine.payMaterials); the 3/6/9/12-minute marks remain as scaling/pay steps.
   }

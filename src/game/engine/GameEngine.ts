@@ -103,7 +103,7 @@ import {
   socketGem,
   wear,
 } from '../stash';
-import { rollMerchantInventory } from '../upgrades';
+import { rollMerchantInventory, rollUpgradeChoices } from '../upgrades';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
 import { extractShadowOccluders } from './collision';
@@ -130,6 +130,7 @@ import {
 } from './playerUpdate';
 import {
   buildShrineOptionsFor,
+  grantRelic,
   handlePlayerAction as processPlayerAction,
   openRelicDraft,
   owePick,
@@ -181,6 +182,8 @@ export class GameEngine implements EngineHost {
   public playtest: Playtest | null = null;
   /** Builds the same areas every solo run, for testing. Such runs aren't recorded. */
   public areaSeed: number | undefined;
+  /** ?at= test link: a Last Stand run jumped to a later second. Nothing from it is saved. */
+  public atLink = false;
 
   public players: Player[] = [createInitialPlayer('p1', 0, 'P1', 'wand', 0)];
   public room!: RoomState;
@@ -392,6 +395,18 @@ export class GameEngine implements EngineHost {
           this.finishMission('died');
         }
       } else {
+        // The win was already paid in full at the Warden's death. Dying in Extinction pays
+        // only the delta (extra minutes + Overtime bounties) — never the win a second time.
+        const m = this.room?.mission;
+        if (m?.kind === 'survive' && m.extinction && !m.extinctionSettled && !this.atLink) {
+          m.extinctionSettled = true;
+          // Bank what Extinction picked up (gold + finds), then show only Extinction's earnings.
+          this.takeFinds();
+          this.bankRunLoot();
+          this.masteryGain = null;
+          this.payMaterials('survive', true);
+          this.settleTrials('survive', true, false);
+        }
         this.findsAtRisk = false;
       }
     } else if (next === 'playing' && (this.mode === 'victory' || this.mode === 'gameover')) {
@@ -421,7 +436,7 @@ export class GameEngine implements EngineHost {
       this.mode === 'merchant' ||
       this.mode === 'shrine'
     ) {
-      if (this.room.isBossRoom) track = 'boss';
+      if (this.room.isBossRoom || (this.room.mission?.kind === 'survive' && this.room.mission.wardenSpawned && !this.room.mission.wardenDead)) track = 'boss';
       else if (this.room.roomType === 'merchant' || this.room.roomType === 'shrine' || this.room.roomType === 'hub')
         track = 'merchant';
       else track = this.room.biome;
@@ -430,7 +445,7 @@ export class GameEngine implements EngineHost {
   }
 
   public saveRecords(wonRun = false): void {
-    if (this.role === 'guest' || this.playtest || this.areaSeed !== undefined) return;
+    if (this.role === 'guest' || this.playtest || this.atLink || this.areaSeed !== undefined) return;
     const prev = this.records;
     const winsByWeapon = { ...prev.winsByWeapon };
     let fastest = prev.fastestClearSec;
@@ -572,10 +587,9 @@ export class GameEngine implements EngineHost {
   /** Logs a mission that ran to its end and gives the hero its mastery XP. */
   private finishMission(result: 'won' | 'died'): void {
     this.logMission(result);
-    if (this.playtest || this.areaSeed !== undefined || this.room.roomType === 'hub') return;
+    if (this.playtest || this.atLink || this.areaSeed !== undefined || this.room.roomType === 'hub') return;
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
-    const survivedExtinction = kind === 'survive' && result === 'died' && this.player.runTime >= SURVIVE_SEC;
-    const effectiveWon = result === 'won' || survivedExtinction;
+    const effectiveWon = result === 'won';
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
     this.payMaterials(kind, result === 'won');
@@ -584,10 +598,10 @@ export class GameEngine implements EngineHost {
     this.settleTrials(kind, effectiveWon);
   }
 
-  private settleTrials(kind: MissionKind, won: boolean): void {
+  private settleTrials(kind: MissionKind, won: boolean, countWin = true): void {
     this.newTrials = [];
-    if (!won || this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
-    const modeWins = recordModeWin(kind);
+    if (!won || this.playtest || this.atLink || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
+    const modeWins = countWin ? recordModeWin(kind) : getCryptMasteryState().modeWins;
     const { trials: alreadyDone } = getCryptMasteryState();
     const forged = this.player.gear.forged;
     const qualified = evaluateTrials(
@@ -599,6 +613,7 @@ export class GameEngine implements EngineHost {
         hasAscension: Boolean(forged?.weapon?.ascension || forged?.armour?.ascension || forged?.charm?.ascension),
         modifiers: this.activeModifiers,
         runTime: this.player.runTime,
+        wardenDead: Boolean(this.room.mission?.wardenDead),
         overtimeKills: this.room.mission?.overtimeKills ?? 0,
         hitsTaken: this.getCombatReport().hitsTaken,
         descentFloorCleared: Math.max(this.descentFloorsCleared, this.descentExtractedFloor),
@@ -661,7 +676,7 @@ export class GameEngine implements EngineHost {
   private logMission(result: MissionRecord['result']): void {
     const { player, room } = this;
     // Restarts in the first seconds say nothing about how long or hard a mission is.
-    if (this.playtest || this.areaSeed !== undefined || !room || room.roomType === 'hub') return;
+    if (this.playtest || this.atLink || this.areaSeed !== undefined || !room || room.roomType === 'hub') return;
     if (result !== 'won' && player.runTime < 30) return;
     addMissionRecord({
       at: new Date().toISOString(),
@@ -724,7 +739,7 @@ export class GameEngine implements EngineHost {
       this.materialsTaken = {};
     }
     // Testing runs and fixed layouts give nothing to keep.
-    const keeps = !this.playtest && this.areaSeed === undefined;
+    const keeps = !this.playtest && !this.atLink && this.areaSeed === undefined;
     const defer = this.isDescent() && !player.extracted;
     while (this.findsTaken < player.finds) {
       this.findsTaken++;
@@ -806,7 +821,7 @@ export class GameEngine implements EngineHost {
 
   /** Banks mission gold to the local stash once per amount earned. */
   private bankRunLoot(): void {
-    if (this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
+    if (this.playtest || this.atLink || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
     const gold = Math.max(0, this.player.gold - this.bankedGold);
     this.bankedGold += gold;
     this.lastBanked = { gold };
@@ -1032,6 +1047,7 @@ export class GameEngine implements EngineHost {
   }
 
   public startNewRun(): void {
+    this.atLink = false;
     this.claimFloorGems();
     this.sound.unlock();
     if (this.role === 'host' && this.lobbyMembers.length > 0 && this.net) {
@@ -1083,6 +1099,7 @@ export class GameEngine implements EngineHost {
 
   /** Enters the walkable Sanctuary Hub (solo or shared in co-op). */
   public enterHub(): void {
+    this.atLink = false;
     this.claimFloorGems();
     if (this.role === 'guest') return;
     this.sound.unlock();
@@ -1857,12 +1874,53 @@ export class GameEngine implements EngineHost {
     this.showBanner('THE DEAD RISE', 1.4);
   }
 
-  private winRun(): void {
+  public winRun(): void {
     sweepGems(this);
     this.saveRecords(true);
     this.emitSfx('victoryFanfare');
     this.setMode('victory');
     this.pushSnapshotNow();
+  }
+
+  /** From the Victory screen: resume the same run, same build, into Extinction (host/solo only). */
+  public enterExtinction(): void {
+    if (this.role === 'guest') return;
+    const m = this.room?.mission;
+    if (!m || m.kind !== 'survive' || !m.wardenDead || m.extinction) return;
+    m.extinction = true;
+    m.extinctionStartAt = this.player.runTime;
+    m.nextOvertimeAt = this.player.runTime + (LAST_STAND.overtimeFirstSec - SURVIVE_SEC);
+    m.extinctionSettled = false;
+    // runSettled stays true: the win was paid in full. setMode('playing') resets run finds
+    // (already banked at the victory settle) but keeps bankedMaterials, so a later Extinction
+    // death pays only the delta. See the gameover branch of setMode.
+    this.setMode('playing');
+    this.pushSnapshotNow();
+  }
+
+  /** ?at=<seconds>: jump a fresh Last Stand run to that second with about 28 random picks taken (fewer earlier). Saves nothing. */
+  public applyAtLink(seconds: number): void {
+    if (this.selectedMission.kind !== 'survive' || !this.room?.mission) return;
+    this.atLink = true;
+    const p = this.player;
+    const picks = Math.min(28, Math.round(seconds / 25));
+    for (let i = 0; i < picks; i++) {
+      const offers = rollUpgradeChoices(p, 3, false);
+      if (!offers.length) break;
+      grantRelic(p, offers[Math.floor(Math.random() * offers.length)]);
+    }
+    p.runTime = seconds;
+    this.partyLevel = picks + 1;
+    p.level = this.partyLevel;
+    this.partyXp = 0;
+    p.xp = 0;
+    this.partyXpToNext = xpForLevel(this.partyLevel, this.players.length, 'survive');
+    p.xpToNext = this.partyXpToNext;
+    this.room.mission.at = seconds;
+    for (const pl of this.players) {
+      pl.viralAuto = true;
+      pl.lawIgnored = true;
+    }
   }
 
   private checkRoomClearAndDoors(dt: number): void {

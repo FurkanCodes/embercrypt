@@ -74,7 +74,13 @@ try {
       assert.equal(engine.mode, 'playing');
     }
 
-    // Pushing to 15:00 must NOT interrupt with another checkpoint, and schedules Overtime Champion after 12:45 (765s).
+    // Extinction begins only when the Warden falls and the hero enters it; Overtime counts from entry.
+    engine.room.mission.wardenDead = true;
+    engine.enterExtinction();
+    assert.ok(engine.room.mission.extinction, 'Extinction entered after the Warden');
+    assert.equal(engine.room.mission.extinctionStartAt, LAST_STAND.checkpoints[LAST_STAND.checkpoints.length - 1]);
+
+    // Pushing to 15:00 must NOT interrupt with another checkpoint, and schedules Overtime Champion 45s after entry.
     engine.room.mission.at = LAST_STAND.overtimeFirstSec - 1;
     engine.player.runTime = LAST_STAND.overtimeFirstSec + 1;
     updateMission(engine, 1 / 60);
@@ -106,7 +112,8 @@ try {
     const s6 = surviveScalingAt(360);
     const s9 = surviveScalingAt(540);
     const s12 = surviveScalingAt(720);
-    const s15 = surviveScalingAt(900);
+    const s15 = surviveScalingAt(900, 720); // Extinction entered at 12:00
+    assert.equal(surviveScalingAt(900).hpMult, s12.hpMult, 'before Extinction the curve freezes at its 12:00 values');
     assert.equal(s0.hpMult, 1);
     assert.ok(s3.hpMult >= 2 && s6.hpMult >= 4 && s9.hpMult >= 8 && s12.hpMult >= 14);
     assert.ok(s15.hpMult > s12.hpMult * 2, 'Extinction must compound monster HP rapidly past 12:00');

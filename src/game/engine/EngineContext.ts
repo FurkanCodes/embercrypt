@@ -137,6 +137,7 @@ export interface EngineHost {
   emitShockwave(x: number, y: number, maxRadius: number, strength: number, maxAge: number, color: string): void;
   spawnPickup(kind: Pickup['kind'], x: number, y: number, value: number): void;
   saveRecords(wonRun?: boolean): void;
+  winRun(): void;
   openCheckpoint(checkpointNumber: number): void;
   resolveCheckpoint(action: 'extract' | 'continue'): void;
   resolveDescentChoice(action: 'extract' | 'continue', playerId?: string): void;

@@ -2,6 +2,7 @@ import { ORB_SHOTS } from '../orbShots';
 import type { BossSnapshot, PartyMember, WorldSnapshot } from '../net';
 import type { Enemy, EnemyKind, EnemyState, Pickup, Player, Projectile, ProjectileStyle, Prop, RoomState, Vec2 } from '../types';
 import { enemyRadius } from '../rooms';
+import { LAST_STAND } from '../balance';
 import { ELEMENTS } from '../elements';
 import { markBroken } from '../scenery';
 import { getUpgradeById, surviveDesc } from '../upgrades';
@@ -70,7 +71,7 @@ export function packMobs(mobs: Enemy[]): Numbers {
     const hurt = e.hp < e.maxHp;
     // The mark takes two bits: none, or one of the three.
     const mark = e.mark ? ELEMENTS.indexOf(e.mark) + 1 : 0;
-    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0);
+    const flags = bits(e.facing < 0, e.asleep, e.minor, e.elite, e.rushes, waking, e.flashTimer > 0, e.slowTimer > 0, e.soldier, e.roaming, hurt, e.champion, mark & 1, mark & 2, e.trait === 'armoured' || e.trait === 'mender', e.trait === 'warded' || e.trait === 'mender', (e.frozen ?? 0) > 0, e.miniBoss === 'king_slime', e.miniBoss === 'crypt_brute');
     // Room for sixteen kinds of monster.
     out.push(e.id - lastId, KINDS.indexOf(e.kind) + STATES.indexOf(e.state) * 16 + flags * 128, Math.round(e.x * 2), Math.round(e.y * 2));
     lastId = e.id;
@@ -134,6 +135,11 @@ export function unpackMobs(list: Numbers, known: Map<number, Enemy>): Enemy[] {
     e.kind = KINDS[code & 15] ?? 'slime';
     e.state = STATES[(code >> 4) & 7] ?? 'chase';
     e.radius = enemyRadius(e.kind);
+    e.miniBoss = on(17) ? 'king_slime' : on(18) ? 'crypt_brute' : undefined;
+    if (e.miniBoss) {
+      e.radius = LAST_STAND.miniBosses[e.miniBoss].radius;
+      e.name = e.miniBoss === 'king_slime' ? 'King Slime' : 'Crypt Brute';
+    }
     e.facing = on(0) ? -1 : 1;
     e.asleep = on(1);
     e.minor = on(2);

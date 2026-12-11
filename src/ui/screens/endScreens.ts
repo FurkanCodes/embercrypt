@@ -391,6 +391,15 @@ export function renderVictoryScreen(ctx: ScreenContext): HTMLElement {
     stats,
     actions: (footer) => {
       if (engine.role === 'guest') return footer.appendChild(waiting('Waiting for host...'));
+      if (isSurvive && engine.room.mission?.wardenDead) {
+        footer.appendChild(
+          createScreenButton(sound, { id: 'btn-go-home', label: 'Go home', variant: 'secondary', onClick: () => engine.chooseMission() })
+        );
+        footer.appendChild(
+          createScreenButton(sound, { id: 'btn-extinction', label: 'Enter Extinction', variant: 'primary', onClick: () => engine.enterExtinction() })
+        );
+        return;
+      }
       if (engine.viralLastStand || (isSurvive && local.viralAuto)) {
         footer.appendChild(
           createScreenButton(sound, {

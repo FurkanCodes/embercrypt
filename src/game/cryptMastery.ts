@@ -288,6 +288,8 @@ export interface TrialContext {
   hasAscension: boolean;
   modifiers: readonly GateModifierId[];
   runTime: number;
+  /** Last Stand: the Warden is dead (reaching 12:00 alone never counts). */
+  wardenDead?: boolean;
   overtimeKills: number;
   hitsTaken: number;
   descentFloorCleared: number;
@@ -317,7 +319,7 @@ export function evaluateTrials(ctx: TrialContext, alreadyDone: readonly string[]
         passed = ctx.usingStarterWeapon && ctx.hasAscension;
         break;
       case 'trial_last_stand_extinction':
-        passed = ctx.kind === 'survive' && ctx.runTime >= 720 && ctx.overtimeKills >= 2;
+        passed = ctx.kind === 'survive' && Boolean(ctx.wardenDead) && ctx.overtimeKills >= 2;
         break;
       case 'trial_boss_hunt_unbroken':
         passed = ctx.kind === 'hunt' && ctx.modifiers.length >= 1 && ctx.hitsTaken <= 3;

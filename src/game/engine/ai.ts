@@ -60,6 +60,7 @@ const KIND_LABELS: Record<Enemy['kind'], string> = {
 
 export function enemyDisplayName(e: Enemy): string {
   if (e.kind === 'boss') return e.name ?? 'Boss';
+  if (e.miniBoss) return e.name ?? (e.miniBoss === 'king_slime' ? 'King Slime' : 'Crypt Brute');
   const label = KIND_LABELS[e.kind] ?? e.kind;
   return e.elite ? `Elite ${label}` : label;
 }
@@ -74,7 +75,8 @@ export function spawnEnemyProjectile(
   color: string,
   style: ProjectileStyle = 'enemy_skeleton',
   fromBoss = false,
-  sourceName?: string
+  sourceName?: string,
+  sourceEnemy?: Enemy
 ): void {
   const modDmg = !fromBoss && host.hasModifier('relentless_horde')
     ? Math.max(1, Math.round(damage * CRYPT_MASTERY.modifiers.relentless_horde.damageMult))
@@ -84,6 +86,7 @@ export function spawnEnemyProjectile(
     owner: 'enemy',
     fromBoss,
     sourceName,
+    sourceEnemyId: sourceEnemy?.id,
     style,
     x,
     y,
@@ -384,7 +387,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
       }
     } else if (e.kind === 'boss') {
       updateBossEntity(host, e, dt, target, nx, ny, slowMult, (px, py, ang, spd, dmg, col, st) =>
-        spawnEnemyProjectile(host, px, py, ang, spd, dmg, col, st, true, e.name ?? 'Boss')
+        spawnEnemyProjectile(host, px, py, ang, spd, dmg, col, st, true, e.name ?? 'Boss', e)
       );
     }
 
@@ -414,6 +417,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
         damagePlayer(host, pl, touchDamage(e), e.x, e.y, {
           category: e.kind === 'boss' ? 'boss' : 'melee',
           name: enemyDisplayName(e),
+          sourceEnemy: e,
         });
       }
     }

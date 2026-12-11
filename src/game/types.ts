@@ -361,6 +361,10 @@ export interface Enemy {
   champion?: boolean;
   /** Last Stand Extinction Overtime Champion: drops bonus bounty materials & items on kill. */
   overtimeChampion?: boolean;
+  /** Last Stand timeline mini-boss: a giant of its kind, never removed for distance. */
+  miniBoss?: 'king_slime' | 'crypt_brute';
+  /** The Last Stand Warden: killing him wins the run. */
+  isWarden?: boolean;
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */
@@ -421,6 +425,8 @@ export interface Projectile {
   fromBoss?: boolean;
   /** Display name of the enemy or hazard that spawned it. */
   sourceName?: string;
+  /** The enemy who fired it (host only), so its hits can be capped by who they came from. */
+  sourceEnemyId?: number;
   /** Bursts on the first enemy it hits, this far. */
   blast?: number;
   /** Extra width, against enemies only. */

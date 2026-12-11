@@ -2,13 +2,15 @@ import { FORGE } from './balance';
 import { Forged, FORGE_STAGES, forgeUnlockCost, getForgeMod, modsFor } from './forge';
 import { forgeKeyFor, Gear, GearSlot, getItem, ITEMS } from './gear';
 import { MATERIALS, Materials } from './materials';
-import type { WeaponId } from './types';
+import type { Enemy, WeaponId } from './types';
 
 export type DamageCategory = 'boss' | 'melee' | 'projectile' | 'hazard';
 
 export interface DamageSource {
   category: DamageCategory;
   name: string;
+  /** Who landed the hit, when a monster did: Last Stand caps Warden/mini-boss hits by identity, not by name. */
+  sourceEnemy?: Enemy;
 }
 
 export interface DamageEvent {

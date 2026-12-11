@@ -198,6 +198,7 @@ try {
         hasAscension: false,
         modifiers: [],
         runTime: 780,
+        wardenDead: true,
         overtimeKills: 3,
         hitsTaken: 0,
         descentFloorCleared: 0,

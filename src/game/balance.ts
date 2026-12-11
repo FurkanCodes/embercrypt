@@ -345,6 +345,17 @@ export const REACTIONS = {
   max: 6,
 };
 
+/** One arrival in the Last Stand timeline (see LAST_STAND.timeline). */
+export interface SurviveTimelineRow {
+  at: number;
+  kinds?: readonly string[];
+  surge?: number;
+  surgeKinds?: readonly string[];
+  miniBoss?: 'king_slime' | 'crypt_brute';
+  warden?: boolean;
+  banner?: string;
+}
+
 /**
  * Last Stand Warframe-style checkpoints, Tier 1 wave escalation, and Extinction Overtime tuning.
  */
@@ -355,8 +366,39 @@ export const LAST_STAND = {
   checkpointWinShare: [0.25, 0.5, 0.75, 1] as const,
   /** HP share restored to living heroes upon continuing past a checkpoint. */
   continueHealShare: 0.3,
-  /** Scheduled Champions before Extinction (in seconds). */
-  championsAt: [135, 270, 330, 420, 500, 600, 675] as const,
+  /**
+   * The Last Stand timeline (Round 13): one row per arrival. `kinds` unlock permanently;
+   * `surge` is a one-off ring of that many monsters (`surgeKinds` restricts it, default all
+   * unlocked kinds); `miniBoss`/`warden` spawn that enemy; `banner` fires once per run.
+   * Adding a monster later is one new row. No kind appears before its row.
+   */
+  timeline: [
+    { at: 0, kinds: ['slime', 'mini_slime'] },
+    { at: 90, surge: 20, surgeKinds: ['slime', 'mini_slime'], banner: 'THE SLIMES SURGE' },
+    { at: 150, kinds: ['skeleton'], banner: 'SKELETONS JOIN THE HORDE' },
+    { at: 240, miniBoss: 'king_slime', banner: 'KING SLIME STIRS' },
+    { at: 330, kinds: ['imp'], banner: 'IMPS DESCEND' },
+    { at: 420, surge: 20, surgeKinds: ['skeleton'], banner: 'SKELETONS SURGE' },
+    { at: 480, miniBoss: 'crypt_brute', banner: 'THE CRYPT BRUTE STIRS' },
+    { at: 570, kinds: ['brute'], banner: 'BRUTES JOIN THE HORDE' },
+    { at: 660, surge: 40, banner: 'THE HORDE SURGES' },
+    { at: 690, banner: 'THE WARDEN COMES' },
+    { at: 720, warden: true, banner: 'THE WARDEN' },
+  ] as SurviveTimelineRow[],
+  /** Mini-boss bodies: giant versions of their kind. HP is a multiplier on the kind's base, scaled by the wave curve at spawn. */
+  miniBosses: {
+    king_slime: { hpMult: 20, radius: 22, speedMult: 1.5 },
+    crypt_brute: { hpMult: 7, radius: 24, speedMult: 2.2 },
+  },
+  /** The Warden at 12:00. Damage rides the survive curve (×3.4 by then); no single hit takes over hitCapShare of a hero's max HP. */
+  warden: {
+    hp: 6000,
+    speed: 95,
+    radius: 18,
+    hitCapShare: 0.4,
+    trickleCrowd: 15,
+    rejoinDist: 650,
+  },
   /** First Overtime Champion arrival after entering Extinction (12:00+) and interval thereafter. */
   overtimeFirstSec: 765,
   overtimeEverySec: 60,

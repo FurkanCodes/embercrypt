@@ -1,0 +1,388 @@
+/**
+ * Last Stand world suite (Round 13): the timeline table drives every arrival — no kind before
+ * its time, each row fires exactly once, surges and mini-bosses behave, mini-bosses are never
+ * removed for distance. Warden tests live here too (Part 2).
+ * Usage: npm run test:world
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+};
+
+const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+try {
+  const load = (p) => server.ssrLoadModule(p);
+  await load('/src/game/skills/index.ts');
+  const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
+  const { surviveUnlockedKinds } = await load('/src/game/engine/missionRun.ts');
+  const { buildPack } = await load('/src/game/hordes.ts');
+  const { LAST_STAND } = await load('/src/game/balance.ts');
+  const { damageEnemy } = await load('/src/game/engine/combat.ts');
+
+  const silent = new Proxy({}, { get: () => () => undefined });
+  const newEngine = () => {
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    return engine;
+  };
+  const tick = (engine, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      engine.player.hp = engine.player.maxHp;
+      engine.player.invulnTimer = 1;
+      engine.hitStopTimer = 0;
+      engine.update(1 / 60);
+    }
+  };
+
+  // No kind before its time (the unlocked sets themselves).
+  const unlockedAt = (t) => surviveUnlockedKinds(t).sort().join(',');
+  assert.equal(unlockedAt(0), 'mini_slime,slime');
+  assert.equal(unlockedAt(149), 'mini_slime,slime', 'skeletons must not unlock early');
+  assert.equal(unlockedAt(150), 'mini_slime,skeleton,slime');
+  assert.equal(unlockedAt(329), 'mini_slime,skeleton,slime', 'imps must not unlock early');
+  assert.equal(unlockedAt(330), 'imp,mini_slime,skeleton,slime');
+  assert.equal(unlockedAt(569), 'imp,mini_slime,skeleton,slime', 'brutes must not unlock early');
+  assert.equal(unlockedAt(570), 'brute,imp,mini_slime,skeleton,slime');
+  assert.ok(!unlockedAt(900).includes('shade'), 'shade is not in the Last Stand timeline');
+
+  // buildPack gating: casters and leaders cannot bypass the table.
+  {
+    const engine = newEngine();
+    const places = Array.from({ length: 20 }, (_, i) => ({ x: engine.player.x + (i % 5) * 20 - 40, y: engine.player.y + Math.floor(i / 5) * 20 - 30 }));
+    const packAt = (t, onlyKinds) => buildPack(engine.room.tiles, places, {
+      theme: 'crypt', stage: 4, variety: 1, power: 2, ascension: 0, kind: 'survive',
+      players: 1, pack: 1, modifiers: [], rnd: Math.random,
+      allowedKinds: surviveUnlockedKinds(t), onlyKinds,
+    });
+    const kindsOf = (list) => new Set(list.map((e) => e.kind));
+    const opening = kindsOf(packAt(0));
+    assert.ok([...opening].every((k) => k === 'slime' || k === 'mini_slime'), `opening pack must be slimes only (${[...opening]})`);
+    const mid = kindsOf(packAt(200));
+    assert.ok(!mid.has('imp') && !mid.has('brute'), `mid pack leaked a late kind: ${[...mid]}`);
+    assert.ok(!kindsOf(packAt(340)).has('shade'), 'shade must never appear in Last Stand packs');
+    const surge = packAt(500, ['skeleton']);
+    assert.deepEqual([...kindsOf(surge)], ['skeleton'], 'a skeleton surge must contain only skeletons');
+  }
+
+  // Every timeline row fires exactly once; surges land; mini-boss 1 arrives at 4:00.
+  {
+    const engine = newEngine();
+    const banners = [];
+    engine.showBanner = (text) => banners.push(text);
+    const p = engine.player;
+    const idsBefore = () => new Set(engine.enemies.map((e) => e.id));
+    let surgeNew = [];
+    let king = null;
+    for (const row of LAST_STAND.timeline) {
+      p.runTime = row.at;
+      const before = idsBefore();
+      tick(engine, 3);
+      if (row.at === 420) {
+        surgeNew = engine.enemies.filter((e) => !before.has(e.id));
+      }
+      if (row.miniBoss === 'king_slime') {
+        king = engine.enemies.find((e) => e.miniBoss === 'king_slime');
+        assert.ok(king, 'King Slime must spawn at 4:00');
+        assert.equal(king.name, 'King Slime');
+        assert.ok(king.champion, 'mini-boss carries the champion flag (drops, never lost-filtered)');
+        assert.ok(king.radius >= 20, `mini-boss must be clearly bigger than anything else (radius ${king.radius})`);
+        assert.ok(king.maxHp > 1000, `mini-boss health pool (${king.maxHp})`);
+      }
+    }
+    for (const row of LAST_STAND.timeline) {
+      if (!row.banner) continue;
+      assert.equal(banners.filter((b) => b === row.banner).length, 1, `banner "${row.banner}" must fire exactly once`);
+    }
+    assert.ok(surgeNew.length >= 12, `7:00 skeleton surge too small (${surgeNew.length})`);
+    assert.ok(surgeNew.every((e) => e.kind === 'skeleton'), '7:00 surge must be skeletons only');
+    assert.equal(engine.room.mission.timelineIdx, LAST_STAND.timeline.length, 'all rows consumed');
+    // Stepping time again must not re-fire anything.
+    const bannerCount = banners.length;
+    tick(engine, 30);
+    assert.equal(banners.length, bannerCount, 'no row may fire twice');
+  }
+
+  // Mini-boss left behind: never removed, rises nearer with its health intact; burst + free pick on kill.
+  {
+    const engine = newEngine();
+    const p = engine.player;
+    p.viralAuto = false;
+    p.runTime = 239;
+    tick(engine, 2);
+    p.runTime = 240;
+    tick(engine, 3);
+    const king = engine.enemies.find((e) => e.miniBoss === 'king_slime');
+    assert.ok(king, 'King Slime present');
+    const hpBefore = king.hp;
+    king.x = p.x + 5000;
+    king.y = p.y;
+    tick(engine, 90);
+    assert.ok(engine.enemies.includes(king), 'mini-boss must never be removed for distance');
+    assert.equal(king.hp, hpBefore, 'rising again must keep current health');
+    assert.ok(Math.hypot(king.x - p.x, king.y - p.y) <= 900, 'mini-boss must rise nearer the heroes when left behind');
+    // Kill it: free pick for the hero, and the burst.
+    const picksBefore = (p.pickQueue?.length ?? 0) + (p.draftChoices?.length ? 1 : 0);
+    const idsBefore = new Set(engine.enemies.map((e) => e.id));
+    damageEnemy(engine, king, 1e9, 0, 0, false, p);
+    const burst = engine.enemies.filter((e) => !idsBefore.has(e.id) && (e.kind === 'slime' || e.kind === 'mini_slime'));
+    assert.ok(burst.length >= 9, `King Slime must burst into about 10 slimes (${burst.length} spawned)`);
+    tick(engine, 2);
+    assert.ok(((p.pickQueue?.length ?? 0) + (p.draftChoices?.length ? 1 : 0)) > picksBefore, 'mini-boss kill must owe every hero a free pick');
+  }
+
+  // ---- Part 2: the Warden, victory, Extinction ----
+  const { damagePlayer } = await load('/src/game/engine/combat.ts');
+  const { readStash } = await load('/src/game/stash.ts').catch(() => ({ readStash: null }));
+  const spawnWardenRun = () => {
+    const engine = newEngine();
+    const p = engine.player;
+    p.viralAuto = false;
+    p.runTime = 719;
+    tick(engine, 2);
+    p.runTime = 720;
+    tick(engine, 3);
+    return { engine, p, warden: engine.enemies.find((e) => e.isWarden) };
+  };
+
+  // Arrival in the open area: no boss room, never removed for distance, rises nearer when left behind.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden, 'Warden must spawn at 12:00');
+    assert.equal(warden.kind, 'boss');
+    assert.equal(warden.bossVariant, 'warden');
+    assert.equal(engine.room.isBossRoom, false, 'Last Stand areas are not boss rooms');
+    assert.ok(engine.room.mission.wardenSpawned && !engine.room.mission.wardenDead);
+    const hpBefore = warden.hp;
+    warden.x = p.x + 5000;
+    warden.y = p.y;
+    tick(engine, 90);
+    assert.ok(engine.enemies.includes(warden), 'the Warden must never be removed for distance');
+    assert.equal(warden.hp, hpBefore, 'rising again must keep current health');
+    assert.ok(Math.hypot(warden.x - p.x, warden.y - p.y) <= 900, 'Warden must rise nearer when left ~400+ behind');
+  }
+
+  // Trickle while he lives, and the per-hit damage cap.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    engine.enemies = engine.enemies.filter((e) => e.isWarden);
+    tick(engine, 300);
+    const crowd = engine.enemies.filter((e) => !e.isWarden && !e.asleep).length;
+    assert.ok(crowd >= 3 && crowd <= 22, `trickle crowd while the Warden lives (${crowd})`);
+    p.invulnTimer = 0;
+    p.ward = 0;
+    const hp0 = p.hp;
+    damagePlayer(engine, p, 62, p.x, p.y, { category: 'boss', name: 'Seismic Cataclysm', sourceEnemy: warden });
+    const lost = hp0 - p.hp;
+    assert.ok(lost > 0 && lost <= Math.round(p.maxHp * 0.4), `no single Warden hit may exceed 40% max HP (lost ${lost} of ${p.maxHp})`);
+  }
+
+  // Killing him wins and pays exactly once; Extinction death pays only the delta.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    warden.hp = 1;
+    damageEnemy(engine, warden, 1e9, 0, 0, false, p);
+    tick(engine, 2);
+    assert.equal(engine.mode, 'victory', 'killing the Warden must win');
+    assert.ok(engine.room.mission.wardenDead);
+    assert.ok(engine.runSettled, 'the win settles immediately');
+    const bankedAtWin = { ...engine.bankedMaterials };
+    const winDust = bankedAtWin.dust ?? 0;
+    assert.ok(winDust > 0, 'the win pays materials in full');
+    // Enter Extinction: same run, scaling counts from now.
+    engine.enterExtinction();
+    assert.equal(engine.mode, 'playing');
+    assert.ok(engine.room.mission.extinction, 'Extinction active after entering');
+    const startAt = engine.room.mission.extinctionStartAt;
+    assert.ok(Math.abs(startAt - p.runTime) < 5, 'Extinction clock starts at entry, not 12:00');
+    // Two overtime kills happen, then the hero falls.
+    engine.room.mission.overtimeKills = 2;
+    p.invulnTimer = 0;
+    p.hp = 5;
+    p.selfRevives = 0;
+    damagePlayer(engine, p, 9999, p.x, p.y, { category: 'melee', name: 'Test Blow' });
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.mode, 'gameover');
+    assert.ok(engine.room.mission.wardenDead, 'dying in Extinction must not un-win the run');
+    assert.ok(engine.room.mission.extinctionSettled, 'Extinction delta settled once');
+    const dustDelta = (engine.bankedMaterials.dust ?? 0) - winDust;
+    assert.ok(dustDelta >= 12, `Overtime bounties must pay on Extinction death (dust delta ${dustDelta})`);
+    assert.ok(dustDelta < winDust, `the win must not pay twice (delta ${dustDelta} vs win ${winDust})`);
+  }
+
+  // Dying to the Warden is a loss.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    for (let i = 0; i < 20 && engine.mode === 'playing'; i++) {
+      p.invulnTimer = 0;
+      damagePlayer(engine, p, 9999, p.x, p.y, { category: 'boss', name: 'Seismic Slam' });
+      engine.hitStopTimer = 0;
+      engine.update(1 / 60);
+    }
+    assert.equal(engine.mode, 'gameover', 'dying to the Warden must be a loss, not a win');
+    assert.ok(!engine.room.mission.wardenDead);
+  }
+
+  // ?at= link: jumps the clock with picks taken, and saves nothing.
+  {
+    const engine = newEngine();
+    engine.applyAtLink(690);
+    const p = engine.player;
+    assert.equal(p.runTime, 690);
+    assert.ok(engine.partyLevel >= 20, `at=690 should carry ~28 picks (level ${engine.partyLevel})`);
+    assert.ok(p.gear.skills.filter(Boolean).length > 0, 'at= link run has skills from its picks');
+    assert.ok(engine.atLink);
+    const stashBefore = JSON.stringify([...store.entries()]);
+    engine.saveRecords(true);
+    engine.setMode('victory');
+    assert.equal(JSON.stringify([...store.entries()]), stashBefore, 'an at= run must save nothing');
+  }
+
+  // ---- Round 13.1: caps by identity, draw scale, teleport rules, Extinction gold, atLink ----
+  {
+    const { enemyDrawScale, enemyRadius, createEnemy } = await load('/src/game/rooms.ts');
+    const { packMobs, unpackMobs } = await load('/src/game/engine/coopCodec.ts');
+    const { getWallet } = await load('/src/game/stash.ts');
+    const { ENEMY_HITS } = await load('/src/game/balance.ts');
+
+    // A Crypt Brute hit is capped at 40% of max HP; a plain brute's identical hit is not.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.runTime = 479;
+      tick(engine, 2);
+      p.runTime = 480;
+      tick(engine, 3);
+      const brute = engine.enemies.find((e) => e.miniBoss === 'crypt_brute');
+      assert.ok(brute, 'Crypt Brute present');
+      const { enemyDisplayName } = await load('/src/game/engine/ai.ts');
+      assert.equal(enemyDisplayName(brute), 'Crypt Brute', 'death record must name the mini-boss, not Elite Brute');
+      p.invulnTimer = 0;
+      p.ward = 0;
+      const hp0 = p.hp;
+      damagePlayer(engine, p, ENEMY_HITS.charge, brute.x, brute.y, { category: 'melee', name: 'Crypt Brute', sourceEnemy: brute });
+      const lost = hp0 - p.hp;
+      assert.ok(lost > 0 && lost <= Math.round(p.maxHp * 0.4), `mini-boss hit must be capped at 40% max HP (lost ${lost})`);
+      // Drawn scale equals radius / base radius.
+      assert.equal(enemyDrawScale(brute), brute.radius / enemyRadius(brute.kind));
+      // Codec round trip keeps the tag, radius and name.
+      const [round] = unpackMobs(packMobs([brute]), new Map());
+      assert.equal(round.miniBoss, 'crypt_brute');
+      assert.equal(round.radius, brute.radius);
+      assert.equal(round.name, 'Crypt Brute');
+    }
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.runTime = 480; // late-wave damage multiplier, same clock as the mini-boss hit above
+      const plain = createEnemy('brute', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+      engine.enemies = [plain];
+      p.invulnTimer = 0;
+      p.selfRevives = 0;
+      const hp0 = p.hp;
+      damagePlayer(engine, p, ENEMY_HITS.charge, plain.x, plain.y, { category: 'melee', name: 'Brute', sourceEnemy: plain });
+      assert.ok(hp0 - p.hp > Math.round(p.maxHp * 0.4), 'a plain brute hit must NOT be capped (cap is mini-bosses/Warden only)');
+    }
+
+    // Teleport rules: 600 away = no rise; 5000 away = exactly one rise within 4s; none in exposure.
+    const countRises = (engine, frames, pin) => {
+      const w = engine.enemies.find((e) => e.isWarden);
+      let rises = 0;
+      let px = w.x, py = w.y;
+      for (let i = 0; i < frames; i++) {
+        pin?.(w);
+        tick(engine, 1);
+        if (Math.hypot(w.x - px, w.y - py) > 200) rises++;
+        px = w.x; py = w.y;
+        if (!engine.enemies.includes(w)) break;
+      }
+      return rises;
+    };
+    {
+      const { engine, p, warden } = spawnWardenRun();
+      assert.ok(warden);
+      p.viralAuto = false;
+      warden.x = p.x + (p.x < engine.room.worldW / 2 ? 600 : -600); // toward the open middle, not the rim wall
+      warden.y = p.y;
+      const rises = countRises(engine, 240, null);
+      assert.equal(rises, 0, 'Warden 600 away (inside rejoinDist 650) must not teleport');
+    }
+    {
+      const { engine, p, warden } = spawnWardenRun();
+      assert.ok(warden);
+      p.viralAuto = false;
+      warden.x = p.x + 5000;
+      warden.y = p.y;
+      const rises = countRises(engine, 240, null);
+      assert.equal(rises, 1, `Warden 5000 away must rise exactly once within 4s (got ${rises})`);
+      assert.ok(Math.hypot(warden.x - p.x, warden.y - p.y) <= 500, 'the rise lands within 500 straight-line of the hero');
+    }
+    {
+      const { engine, p, warden } = spawnWardenRun();
+      assert.ok(warden);
+      p.viralAuto = false;
+      warden.x = p.x + 5000;
+      warden.y = p.y;
+      const rises = countRises(engine, 300, (w) => {
+        w.bossCycleState = 'exposure';
+        w.stateTimer = 999;
+      });
+      assert.equal(rises, 0, 'no teleport during exposure, even far away');
+    }
+
+    // Gold picked up in Extinction is banked on death, exactly once.
+    {
+      const { engine, p, warden } = spawnWardenRun();
+      assert.ok(warden);
+      warden.hp = 1;
+      damageEnemy(engine, warden, 1e9, 0, 0, false, p);
+      tick(engine, 2);
+      assert.equal(engine.mode, 'victory');
+      engine.enterExtinction();
+      const walletBefore = getWallet().gold;
+      p.gold += 500;
+      p.selfRevives = 0;
+      p.invulnTimer = 0;
+      p.hp = 5;
+      damagePlayer(engine, p, 9999, p.x, p.y, { category: 'melee', name: 'Test Blow' });
+      assert.equal(engine.mode, 'gameover');
+      assert.equal(getWallet().gold, walletBefore + 500, 'Extinction gold must bank on death');
+      engine.setMode('gameover');
+      assert.equal(getWallet().gold, walletBefore + 500, 'Extinction gold must bank exactly once');
+    }
+
+    // atLink resets on hub/new run; ?at=720 still brings the Warden.
+    {
+      const engine = newEngine();
+      engine.applyAtLink(690);
+      assert.ok(engine.atLink);
+      engine.enterHub();
+      assert.equal(engine.atLink, false, 'atLink must reset when the hub is entered');
+      const engine2 = newEngine();
+      engine2.applyAtLink(690);
+      assert.ok(engine2.atLink);
+      engine2.startNewRun();
+      assert.equal(engine2.atLink, false, 'atLink must reset on a normal new run');
+      const engine3 = newEngine();
+      engine3.applyAtLink(720);
+      tick(engine3, 5);
+      assert.ok(engine3.enemies.some((e) => e.isWarden), '?at=720 must still bring the Warden straight away');
+    }
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2 + 13.1) checks passed.');
+} finally {
+  await server.close();
+}
+process.exit();

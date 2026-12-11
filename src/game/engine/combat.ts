@@ -4,7 +4,8 @@ import { fuse, passiveDamage, popFused } from './passiveEffects';
 import { BOSS_HUNT, CRYPT_MASTERY, DROPS, ELEMENT_RULES, FORMS } from '../balance';
 import { hasForge } from '../forge';
 import { getItem, wears } from '../gear';
-import { hordeTotal } from '../hordes';
+import { buildPack, hordeTotal } from '../hordes';
+import { owePick } from './progression';
 import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { hasCapstone, hasNode, skillBonus } from '../passives';
@@ -36,7 +37,7 @@ import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { dropBossFinds, dropBossGems, dropFinds, dropGems, dropMaterials } from './loot';
 import { applyElement } from './reactions';
-import { DEFENCE, LAW_RULES, MODES, tierFor } from '../balance';
+import { DEFENCE, LAST_STAND, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, gainWard, ignite, keywordDamage, onKeywordKill, onSkillHit, pulled } from './keywords';
 import { throughArmour, throughBarrier } from './traits';
 import { coolOff, keeps, payDebt } from '../laws';
@@ -938,6 +939,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           damagePlayer(host, pl, proj.damage, proj.x, proj.y, {
             category: proj.fromBoss ? 'boss' : 'projectile',
             name: proj.sourceName ?? (proj.fromBoss ? 'Boss Shot' : 'Enemy Shot'),
+            sourceEnemy: proj.sourceEnemyId === undefined ? undefined : host.enemies.find((e) => e.id === proj.sourceEnemyId),
           });
           host.spawnBurst(proj.x, proj.y, 6, PALETTE.CRIMSON, 65);
           host.projectiles.splice(i, 1);
@@ -1146,8 +1148,17 @@ export function onEnemyKilled(
     dropBossFinds(host, enemy.bossVariant ?? 'warden', host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
     // Straight to everyone, since the run may end this very moment.
     dropBossGems(host, DROPS.gems.boss);
+    // The Warden's death wins the Last Stand run, saved in full at once (see GameEngine.winRun).
+    if (enemy.isWarden && host.room.mission?.kind === 'survive' && !host.room.mission.wardenDead) {
+      host.room.mission.wardenDead = true;
+      host.winRun();
+    }
   } else if (enemy.champion) {
     dropFinds(host, DROPS.items.champion);
+    if (enemy.miniBoss) {
+      // A mini-boss kill hands every hero a free pick, on top of the champion drops above.
+      for (const pl of host.players) if (!pl.extracted) owePick(pl, false);
+    }
     if (enemy.overtimeChampion && host.room.mission) {
       host.room.mission.overtimeKills = (host.room.mission.overtimeKills ?? 0) + 1;
       dropGems(host, 1);
@@ -1262,10 +1273,44 @@ export function onEnemyKilled(
   // Saving is slow, so not for every one of a horde.
   if (!enemy.minor && !enemy.soldier) host.saveRecords(false);
   if (enemy.elite) burstLeader(host, enemy, killer);
+  // After the leader blast, or it would kill the newborns.
+  if (enemy.miniBoss === 'king_slime') burstKingSlime(host, enemy, killer);
   if (killer.kills % BELL_KILLS === 0 && !killer.downed && wears(killer, 'grave_bell')) {
     host.emitSfx('skillParry', killer);
     triggerDashNova(host, killer, ...BELL_BLAST);
   }
+}
+
+/** The King Slime bursts into about ten slimes instead of dying clean. */
+function burstKingSlime(host: EngineHost, enemy: Enemy, killer: Player): void {
+  const places = Array.from({ length: 10 }, (_, i) => {
+    const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.6;
+    const reach = 14 + Math.random() * 22;
+    return { x: enemy.x + Math.cos(ang) * reach, y: enemy.y + Math.sin(ang) * reach };
+  });
+  const power = surviveScalingAt(killer.runTime).power;
+  const risen = buildPack(host.room.tiles, places, {
+    theme: host.room.biome,
+    stage: 0,
+    variety: 1,
+    power,
+    ascension: killer.ascensionLevel,
+    kind: 'survive',
+    players: host.players.length,
+    pack: 0,
+    leaders: 0,
+    allowedKinds: ['slime', 'mini_slime'],
+    modifiers: host.activeModifiers,
+    rnd: Math.random,
+  });
+  for (const e of risen) {
+    e.state = 'chase';
+    e.asleep = false;
+    e.roaming = false;
+  }
+  host.enemies.push(...risen);
+  host.spawnBurst(enemy.x, enemy.y, 20, PALETTE.SLIME, 110);
+  host.emitSfx('barrelExplode', enemy);
 }
 
 /** A fallen leader blows up and takes its own crowd along. Heroes are safe from it. */
@@ -1375,7 +1420,7 @@ export function damagePlayer(
   }
 
   // The harder the tier (and later Last Stand waves), the harder everything hits. Armour first, then Ward.
-  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime).dmgMult : 1;
+  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime, host.room.mission?.extinctionStartAt).dmgMult : 1;
   const raw = amount * tierFor(p.ascensionLevel).damage * MODES[host.room.mission?.kind ?? 'descent'].damage * surviveDmg;
   const hadWard = p.ward > 0;
   const effArmour =
@@ -1389,7 +1434,10 @@ export function damagePlayer(
   p.ward -= warded;
   if (warded > 0) onForgeWardAbsorbed(host, p);
   onForgeBastionHit(host, p, hadWard);
-  const lost = Math.round(hit - warded);
+  // No single Warden or mini-boss hit in Last Stand takes more than the cap share of a hero's max health.
+  const cappedAttacker = source.sourceEnemy?.isWarden || source.sourceEnemy?.miniBoss;
+  const capShare = host.room.mission?.kind === 'survive' && cappedAttacker ? LAST_STAND.warden.hitCapShare : undefined;
+  const lost = Math.min(Math.round(hit - warded), capShare === undefined ? Infinity : Math.round(p.maxHp * capShare));
   const hpLost = Math.min(p.hp, lost);
   const armourSaved = Math.max(0, Math.round(raw) - hit);
   const willBeFatal = p.hp - hpLost <= 0 && !(host.players.length === 1 && p.selfRevives > 0);

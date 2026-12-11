@@ -456,18 +456,24 @@ window.addEventListener(
 
     if (e.code === 'Enter') {
       const autoSurvive = engine.selectedMission.kind === 'survive' && engine.player.viralAuto;
-      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive))) {
+      const wardenChoice = engine.selectedMission.kind === 'survive' && engine.room?.mission?.wardenDead;
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive) && !wardenChoice)) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
+        const atSec = Number(new URLSearchParams(location.search).get('at'));
+        if (atSec > 0) engine.applyAtLink(atSec);
       }
       return;
     }
 
     if (e.code === 'KeyR' && !e.repeat) {
       const autoSurvive = engine.selectedMission.kind === 'survive' && engine.player.viralAuto;
-      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive))) {
+      const wardenChoice = engine.selectedMission.kind === 'survive' && engine.room?.mission?.wardenDead;
+      if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive) && !wardenChoice)) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
+        const atSec = Number(new URLSearchParams(location.search).get('at'));
+        if (atSec > 0) engine.applyAtLink(atSec);
       } else if (canPickRelic()) {
         engine.rerollDraft();
       }
@@ -624,6 +630,8 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   if (!engine.playtest && (params.has('viral') || params.has('laststand'))) {
     engine.startViralLastStand();
+    const atSec = Number(params.get('at'));
+    if (atSec > 0) engine.applyAtLink(atSec);
   }
 
   perf.info = () => renderer.describePerf(engine);

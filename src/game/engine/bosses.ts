@@ -3,6 +3,7 @@ import { PALETTE } from '../palette';
 import { allocId, createEnemy, TILE_SIZE } from '../rooms';
 import { Enemy, Player, ProjectileStyle } from '../types';
 import { extractShadowOccluders, moveCircleWithCollisions } from './collision';
+import { headToward } from './pathing';
 import { damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
 import { clamp } from './helpers';
@@ -32,12 +33,14 @@ function pointToSegmentDistSq(
 }
 
 function triggerWardenPhase2(host: EngineHost, boss: Enemy): void {
+  // In Last Stand the arena is the whole map: only wreck things near him.
+  const local = host.room.mission?.kind === 'survive';
   const pillars: { r: number; c: number }[] = [];
   for (let r = 2; r < host.room.rows - 2; r++) {
     for (let c = 2; c < host.room.cols - 2; c++) {
-      if (host.room.tiles[r]?.[c] === 'pillar') {
-        pillars.push({ r, c });
-      }
+      if (host.room.tiles[r]?.[c] !== 'pillar') continue;
+      if (local && Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - boss.x, r * TILE_SIZE + TILE_SIZE / 2 - boss.y) > 250) continue;
+      pillars.push({ r, c });
     }
   }
 
@@ -58,11 +61,12 @@ function triggerWardenPhase2(host: EngineHost, boss: Enemy): void {
     host.roomVersion++;
   }
 
-  // Drop 3 fresh explosive barrels around the arena
+  // Drop 3 fresh explosive barrels around the arena (near him in Last Stand)
   let dropped = 0;
   for (let attempt = 0; attempt < 36 && dropped < 3; attempt++) {
-    const px = 72 + Math.random() * (host.room.worldW - 144);
-    const py = 72 + Math.random() * (host.room.worldH - 144);
+    const px = local ? boss.x + (Math.random() * 2 - 1) * 250 : 72 + Math.random() * (host.room.worldW - 144);
+    const py = local ? boss.y + (Math.random() * 2 - 1) * 250 : 72 + Math.random() * (host.room.worldH - 144);
+    if (px < 42 || py < 42 || px > host.room.worldW - 42 || py > host.room.worldH - 42) continue;
     const col = Math.floor(px / TILE_SIZE);
     const row = Math.floor(py / TILE_SIZE);
     if (host.room.tiles[row]?.[col] !== 'floor') continue;
@@ -247,12 +251,13 @@ function hitPlayersInCircle(
   cy: number,
   radius: number,
   damage: number,
-  sourceName: string
+  sourceName: string,
+  boss?: Enemy
 ): void {
   for (const pl of host.players) {
     if (pl.downed || pl.extracted || pl.dashTimer > 0 || pl.invulnTimer > 0) continue;
     if (Math.hypot(pl.x - cx, pl.y - cy) <= radius + pl.radius) {
-      damagePlayer(host, pl, damage, cx, cy, { category: 'boss', name: sourceName });
+      damagePlayer(host, pl, damage, cx, cy, { category: 'boss', name: sourceName, sourceEnemy: boss });
     }
   }
 }
@@ -337,7 +342,7 @@ export function updateBossEntity(
       boss.telegraphRadius = undefined;
 
       if (variant === 'warden') {
-        hitPlayersInCircle(host, boss.x, boss.y, 130, ENEMY_HITS.bossUltimate, 'Seismic Cataclysm');
+        hitPlayersInCircle(host, boss.x, boss.y, 130, ENEMY_HITS.bossUltimate, 'Seismic Cataclysm', boss);
         const count = enraged ? 16 : 12;
         const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
         for (let k = 0; k < count; k++) {
@@ -346,7 +351,7 @@ export function updateBossEntity(
         host.emitShockwave(boss.x, boss.y, 145, 0.05, 0.45, PALETTE.CRIMSON);
         host.emitVfx('warden_cleave_vortex', boss.x, boss.y, baseAng, 1.45);
       } else if (variant === 'shade') {
-        hitPlayersInCircle(host, boss.x, boss.y, 115, ENEMY_HITS.bossUltimate, 'Eclipse Harvest');
+        hitPlayersInCircle(host, boss.x, boss.y, 115, ENEMY_HITS.bossUltimate, 'Eclipse Harvest', boss);
         for (const pr of host.props) {
           if (pr.kind === 'torch' && pr.lit && Math.hypot(pr.x - boss.x, pr.y - boss.y) < 220) pr.lit = false;
         }
@@ -357,7 +362,7 @@ export function updateBossEntity(
         host.emitShockwave(boss.x, boss.y, 130, 0.045, 0.42, PALETTE.VIOLET);
         host.emitVfx('shade_blink_rift', boss.x, boss.y, 0, 1.35);
       } else {
-        hitPlayersInCircle(host, boss.x, boss.y, 120, ENEMY_HITS.bossUltimate, 'Solar Convergence');
+        hitPlayersInCircle(host, boss.x, boss.y, 120, ENEMY_HITS.bossUltimate, 'Solar Convergence', boss);
         spawnSeraphSolarBeams(host, boss);
         const count = enraged ? 14 : 10;
         for (let k = 0; k < count; k++) {
@@ -376,7 +381,9 @@ export function updateBossEntity(
   if (boss.state === 'chase') {
     boss.stateTimer -= dt;
     const spd = boss.speed * (enraged ? 1.25 : 1) * slowMult;
-    moveCircleWithCollisions(host.room, boss, (nx * spd + boss.vx) * dt, (ny * spd + boss.vy) * dt, false);
+    // The Last Stand Warden hunts across a whole open area: pathfind instead of pushing straight at walls.
+    const [hx, hy] = boss.isWarden && host.room.mission?.kind === 'survive' ? headToward(host.room, boss, target.x, target.y) : [nx, ny];
+    moveCircleWithCollisions(host.room, boss, (hx * spd + boss.vx) * dt, (hy * spd + boss.vy) * dt, false);
     if (boss.stateTimer <= 0) {
       if (boss.bossPatternIndex >= BOSS_HUNT.bossCycle.patternsPerCycle) {
         boss.bossPatternIndex = 0;
@@ -405,8 +412,8 @@ export function updateBossEntity(
       boss.state = 'windup';
       boss.stateTimer = windup;
       boss.telegraphDuration = windup;
-      boss.chargeDirX = nx;
-      boss.chargeDirY = ny;
+      boss.chargeDirX = hx;
+      boss.chargeDirY = hy;
 
       const pattern = boss.bossPatternIndex % 3;
       if (pattern === 2) {
@@ -437,7 +444,7 @@ export function updateBossEntity(
 
       if (variant === 'warden') {
         if (pattern === 0) {
-          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Seismic Slam');
+          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Seismic Slam', boss);
           const count = enraged ? 12 : 8;
           const baseAng = Math.atan2(target.y - boss.y, target.x - boss.x);
           for (let k = 0; k < count; k++) {
@@ -471,7 +478,7 @@ export function updateBossEntity(
               host.emitSfx('torchSnuff');
             }
           }
-          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Void Ambush');
+          hitPlayersInCircle(host, boss.x, boss.y, slamRadius, ENEMY_HITS.bossSlam, 'Void Ambush', boss);
           host.emitSfx('shadeBlink');
           host.emitShockwave(boss.x, boss.y, slamRadius, 0.035, 0.34, PALETTE.VIOLET);
           host.emitVfx('shade_blink_rift', boss.x, boss.y, 0, 1.15);
@@ -513,7 +520,7 @@ export function updateBossEntity(
         if (pattern === 0) {
           const tx = boss.telegraphX || boss.x;
           const ty = boss.telegraphY || boss.y;
-          hitPlayersInCircle(host, tx, ty, slamRadius, ENEMY_HITS.bossSlam, 'Solar Judgment');
+          hitPlayersInCircle(host, tx, ty, slamRadius, ENEMY_HITS.bossSlam, 'Solar Judgment', boss);
           host.emitShockwave(tx, ty, slamRadius, 0.04, 0.36, PALETTE.EMBER_BRIGHT);
           host.emitVfx('seraph_radiant_nova', tx, ty, 0, 1.2);
           const spokes = enraged ? 14 : 10;
@@ -556,7 +563,7 @@ export function updateBossEntity(
       false
     );
     if (boss.stateTimer <= 0) {
-      hitPlayersInCircle(host, boss.x, boss.y, 44, ENEMY_HITS.bossCharge, `${boss.name ?? 'Boss'} Slam`);
+      hitPlayersInCircle(host, boss.x, boss.y, 44, ENEMY_HITS.bossCharge, `${boss.name ?? 'Boss'} Slam`, boss);
       host.emitShockwave(boss.x, boss.y, 50, 0.025, 0.24, PALETTE.EMBER);
       boss.state = 'recover';
       boss.stateTimer = enraged ? 0.45 : 0.65;
