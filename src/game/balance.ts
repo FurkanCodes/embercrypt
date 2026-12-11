@@ -455,6 +455,40 @@ export const LAST_STAND = {
     trickleCrowd: 15,
     rejoinDist: 650,
   },
+  /** Things to find (Round 15, Last Stand only). The altar radius is ALTAR_RADIUS in missions.ts. */
+  finds: {
+    chest: {
+      firstSec: 45,
+      everySec: 75,
+      lastSec: 660,
+      maxUnopened: 2,
+      channelSec: 0.6,
+      radius: 24,
+      basePrice: 55,
+      priceRise: 15,
+      healIfNone: 30,
+    },
+    altar: {
+      times: [200, 375, 600],
+      chargeSec: 12,
+      surgeFirst: 14,
+      surgeHalf: 20,
+      healShare: 0.4,
+    },
+    shrine: {
+      times: [300, 450],
+      channelSec: 1.5,
+      radius: 24,
+      curseSec: 40,
+      crowdMult: 1.4,
+      damageMult: 1.25,
+    },
+    spawnMinDist: 250,
+    spawnMaxDist: 450,
+    minBetweenFinds: 150,
+    /** At this second untaken altars/shrines vanish and nothing new spawns. */
+    clearSec: 690,
+  },
   /** First Overtime Champion arrival after entering Extinction (12:00+) and interval thereafter. */
   overtimeFirstSec: 765,
   overtimeEverySec: 60,

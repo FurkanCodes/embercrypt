@@ -1580,7 +1580,50 @@ const siphon: Collect = (s, _u, age, dab) => {
   }
 };
 
-const SHAPES = { flyway, pool, siphon, effigy, husk, wraith, shade, echoes, brush, wake, fissure, hedge, scar, hearth, wisp, sigil, beacon, maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
+/** A ring that fills clockwise from the top of the screen, `hold` saying how far: dull embers where it is still dark, with `count` flames `height` tall where it is lit. */
+const dial: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  const at = (t: number): [number, number] => [Math.cos(t * TAU - TAU / 4) * s.radius, Math.sin(t * TAU - TAU / 4) * s.radius];
+  const beads = Math.ceil((TAU * s.radius) / (s.size * 1.1));
+  for (let i = 0; i < beads; i++) {
+    const [x, z] = at(i / beads);
+    if (i / beads < u) dab(x, z, 0.6, s.size * (0.9 + 0.25 * hash(i + frame)), 0.62 + 0.2 * hash(i + frame * 3), true);
+    else if (i % 3 === 0) dab(x, z, 0.4, s.size * 0.6, 0.16 + 0.1 * Math.sin(age * 3 + i), true);
+  }
+  for (let i = 0; i < s.count; i++) {
+    const t = i / s.count;
+    if (t >= u) continue;
+    const [x, z] = at(t);
+    const tall = s.height * (0.75 + 0.35 * hash(i * 3 + frame));
+    for (let k = 0; k < 6; k++) dab(x + Math.sin(age * 12 + i + k) * k * 0.2 * s.size * 0.5, z, 0.6 + (tall * k) / 5, s.size * (1.25 - k * 0.2), 1 - k * 0.12, k < 4);
+  }
+  // Where it has got to.
+  if (u > 0 && u < 1) dab(...at(u), 1.5, s.size * (1.6 + 0.4 * (frame % 2)), 1, true);
+};
+
+/** Fire in a bowl `height` off the ground and `radius` wide, growing from glowing coals to `count` tall tongues as `hold` goes from 0 to 1. */
+const brazier: Collect = (s, u, age, dab) => {
+  const frame = flicker(age);
+  for (let i = 0; i < s.count; i++) {
+    const turn = i * 2.4 + 0.6;
+    const out = s.radius * Math.sqrt((i + 0.3) / s.count) * 0.85;
+    const beat = age * (6 + hash(i) * 3) + i * 1.9;
+    const mid = 1 - out / s.radius;
+    const tall = s.size * (1.2 + u * (5 + 6 * mid)) * (0.75 + 0.25 * Math.sin(beat * 1.5));
+    const wide = s.size * (0.6 + 0.5 * u);
+    for (let k = 0; k < 10; k++) {
+      const t = k / 9;
+      dab(Math.cos(turn) * out * (1 - t * 0.45) + Math.sin(beat - t * 4) * t * wide * 0.9, Math.sin(turn) * out, s.height + tall * t, wide * (1 - t) ** 0.65 + 0.2, 1 - t * 0.75, t < 0.6);
+    }
+  }
+  // Sparks carried up off it.
+  for (let i = 0; i < 4 + u * 8; i++) {
+    const t = (age * (0.7 + hash(i) * 0.5) + hash(i + 3)) % 1;
+    dab(Math.sin(i * 2.4 + t * 5) * s.radius * 0.8, 0, s.height + t * s.size * (6 + u * 14), s.size * 0.32 * (1 - t) * (0.8 + 0.4 * hash(i + frame)), 1 - t * 0.5);
+  }
+};
+
+const SHAPES = { dial, brazier, flyway, pool, siphon, effigy, husk, wraith, shade, echoes, brush, wake, fissure, hedge, scar, hearth, wisp, sigil, beacon, maelstrom, funnel, drain, implode, unwind, tether, blast, smoke, crown, jets, gather, column, comet, stream, spikes, spears, chain, pole, cloth, shell, licks, orbit, sparks, fireball, aura, rock, serpent, skull, phoenix, star, arcs, spires, wall, cage, rain, dive };
 export type EmberShapeKind = keyof typeof SHAPES;
 export const EMBER_SHAPES = Object.keys(SHAPES) as EmberShapeKind[];
 

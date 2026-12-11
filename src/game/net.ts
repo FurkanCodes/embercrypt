@@ -151,6 +151,8 @@ export interface WorldSnapshot {
   wardenDead?: boolean;
   extinction?: boolean;
   extinctionStartAt?: number;
+  finds?: import('./missions').Find[];
+  curseEndsAt?: number;
   descentFloorCleared?: number;
   descentVotes?: Record<string, 'pending' | 'continue' | 'extract'>;
 }
@@ -222,7 +224,7 @@ interface Link {
 }
 
 // Bump when the messages change, so players on an old cached page can't join a room they can't understand.
-const PEER_PREFIX = 'embercrypt-v33-';
+const PEER_PREFIX = 'embercrypt-v34-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;

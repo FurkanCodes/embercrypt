@@ -4,7 +4,7 @@ import { PALETTE } from '../palette';
 import { BONE, boxFace, boxTop, DARK, FLAME, GLOW, GOLD, IRON, makeCanvas, Px, RED, S, WOOD } from './pixelArt';
 
 /** Breakable and usable props, built as real shapes and drawn in code. */
-export type SolidPropKind = 'crate' | 'barrel' | 'urn' | 'shrine' | 'chest' | 'mission_gate' | 'blacksmith' | 'hub_merchant' | 'ember_altar';
+export type SolidPropKind = 'crate' | 'barrel' | 'urn' | 'shrine' | 'chest' | 'mission_gate' | 'blacksmith' | 'hub_merchant' | 'ember_altar' | 'find_chest' | 'find_lid' | 'find_altar' | 'find_shrine';
 /** What they, and stone, break into. */
 export type PieceKind = 'plank' | 'shard' | 'chip' | 'slab' | 'bone' | 'wax' | 'iron';
 type ShapeKind = SolidPropKind | PieceKind;
@@ -173,6 +173,69 @@ const REGIONS = {
     p.rect(0, 0, 10, 2, IRON[2]).rect(0, 12, 10, 2, IRON[1]);
     p.rect(1, 2, 8, 10, FLAME[0]).rect(2, 3, 6, 8, FLAME[1]).rect(4, 5, 2, 4, FLAME[2]);
   }],
+  // Last Stand's chest: dark red wood, gold bands and a burning keyhole.
+  findChestFront: [0, 190, 40, 20, (p) => {
+    p.rect(0, 0, 40, 20, RED[1]);
+    for (const y of [6, 13]) p.rect(0, y, 40, 1, RED[0]);
+    for (const x of [0, 8, 29, 37]) p.rect(x, 0, 3, 20, GOLD[0]).rect(x, 0, 1, 20, GOLD[1]);
+    p.rect(0, 0, 40, 2, GOLD[1]).rect(0, 18, 40, 2, GOLD[0]);
+    p.rect(14, 1, 12, 12, GOLD[0]).rect(14, 1, 11, 11, GOLD[1]).rect(16, 3, 8, 8, IRON[0]);
+    p.rect(19, 4, 2, 3, FLAME[2]).rect(18, 6, 4, 3, FLAME[1]).rect(19, 8, 2, 2, FLAME[0]);
+  }],
+  findChestSide: [42, 190, 26, 20, (p) => {
+    p.rect(0, 0, 26, 20, RED[0]).rect(0, 7, 26, 1, DARK).rect(0, 13, 26, 1, DARK);
+    for (const x of [0, 23]) p.rect(x, 0, 3, 20, GOLD[0]);
+    p.rect(0, 0, 26, 2, GOLD[0]).rect(10, 8, 6, 2, GOLD[1]).rect(9, 9, 1, 4, GOLD[0]).rect(16, 9, 1, 4, GOLD[0]);
+  }],
+  findLidTop: [70, 190, 40, 24, (p) => {
+    p.rect(0, 0, 40, 24, RED[2]);
+    for (const y of [7, 15]) p.rect(0, y, 40, 1, RED[1]);
+    for (const x of [0, 8, 29, 37]) p.rect(x, 0, 3, 24, GOLD[1]).rect(x + 2, 0, 1, 24, GOLD[0]);
+    for (const x of [8, 29]) for (const y of [3, 11, 19]) p.rect(x + 1, y, 1, 2, BONE[3]);
+  }],
+  findLidFront: [112, 190, 40, 8, (p) => {
+    p.rect(0, 0, 40, 8, RED[2]);
+    for (const x of [0, 8, 29, 37]) p.rect(x, 0, 3, 8, GOLD[1]);
+    p.rect(0, 6, 40, 2, GOLD[0]).rect(16, 3, 8, 5, GOLD[1]);
+  }],
+  // What shines out of it once it is open.
+  findChestIn: [112, 200, 40, 24, (p) => {
+    p.rect(0, 0, 40, 24, GOLD[0]).rect(3, 3, 34, 18, FLAME[0]).rect(5, 5, 30, 14, FLAME[1]).rect(11, 8, 18, 8, FLAME[2]);
+    for (const [x, y] of [[8, 7], [27, 6], [31, 13], [13, 15], [21, 16]]) p.rect(x, y, 4, 2, GOLD[1]).rect(x, y + 2, 4, 1, GOLD[0]);
+  }],
+  // The altar's side goes once round it.
+  findDais: [154, 190, 64, 10, (p) => {
+    p.rect(0, 0, 64, 10, S[3]).rect(0, 0, 64, 2, S[5]).rect(0, 8, 64, 2, S[1]);
+    for (let x = 0; x < 64; x += 6) p.rect(x, 2, 1, 6, S[1]);
+    for (let x = 3; x < 64; x += 12) p.rect(x, 4, 2, 3, FLAME[0]);
+  }],
+  findBowl: [154, 202, 64, 12, (p) => {
+    p.rect(0, 0, 64, 12, IRON[1]).rect(0, 0, 64, 3, GOLD[1]).rect(0, 3, 64, 1, GOLD[0]);
+    for (let x = 0; x < 64; x += 8) p.rect(x, 4, 3, 8, IRON[2]).rect(x, 4, 1, 8, IRON[3]).rect(x + 5, 6, 1, 3, FLAME[0]);
+  }],
+  findCoals: [220, 190, 24, 24, (p) => {
+    p.rect(0, 0, 24, 24, GOLD[1]).disc(12, 12, 10, 10, DARK).disc(12, 12, 8, 8, RED[1]);
+    for (const [x, y] of [[7, 9], [12, 6], [16, 10], [9, 14], [14, 15], [11, 11]]) p.rect(x, y, 3, 2, FLAME[0]).rect(x + 1, y, 1, 1, FLAME[1]);
+  }],
+  findStep: [220, 216, 24, 24, (p) => {
+    p.rect(0, 0, 24, 24, S[2]).disc(12, 12, 11, 11, S[4]).disc(12, 12, 8, 8, S[3]);
+  }],
+  // The risky shrine: a horned skull on a black stone.
+  idolFace: [0, 214, 28, 26, (p) => {
+    p.rect(0, 0, 28, 26, BONE[2]).rect(0, 0, 28, 3, BONE[3]).rect(0, 0, 3, 18, BONE[3]).rect(24, 2, 4, 24, BONE[1]);
+    for (const x of [4, 16]) p.rect(x, 8, 8, 8, DARK).rect(x + 2, 10, 4, 4, GLOW[2]).rect(x + 3, 11, 2, 2, GLOW[3]);
+    p.rect(12, 15, 4, 4, DARK).rect(0, 20, 28, 6, DARK);
+    for (let x = 3; x < 25; x += 4) p.rect(x, 20, 3, 5, BONE[3]);
+    p.rect(17, 0, 1, 5, BONE[0]).rect(18, 4, 1, 3, BONE[0]);
+  }],
+  idolSide: [30, 214, 20, 26, (p) => p.rect(0, 0, 20, 26, BONE[1]).rect(0, 0, 20, 3, BONE[2]).rect(5, 9, 6, 6, BONE[0]).rect(0, 20, 20, 6, DARK)],
+  idolTop: [52, 216, 24, 20, (p) => p.rect(0, 0, 24, 20, BONE[3]).rect(0, 16, 24, 4, BONE[2]).rect(11, 0, 1, 9, BONE[0]).rect(12, 8, 1, 6, BONE[0])],
+  idolStone: [78, 216, 24, 24, (p) => {
+    p.rect(0, 0, 24, 24, '#2a2238').rect(0, 0, 24, 2, '#4a3d63').rect(0, 0, 2, 24, '#3b3050').rect(0, 22, 24, 2, '#161022');
+    p.rect(11, 5, 2, 14, GLOW[2]).rect(7, 8, 10, 1, GLOW[2]).rect(8, 14, 8, 1, GLOW[2]).rect(11, 8, 2, 2, GLOW[3]);
+  }],
+  idolStep: [104, 226, 28, 20, (p) => p.rect(0, 0, 28, 20, '#3b3050').rect(0, 0, 28, 2, '#5a4a78').rect(0, 18, 28, 2, '#1e1730')],
+  idolHorn: [134, 226, 8, 12, (p) => p.rect(0, 0, 8, 12, BONE[1]).rect(0, 0, 3, 12, BONE[2]).rect(0, 8, 8, 1, BONE[0])],
 } satisfies Record<string, Region>;
 
 type RegionName = keyof typeof REGIONS;
@@ -210,6 +273,13 @@ class Shape {
     wall(side, x1, z0, x0, z0);
     wall(side, x0, z0, x0, z1);
     this.face(top, [[[x0, t, z1], 0, 0], [[x1, t, z1], 1, 0], [[x1, t, z0], 1, 1], [[x0, t, z0], 0, 1]]);
+    return this;
+  }
+
+  /** Closes a box's underside, for one that can be seen from below. */
+  public under(cx: number, cz: number, w: number, d: number, y: number, region: RegionName): this {
+    const [x0, x1, z0, z1] = [cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2];
+    this.face(region, [[[x0, y, z0], 0, 0], [[x1, y, z0], 1, 0], [[x1, y, z1], 1, 1], [[x0, y, z1], 0, 1]]);
     return this;
   }
 
@@ -320,6 +390,33 @@ function buildShapes(): Record<ShapeKind, THREE.BufferGeometry> {
       .boxAt(-8.5, 1, 2.6, 5, 2.6, 13.5, 'portalGlow', 'portalGlow')
       .boxAt(8.5, 1, 2.6, 5, 2.6, 13.5, 'portalGlow', 'portalGlow')
       .build(),
+    find_chest: new Shape()
+      .box(22, 1.5, 15, 0, 'ironBand', 'ironTop')
+      .box(20, 9, 13, 1.5, 'findChestSide', 'findChestIn', 'findChestFront')
+      .build(),
+    // Placed at the hinge, along the chest's back edge.
+    find_lid: new Shape()
+      .boxAt(0, 6.5, 20.8, 3.4, 13.8, 0, 'findChestSide', 'findLidTop', 'findLidFront')
+      .boxAt(0, 6.5, 18, 2, 9.6, 3.4, 'findChestSide', 'findLidTop', 'findLidFront')
+      .under(0, 6.5, 20.8, 13.8, 0, 'findChestSide')
+      .build(),
+    find_altar: new Shape()
+      .lathe([[16, 0], [15.4, 3]], 'findDais', 'findStep')
+      .lathe([[12, 3], [11.4, 6]], 'findDais', 'findStep')
+      .lathe([[5.5, 6], [3.8, 9], [3.6, 12], [6, 14.5], [9, 17], [9.6, 20]], 'findBowl', 'findCoals')
+      .build(),
+    find_shrine: new Shape()
+      .box(22, 3, 17, 0, 'idolStep', 'idolStep')
+      .box(13, 11, 10, 3, 'idolStone', 'idolStep')
+      .box(15, 2, 12, 14, 'idolStep', 'idolStep')
+      .box(13, 12, 10, 16, 'idolSide', 'idolTop', 'idolFace')
+      .boxAt(-8, 0, 4, 3.4, 4, 23, 'idolHorn', 'idolHorn')
+      .boxAt(8, 0, 4, 3.4, 4, 23, 'idolHorn', 'idolHorn')
+      .boxAt(-9.6, 0, 3, 5, 3, 25.5, 'idolHorn', 'idolHorn')
+      .boxAt(9.6, 0, 3, 5, 3, 25.5, 'idolHorn', 'idolHorn')
+      .boxAt(-9, 0, 2, 3.5, 2, 30.5, 'idolHorn', 'idolHorn')
+      .boxAt(9, 0, 2, 3.5, 2, 30.5, 'idolHorn', 'idolHorn')
+      .build(),
     plank: new Shape().piece(7, 1.2, 2, 'plank').build(),
     shard: new Shape().piece(4, 1.1, 3.4, 'shard').build(),
     slab: new Shape().piece(6, 2.2, 5, 'slab').build(),
@@ -395,6 +492,11 @@ export class SolidPropPool {
 
   public add(kind: SolidPropKind, x: number, z: number, yaw = 0): void {
     this.put(kind, x, 0, z, [0, yaw, 0], 1);
+  }
+
+  /** One lifted off the floor and turned any way. */
+  public addPosed(kind: SolidPropKind, x: number, y: number, z: number, rot: Vec3): void {
+    this.put(kind, x, y, z, rot, 1);
   }
 
   public addPiece(kind: PieceKind, x: number, y: number, z: number, rot: Vec3, scale: number): void {

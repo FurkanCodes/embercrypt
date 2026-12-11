@@ -26,6 +26,7 @@ import { LightingRig } from './hd2d/lighting';
 import { FloorLineBatch } from './hd2d/lineBatch';
 import { ResolutionGovernor } from './hd2d/resolutionGovernor';
 import { EMPOWERED_COLORS } from './hd2d/emberStamps';
+import { FindLooks } from './hd2d/findLooks';
 import { drawFlight, drawStanding, followWake, Wake } from './hd2d/emberLooks';
 import { drawOrbs } from './hd2d/orbRibbons';
 import { drawTide } from './hd2d/tideRender';
@@ -171,6 +172,7 @@ export class ThreeHD2DRenderer {
   private actor3dPool!: Actor3DPool;
   private groundShadows!: GroundShadows;
   private solidProps!: SolidPropPool;
+  private readonly findLooks = new FindLooks();
   private readonly debris = new Debris();
   private damageMarks!: DamageMarks;
   private fxPool!: UnlitFxPool;
@@ -382,7 +384,7 @@ export class ThreeHD2DRenderer {
       this.actor3dPool.acquire({ actorId: heroId, clipName: 'attack', clipTime: 0, time: 0, x, z, facing: 1, alpha });
     }
     this.actor3dPool.addWarmupSet(x, z);
-    for (const kind of ['crate', 'barrel', 'urn', 'shrine'] as const) this.solidProps.add(kind, x, z);
+    for (const kind of ['crate', 'barrel', 'urn', 'shrine', 'find_chest', 'find_lid', 'find_altar', 'find_shrine'] as const) this.solidProps.add(kind, x, z);
     this.drawProp('torch_unlit', x, z, this.sprites.torchUnlit);
     this.billboardPool.acquire({ tex: this.texCache.get(this.sprites.coin), x, z, w: 8, h: 8 });
     for (const tex of [
@@ -986,6 +988,12 @@ export class ThreeHD2DRenderer {
         // A small turn that differs per prop, so a row of them shows its sides.
         this.solidProps.add(prop.kind, prop.x, prop.y, ((prop.id * 37) % 9 - 4) * 0.1);
       }
+    }
+
+    const { mission } = engine.room;
+    if (mission?.finds) this.findLooks.draw(mission.finds, this.solidProps, this.vfxPool, vfxLights, engine.time, engine.player.gold);
+    if (mission?.curseEndsAt !== undefined) {
+      for (const p of engine.players) if (!p.downed && !p.extracted) drawStanding(this.vfxPool, 'curse_mark', p.x, p.y, engine.time);
     }
 
     // A guest still holds the last room's props until the host's first update arrives.

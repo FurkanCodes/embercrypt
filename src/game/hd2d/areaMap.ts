@@ -1,6 +1,7 @@
 import type { GameEngine } from '../engine';
 import { PALETTE } from '../palette';
 import { TILE_SIZE } from '../roomSize';
+import { drawFindIcon } from './findLooks';
 
 /** The most room the map may take on the HUD. */
 const MAX_W = 62;
@@ -90,6 +91,10 @@ export class AreaMap {
     // Champions show even where nobody has been yet, so there is always somewhere to go.
     const pulse = 3.4 + Math.sin(engine.time * 5) * 0.8;
     for (const mark of room.mission?.marks ?? []) dot(mark.x, mark.y, PALETTE.CRIMSON, pulse);
+    // So does what there is to find.
+    for (const f of room.mission?.finds ?? []) {
+      if (!f.taken) drawFindIcon(ctx, f.kind, x + (f.x / TILE_SIZE) * scale, y + (f.y / TILE_SIZE) * scale, 5.5);
+    }
     for (const pl of engine.players) {
       const color = pl.id === engine.localPlayerId ? '#ffffff' : pl.accentColor;
       // A fallen friend blinks, so they can be found.
