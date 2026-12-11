@@ -3,6 +3,8 @@ export interface GameSettings {
   performanceBoost: boolean;
   /** Wand/skills aim and fire themselves; the hero only moves and dashes. */
   autoFire: boolean;
+  /** The one-time "SPACE: RELEASE" lesson has been seen and dismissed. */
+  releaseLessonSeen: boolean;
   /** Vertical camera field of view, in degrees. */
   fov: number;
   /** Most frames drawn per second; 0 is unlimited. */
@@ -33,11 +35,12 @@ function loadSettings(): GameSettings {
     return {
       performanceBoost: parsed.performanceBoost === true,
       autoFire: parsed.autoFire !== false,
+      releaseLessonSeen: parsed.releaseLessonSeen === true,
       fov: normalizeFov(parsed.fov),
       frameLimit: normalizeFrameLimit(parsed.frameLimit),
     };
   } catch {
-    return { performanceBoost: false, autoFire: true, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
+    return { performanceBoost: false, autoFire: true, releaseLessonSeen: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
   }
 }
 

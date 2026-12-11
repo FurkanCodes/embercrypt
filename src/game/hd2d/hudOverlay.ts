@@ -15,6 +15,7 @@ import { PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE } from '../roomSize';
 import { SpriteBank } from '../sprites';
 import { getWallet } from '../stash';
+import { getSettings, updateSettings } from '../settings';
 import { getUpgradeById } from '../upgrades';
 import { isNearView } from '../engine/helpers';
 import { AreaMap } from './areaMap';
@@ -100,6 +101,8 @@ export class HudOverlay3D {
   private readonly paintedPortraits: Partial<Record<WeaponId, HTMLImageElement>> = {};
   private monumentKey = '';
   private monumentHadContent = false;
+  /** Guest-side Release lesson: it was on screen, waiting for Heat to fall after the release. */
+  private lessonWasUp = false;
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
   private dpr = 1;
@@ -315,6 +318,37 @@ export class HudOverlay3D {
 
         if (pl.downed || engine.players.length > 1) {
           this.drawOutlinedText(ctx, pl.downed ? 'REVIVE' : pl.name, pos.x, by - 5, 5.5, pl.downed ? PALETTE.CYAN : pl.accentColor);
+        }
+
+        // Last Stand Heat ring around the hero: readable without looking at the HUD.
+        if (engine.room.mission?.kind === 'survive' && !pl.downed) {
+          const feet = this.projectToLogical(pl.x, 2, pl.y, camera);
+          const frac = Math.min(1, Math.max(0, pl.heat / 100));
+          const flash = pl.heat >= 85 && Math.floor(engine.time * 10) % 2 === 0;
+          const ringColor = pl.burnoutTimer > 0 ? PALETTE.CRIMSON : flash ? PALETTE.GOLD : pl.inOverdrive ? '#6fb8ff' : PALETTE.EMBER_BRIGHT;
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = 'rgba(7, 5, 12, 0.65)';
+          ctx.beginPath();
+          ctx.arc(feet.x, feet.y, 17, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = ringColor;
+          ctx.beginPath();
+          ctx.arc(feet.x, feet.y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.stroke();
+
+          // One-time lesson: large, right where the eyes already are. Host/solo flag or heat-based fallback (guests).
+          if (pl.id === engine.localPlayerId) {
+            const seen = getSettings().releaseLessonSeen;
+            const lessonVisible = !seen && (engine.releaseLessonActive || pl.heat >= 60);
+            if (lessonVisible) this.lessonWasUp = true;
+            else if (this.lessonWasUp && !seen && pl.heat < 10) {
+              updateSettings({ releaseLessonSeen: true });
+              this.lessonWasUp = false;
+            }
+            if (lessonVisible) {
+              this.drawOutlinedText(ctx, 'SPACE: RELEASE', feet.x, feet.y - 36, 16, pl.heat >= 85 ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT);
+            }
+          }
         }
       }
     }

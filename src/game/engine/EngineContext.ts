@@ -102,6 +102,8 @@ export interface EngineHost {
   roomTransitionAlpha: number;
   bannerText: string;
   bannerTimer: number;
+  /** Last Stand first-Release lesson is currently on screen (slows solo time). */
+  releaseLessonActive: boolean;
   roomVersion: number;
   activeCheckpoint: number;
   descentFloorsCleared: number;

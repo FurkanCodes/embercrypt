@@ -428,7 +428,9 @@ window.addEventListener(
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       e.preventDefault();
       if (engine.mode === 'playing' && !e.repeat) {
-        engine.input.dashPressed = true;
+        // Last Stand: Space releases Heat (right-click works too), Shift dashes. Elsewhere Space dashes.
+        if (e.code === 'Space' && engine.room?.mission?.kind === 'survive') engine.input.casts |= 1;
+        else engine.input.dashPressed = true;
       }
       return;
     }

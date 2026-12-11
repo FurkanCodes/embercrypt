@@ -261,7 +261,6 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   // Onboarding coach marks: three quiet floating hints in the first minute, wording by control scheme.
   const COACH: Array<[number, string, string]> = [
     [8, 'WASD MOVE · CLICK ATTACK', 'MOVE — WEAPONS FIRE THEMSELVES'],
-    [22, 'ATTACK BUILDS HEAT FOR SKILLS', 'HEAT BUILDS YOUR NOVA BLAST'],
     [50, 'SURVIVE — DEATH KEEPS YOUR LOOT', 'SURVIVE — DEATH KEEPS YOUR LOOT'],
   ];
   const coachIdx = mission.coach ?? 0;

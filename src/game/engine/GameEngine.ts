@@ -255,6 +255,7 @@ export class GameEngine implements EngineHost {
   private transitioningDoor: DoorOption | null = null;
   public bannerText = '';
   public bannerTimer = 0;
+  public releaseLessonActive = false;
   public roomVersion = 1;
   public activeCheckpoint = 0;
   public descentFloorsCleared = 0;
@@ -1164,6 +1165,7 @@ export class GameEngine implements EngineHost {
     this.lastBanked = { gold: 0 };
     this.runSettled = false;
     this.activeCheckpoint = 0;
+    this.releaseLessonActive = false;
     this.descentFloorsCleared = 0;
     this.descentExtractedFloor = 0;
     this.activeModifiers = [];

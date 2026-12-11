@@ -58,6 +58,7 @@ export function revivePlayer(host: EngineHost, p: Player): void {
 
 export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): void {
   if (p.heat <= 0) return;
+  const heatAtRelease = p.heat;
   const heatRatio = clamp(p.heat / 100, 0, 1);
   // Last Stand Release grows steeply: a trickle at low Heat, a crowd-clearer at a full bar.
   const survive = host.room.mission?.kind === 'survive';
@@ -68,6 +69,8 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
 
   // It lets out Heat, but pays no debts.
   if (!keeps(p, 'thermal_debt')) p.heat = 0;
+  // A hot Release is the panic button: a breath of invulnerability while the blast lands.
+  if (survive && heatAtRelease >= 85) p.invulnTimer = Math.max(p.invulnTimer, 1);
   p.inOverdrive = false;
   p.castDuration = 0.38;
   p.castTimer = 0.38;
@@ -146,6 +149,15 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
     }
   }
   landGems(host, p, boost, p, radius, hit);
+
+  // A Release made at 85+ Heat pays double XP for the blast's own kills, in a brighter burst.
+  if (survive && heatAtRelease >= 85) {
+    for (const enemy of hit) {
+      if (enemy.hp > 0) continue;
+      host.spawnPickup('xp', enemy.x + (Math.random() - 0.5) * 8, enemy.y + (Math.random() - 0.5) * 8, enemy.xpValue);
+      host.spawnBurst(enemy.x, enemy.y, 10, PALETTE.GOLD, 130);
+    }
+  }
 }
 
 /** A blast around the hero: from a dash, or from what they wear. */

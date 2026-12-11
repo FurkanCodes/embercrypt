@@ -28,6 +28,7 @@ try {
   const { buildPack } = await load('/src/game/hordes.ts');
   const { onEnemyKilled, triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { updateCasting } = await load('/src/game/engine/casting.ts');
+  const { getSettings, updateSettings } = await load('/src/game/settings.ts');
   const { boostFor: boostForHeat } = await load('/src/game/skills/index.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
   const { rollUpgradeChoices } = await load('/src/game/upgrades.ts');
@@ -164,6 +165,26 @@ try {
     updateCasting(engine, p, 1 / 60);
     assert.equal(p.heat, 50, 'immediate second Release must be locked out');
 
+    // Release XP bonus: blast kills pay double only at 85+ Heat; below 85 they pay single.
+    const xpSum = () => engine.pickups.filter((i) => i.kind === 'xp').reduce((a, i) => a + i.value, 0);
+    const blastDummy = () => {
+      engine.enemies.length = 0;
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+      d.hp = 1;
+      d.state = 'chase';
+      engine.enemies.push(d);
+      engine.pickups.length = 0;
+      return d;
+    };
+    let dummy = blastDummy();
+    p.heat = 84; p.burnoutTimer = 0; p.cooldowns[slot] = 0;
+    triggerFlareNova(engine, p, boostForHeat(p, slot));
+    assert.equal(xpSum(), dummy.xpValue, 'Release below 85 pays single XP');
+    dummy = blastDummy();
+    p.heat = 85; p.cooldowns[slot] = 0;
+    triggerFlareNova(engine, p, boostForHeat(p, slot));
+    assert.equal(xpSum(), dummy.xpValue * 2, 'Release at 85+ pays double XP for blast kills');
+
     // Burnout stops skills and aura toggles for its full duration in Last Stand.
     const foe2 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
     engine.enemies.push(foe2);
@@ -176,6 +197,36 @@ try {
     assert.equal(p.cooldowns[attackSlot], 0, 'no skill casts during Burnout');
     assert.equal(p.aurasOn & (1 << 3), 0, 'aura cannot be toggled on during Burnout');
     p.burnoutTimer = 0;
+
+    // Key mapping at engine level: casts bit 0 (Space in Last Stand) Releases; dash bit (Shift) dashes.
+    const foe3 = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+    foe3.state = 'chase';
+    engine.enemies.push(foe3);
+    p.heat = 80; p.cooldowns[slot] = 0;
+    engine.input.casts = 1;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.ok(p.heat < 5, `Space/RMB Release bit vents Heat (heat=${p.heat})`);
+    engine.input.dashPressed = true;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.ok(p.dashTimer > 0, 'Shift dash bit dashes');
+
+    // Teach-once lesson: shows at 60 Heat, dismisses on Release, never shows again.
+    updateSettings({ releaseLessonSeen: false });
+    p.heat = 65;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, true, 'lesson activates at 60 Heat');
+    engine.input.casts = 1;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, false, 'Release dismisses the lesson');
+    assert.equal(getSettings().releaseLessonSeen, true, 'lesson is saved as seen');
+    p.heat = 65;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, false, 'lesson shows only once');
   }
 
   // 3b. Elite share ~1 in 12 across Last Stand spawns; Hunt/Descent pack rules frozen at main's;

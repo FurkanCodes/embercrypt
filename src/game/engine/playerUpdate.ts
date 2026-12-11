@@ -6,6 +6,7 @@ import { coolOff, keeps, reachesOverdrive } from '../laws';
 import { hasCapstone, hasNode } from '../passives';
 import { damageEnemy } from './combat';
 import { boostFor, getSkill, heatLimit } from '../skills';
+import { getSettings, updateSettings } from '../settings';
 import { BIOMES, PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
 
@@ -143,6 +144,10 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
   // three big centred cards, pick, then the horde resumes.
   if (host.role === 'solo' && host.mode === 'playing' && localPlayer && localPlayer.draftChoices.length > 0) {
     dt = host.room.mission?.kind === 'survive' ? 0 : Math.min(dt, baseDt * RELIC_DRAFT.soloSlow);
+  }
+  // The one-time Release lesson slows solo time while it waits to be pressed.
+  if (host.role === 'solo' && host.mode === 'playing' && host.releaseLessonActive) {
+    dt *= 0.25;
   }
   host.time += dt;
 
@@ -334,6 +339,10 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.releaseReadyAt = host.time + 1.2;
       p.input.casts = 0;
     }
+    if (host.releaseLessonActive && p.id === host.localPlayerId) {
+      host.releaseLessonActive = false;
+      updateSettings({ releaseLessonSeen: true });
+    }
   }
   updateCasting(host, p, dt);
   if (!hasBurningNear(host, p)) fadeWard(p, dt);
@@ -371,6 +380,16 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (hasNode(p, 'furnace.2')) gainWard(p, 18, host);
   }
   p.wasInOverdrive = p.inOverdrive;
+  // Teach Release once: the first time Heat reaches Overdrive in Last Stand, slow down and say so.
+  if (
+    host.room.mission?.kind === 'survive' &&
+    p.id === host.localPlayerId &&
+    p.heat >= 60 &&
+    !getSettings().releaseLessonSeen &&
+    !host.releaseLessonActive
+  ) {
+    host.releaseLessonActive = true;
+  }
   // Heat that stays put warns only as it rises.
   const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
   const warnLimit = host.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
