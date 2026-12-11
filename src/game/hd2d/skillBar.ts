@@ -3,7 +3,8 @@ import { PALETTE } from '../palette';
 import { isEmpowered, keeps } from '../laws';
 import { boostFor, chargesOf, cooldownOf, getSkill, heatLimit, heatNeeded, isAuraOn, SLOT_KEYS, SLOTS, waitFor } from '../skills';
 import { getGem } from '../skills/gems';
-import { skillIcon } from '../skills/icons';
+import { penIcon, skillIcon } from '../skills/icons';
+import { drawEvolutionBadge, evolutionForSkill, getEvolution } from '../skills/evolutions';
 import type { SkillDef } from '../skills/types';
 import type { Player } from '../types';
 import { OrbFire } from './orbFire';
@@ -231,7 +232,15 @@ export class SkillBar {
       const whole = cooldownOf(p, slot);
       const charges = chargesOf(p, slot);
       const need = heatNeeded(p, slot);
-      this.cell(slot + 1, skillIcon(skill), {
+      // Evolved skills wear the evolution star on their slot (Last Stand run builds only).
+      const evo = survive ? evolutionForSkill(p, skill.id) : undefined;
+      const icon = evo
+        ? penIcon(`evo-slot:${skill.id}:${evo}`, (pen) => {
+            skill.icon(pen);
+            drawEvolutionBadge(pen, getEvolution(evo)?.color ?? '#ffffff');
+          })
+        : skillIcon(skill);
+      this.cell(slot + 1, icon, {
         rim: on ? PALETTE.GOLD : empowered ? PALETTE.EMBER : IRON[2],
         back: on ? '#3a1a12' : undefined,
         dim: aura ? !on : Boolean((skill.kind === 'vent' && p.burnoutTimer > 0) || (need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),

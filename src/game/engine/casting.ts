@@ -7,10 +7,10 @@ import { aurasRunning, boostFor, cooldownOf, getSkill, heatFactor, heatLimit, he
 import type { Boost } from '../skills/gems';
 import type { AuraSkill, CastSkill, Covered } from '../skills/types';
 import type { Player, Vec2 } from '../types';
-import { addHeat, triggerChainLightning } from './combat';
+import { addHeat, damageEnemy, triggerChainLightning } from './combat';
 import type { EngineHost } from './EngineContext';
 import { grantPartyWard, onForgeEmpoweredCast, readyForgeIcd } from './forgeEffects';
-import { afterHit, gainWard, ignite } from './keywords';
+import { afterHit, gainWard, ignite, isFrozen } from './keywords';
 
 /** A press this soon before a skill is ready still counts. */
 const BUFFER_SEC = 0.13;
@@ -128,7 +128,8 @@ function castSkill(host: EngineHost, p: Player, slot: number, skill: CastSkill):
   if (boost.evolution === 'glacier') gainWard(p, 8, host);
   if (boost.evolution === 'bastion') {
     grantPartyWard(host, p, 12);
-    coolOff(p, 10, 'help');
+    // Cooling is a penalty in Last Stand (Heat is the resource there), so Bastion skips it in survive.
+    if (host.room.mission?.kind !== 'survive') coolOff(p, 10, 'help');
   }
   if (boost.evolution === 'overclock') {
     host.echoes.push({
@@ -291,14 +292,21 @@ export function updateAuras(host: EngineHost, dt: number): void {
         wearers.add(wearer);
         if (boost.evolution === 'bastion') {
           grantPartyWard(host, wearer, 6);
-          coolOff(wearer, 4, 'help');
+          if (host.room.mission?.kind !== 'survive') coolOff(wearer, 4, 'help');
         } else if (boost.evolution === 'cataclysm' || boost.evolution === 'glacier' || boost.evolution === 'tempest') {
           const reach = AURA_REACH * boost.size;
           const nearby = host.enemies.filter((e) => e.hp > 0 && e.state !== 'spawning' && !e.asleep && Math.hypot(e.x - wearer.x, e.y - wearer.y) <= reach);
           if (boost.evolution === 'cataclysm') {
             for (const e of nearby) ignite(wearer, e, Math.max(6, wearer.stats.damage * 0.4 * boost.power), 3);
           } else if (boost.evolution === 'glacier') {
-            for (const e of nearby) afterHit(host, wearer, e, 'ice', wearer.stats.damage * 0.4 * boost.power);
+            for (const e of nearby) {
+              afterHit(host, wearer, e, 'ice', wearer.stats.damage * 0.4 * boost.power);
+              // An aura has no landing for the Glacier nova, and same-element pulses cannot reaction-shatter:
+              // in Last Stand the frozen monster itself shatters instead of only freezing.
+              if (host.room.mission?.kind === 'survive' && isFrozen(e)) {
+                damageEnemy(host, e, Math.round(wearer.stats.damage * 0.9 * boost.power * wearer.stats.cursedDamageMult), 0, 0, false, wearer, true, undefined);
+              }
+            }
           } else if (boost.evolution === 'tempest' && nearby[0]) {
             triggerChainLightning(host, nearby[0], Math.max(8, wearer.stats.damage * 0.55 * boost.power), 2, wearer, boost);
           }

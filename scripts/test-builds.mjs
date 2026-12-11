@@ -23,11 +23,12 @@ try {
   const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
   const { runGearFor } = await load('/src/game/gear.ts');
   const { gearFor } = await load('/src/game/stash.ts');
-  const { rollUpgradeChoices, getUpgradeById, RUN_RELIC_POOL, RUN_SKILL_POOL_MAGE } = await load('/src/game/upgrades.ts');
+  const { rollUpgradeChoices, getUpgradeById, RUN_RELIC_POOL, RUN_SKILL_POOL_MAGE, runEvolutionReady, rollRunRelicChoices } = await load('/src/game/upgrades.ts');
+  const { RUN_EVOLUTIONS } = await load('/src/game/balance.ts');
   const { grantRelic, previewRelicGain } = await load('/src/game/engine/progression.ts');
   const { triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
-  const { boostFor, getSkill, cooldownOf } = await load('/src/game/skills/index.ts');
+  const { boostFor, getSkill, cooldownOf, chargesOf } = await load('/src/game/skills/index.ts');
 
   const silent = new Proxy({}, { get: () => () => undefined });
   const rng = (seed) => { let s = seed >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -202,6 +203,315 @@ try {
     assert.ok(moved[4] < moved[3], `rime rank 4 enemy must move slower than rank 3 (${moved[4]} !< ${moved[3]})`);
   }
 
+  // Evolutions (Round 11): no card without both halves, guaranteed with them, once only, shrines never.
+  {
+    const evoCards = (offers, id) => offers.filter((o) => o.id === id);
+    for (const [skillId, pair] of Object.entries(RUN_EVOLUTIONS)) {
+      const evoId = `evo:${pair.evolution}:${skillId}`;
+      const noEvoIn = (p, label) => {
+        for (let i = 0; i < 30; i++) assert.equal(evoCards(rollUpgradeChoices(p, 3, false), evoId).length, 0, `${skillId}: Evolve card appeared ${label}`);
+      };
+      // Rank 5 alone, relic alone, rank 4 + relic: never offered.
+      let p = freshRunPlayer();
+      p.gear.skills[0] = skillId;
+      p.relics[`skill:${skillId}`] = 5;
+      noEvoIn(p, 'at rank 5 without its relic');
+      p = freshRunPlayer();
+      p.gear.skills[0] = skillId;
+      p.relics[`skill:${skillId}`] = 1;
+      p.relics[pair.relic] = 1;
+      noEvoIn(p, 'with its relic at rank 1');
+      p.relics[`skill:${skillId}`] = 4;
+      noEvoIn(p, 'with its relic at rank 4');
+      // Both halves: guaranteed in every draft.
+      p.relics[`skill:${skillId}`] = 5;
+      for (let i = 0; i < 20; i++) assert.equal(evoCards(rollUpgradeChoices(p, 3, false), evoId).length, 1, `${skillId}: ready evolution missing from draft`);
+      // Once only, and taking it touches neither cap.
+      const learnedBefore = p.gear.skills.filter(Boolean).length;
+      const distinctBefore = RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length;
+      grantRelic(p, getUpgradeById(evoId));
+      assert.equal(p.gear.skills.filter(Boolean).length, learnedBefore, `${skillId}: evolution changed skill count`);
+      assert.equal(RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length, distinctBefore, `${skillId}: evolution changed relic count`);
+      assert.ok(!runEvolutionReady(p).some((r) => r.skillId === skillId), `${skillId}: still ready after evolving`);
+      noEvoIn(p, 'after evolving');
+    }
+    // Several ready: exactly one Evolve card per draft.
+    {
+      const p = freshRunPlayer();
+      p.gear.skills[0] = 'fireball';
+      p.gear.skills[1] = 'pyre_pillar';
+      p.relics['skill:fireball'] = 5;
+      p.relics['skill:pyre_pillar'] = 5;
+      p.relics['heavy_cinder'] = 1;
+      p.relics['chain_spark'] = 1;
+      assert.equal(runEvolutionReady(p).length, 2, 'two evolutions ready');
+      for (let i = 0; i < 20; i++) {
+        const evos = rollUpgradeChoices(p, 3, false).filter((o) => o.id.startsWith('evo:'));
+        assert.equal(evos.length, 1, 'several ready: exactly one Evolve card per draft');
+      }
+      // Shrines never give evolutions.
+      for (let i = 0; i < 20; i++) {
+        assert.ok(rollRunRelicChoices(p, 12).every((o) => !o.id.startsWith('evo:')), 'shrine relic offers must never include evolutions');
+      }
+    }
+  }
+
+  // Evolution pacing over 1000 simulated 30-pick runs, random vs evolution-seeking.
+  {
+    const simulate = (seeker, seedBase) => {
+      const firsts = [];
+      let evolved = 0;
+      for (let run = 0; run < 1000; run++) {
+        rng(seedBase + run * 131);
+        const p = freshRunPlayer();
+        let first = null;
+        for (let pick = 1; pick <= 30; pick++) {
+          const offers = rollUpgradeChoices(p, 3, false);
+          if (offers.length === 0) break;
+          let choice;
+          if (seeker) {
+            choice =
+              offers.find((o) => o.id.startsWith('evo:')) ??
+              offers.find((o) => {
+                const entry = Object.entries(RUN_EVOLUTIONS).find(([, pr]) => pr.relic === o.id);
+                return entry && (p.relics[`skill:${entry[0]}`] ?? 0) >= 3;
+              }) ??
+              offers.find((o) => o.id.startsWith('skill:') && RUN_EVOLUTIONS[o.id.slice(6)] && (p.relics[RUN_EVOLUTIONS[o.id.slice(6)].relic] ?? 0) > 0) ??
+              offers.find((o) => o.id.startsWith('skill:')) ??
+              offers[0];
+          } else {
+            choice = offers[Math.floor(Math.random() * offers.length)];
+          }
+          if (choice.id.startsWith('evo:') && first === null) first = pick;
+          grantRelic(p, choice);
+        }
+        if (first !== null) {
+          evolved++;
+          firsts.push(first);
+        }
+      }
+      firsts.sort((a, b) => a - b);
+      return { share: evolved / 1000, medianFirst: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };
+    };
+    const random = simulate(false, 777001);
+    const seeker = simulate(true, 424243);
+    console.log(`EVOLUTIONS random: share=${(random.share * 100).toFixed(1)}% medianFirstPick=${random.medianFirst}`);
+    console.log(`EVOLUTIONS seeking: share=${(seeker.share * 100).toFixed(1)}% medianFirstPick=${seeker.medianFirst}`);
+    assert.ok(random.share > 0.2, `random runs evolve too rarely (${random.share})`);
+    assert.ok(seeker.share > 0.7, `seeking runs must nearly all evolve (${seeker.share})`);
+    assert.ok(seeker.medianFirst !== null && seeker.medianFirst <= 20, `first evolution far too late (${seeker.medianFirst})`);
+  }
+
+  // Every evolution's real effect, evolved vs plain rank 5 (beyond boost numbers).
+  {
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    p.viralAuto = false;
+    const [spawnX, spawnY] = [p.x, p.y];
+    const reset = (skillId) => {
+      p.x = spawnX;
+      p.y = spawnY;
+      p.gear = { skills: [skillId, '', '', ''], gems: [[], [], [], []], forms: ['', '', '', ''] };
+      p.relics = {};
+      p.aurasOn = 0;
+      p.warCries = 0;
+      p.ward = 0;
+      p.ashSkin = 0;
+      p.cooldowns = [0, 0, 0, 0];
+      p.heat = 0;
+      p.burnoutTimer = 0;
+      p.burntOut = false;
+      engine.enemies = [];
+      engine.projectiles = [];
+      engine.echoes = [];
+      engine.pyrePillars = [];
+      engine.lightningArcs = [];
+      engine.scorches = [];
+      engine.pickups = [];
+      if (engine.flareRings) engine.flareRings = [];
+    };
+    const dummyAt = (x, y, hp = 100000) => {
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x, y }, 0);
+      d.state = 'chase';
+      d.hp = d.maxHp = hp;
+      d.vx = d.vy = 0;
+      engine.enemies.push(d);
+      return d;
+    };
+    const tick = (n) => {
+      for (let i = 0; i < n; i++) {
+        p.hp = p.maxHp;
+        p.invulnTimer = 1;
+        engine.input.casts = 0;
+        engine.hitStopTimer = 0;
+        engine.update(1 / 60);
+      }
+    };
+    const directCast = (skillId, aimX, aimY) => {
+      p.input.mouseX = aimX;
+      p.input.mouseY = aimY;
+      p.aimAngle = Math.atan2(aimY - p.y, aimX - p.x);
+      getSkill(skillId).cast({ host: engine, p, slot: 0, boost: boostFor(p, 0), empowered: false, extra: false });
+    };
+    const rank5 = (skillId, evolved) => {
+      reset(skillId);
+      p.relics[`skill:${skillId}`] = 5;
+      const pair = RUN_EVOLUTIONS[skillId];
+      if (evolved) {
+        p.relics[pair.relic] = 1;
+        grantRelic(p, getUpgradeById(`evo:${pair.evolution}:${skillId}`));
+      }
+    };
+    const dmgTaken = (d) => 100000 - d.hp;
+
+    // Fireball / Cataclysm: second detonation + ignite on the cluster.
+    {
+      const run = (evolved) => {
+        rank5('fireball', evolved);
+        const a = dummyAt(p.x + 70, p.y);
+        const b = dummyAt(p.x + 105, p.y);
+        directCast('fireball', a.x, a.y);
+        tick(40);
+        return { total: dmgTaken(a) + dmgTaken(b), burn: Math.max(a.burn ?? 0, b.burn ?? 0) };
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.ok(evo.total > base.total * 1.25, `fireball cataclysm cluster damage (${evo.total} vs base ${base.total})`);
+      assert.ok(evo.burn > 0, 'fireball cataclysm must ignite');
+    }
+    // Pyre Pillar / Tempest: lightning arcs at eruption.
+    {
+      const run = (evolved) => {
+        rank5('pyre_pillar', evolved);
+        const target = dummyAt(p.x + 80, p.y);
+        const neighbor = dummyAt(p.x + 165, p.y);
+        const arcsBefore = engine.lightningArcs.length;
+        directCast('pyre_pillar', target.x, target.y);
+        const pillar = engine.pyrePillars[0];
+        // Pin the geometry: both dummies hold formation whatever their wandering would do.
+        for (let i = 0; i < 60 && !pillar.erupted; i++) {
+          target.x = pillar.x; target.y = pillar.y; target.vx = target.vy = 0;
+          neighbor.x = pillar.x + 85; neighbor.y = pillar.y; neighbor.vx = neighbor.vy = 0;
+          tick(1);
+        }
+        tick(1);
+        return engine.lightningArcs.length - arcsBefore;
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.ok(evo > base, `pyre tempest must arc lightning at eruption (${evo} vs base ${base})`);
+    }
+    // Cinder Well / Singularity: kills during the well refund its cooldown.
+    {
+      const run = (evolved) => {
+        rank5('cinder_well', evolved);
+        const d = dummyAt(p.x + 60, p.y, 3);
+        p.cooldowns[0] = cooldownOf(p, 0);
+        const before = p.cooldowns[0];
+        directCast('cinder_well', d.x, d.y);
+        tick(3);
+        assert.ok(d.hp <= 0, 'well must kill the low dummy');
+        return p.cooldowns[0];
+      };
+      const baseCd = run(false);
+      const evoCd = run(true);
+      assert.ok(evoCd < baseCd - 0.2, `singularity well must refund cooldown on kill (${evoCd} vs base ${baseCd})`);
+    }
+    // Cinder Aura / Cataclysm: ignite ticks inside the aura.
+    {
+      const run = (evolved) => {
+        rank5('cinder_aura', evolved);
+        p.aurasOn = 1;
+        const d = dummyAt(p.x + 30, p.y);
+        tick(120);
+        return { dmg: dmgTaken(d), burn: d.burn ?? 0 };
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.ok(evo.dmg > base.dmg * 1.2, `cinder aura cataclysm damage (${evo.dmg} vs base ${base.dmg})`);
+      assert.ok(evo.burn > base.burn * 2, `cinder aura cataclysm must ignite far harder (${evo.burn} vs base ${base.burn})`);
+    }
+    // Rime Aura / Glacier: freezes (then shatters) inside the aura.
+    {
+      const run = (evolved) => {
+        rank5('rime_aura', evolved);
+        p.aurasOn = 1;
+        const d = dummyAt(p.x + 30, p.y);
+        let frozen = false;
+        for (let i = 0; i < 180; i++) {
+          tick(1);
+          if ((d.frozen ?? 0) > 0) frozen = true;
+        }
+        return { dmg: dmgTaken(d), frozen };
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.ok(evo.dmg > base.dmg * 2.5, `rime glacier damage (${evo.dmg} vs base ${base.dmg})`);
+      assert.ok(evo.frozen, 'rime glacier must freeze a monster inside the aura');
+    }
+    // Zeal Aura / Tempest: lightning arcs between monsters near you.
+    {
+      const run = (evolved) => {
+        rank5('zeal_aura', evolved);
+        p.aurasOn = 1;
+        dummyAt(p.x + 25, p.y);
+        const far = dummyAt(p.x + 60, p.y);
+        tick(40);
+        return dmgTaken(far);
+      };
+      assert.equal(run(false), 0, 'plain zeal must not damage');
+      assert.ok(run(true) > 0, 'zeal tempest must arc lightning to a second monster');
+    }
+    // War Cry / Overclock: the cry echoes itself, and carries an extra charge.
+    {
+      const run = (evolved) => {
+        rank5('war_cry', evolved);
+        p.viralAuto = true;
+        const d = dummyAt(p.x + 35, p.y);
+        const pin = () => { d.x = p.x + 35; d.y = p.y; d.vx = d.vy = 0; };
+        let echoes = 0;
+        for (let i = 0; i < 180 && p.warCries === 0; i++) {
+          pin();
+          tick(1);
+          echoes = engine.echoes.filter((e) => e.skillId === 'war_cry').length;
+        }
+        assert.ok(p.warCries > 0, 'war cry must cast');
+        const charges = chargesOf(p, 0);
+        const hpAfterCast = d.hp;
+        p.viralAuto = false; // no weapon auto-fire inside the measurement window
+        for (let i = 0; i < 40; i++) { pin(); tick(1); }
+        return { echoes, charges, extraDamage: hpAfterCast - d.hp };
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.equal(base.echoes, 0, 'plain war cry must not echo');
+      assert.ok(evo.echoes >= 1, 'overclock war cry must echo itself');
+      assert.ok(evo.charges > base.charges, 'overclock must add a charge');
+      assert.ok(evo.extraDamage > base.extraDamage, 'echoed cry must hit again');
+    }
+    // Ash Skin / Bastion: grants Ward on cast, and never cools Heat in Last Stand.
+    {
+      const run = (evolved) => {
+        rank5('ash_skin', evolved);
+        p.viralAuto = true;
+        dummyAt(p.x + 35, p.y);
+        p.heat = 50;
+        for (let i = 0; i < 180 && p.ashSkin === 0; i++) tick(1);
+        assert.ok(p.ashSkin > 0, 'ash skin must cast');
+        p.viralAuto = false;
+        return { ward: p.ward, heat: p.heat };
+      };
+      const base = run(false);
+      const evo = run(true);
+      assert.equal(base.ward, 0, 'plain ash skin grants no Ward');
+      assert.ok(evo.ward >= 12, `bastion ash skin must grant Ward (${evo.ward})`);
+      assert.equal(evo.heat, base.heat, 'bastion must not cool Heat in Last Stand');
+    }
+  }
+
   // Caps corner states: full house offers only rank-ups; nothing-left offers nothing.
   {
     const p = freshRunPlayer();
@@ -211,7 +521,12 @@ try {
     const offers = rollUpgradeChoices(p, 3, false);
     assert.ok(offers.every((o) => o.id.startsWith('skill:')), 'four skills + four relics: only upgrades left');
     for (const id of p.gear.skills) p.relics[`skill:${id}`] = 5;
-    assert.deepEqual(rollUpgradeChoices(p, 3, false), [], 'nothing left: no offers (heal fallback upstream)');
+    // Ready evolutions are still offered (before any heal fallback), one per draft.
+    const evoOffers = rollUpgradeChoices(p, 3, false);
+    assert.equal(evoOffers.length, 1, 'maxed everything: the ready Evolve card is offered');
+    assert.ok(evoOffers[0].id.startsWith('evo:'), 'maxed everything: offer is the evolution');
+    for (const ready of runEvolutionReady(p)) grantRelic(p, getUpgradeById(`evo:${ready.evolutionId}:${ready.skillId}`));
+    assert.deepEqual(rollUpgradeChoices(p, 3, false), [], 'nothing left after evolutions taken: heal fallback upstream');
   }
 
   // Release numbers are the pre-Round-10 numbers — pressed through Space with a rank-5 skill in

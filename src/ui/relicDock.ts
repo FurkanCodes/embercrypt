@@ -2,7 +2,8 @@ import type { SoundEngine } from '../game/audio';
 import type { GameEngine } from '../game/engine';
 import type { SpriteBank } from '../game/sprites';
 import type { UpgradeDef } from '../game/types';
-import { upgradeFamily } from '../game/upgrades';
+import { getUpgradeById, upgradeFamily } from '../game/upgrades';
+import { RUN_EVOLUTIONS } from '../game/balance';
 import { previewRelicGain } from '../game/engine/progression';
 import { getSkill } from '../game/skills';
 import { skillIcon } from '../game/skills/icons';
@@ -102,7 +103,24 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
         // Which skill this touches (evolutions evolve one; skill/gem relics belong to one), with real numbers.
         const skillId = ['evo:', 'gem:', 'power:', 'skill:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
         const skillName = skillId ? getSkill(skillId)?.name : undefined;
-        const skillLabel = choice.id.startsWith('skill:') ? '' : skillName ? (kind === 'evolution' ? `Evolves ${skillName}` : `For ${skillName}`) : '';
+        let skillLabel = choice.id.startsWith('skill:') ? '' : skillName ? (kind === 'evolution' ? `Evolves ${skillName}` : `For ${skillName}`) : '';
+        // Last Stand pairs: a skill card names its relic, a relic card names its skill — only while unevolved.
+        if (engine.room.mission?.kind === 'survive' && kind !== 'evolution') {
+          skillLabel = '';
+          if (choice.id.startsWith('skill:')) {
+            const sid = choice.id.slice('skill:'.length);
+            const pair = RUN_EVOLUTIONS[sid];
+            if (pair && (p.relics[pair.relic] ?? 0) > 0 && !p.relics[`evo:${pair.evolution}:${sid}`]) {
+              const relicName = getUpgradeById(pair.relic)?.name ?? pair.relic;
+              skillLabel = `Evolves with ${relicName}`;
+            }
+          } else {
+            const entry = Object.entries(RUN_EVOLUTIONS).find(([, pr]) => pr.relic === choice.id);
+            if (entry && p.gear.skills.includes(entry[0]) && !p.relics[`evo:${entry[1].evolution}:${entry[0]}`]) {
+              skillLabel = `Evolves ${getSkill(entry[0])?.name ?? entry[0]}`;
+            }
+          }
+        }
         const gainLine = [skillLabel, previewRelicGain(p, choice)]
           .filter(Boolean)
           .join(' · ');

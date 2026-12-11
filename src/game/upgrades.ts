@@ -1,5 +1,6 @@
 import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
 import { getSkill, skillsFor } from './skills';
+import { RUN_EVOLUTIONS } from './balance';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -306,8 +307,30 @@ export function getUpgradeById(id: string): UpgradeDef | undefined {
 
 const shuffle = <T>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5);
 
+export interface ReadyEvolution {
+  skillId: string;
+  relicId: string;
+  evolutionId: string;
+}
+
+/** Last Stand evolutions ready to offer: skill at rank 5, matching relic owned, not yet evolved. */
+export function runEvolutionReady(p: Player): ReadyEvolution[] {
+  return Object.entries(RUN_EVOLUTIONS)
+    .filter(
+      ([skillId, pair]) =>
+        (p.relics[`skill:${skillId}`] ?? 0) >= 5 &&
+        (p.relics[pair.relic] ?? 0) > 0 &&
+        !(p.relics[`evo:${pair.evolution}:${skillId}`] ?? 0)
+    )
+    .map(([skillId, pair]) => ({ skillId, relicId: pair.relic, evolutionId: pair.evolution }));
+}
+
 /** Survive-true one-liners: static descs lie there (relicPower turns +1s into +2s, Furnace Heart's 45% moves). */
 export function surviveDesc(def: UpgradeDef, p: Player): string {
+  if (def.id.startsWith('evo:')) {
+    const pair = RUN_EVOLUTIONS[def.id.split(':').pop() ?? ''];
+    return pair?.desc ?? def.desc;
+  }
   const rank = p.relics[def.id] ?? 0;
   switch (def.id) {
     case 'twin_volley':
@@ -336,15 +359,19 @@ export function surviveDesc(def: UpgradeDef, p: Player): string {
   }
 }
 
-/** Survive relic-only offers (shrines): pool only, rank < 3, at most four different relics. */
-export function rollRunRelicChoices(p: Player, count: number): UpgradeDef[] {
+/** Survive relic-only offers (shrines): pool only, rank < 3, at most four different relics. Never evolutions. */
+export function rollRunRelicChoices(p: Player, count: number, weighted?: ReadonlySet<string>): UpgradeDef[] {
   const distinct = RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length;
   // At the four-relic cap only rank-ups of the owned four remain on offer.
   const cands = RUN_RELIC_POOL.filter((id) => {
     const rank = p.relics[id] ?? 0;
     return rank < 3 && (distinct < 4 || rank > 0);
   });
-  return shuffle(cands)
+  // Weighted ids enter the shuffle twice (the matching relic of a rank-3+ skill is twice as likely).
+  const pool = cands.flatMap((id) => (weighted?.has(id) ? [id, id] : [id]));
+  const seen = new Set<string>();
+  return shuffle(pool)
+    .filter((id) => !seen.has(id) && (seen.add(id), true))
     .slice(0, count)
     .flatMap((id) => getUpgradeById(id) ?? [])
     .map((def) => ({ ...def, desc: surviveDesc(def, p) }));
@@ -367,14 +394,31 @@ function rollRunChoices(p: Player, count: number): UpgradeDef[] {
     if (learned.includes(id)) return true;
     return learned.length < 4 && !(skill.kind === 'aura' && auraCount >= 2);
   });
-  const relicCands = rollRunRelicChoices(p, RUN_RELIC_POOL.length);
+  // A ready evolution takes one slot in every draft until taken (one per draft); it costs no cap.
+  const ready = runEvolutionReady(p);
+  let evoDef: UpgradeDef | undefined;
+  if (ready.length > 0) {
+    const pick = ready[Math.floor(Math.random() * ready.length)];
+    const def = getUpgradeById(`evo:${pick.evolutionId}:${pick.skillId}`);
+    if (def) evoDef = { ...def, desc: surviveDesc(def, p) };
+  }
+  const slots = evoDef ? Math.max(0, count - 1) : count;
+  // The missing matching relic of a rank-3+ skill appears twice as often.
+  const weighted = new Set(
+    Object.entries(RUN_EVOLUTIONS)
+      .filter(([sid, pair]) => ranks(sid) >= 3 && !(p.relics[pair.relic] ?? 0))
+      .map(([, pair]) => pair.relic)
+  );
+  const relicCands = rollRunRelicChoices(p, RUN_RELIC_POOL.length, weighted);
   const skillDefs = shuffle(skillCands).flatMap((id) => getUpgradeById(`skill:${id}`) ?? []);
   const wantSkills = learned.length < 2 ? 2 : skillCands.length > 0 ? 1 : 0;
   const picks: UpgradeDef[] = [];
-  picks.push(...skillDefs.slice(0, Math.min(wantSkills, count)));
+  picks.push(...skillDefs.slice(0, Math.min(wantSkills, slots)));
   picks.push(...relicCands);
   picks.push(...skillDefs.slice(picks.filter((c) => c.id.startsWith('skill:')).length));
-  return shuffle(picks.slice(0, count));
+  const drafted = picks.slice(0, slots);
+  if (evoDef) drafted.push(evoDef);
+  return shuffle(drafted);
 }
 
 /** Of three choices, one is always about a skill the hero has on a key. */
@@ -383,7 +427,7 @@ export function rollUpgradeChoices(
   count = 3,
   includeCursed = false
 ): UpgradeDef[] {
-  // Last Stand run builds draft from the run pools only — no gem:/power:/evo: relics, caps enforced.
+  // Last Stand run builds draft from the run pools plus ready evolutions only — caps enforced.
   if (player.lawIgnored) return rollRunChoices(player, count);
   const available = UPGRADES.filter(
     (u) => (player.relics[u.id] ?? 0) < u.maxStacks && (includeCursed || !u.cursed)

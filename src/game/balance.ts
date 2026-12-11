@@ -477,6 +477,28 @@ export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRank
   ash_skin: { 2: { power: 1.3 }, 3: { cooldown: 0.75 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
 };
 
+/**
+ * Last Stand evolutions (Round 11): a skill evolves at rank 5 while the hero owns its
+ * matching relic (any rank). One per skill; id travels as `evo:<evolution>:<skill>`.
+ */
+export interface RunEvolutionPair {
+  relic: string;
+  evolution: string;
+  /** Card sentence, 12 words or fewer, saying what changes for that skill. */
+  desc: string;
+}
+
+export const RUN_EVOLUTIONS: Record<string, RunEvolutionPair> = {
+  fireball: { relic: 'heavy_cinder', evolution: 'cataclysm', desc: 'Explosions detonate again and ignite nearby monsters.' },
+  pyre_pillar: { relic: 'chain_spark', evolution: 'tempest', desc: 'Lightning arcs from hits; pillar returns sooner.' },
+  cinder_well: { relic: 'homing_wisps', evolution: 'singularity', desc: 'Pulls monsters in; kills recharge the well.' },
+  cinder_aura: { relic: 'crit_focus', evolution: 'cataclysm', desc: 'The burning aura ignites monsters standing in it.' },
+  rime_aura: { relic: 'frost_vent', evolution: 'glacier', desc: 'Aura chills monsters until they freeze and shatter.' },
+  zeal_aura: { relic: 'rapid_cast', evolution: 'tempest', desc: 'Lightning arcs between monsters near you.' },
+  war_cry: { relic: 'twin_volley', evolution: 'overclock', desc: 'The war cry echoes itself moments later.' },
+  ash_skin: { relic: 'vital_vessel', evolution: 'bastion', desc: 'Ash skin grants Ward whenever you cast it.' },
+};
+
 /** A relic waits in the corner of the screen and the game never stops. Alone, though, the world slows while one is offered. */
 export const RELIC_DRAFT = {
   /** How fast time runs (1 is normal) for a lone hero while a relic is waiting to be picked. */
