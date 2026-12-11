@@ -212,13 +212,27 @@ try {
     engine.update(1 / 60);
     assert.ok(p.dashTimer > 0, 'Shift dash bit dashes');
 
-    // Teach-once lesson: shows at 60 Heat, dismisses on Release, never shows again.
+    // Teach-once lesson: shows at 60 Heat with a crowd in the blast, dismisses on a hitting Release, never shows again.
     updateSettings({ releaseLessonSeen: false });
+    engine.enemies.length = 0;
+    for (let i = 0; i < 5; i++) {
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30 + i * 6, y: p.y }, 0);
+      d.state = 'chase';
+      engine.enemies.push(d);
+    }
     p.heat = 65;
+    p.draftChoices = []; p.pickQueue = [];
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
-    assert.equal(engine.releaseLessonActive, true, 'lesson activates at 60 Heat');
+    assert.equal(engine.releaseLessonActive, true, 'lesson activates at 60 Heat with monsters in blast range');
+    for (let i = 0; i < 5; i++) {
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30 + i * 6, y: p.y }, 0);
+      d.state = 'chase';
+      engine.enemies.push(d);
+    }
     engine.input.casts = 1;
+    p.cooldowns[slot] = 0;
+    p.draftChoices = []; p.pickQueue = [];
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
     assert.equal(engine.releaseLessonActive, false, 'Release dismisses the lesson');
@@ -227,6 +241,45 @@ try {
     engine.hitStopTimer = 0;
     engine.update(1 / 60);
     assert.equal(engine.releaseLessonActive, false, 'lesson shows only once');
+
+    // Lesson gates: nobody in blast range -> no show. Burnout ends it. Four real seconds ends it.
+    updateSettings({ releaseLessonSeen: false });
+    engine.releaseLessonActive = false;
+    engine.releaseLessonCount = 0;
+    engine.releaseLessonReadyAt = 0;
+    engine.enemies.length = 0;
+    p.heat = 65;
+    p.draftChoices = []; p.pickQueue = [];
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, false, 'no lesson with nobody in blast range');
+    for (let i = 0; i < 5; i++) {
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30 + i * 6, y: p.y }, 0);
+      d.state = 'chase';
+      engine.enemies.push(d);
+    }
+    p.heat = 65;
+    p.draftChoices = []; p.pickQueue = [];
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, true, 'lesson shows once the blast would hit a crowd');
+    p.burnoutTimer = 2;
+    p.draftChoices = []; p.pickQueue = [];
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, false, 'Burnout ends the lesson (full speed)');
+    p.burnoutTimer = 0;
+    engine.releaseLessonReadyAt = 0;
+    p.heat = 65;
+    p.draftChoices = []; p.pickQueue = [];
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, true, 'lesson can show again at the next good moment');
+    engine.releaseLessonShownAt = performance.now() - 5000;
+    p.draftChoices = []; p.pickQueue = [];
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.releaseLessonActive, false, 'four-second timeout ends the lesson (full speed)');
   }
 
   // 3b. Elite share ~1 in 12 across Last Stand spawns; Hunt/Descent pack rules frozen at main's;

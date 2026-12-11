@@ -18,10 +18,12 @@ try {
   const load = (p) => server.ssrLoadModule(p);
   await load('/src/game/skills/index.ts');
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
+  const { updateSettings } = await load('/src/game/settings.ts');
   const silent = new Proxy({}, { get: () => () => undefined });
 
   function run(seed, strategy) {
     store.clear();
+    updateSettings({ releaseLessonSeen: true }); // no lesson slow-mo distorting bot runs
     let s = seed * 7919 + 13;
     Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     const engine = new GameEngine(silent);

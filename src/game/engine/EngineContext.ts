@@ -104,6 +104,12 @@ export interface EngineHost {
   bannerTimer: number;
   /** Last Stand first-Release lesson is currently on screen (slows solo time). */
   releaseLessonActive: boolean;
+  /** Real-clock timestamp the current lesson showing began (4s timeout uses real time). */
+  releaseLessonShownAt: number;
+  /** How many times the lesson has been shown this run (max 3). */
+  releaseLessonCount: number;
+  /** Real-clock time before which the lesson may not show again. */
+  releaseLessonReadyAt: number;
   roomVersion: number;
   activeCheckpoint: number;
   descentFloorsCleared: number;

@@ -256,6 +256,9 @@ export class GameEngine implements EngineHost {
   public bannerText = '';
   public bannerTimer = 0;
   public releaseLessonActive = false;
+  public releaseLessonShownAt = 0;
+  public releaseLessonCount = 0;
+  public releaseLessonReadyAt = 0;
   public roomVersion = 1;
   public activeCheckpoint = 0;
   public descentFloorsCleared = 0;
@@ -1166,6 +1169,9 @@ export class GameEngine implements EngineHost {
     this.runSettled = false;
     this.activeCheckpoint = 0;
     this.releaseLessonActive = false;
+    this.releaseLessonShownAt = 0;
+    this.releaseLessonCount = 0;
+    this.releaseLessonReadyAt = 0;
     this.descentFloorsCleared = 0;
     this.descentExtractedFloor = 0;
     this.activeModifiers = [];

@@ -9,6 +9,7 @@ import { lootShare } from '../missions';
 import { PALETTE } from '../palette';
 import { hasCapstone, hasNode, skillBonus } from '../passives';
 import { heatLimit } from '../skills';
+import { updateSettings } from '../settings';
 import type { Boost } from '../skills/gems';
 import { drawIn, slam, strikeArea } from '../skills/parts';
 import { allocId, createEnemy } from '../rooms';
@@ -69,8 +70,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
 
   // It lets out Heat, but pays no debts.
   if (!keeps(p, 'thermal_debt')) p.heat = 0;
-  // A hot Release is the panic button: a breath of invulnerability while the blast lands.
-  if (survive && heatAtRelease >= 85) p.invulnTimer = Math.max(p.invulnTimer, 1);
+  // (No invulnerability on hot Releases — the blast clearing space is the reward.)
   p.inOverdrive = false;
   p.castDuration = 0.38;
   p.castTimer = 0.38;
@@ -149,6 +149,13 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
     }
   }
   landGems(host, p, boost, p, radius, hit);
+
+  // Lesson resolution: any Release ends the showing; only a blast that hits a monster teaches it for good.
+  if (survive && host.releaseLessonActive) {
+    host.releaseLessonActive = false;
+    if (hit.length > 0) updateSettings({ releaseLessonSeen: true });
+    else host.releaseLessonReadyAt = performance.now() + 1500;
+  }
 
   // A Release made at 85+ Heat pays double XP for the blast's own kills, in a brighter burst.
   if (survive && heatAtRelease >= 85) {

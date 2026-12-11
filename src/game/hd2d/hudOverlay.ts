@@ -101,8 +101,11 @@ export class HudOverlay3D {
   private readonly paintedPortraits: Partial<Record<WeaponId, HTMLImageElement>> = {};
   private monumentKey = '';
   private monumentHadContent = false;
-  /** Guest-side Release lesson: it was on screen, waiting for Heat to fall after the release. */
+  /** Guest-side Release lesson state: it was up, how often, when it may return, kills then. */
   private lessonWasUp = false;
+  private lessonShows = 0;
+  private lessonReadyAtLocal = 0;
+  private lessonKillsAtShow = 0;
   private cssW = CANVAS_W * 2;
   private cssH = CANVAS_H * 2;
   private dpr = 1;
@@ -339,11 +342,23 @@ export class HudOverlay3D {
           // One-time lesson: large, right where the eyes already are. Host/solo flag or heat-based fallback (guests).
           if (pl.id === engine.localPlayerId) {
             const seen = getSettings().releaseLessonSeen;
-            const lessonVisible = !seen && (engine.releaseLessonActive || pl.heat >= 60);
-            if (lessonVisible) this.lessonWasUp = true;
-            else if (this.lessonWasUp && !seen && pl.heat < 10) {
-              updateSettings({ releaseLessonSeen: true });
+            const hr = Math.min(1, pl.heat / 100);
+            const blastR = (42 + hr * hr * hr * 218) * pl.stats.flareRadius;
+            const inBlast = engine.enemies.filter(
+              (e) => e.hp > 0 && e.state !== 'spawning' && Math.hypot(e.x - pl.x, e.y - pl.y) <= blastR + e.radius
+            ).length;
+            const lessonVisible =
+              !seen &&
+              (engine.releaseLessonActive ||
+                (pl.heat >= 60 && inBlast >= 5 && this.lessonShows < 3 && performance.now() >= this.lessonReadyAtLocal));
+            if (lessonVisible && !this.lessonWasUp) {
+              this.lessonWasUp = true;
+              this.lessonShows++;
+              this.lessonKillsAtShow = pl.kills;
+            } else if (this.lessonWasUp && !lessonVisible) {
               this.lessonWasUp = false;
+              if (!seen && pl.heat < 10 && pl.kills > this.lessonKillsAtShow) updateSettings({ releaseLessonSeen: true });
+              else this.lessonReadyAtLocal = performance.now() + 1500;
             }
             if (lessonVisible) {
               this.drawOutlinedText(ctx, 'SPACE: RELEASE', feet.x, feet.y - 36, 16, pl.heat >= 85 ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT);
@@ -513,8 +528,8 @@ export class HudOverlay3D {
         }
       }
 
-      // Crisp Native-HD Crosshair + Diegetic Heat Ring
-      if (engine.mode === 'playing' && !p.extracted) {
+      // Crisp Native-HD Crosshair + Diegetic Heat Ring (hidden in Last Stand: aiming is automatic, the hero ring shows Heat)
+      if (engine.mode === 'playing' && !p.extracted && engine.room.mission?.kind !== 'survive') {
         const cx = ((engine.input.mouseScreenX ?? CANVAS_W / 2) / CANVAS_W) * this.viewW;
         const cy = ((engine.input.mouseScreenY ?? CANVAS_H / 2) / CANVAS_H) * this.viewH;
         const spread = 2.6 + (p.recoilTimer / 0.12) * 3.5;
@@ -522,8 +537,8 @@ export class HudOverlay3D {
         if (p.heat > 4 || p.burnoutTimer > 0) {
           const arcR = 9.5;
           const startAng = -Math.PI / 2;
-          // A full ring is where Burnout starts. In Last Stand the bar is always out of 100.
-          const limit = engine.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
+          // A full ring is where Burnout starts.
+          const limit = heatLimit(p);
           const frac = Math.min(1, Math.max(0.02, p.heat / limit));
           const warnPulse = p.heat >= limit - 10 && Math.floor(engine.time * 14) % 2 === 0;
           ctx.lineWidth = 1.6;

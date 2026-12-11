@@ -450,7 +450,11 @@ window.addEventListener(
     const slot = SKILL_KEYS.indexOf(e.code);
     if (slot >= 0) {
       e.preventDefault();
-      if (engine.mode === 'playing' && !e.repeat) engine.input.casts |= 1 << slot;
+      if (engine.mode === 'playing' && !e.repeat) {
+        // E dashes too in Last Stand (repeated Shift taps trigger Sticky Keys on Windows).
+        if (slot === 2 && engine.room?.mission?.kind === 'survive') engine.input.dashPressed = true;
+        else engine.input.casts |= 1 << slot;
+      }
       return;
     }
 

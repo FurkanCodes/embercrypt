@@ -6,7 +6,7 @@ import { coolOff, keeps, reachesOverdrive } from '../laws';
 import { hasCapstone, hasNode } from '../passives';
 import { damageEnemy } from './combat';
 import { boostFor, getSkill, heatLimit } from '../skills';
-import { getSettings, updateSettings } from '../settings';
+import { getSettings } from '../settings';
 import { BIOMES, PALETTE } from '../palette';
 import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from '../rooms';
 
@@ -339,9 +339,35 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
       p.releaseReadyAt = host.time + 1.2;
       p.input.casts = 0;
     }
-    if (host.releaseLessonActive && p.id === host.localPlayerId) {
+    // Lesson dismissal on a real Release is handled in triggerFlareNova (hit = learned, miss = retry later).
+  }
+  // Teach Release once: at 60+ Heat with a real crowd inside the blast you'd make right now.
+  // Evaluated before casting — this frame's auto-casts would otherwise kill the very crowd being counted.
+  // Ends on Release (combat.ts marks it learned only if the blast hits), on Burnout, or after 4 real seconds.
+  if (host.room.mission?.kind === 'survive' && p.id === host.localPlayerId) {
+    const nowMs = performance.now();
+    if (host.releaseLessonActive && (p.burnoutTimer > 0 || nowMs - host.releaseLessonShownAt > 4000)) {
       host.releaseLessonActive = false;
-      updateSettings({ releaseLessonSeen: true });
+      host.releaseLessonReadyAt = nowMs + 1500;
+    }
+    if (
+      !host.releaseLessonActive &&
+      p.heat >= 60 &&
+      !getSettings().releaseLessonSeen &&
+      host.releaseLessonCount < 3 &&
+      nowMs >= host.releaseLessonReadyAt
+    ) {
+      const ventSlot = p.gear.skills.findIndex((id) => getSkill(id)?.kind === 'vent');
+      const hr = Math.min(1, p.heat / 100);
+      const blastR = (42 + hr * hr * hr * 218) * p.stats.flareRadius * boostFor(p, ventSlot >= 0 ? ventSlot : 0).size;
+      const inBlast = host.enemies.filter(
+        (e) => e.hp > 0 && e.state !== 'spawning' && Math.hypot(e.x - p.x, e.y - p.y) <= blastR + e.radius
+      ).length;
+      if (inBlast >= 5) {
+        host.releaseLessonActive = true;
+        host.releaseLessonShownAt = nowMs;
+        host.releaseLessonCount += 1;
+      }
     }
   }
   updateCasting(host, p, dt);
@@ -380,16 +406,6 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     if (hasNode(p, 'furnace.2')) gainWard(p, 18, host);
   }
   p.wasInOverdrive = p.inOverdrive;
-  // Teach Release once: the first time Heat reaches Overdrive in Last Stand, slow down and say so.
-  if (
-    host.room.mission?.kind === 'survive' &&
-    p.id === host.localPlayerId &&
-    p.heat >= 60 &&
-    !getSettings().releaseLessonSeen &&
-    !host.releaseLessonActive
-  ) {
-    host.releaseLessonActive = true;
-  }
   // Heat that stays put warns only as it rises.
   const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
   const warnLimit = host.room.mission?.kind === 'survive' ? 100 : heatLimit(p);

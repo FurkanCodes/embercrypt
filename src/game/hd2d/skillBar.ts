@@ -158,7 +158,7 @@ export class SkillBar {
     const survive = engine.room.mission?.kind === 'survive';
     const keyLabels = p.viralAuto
       ? survive
-        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT']
+        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT/E']
         : ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'RELEASE' : 'AUTO')), 'SPACE']
       : ['LMB', ...SLOT_KEYS.map((key, slot) => (boostFor(p, slot).gems.includes('reflex') ? 'DASH' : key)), 'SPACE'];
     keyLabels.forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
