@@ -671,6 +671,20 @@ try {
         assert.ok(d >= 400, `bat swarm start too close (${Math.round(d)})`);
       }
     }
+    // Directions stay random: 100 origins from one open spot cover at least 6 of 8 sectors.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.x = engine.room.worldW / 2;
+      p.y = engine.room.worldH / 2;
+      const sectors = new Set();
+      for (let i = 0; i < 100; i++) {
+        const plan = batSwarmOrigin(engine, p);
+        const ang = Math.atan2(plan.dy, plan.dx); // flight direction
+        sectors.add(Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 8) % 8);
+      }
+      assert.ok(sectors.size >= 6, `swarm directions must stay random (sectors ${sectors.size}/8)`);
+    }
 
     // Moving hero: the swarm's centre line passes through the warned point, along the warned
     // angle, and every bat starts at least 400 from that point. Edge hero included.
@@ -850,7 +864,71 @@ try {
       for (let i = 0; i < 50; i++) { p.invulnTimer = 1; engine.update(1 / 60); }
       assert.ok(chest.taken, 'chest opens when no relic remains');
       assert.equal(p.hp, 40, 'heals 30 instead of a relic');
-      assert.equal(p.gold, 70);
+      assert.equal(p.gold, 100, 'a no-relic chest is free');
+    }
+    // Free chest works with 0 gold too, and a poor hero never blocks a rich one (co-op payer).
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      for (const id of RUN_RELIC_POOL) p.relics[id] = 3;
+      p.hp = 10;
+      p.gold = 0;
+      let chestDenied = 0;
+      engine.emitSfx = (name) => { if (name === 'chestDenied') chestDenied++; };
+      const chest = pushFind(engine, 'chest', 10, 30);
+      for (let i = 0; i < 50; i++) { p.invulnTimer = 1; engine.update(1 / 60); }
+      assert.ok(chest.taken && p.hp === 40 && p.gold === 0, 'free chest heals even with 0 gold');
+      assert.equal(chestDenied, 0, 'a free chest never knocks chestDenied');
+    }
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
+      const { runGearFor } = await load('/src/game/gear.ts');
+      const p2 = createInitialPlayer('p2', 1, 'P2', 'wand', 0, runGearFor());
+      p2.lawIgnored = true;
+      p2.viralAuto = false;
+      p2.x = p.x + 10;
+      p2.y = p.y;
+      p2.gold = 100;
+      engine.players.push(p2);
+      p.gold = 0; // poor hero first in the list must not block the rich one
+      const chest = pushFind(engine, 'chest', 10, 30);
+      tick(engine, 50);
+      assert.ok(chest.taken, 'rich second hero channels the chest past the poor first hero');
+      assert.equal(p2.gold, 70, 'the payer pays');
+      assert.equal(p.gold, 0, 'the poor hero pays nothing');
+    }
+    // If the payer changes mid-channel, progress resets for the new payer.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const { createInitialPlayer } = await load('/src/game/engine/helpers.ts');
+      const { runGearFor } = await load('/src/game/gear.ts');
+      const p2 = createInitialPlayer('p2', 1, 'P2', 'wand', 0, runGearFor());
+      p2.lawIgnored = true;
+      p2.viralAuto = false;
+      p2.gold = 100;
+      p2.x = p.x + 500;
+      p2.y = p.y;
+      engine.players.push(p2);
+      p.gold = 100;
+      const chest = pushFind(engine, 'chest', 10, 30);
+      tick(engine, 18);
+      const before = chest.progress;
+      assert.ok(before > 0.4 && before < 0.6, `first payer half-charges (${before})`);
+      moveHeroFar(engine, chest, 300);
+      p2.x = chest.x;
+      p2.y = chest.y;
+      tick(engine, 1);
+      assert.ok(chest.progress > 0 && chest.progress < before * 0.5, `payer change resets progress (${before} -> ${chest.progress})`);
+      tick(engine, 50);
+      assert.ok(chest.taken, 'second payer finishes after restarting the channel');
+      assert.equal(p2.gold, 70, 'second payer pays');
+      assert.equal(p.gold, 100, 'first payer pays nothing once replaced');
     }
 
     // Altar: surges once at start and once at half, drains empty, pays once at full.
@@ -959,7 +1037,7 @@ try {
       assert.equal(p.draftChoices.length, 0);
     }
 
-    // Schedules: chest cadence, no flood at ?at=600, 11:30 clears altars/shrines only.
+    // Schedules: chest cadence, no flood at ?at=600, 11:30 (690s) clears altars/shrines only.
     {
       const engine = newEngine();
       const p = engine.player;
@@ -980,7 +1058,7 @@ try {
       tick(late, 120);
       const lateFinds = late.room.mission.finds ?? [];
       assert.ok(lateFinds.length <= 1, `at=600 must not flood missed finds (${lateFinds.length})`);
-      // 11:30: untaken altar/shrine vanish, chest stays, running curse pays.
+      // 11:30 (690s): untaken altar/shrine vanish, chest stays, running curse keeps its full time.
       const e3 = newEngine();
       const p3 = e3.player;
       p3.viralAuto = false;
@@ -989,16 +1067,46 @@ try {
         { id: 2, kind: 'shrine', x: p3.x + 200, y: p3.y, progress: 0 },
         { id: 3, kind: 'chest', x: p3.x + 300, y: p3.y, progress: 0, cost: 30 },
       ];
-      e3.room.mission.curseEndsAt = p3.runTime + 30;
-      p3.runTime = 719;
+      e3.room.mission.curseEndsAt = 725;
+      p3.runTime = 689;
       tick(e3, 2);
+      let kinds = (e3.room.mission.finds ?? []).map((f) => f.kind);
+      assert.ok(kinds.includes('altar') && kinds.includes('shrine'), 'altars/shrines still there at 689');
+      p3.runTime = 690;
+      tick(e3, 10);
+      kinds = (e3.room.mission.finds ?? []).map((f) => f.kind);
+      assert.ok(!kinds.includes('altar') && !kinds.includes('shrine'), '11:30 (690) clears altars and shrines');
+      assert.ok(kinds.includes('chest'), 'chests stay at 11:30');
+      assert.equal(e3.room.mission.curseEndsAt, 725, 'a running curse does NOT finish at 11:30');
+      // It runs its full time through the Warden fight and pays at expiry (725 < fight end).
       p3.runTime = 720;
       tick(e3, 10);
-      const kinds = (e3.room.mission.finds ?? []).map((f) => f.kind);
-      assert.ok(!kinds.includes('altar') && !kinds.includes('shrine'), '11:30 clears altars and shrines');
-      assert.ok(kinds.includes('chest'), 'chests stay at 11:30');
-      assert.equal(e3.room.mission.curseEndsAt, undefined, 'running curse finishes at 11:30');
-      assert.ok(p3.draftChoices.length > 0 || p3.pickQueue.length > 0, 'finished curse pays at 11:30');
+      assert.ok(e3.enemies.some((e) => e.isWarden), 'Warden has risen');
+      assert.equal(e3.room.mission.curseEndsAt, 725, 'curse still running during the Warden fight');
+      p3.runTime = 726;
+      tick(e3, 5);
+      assert.equal(e3.room.mission.curseEndsAt, undefined, 'curse pays at its own 40s expiry');
+      assert.ok(p3.draftChoices.length > 0 || p3.pickQueue.length > 0, 'expired curse pays during the fight');
+      // Warden dies first: the running curse pays at that moment, once.
+      const e4 = newEngine();
+      const p4 = e4.player;
+      p4.viralAuto = false;
+      p4.runTime = 719;
+      tick(e4, 2);
+      e4.room.mission.curseEndsAt = 730;
+      p4.draftChoices = [];
+      p4.pickQueue = [];
+      p4.runTime = 720;
+      tick(e4, 3);
+      const warden4 = e4.enemies.find((e) => e.isWarden);
+      assert.ok(warden4, 'Warden present for curse-at-kill test');
+      assert.equal(e4.room.mission.curseEndsAt, 730, 'curse still running when the Warden rises');
+      warden4.hp = 1;
+      damageEnemy(e4, warden4, 1e9, 0, 0, false, p4);
+      tick(e4, 2);
+      assert.equal(e4.mode, 'victory');
+      assert.equal(e4.room.mission.curseEndsAt, undefined, 'curse settled when the Warden fell');
+      assert.ok(p4.draftChoices.length > 0 || p4.pickQueue.length > 0, 'curse pays at the Warden kill');
     }
 
     // Placement quality over 200 random hero spots.

@@ -43,7 +43,7 @@ import { throughArmour, throughBarrier } from './traits';
 import { coolOff, keeps, payDebt, reachesOverdrive } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
-import { surviveScalingAt } from './missionRun';
+import { completeCurse, surviveScalingAt } from './missionRun';
 
 export function revivePlayer(host: EngineHost, p: Player): void {
   p.downed = false;
@@ -1158,7 +1158,9 @@ export function onEnemyKilled(
     // Straight to everyone, since the run may end this very moment.
     dropBossGems(host, DROPS.gems.boss);
     // The Warden's death wins the Last Stand run, saved in full at once (see GameEngine.winRun).
+    // A curse still running pays out at that moment, once.
     if (enemy.isWarden && host.room.mission?.kind === 'survive' && !host.room.mission.wardenDead) {
+      if (host.room.mission.curseEndsAt !== undefined) completeCurse(host);
       host.room.mission.wardenDead = true;
       host.winRun();
     }

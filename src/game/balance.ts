@@ -464,7 +464,7 @@ export const LAST_STAND = {
       maxUnopened: 2,
       channelSec: 0.6,
       radius: 24,
-      basePrice: 30,
+      basePrice: 55,
       priceRise: 15,
       healIfNone: 30,
     },
@@ -486,6 +486,8 @@ export const LAST_STAND = {
     spawnMinDist: 250,
     spawnMaxDist: 450,
     minBetweenFinds: 150,
+    /** At this second untaken altars/shrines vanish and nothing new spawns. */
+    clearSec: 690,
   },
   /** First Overtime Champion arrival after entering Extinction (12:00+) and interval thereafter. */
   overtimeFirstSec: 765,

@@ -175,20 +175,27 @@ export interface BatSwarmPlan {
   ty: number;
 }
 
-/** A swarm's start point: about 440 from the warned point, retried (12) until the map edge does not clamp it under 400. */
+/** A swarm's start point: about 440 from the warned point, in a random direction (12 tries),
+ * falling back to fixed outward angles only if every random try clamps under 400. */
 export function batSwarmOrigin(host: EngineHost, hero: Vec2): BatSwarmPlan {
-  // Outward-from-centre first: that direction can never clamp under 400 on a big map.
-  const outAng = Math.atan2(hero.y - host.room.worldH / 2, hero.x - host.room.worldW / 2);
-  const angles = [outAng, outAng + Math.PI / 2, outAng - Math.PI / 2, outAng + Math.PI / 4, outAng - Math.PI / 4, outAng + Math.PI];
-  while (angles.length < 12) angles.push(Math.random() * Math.PI * 2);
-  let best: BatSwarmPlan | undefined;
-  for (const ang of angles) {
+  const tryAngle = (ang: number): BatSwarmPlan => {
     const ox = Math.max(24, Math.min(host.room.worldW - 24, hero.x - Math.cos(ang) * 440));
     const oy = Math.max(24, Math.min(host.room.worldH - 24, hero.y - Math.sin(ang) * 440));
     const len = Math.hypot(hero.x - ox, hero.y - oy) || 1;
-    const plan: BatSwarmPlan = { ox, oy, dx: (hero.x - ox) / len, dy: (hero.y - oy) / len, tx: hero.x, ty: hero.y };
-    if (!best || len > Math.hypot(hero.x - best.ox, hero.y - best.oy)) best = plan;
-    if (len >= 439) return plan;
+    return { ox, oy, dx: (hero.x - ox) / len, dy: (hero.y - oy) / len, tx: hero.x, ty: hero.y };
+  };
+  const distOf = (plan: BatSwarmPlan) => Math.hypot(hero.x - plan.ox, hero.y - plan.oy);
+  let best: BatSwarmPlan | undefined;
+  for (let tries = 0; tries < 12; tries++) {
+    const plan = tryAngle(Math.random() * Math.PI * 2);
+    if (!best || distOf(plan) > distOf(best)) best = plan;
+    if (distOf(plan) >= 400) return plan;
+  }
+  const outAng = Math.atan2(hero.y - host.room.worldH / 2, hero.x - host.room.worldW / 2);
+  for (const ang of [outAng, outAng + Math.PI / 2, outAng - Math.PI / 2, outAng + Math.PI / 4, outAng - Math.PI / 4, outAng + Math.PI]) {
+    const plan = tryAngle(ang);
+    if (!best || distOf(plan) > distOf(best)) best = plan;
+    if (distOf(plan) >= 400) return plan;
   }
   return best!;
 }
@@ -526,6 +533,7 @@ export function surviveScalingAt(time: number, extinctionStartAt?: number | null
 const takenAtByFind = new WeakMap<object, number>();
 const altarEvents = new WeakMap<object, { started: boolean; half: boolean }>();
 const chestDeniedBy = new WeakMap<object, Set<string>>();
+const chestPayerBy = new WeakMap<object, string>();
 
 /** A reachable open spot for a find: 250–450 from a random living hero, unseen, clear of other finds. */
 export function findSpot(host: EngineHost): Vec2 | undefined {
@@ -560,7 +568,7 @@ function livingHeroAt(host: EngineHost, x: number, y: number, radius: number) {
 }
 
 /** The curse survived: every living hero gets a pick, ring lifts. */
-function completeCurse(host: EngineHost): void {
+export function completeCurse(host: EngineHost): void {
   const mission = host.room.mission!;
   if (mission.curseEndsAt === undefined) return;
   delete mission.curseEndsAt;
@@ -596,8 +604,13 @@ function updateFinds(host: EngineHost, dt: number, time: number): void {
   if (mission.curseEndsAt !== undefined && time >= mission.curseEndsAt) completeCurse(host);
   const curseActive = mission.curseEndsAt !== undefined;
 
-  // Spawning schedules (nothing new once the Warden fight or Extinction begins).
-  const canSpawn = time < SURVIVE_SEC && !mission.extinction;
+  // At clearSec untaken altars and shrines vanish (taken ones linger their 4s); chests stay.
+  if (time >= spec.clearSec) {
+    mission.finds = mission.finds.filter((f) => f.kind === 'chest' || f.taken);
+  }
+
+  // Spawning schedules (nothing new from clearSec on, in the Warden fight, or in Extinction).
+  const canSpawn = time < spec.clearSec && !mission.extinction;
   if (canSpawn) {
     const unopenedChests = mission.finds.filter((f) => f.kind === 'chest' && !f.taken).length;
     if (time >= mission.chestNextAt && mission.chestNextAt <= spec.chest.lastSec && unopenedChests < spec.chest.maxUnopened) {
@@ -641,28 +654,39 @@ function updateFinds(host: EngineHost, dt: number, time: number): void {
   for (const f of [...mission.finds]) {
     if (f.taken) continue;
     if (f.kind === 'chest') {
-      const hero = livingHeroAt(host, f.x, f.y, spec.chest.radius);
+      const inside = host.players.filter((pl) => !pl.downed && !pl.extracted && Math.hypot(pl.x - f.x, pl.y - f.y) <= spec.chest.radius);
       let denied = chestDeniedBy.get(f);
       if (!denied) chestDeniedBy.set(f, (denied = new Set()));
-      for (const pl of host.players) if (!livingHeroAt(host, f.x, f.y, spec.chest.radius) || Math.hypot(pl.x - f.x, pl.y - f.y) > spec.chest.radius) denied.delete(pl.id);
-      if (!hero) {
+      for (const pl of host.players) if (!inside.includes(pl)) denied.delete(pl.id);
+      if (!inside.length) {
         f.progress = 0;
+        chestPayerBy.delete(f);
         continue;
       }
-      if (hero.gold < (f.cost ?? 0)) {
+      // A chest with no relic left to give is free (heal instead); otherwise the first hero
+      // on it who can pay channels — a poor hero standing there does not block a rich one.
+      const freeFor = (pl: (typeof inside)[number]) => rollRunRelicChoices(pl, 1).length === 0;
+      const hero = inside.find((pl) => freeFor(pl) || pl.gold >= (f.cost ?? 0));
+      if (!hero) {
         f.progress = 0;
-        if (!denied.has(hero.id)) {
-          denied.add(hero.id);
-          host.emitSfx('chestDenied', f);
+        chestPayerBy.delete(f);
+        for (const pl of inside) {
+          if (!denied.has(pl.id)) {
+            denied.add(pl.id);
+            host.emitSfx('chestDenied', f);
+          }
         }
         continue;
       }
-      denied.delete(hero.id);
+      if (chestPayerBy.get(f) !== hero.id) {
+        chestPayerBy.set(f, hero.id);
+        f.progress = 0;
+      }
       f.progress = Math.min(1, f.progress + dt / spec.chest.channelSec);
       if (f.progress >= 1) {
-        hero.gold -= f.cost ?? 0;
-        mission.chestOpened = (mission.chestOpened ?? 0) + 1;
         const relic = rollRunRelicChoices(hero, 1)[0];
+        if (relic) hero.gold -= f.cost ?? 0;
+        mission.chestOpened = (mission.chestOpened ?? 0) + 1;
         if (relic) {
           grantRelic(hero, relic);
           host.spawnFloatingText(hero.x, hero.y - 16, relic.name.toUpperCase(), PALETTE.GOLD);
@@ -743,12 +767,7 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     if (time < row.at) break;
     if (row.surge) spawnSurge(host, row.surge, row.surgeKinds as EnemyKind[] | undefined);
     if (row.miniBoss && !spawnMiniBoss(host, row.miniBoss)) break;
-    if (row.warden) {
-      // Untaken altars and shrines vanish for the Warden; chests stay, a running curse pays out.
-      mission.finds = (mission.finds ?? []).filter((f) => f.kind === 'chest');
-      if (mission.curseEndsAt !== undefined && time < mission.curseEndsAt) completeCurse(host);
-      if (!spawnWarden(host)) break;
-    }
+    if (row.warden && !spawnWarden(host)) break;
     if (row.banner) host.showBanner(row.banner, 2.6);
     mission.timelineIdx++;
   }
