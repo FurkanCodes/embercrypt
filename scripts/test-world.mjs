@@ -114,6 +114,7 @@ try {
   {
     const engine = newEngine();
     const p = engine.player;
+    p.viralAuto = false;
     p.runTime = 239;
     tick(engine, 2);
     p.runTime = 240;
@@ -137,7 +138,118 @@ try {
     assert.ok(((p.pickQueue?.length ?? 0) + (p.draftChoices?.length ? 1 : 0)) > picksBefore, 'mini-boss kill must owe every hero a free pick');
   }
 
-  console.log('All Last Stand world (Part 1) checks passed.');
+  // ---- Part 2: the Warden, victory, Extinction ----
+  const { damagePlayer } = await load('/src/game/engine/combat.ts');
+  const { readStash } = await load('/src/game/stash.ts').catch(() => ({ readStash: null }));
+  const spawnWardenRun = () => {
+    const engine = newEngine();
+    const p = engine.player;
+    p.viralAuto = false;
+    p.runTime = 719;
+    tick(engine, 2);
+    p.runTime = 720;
+    tick(engine, 3);
+    return { engine, p, warden: engine.enemies.find((e) => e.isWarden) };
+  };
+
+  // Arrival in the open area: no boss room, never removed for distance, rises nearer when left behind.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden, 'Warden must spawn at 12:00');
+    assert.equal(warden.kind, 'boss');
+    assert.equal(warden.bossVariant, 'warden');
+    assert.equal(engine.room.isBossRoom, false, 'Last Stand areas are not boss rooms');
+    assert.ok(engine.room.mission.wardenSpawned && !engine.room.mission.wardenDead);
+    const hpBefore = warden.hp;
+    warden.x = p.x + 5000;
+    warden.y = p.y;
+    tick(engine, 90);
+    assert.ok(engine.enemies.includes(warden), 'the Warden must never be removed for distance');
+    assert.equal(warden.hp, hpBefore, 'rising again must keep current health');
+    assert.ok(Math.hypot(warden.x - p.x, warden.y - p.y) <= 900, 'Warden must rise nearer when left ~400+ behind');
+  }
+
+  // Trickle while he lives, and the per-hit damage cap.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    engine.enemies = engine.enemies.filter((e) => e.isWarden);
+    tick(engine, 300);
+    const crowd = engine.enemies.filter((e) => !e.isWarden && !e.asleep).length;
+    assert.ok(crowd >= 3 && crowd <= 22, `trickle crowd while the Warden lives (${crowd})`);
+    p.invulnTimer = 0;
+    p.ward = 0;
+    const hp0 = p.hp;
+    damagePlayer(engine, p, 62, p.x, p.y, { category: 'boss', name: 'Seismic Cataclysm' });
+    const lost = hp0 - p.hp;
+    assert.ok(lost > 0 && lost <= Math.round(p.maxHp * 0.4), `no single Warden hit may exceed 40% max HP (lost ${lost} of ${p.maxHp})`);
+  }
+
+  // Killing him wins and pays exactly once; Extinction death pays only the delta.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    warden.hp = 1;
+    damageEnemy(engine, warden, 1e9, 0, 0, false, p);
+    tick(engine, 2);
+    assert.equal(engine.mode, 'victory', 'killing the Warden must win');
+    assert.ok(engine.room.mission.wardenDead);
+    assert.ok(engine.runSettled, 'the win settles immediately');
+    const bankedAtWin = { ...engine.bankedMaterials };
+    const winDust = bankedAtWin.dust ?? 0;
+    assert.ok(winDust > 0, 'the win pays materials in full');
+    // Enter Extinction: same run, scaling counts from now.
+    engine.enterExtinction();
+    assert.equal(engine.mode, 'playing');
+    assert.ok(engine.room.mission.extinction, 'Extinction active after entering');
+    const startAt = engine.room.mission.extinctionStartAt;
+    assert.ok(Math.abs(startAt - p.runTime) < 5, 'Extinction clock starts at entry, not 12:00');
+    // Two overtime kills happen, then the hero falls.
+    engine.room.mission.overtimeKills = 2;
+    p.invulnTimer = 0;
+    p.hp = 5;
+    p.selfRevives = 0;
+    damagePlayer(engine, p, 9999, p.x, p.y, { category: 'melee', name: 'Test Blow' });
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(engine.mode, 'gameover');
+    assert.ok(engine.room.mission.wardenDead, 'dying in Extinction must not un-win the run');
+    assert.ok(engine.room.mission.extinctionSettled, 'Extinction delta settled once');
+    const dustDelta = (engine.bankedMaterials.dust ?? 0) - winDust;
+    assert.ok(dustDelta >= 12, `Overtime bounties must pay on Extinction death (dust delta ${dustDelta})`);
+    assert.ok(dustDelta < winDust, `the win must not pay twice (delta ${dustDelta} vs win ${winDust})`);
+  }
+
+  // Dying to the Warden is a loss.
+  {
+    const { engine, p, warden } = spawnWardenRun();
+    assert.ok(warden);
+    for (let i = 0; i < 20 && engine.mode === 'playing'; i++) {
+      p.invulnTimer = 0;
+      damagePlayer(engine, p, 9999, p.x, p.y, { category: 'boss', name: 'Seismic Slam' });
+      engine.hitStopTimer = 0;
+      engine.update(1 / 60);
+    }
+    assert.equal(engine.mode, 'gameover', 'dying to the Warden must be a loss, not a win');
+    assert.ok(!engine.room.mission.wardenDead);
+  }
+
+  // ?at= link: jumps the clock with picks taken, and saves nothing.
+  {
+    const engine = newEngine();
+    engine.applyAtLink(690);
+    const p = engine.player;
+    assert.equal(p.runTime, 690);
+    assert.ok(engine.partyLevel >= 20, `at=690 should carry ~28 picks (level ${engine.partyLevel})`);
+    assert.ok(p.gear.skills.filter(Boolean).length > 0, 'at= link run has skills from its picks');
+    assert.ok(engine.atLink);
+    const stashBefore = JSON.stringify([...store.entries()]);
+    engine.saveRecords(true);
+    engine.setMode('victory');
+    assert.equal(JSON.stringify([...store.entries()]), stashBefore, 'an at= run must save nothing');
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2) checks passed.');
 } finally {
   await server.close();
 }

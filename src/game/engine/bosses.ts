@@ -3,6 +3,7 @@ import { PALETTE } from '../palette';
 import { allocId, createEnemy, TILE_SIZE } from '../rooms';
 import { Enemy, Player, ProjectileStyle } from '../types';
 import { extractShadowOccluders, moveCircleWithCollisions } from './collision';
+import { headToward } from './pathing';
 import { damagePlayer } from './combat';
 import type { EngineHost } from './EngineContext';
 import { clamp } from './helpers';
@@ -32,12 +33,14 @@ function pointToSegmentDistSq(
 }
 
 function triggerWardenPhase2(host: EngineHost, boss: Enemy): void {
+  // In Last Stand the arena is the whole map: only wreck things near him.
+  const local = host.room.mission?.kind === 'survive';
   const pillars: { r: number; c: number }[] = [];
   for (let r = 2; r < host.room.rows - 2; r++) {
     for (let c = 2; c < host.room.cols - 2; c++) {
-      if (host.room.tiles[r]?.[c] === 'pillar') {
-        pillars.push({ r, c });
-      }
+      if (host.room.tiles[r]?.[c] !== 'pillar') continue;
+      if (local && Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - boss.x, r * TILE_SIZE + TILE_SIZE / 2 - boss.y) > 250) continue;
+      pillars.push({ r, c });
     }
   }
 
@@ -58,11 +61,12 @@ function triggerWardenPhase2(host: EngineHost, boss: Enemy): void {
     host.roomVersion++;
   }
 
-  // Drop 3 fresh explosive barrels around the arena
+  // Drop 3 fresh explosive barrels around the arena (near him in Last Stand)
   let dropped = 0;
   for (let attempt = 0; attempt < 36 && dropped < 3; attempt++) {
-    const px = 72 + Math.random() * (host.room.worldW - 144);
-    const py = 72 + Math.random() * (host.room.worldH - 144);
+    const px = local ? boss.x + (Math.random() * 2 - 1) * 250 : 72 + Math.random() * (host.room.worldW - 144);
+    const py = local ? boss.y + (Math.random() * 2 - 1) * 250 : 72 + Math.random() * (host.room.worldH - 144);
+    if (px < 42 || py < 42 || px > host.room.worldW - 42 || py > host.room.worldH - 42) continue;
     const col = Math.floor(px / TILE_SIZE);
     const row = Math.floor(py / TILE_SIZE);
     if (host.room.tiles[row]?.[col] !== 'floor') continue;
@@ -376,7 +380,9 @@ export function updateBossEntity(
   if (boss.state === 'chase') {
     boss.stateTimer -= dt;
     const spd = boss.speed * (enraged ? 1.25 : 1) * slowMult;
-    moveCircleWithCollisions(host.room, boss, (nx * spd + boss.vx) * dt, (ny * spd + boss.vy) * dt, false);
+    // The Last Stand Warden hunts across a whole open area: pathfind instead of pushing straight at walls.
+    const [hx, hy] = boss.isWarden && host.room.mission?.kind === 'survive' ? headToward(host.room, boss, target.x, target.y) : [nx, ny];
+    moveCircleWithCollisions(host.room, boss, (hx * spd + boss.vx) * dt, (hy * spd + boss.vy) * dt, false);
     if (boss.stateTimer <= 0) {
       if (boss.bossPatternIndex >= BOSS_HUNT.bossCycle.patternsPerCycle) {
         boss.bossPatternIndex = 0;
@@ -405,8 +411,8 @@ export function updateBossEntity(
       boss.state = 'windup';
       boss.stateTimer = windup;
       boss.telegraphDuration = windup;
-      boss.chargeDirX = nx;
-      boss.chargeDirY = ny;
+      boss.chargeDirX = hx;
+      boss.chargeDirY = hy;
 
       const pattern = boss.bossPatternIndex % 3;
       if (pattern === 2) {

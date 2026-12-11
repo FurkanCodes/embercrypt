@@ -37,7 +37,7 @@ import { destroyProp, destroyProps, kindleNearbyTorches } from './hazards';
 import { buildJaggedArc, clamp } from './helpers';
 import { dropBossFinds, dropBossGems, dropFinds, dropGems, dropMaterials } from './loot';
 import { applyElement } from './reactions';
-import { DEFENCE, LAW_RULES, MODES, tierFor } from '../balance';
+import { DEFENCE, LAST_STAND, LAW_RULES, MODES, tierFor } from '../balance';
 import { afterHit, gainWard, ignite, keywordDamage, onKeywordKill, onSkillHit, pulled } from './keywords';
 import { throughArmour, throughBarrier } from './traits';
 import { coolOff, keeps, payDebt } from '../laws';
@@ -1147,6 +1147,11 @@ export function onEnemyKilled(
     dropBossFinds(host, enemy.bossVariant ?? 'warden', host.room.mission?.kind === 'hunt' ? DROPS.items.huntBoss : DROPS.items.boss);
     // Straight to everyone, since the run may end this very moment.
     dropBossGems(host, DROPS.gems.boss);
+    // The Warden's death wins the Last Stand run, saved in full at once (see GameEngine.winRun).
+    if (enemy.isWarden && host.room.mission?.kind === 'survive' && !host.room.mission.wardenDead) {
+      host.room.mission.wardenDead = true;
+      host.winRun();
+    }
   } else if (enemy.champion) {
     dropFinds(host, DROPS.items.champion);
     if (enemy.miniBoss) {
@@ -1414,7 +1419,7 @@ export function damagePlayer(
   }
 
   // The harder the tier (and later Last Stand waves), the harder everything hits. Armour first, then Ward.
-  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime).dmgMult : 1;
+  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime, host.room.mission?.extinctionStartAt).dmgMult : 1;
   const raw = amount * tierFor(p.ascensionLevel).damage * MODES[host.room.mission?.kind ?? 'descent'].damage * surviveDmg;
   const hadWard = p.ward > 0;
   const effArmour =
@@ -1428,7 +1433,9 @@ export function damagePlayer(
   p.ward -= warded;
   if (warded > 0) onForgeWardAbsorbed(host, p);
   onForgeBastionHit(host, p, hadWard);
-  const lost = Math.round(hit - warded);
+  // No single Warden hit in Last Stand takes more than the cap share of a hero's max health.
+  const capShare = host.room.mission?.kind === 'survive' && source.category === 'boss' ? LAST_STAND.warden.hitCapShare : undefined;
+  const lost = Math.min(Math.round(hit - warded), capShare === undefined ? Infinity : Math.round(p.maxHp * capShare));
   const hpLost = Math.min(p.hp, lost);
   const armourSaved = Math.max(0, Math.round(raw) - hit);
   const willBeFatal = p.hp - hpLost <= 0 && !(host.players.length === 1 && p.selfRevives > 0);

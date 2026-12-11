@@ -387,8 +387,17 @@ export const LAST_STAND = {
   ] as SurviveTimelineRow[],
   /** Mini-boss bodies: giant versions of their kind. HP is a multiplier on the kind's base, scaled by the wave curve at spawn. */
   miniBosses: {
-    king_slime: { hpMult: 60, radius: 34, speedMult: 0.9 },
-    crypt_brute: { hpMult: 26, radius: 30, speedMult: 0.9 },
+    king_slime: { hpMult: 32, radius: 34, speedMult: 1.5 },
+    crypt_brute: { hpMult: 12, radius: 30, speedMult: 2.2 },
+  },
+  /** The Warden at 12:00. Damage rides the survive curve (×3.4 by then); no single hit takes over hitCapShare of a hero's max HP. */
+  warden: {
+    hp: 7000,
+    speed: 95,
+    radius: 18,
+    hitCapShare: 0.4,
+    trickleCrowd: 15,
+    rejoinDist: 400,
   },
   /** First Overtime Champion arrival after entering Extinction (12:00+) and interval thereafter. */
   overtimeFirstSec: 765,

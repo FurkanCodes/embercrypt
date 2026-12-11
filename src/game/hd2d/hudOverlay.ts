@@ -32,13 +32,14 @@ function describeGoal(engine: GameEngine): string | null {
   }
   if (!room.mission) return null;
   if (room.mission.kind === 'survive') {
-    if (player.runTime < SURVIVE_SEC) {
-      const total = Math.floor(player.runTime);
-      return `LAST STAND · ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-    }
     const total = Math.floor(player.runTime);
-    const chmp = room.mission.overtimeKills ?? 0;
-    return `EXTINCTION ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} · ${chmp} CHMP`;
+    const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    if (room.mission.extinction) {
+      const chmp = room.mission.overtimeKills ?? 0;
+      return `EXTINCTION ${clock} · ${chmp} CHMP`;
+    }
+    if ((room.mission.wardenSpawned && !room.mission.wardenDead) || player.runTime >= SURVIVE_SEC) return `THE WARDEN · ${clock}`;
+    return `LAST STAND · ${clock}`;
   }
   if (!room.area) return 'SLAY THE BOSS';
   const { length } = room.mission.marks;

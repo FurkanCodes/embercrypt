@@ -250,6 +250,10 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
     fx,
     checkpoint: host.activeCheckpoint || undefined,
     overtimeKills: host.room.mission?.overtimeKills,
+    wardenSpawned: host.room.mission?.wardenSpawned,
+    wardenDead: host.room.mission?.wardenDead,
+    extinction: host.room.mission?.extinction,
+    extinctionStartAt: host.room.mission?.extinctionStartAt,
     descentFloorCleared: host.descentFloorsCleared || undefined,
     descentVotes:
       host.mode === 'extraction'
@@ -328,7 +332,13 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
   host.rollingKegs = snap.rollingKegs;
   host.solarBeams = snap.solarBeams;
   host.activeCheckpoint = snap.checkpoint ?? 0;
-  if (host.room.mission) host.room.mission.overtimeKills = snap.overtimeKills ?? 0;
+  if (host.room.mission) {
+    host.room.mission.overtimeKills = snap.overtimeKills ?? 0;
+    host.room.mission.wardenSpawned = snap.wardenSpawned ?? false;
+    host.room.mission.wardenDead = snap.wardenDead ?? false;
+    host.room.mission.extinction = snap.extinction ?? false;
+    host.room.mission.extinctionStartAt = snap.extinctionStartAt;
+  }
   if (snap.bossIntro) host.bossIntro = snap.bossIntro;
   else host.bossIntro.active = false;
   if (snap.fx) applyFxBatch(host, snap.fx);

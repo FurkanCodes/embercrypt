@@ -363,6 +363,8 @@ export interface Enemy {
   overtimeChampion?: boolean;
   /** Last Stand timeline mini-boss: a giant of its kind, never removed for distance. */
   miniBoss?: 'king_slime' | 'crypt_brute';
+  /** The Last Stand Warden: killing him wins the run. */
+  isWarden?: boolean;
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */
