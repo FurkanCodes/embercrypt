@@ -186,7 +186,10 @@ export class SkillBar {
     say(`${Math.ceil(p.hp)}/${p.maxHp}`, HEALTH_X, ORB_Y + 2, 10, SHINE);
     if (p.ward >= 1) say(`WARD ${Math.ceil(p.ward)}`, HEALTH_X, ORB_Y - 9, 7, '#7fe8ff');
     say(`LV ${p.level}`, HEALTH_X, ORB_Y - ORB_R - 8, 8, PALETTE.GOLD);
-    if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
+    if (survive && p.burntOut) {
+      say('SPACE', HEAT_X, ORB_Y + 2, 9, SHINE);
+      say('COOL DOWN!', HEAT_X, ORB_Y - ORB_R - 8, 9, PALETTE.GOLD);
+    } else if (p.burnoutTimer > 0) say('BURNOUT', HEAT_X, ORB_Y - ORB_R - 8, 8, '#b8c0d8');
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
     else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
     else if (survive && p.heat >= 85) {
@@ -241,7 +244,7 @@ export class SkillBar {
 
     this.shownHp += (Math.max(0, p.hp / p.maxHp) - this.shownHp) * 0.35;
     this.shownHeat += (p.heat / 100 - this.shownHeat) * 0.5;
-    const burnt = p.burnoutTimer > 0;
+    const burnt = p.burnoutTimer > 0 || (survive && Boolean(p.burntOut));
     const limit = (survive ? 100 : heatLimit(p)) / 100;
     this.orb(HEALTH_X, this.health.paint(now, { ramp: BLOOD, fill: this.shownHp, boiling: p.hp <= p.maxHp * 0.25 }));
     const raging = survive && p.inOverdrive && !burnt;

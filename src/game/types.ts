@@ -234,6 +234,8 @@ export interface Player {
   heatWindowGain?: number;
   /** Last Stand direct Release (no vent skill equipped): engine time when it can fire again. */
   releaseReadyAt?: number;
+  /** Last Stand Burnout latch: at 100 Heat until the player presses Release to cool down. */
+  burntOut?: boolean;
   /** One bit for each slot whose aura is on. */
   aurasOn: number;
   /** Attack skills that will be empowered for free. */

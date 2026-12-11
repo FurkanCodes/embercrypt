@@ -52,6 +52,7 @@ export function revivePlayer(host: EngineHost, p: Player): void {
   p.invulnTimer = 1.6;
   p.heat = 0;
   p.burnoutTimer = 0;
+  p.burntOut = false;
   host.emitSfx('pickupHeart', p);
   host.spawnBurst(p.x, p.y, 18, PALETTE.CYAN, 95);
   host.spawnFloatingText(p.x, p.y - 14, 'REVIVED!', PALETTE.CYAN);
@@ -583,7 +584,7 @@ function erupt(host: EngineHost, p: Player): void {
 
 /** Heats a hero up, into Burnout if it is too much. */
 export function addHeat(host: EngineHost, p: Player, amount: number): void {
-  if (p.burnoutTimer > 0) return;
+  if (p.burnoutTimer > 0 || p.burntOut) return;
   p.heat += amount;
   p.heatCoolDelay = keeps(p, 'inversion') ? LAW_RULES.inversion.delay : 0.3;
   // Burnout always means a full bar in Last Stand — auras cannot lower the threshold there.
@@ -591,9 +592,14 @@ export function addHeat(host: EngineHost, p: Player, amount: number): void {
   if (p.heat >= limit) {
     if (keeps(p, 'imprisonment')) return erupt(host, p);
     // Burning out always costs the full wait, however low the limit.
+    // In Last Stand Burnout latches at 100 until the player presses Release to cool down (no timer).
     p.heat = 100;
-    p.burnoutTimer =
-      host.room.mission?.kind === 'survive' ? 3 : hasNode(p, 'furnace.6') ? (hasCapstone(p, 'furnace') ? 2.6 : 1.6) : 2.0;
+    if (host.room.mission?.kind === 'survive') {
+      p.burntOut = true;
+      p.burnoutTimer = 0;
+    } else {
+      p.burnoutTimer = hasNode(p, 'furnace.6') ? (hasCapstone(p, 'furnace') ? 2.6 : 1.6) : 2.0;
+    }
     p.burnoutFlashTimer = 0.35;
     p.inOverdrive = false;
     recordBurnout((host.combatReports[p.id] ??= createCombatReport()));
@@ -1431,6 +1437,7 @@ export function damagePlayer(
       p.reviveProgress = 0;
       p.heat = 0;
       p.burnoutTimer = 0;
+      p.burntOut = false;
       host.spawnFloatingText(p.x, p.y - 16, 'DOWNED!', PALETTE.CRIMSON);
     } else {
       host.checkPartyWipe();

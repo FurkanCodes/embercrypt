@@ -128,7 +128,7 @@ export function stepDynamicAudioAndTiming(host: EngineHost, baseDt: number): num
     host.mode === 'playing' && !host.room.cleared && host.enemies.some((e) => !e.isDecoy && !e.asleep);
   const isMuffled =
     host.mode === 'paused' ||
-    Boolean(localPlayer?.burnoutTimer > 0) ||
+    Boolean(localPlayer?.burnoutTimer > 0 || localPlayer?.burntOut) ||
     (host.mode === 'playing' && Boolean(localPlayer && localPlayer.hp <= localPlayer.maxHp * 0.15));
   host.sound.setCombatIntensity(isCombatActive);
   host.sound.setFilterMood(isMuffled);
@@ -260,6 +260,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     p.input.interactPressed = false;
     p.dashBufferTimer = 0;
     p.wasInOverdrive = false;
+    p.burntOut = false;
     return;
   }
 
@@ -329,6 +330,16 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   }
   p.aimAngle = Math.atan2(p.input.mouseY - p.y, p.input.mouseX - p.x);
   if (p.ashSkinUntil <= host.time) p.ashSkin = 0;
+  // Burnt out in Last Stand: pressing Release cools down instead — no blast, no bonus, skills return after 1.5s.
+  if (host.room.mission?.kind === 'survive' && p.burntOut && (p.input.casts & 1) !== 0) {
+    p.burntOut = false;
+    p.heat = 0;
+    p.burnoutTimer = 1.5;
+    p.inOverdrive = false;
+    p.input.casts = 0;
+    host.emitSfx('torchSnuff', p);
+    host.spawnFloatingText(p.x, p.y - 16, 'COOLED DOWN', PALETTE.CYAN);
+  }
   // Last Stand Release: right-click (cast bit 0) vents all Heat as a blast, whatever slot the vent skill is in.
   // It never fires by itself — this is the one button the player owns besides movement and dash.
   if (host.room.mission?.kind === 'survive' && p.viralAuto && (p.input.casts & 1) !== 0 && p.burnoutTimer <= 0 && p.heat > 0) {
@@ -346,12 +357,14 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   // Ends on Release (combat.ts marks it learned only if the blast hits), on Burnout, or after 4 real seconds.
   if (host.room.mission?.kind === 'survive' && p.id === host.localPlayerId) {
     const nowMs = performance.now();
-    if (host.releaseLessonActive && (p.burnoutTimer > 0 || nowMs - host.releaseLessonShownAt > 4000)) {
+    if (host.releaseLessonActive && (p.burnoutTimer > 0 || p.burntOut || nowMs - host.releaseLessonShownAt > 4000)) {
       host.releaseLessonActive = false;
       host.releaseLessonReadyAt = nowMs + 1500;
     }
     if (
       !host.releaseLessonActive &&
+      !p.burntOut &&
+      p.burnoutTimer <= 0 &&
       p.heat >= 60 &&
       !getSettings().releaseLessonSeen &&
       host.releaseLessonCount < 3 &&
@@ -381,7 +394,11 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     return;
   }
 
-  if (p.burnoutTimer > 0) {
+  if (p.burntOut) {
+    // Latched Burnout (Last Stand): Heat stays pinned at 100 until Release cools it down.
+    p.heat = 100;
+    p.inOverdrive = false;
+  } else if (p.burnoutTimer > 0) {
     p.burnoutTimer = Math.max(0, p.burnoutTimer - dt);
     p.heat = Math.max(0, p.heat - 55 * dt);
     p.inOverdrive = false;
@@ -409,7 +426,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   // Heat that stays put warns only as it rises.
   const holds = keeps(p, 'thermal_debt') || keeps(p, 'imprisonment');
   const warnLimit = host.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
-  if (p.heat >= warnLimit - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && p.overdriveWarnTimer <= 0) {
+  if (p.heat >= warnLimit - 10 && (!holds || p.heatCoolDelay > 0) && p.burnoutTimer <= 0 && !p.burntOut && p.overdriveWarnTimer <= 0) {
     p.overdriveWarnTimer = 0.28;
     host.emitSfx('overdriveWarn', p);
   }
@@ -587,7 +604,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
   if ((p.input.firing || (p.viralAuto && viralTarget)) && p.fireTimer <= 0) {
     firePlayerVolley(host, p);
     const zeal = p.zeal && p.zeal.until > host.time ? p.zeal.rate : 1;
-    const burnt = p.burnoutTimer > 0 ? (hasCapstone(p, 'furnace') ? 1.3 : 0.5) : 1;
+    const burnt = p.burnoutTimer > 0 || p.burntOut ? (hasCapstone(p, 'furnace') ? 1.3 : 0.5) : 1;
     const eqMult = hasForge(p, 'asc_charm_equilibrium') && p.heat >= 35 && p.heat <= 75 ? 1.18 : 1;
     const cadenceMult = burnt * zeal * eqMult;
     p.fireTimer = 1 / (p.stats.fireRate * cadenceMult);

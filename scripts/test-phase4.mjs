@@ -26,7 +26,7 @@ try {
   const { GameEngine } = await load('/src/game/engine/GameEngine.ts');
   const { updateMission, surviveScalingAt, crownChampion, championCandidate } = await load('/src/game/engine/missionRun.ts');
   const { buildPack } = await load('/src/game/hordes.ts');
-  const { onEnemyKilled, triggerFlareNova } = await load('/src/game/engine/combat.ts');
+  const { onEnemyKilled, triggerFlareNova, addHeat } = await load('/src/game/engine/combat.ts');
   const { updateCasting } = await load('/src/game/engine/casting.ts');
   const { getSettings, updateSettings } = await load('/src/game/settings.ts');
   const { boostFor: boostForHeat } = await load('/src/game/skills/index.ts');
@@ -138,8 +138,8 @@ try {
     // ...but crossing 100 from a kill does.
     p.heat = 99.5; p.heatWindowAt = undefined; p.heatWindowGain = 0;
     killOne();
-    assert.ok(p.burnoutTimer > 0, 'crossing 100 Heat from a kill must Burn Out');
-    p.aurasOn = 0; p.burnoutTimer = 0;
+    assert.ok(p.burnoutTimer > 0 || p.burntOut, 'crossing 100 Heat from a kill must Burn Out');
+    p.aurasOn = 0; p.burnoutTimer = 0; p.burntOut = false;
 
     // Release at 0 Heat: nothing happens.
     p.heat = 0;
@@ -381,6 +381,67 @@ try {
         prev = cost;
       }
     }
+  }
+
+  // 6. Latched Burnout: 10s at 100 with no press casts nothing; Space cools (no blast, no XP);
+  //    skills return after 1.5s; Release at 99 still blasts.
+  {
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    p.aurasOn = 0;
+    p.cooldowns.fill(0);
+    p.heat = 99;
+    addHeat(engine, p, 5);
+    assert.equal(p.burntOut, true, 'crossing 100 latches Burnout in Last Stand');
+    assert.equal(p.heat, 100);
+
+    const dummy = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 40, y: p.y }, 0);
+    dummy.state = 'chase';
+    dummy.hp = dummy.maxHp = 9999;
+    engine.enemies.push(dummy);
+
+    for (let i = 0; i < 600; i++) {
+      p.input.casts = 0b1111;
+      updateCasting(engine, p, 1 / 60);
+    }
+    assert.equal(p.heat, 100, 'Heat stays pinned at 100 while burnt out');
+    assert.ok(p.cooldowns.every((c) => c === 0), 'no skill casts in 10s of Burnout mash');
+    assert.equal(p.aurasOn, 0, 'no aura toggles on during Burnout');
+
+    // Space press cools down: no blast ring, no XP, Heat 0, recovery timer running.
+    const rings = engine.flareRings.length;
+    engine.pickups.length = 0;
+    engine.input.casts = 1;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    assert.equal(p.burntOut, false, 'Space clears the Burnout latch');
+    assert.ok(p.heat < 5, `cool-down press zeroes Heat (heat=${p.heat})`);
+    assert.ok(p.burnoutTimer > 1, 'cool-down recovery runs 1.5s');
+    assert.equal(engine.flareRings.length, rings, 'cool-down press makes no blast');
+    assert.equal(engine.pickups.filter((i) => i.kind === 'xp').length, 0, 'cool-down press pays no XP');
+
+    // After the recovery expires, skills cast again.
+    p.burnoutTimer = 0.01;
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
+    const attackSlot = p.gear.skills.findIndex((id) => id === 'pyre_pillar');
+    p.input.casts = 1 << attackSlot;
+    p.cooldowns[attackSlot] = 0;
+    updateCasting(engine, p, 1 / 60);
+    assert.ok(p.cooldowns[attackSlot] > 0, 'skills return after the 1.5s cool-down');
+
+    // Release at 99 still blasts.
+    const victim = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
+    victim.state = 'chase';
+    victim.hp = 1;
+    engine.enemies.push(victim);
+    p.heat = 99;
+    p.burnoutTimer = 0;
+    triggerFlareNova(engine, p, boostForHeat(p, p.gear.skills.findIndex((id) => id === 'flare_nova')));
+    assert.ok(victim.hp <= 0, 'Release at 99 Heat still blasts');
   }
 
   console.log('All Phase 4 Endless Last Stand & Branching Skill Evolutions checks passed.');

@@ -171,7 +171,7 @@ function whyNot(host: EngineHost, p: Player, slot: number, skill: CastSkill): st
   // Last Stand skills neither cost nor are gated by Heat — except Release, which needs Heat to spend.
   // Burnout stops everything for its full duration: no skills, no Release, no aura toggles.
   if (host.room.mission?.kind === 'survive') {
-    if (p.burnoutTimer > 0) return 'BURNOUT';
+    if (p.burnoutTimer > 0 || p.burntOut) return 'BURNOUT';
     if (skill.kind === 'vent' && p.heat <= 0) return 'NO HEAT';
     return skill.blocked?.(p);
   }
@@ -212,7 +212,7 @@ export function updateCasting(host: EngineHost, p: Player, dt: number): void {
     if (p.castBuffer[slot] <= 0 || !skill || p.localModal !== 'none') continue;
     if (skill.kind === 'aura') {
       p.castBuffer[slot] = 0;
-      if (host.room.mission?.kind === 'survive' && p.burnoutTimer > 0 && !isAuraOn(p, slot)) continue;
+      if (host.room.mission?.kind === 'survive' && (p.burnoutTimer > 0 || p.burntOut) && !isAuraOn(p, slot)) continue;
       if (viral && isAuraOn(p, slot)) continue;
       if (viral && aurasRunning(p) >= MAX_AURAS) continue;
       toggleAura(host, p, slot, skill);
@@ -262,7 +262,7 @@ export function coveredByAuras(players: Player[], survive = false): Map<AuraSkil
   const standing = players.filter((p) => !p.downed && !p.extracted);
   for (const wearer of standing) {
     // Burnout silences auras in Last Stand only; Hunt/Descent keep the frozen behavior.
-    if (survive && wearer.burnoutTimer > 0) continue;
+    if (survive && (wearer.burnoutTimer > 0 || wearer.burntOut)) continue;
     for (let slot = 0; slot < SLOTS; slot++) {
       const skill = getSkill(wearer.gear.skills[slot]);
       if (skill?.kind !== 'aura' || !isAuraOn(wearer, slot)) continue;

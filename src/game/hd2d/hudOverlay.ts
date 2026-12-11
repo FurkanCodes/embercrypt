@@ -348,7 +348,9 @@ export class HudOverlay3D {
               if (!seen && pl.heat < 10 && pl.kills > this.lessonKillsAtShow) updateSettings({ releaseLessonSeen: true });
               else this.lessonReadyAtLocal = performance.now() + 1500;
             }
-            if (lessonVisible) {
+            if (pl.burntOut) {
+              this.drawOutlinedText(ctx, 'SPACE: COOL DOWN', feet.x, feet.y - 36, 13, PALETTE.GOLD);
+            } else if (lessonVisible) {
               this.drawOutlinedText(ctx, 'SPACE: RELEASE', feet.x, feet.y - 36, 16, pl.heat >= 85 ? PALETTE.GOLD : PALETTE.EMBER_BRIGHT);
             }
           }

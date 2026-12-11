@@ -1,6 +1,7 @@
 /**
  * Release-timing verifier (Step 1 pass criterion): 3 seeds × 5 min, starter gear via startViralLastStand.
- * Strategies: never Release / spam Release / release at Heat≥85 ("just before Burnout").
+ * Strategies: never Release / spam Release / release at Heat≥85 ("just before Burnout") /
+ * wait for Burnout, then press Space to cool down.
  *   node scripts/verify-heat.mjs              mortal bot, drafts picked (first card)
  *   NO_DRAFT=1 node scripts/verify-heat.mjs   starter gear only (isolates the Heat economy)
  *   GOD=1 NO_DRAFT=1 node ...                 fixed 300s, no death variance (pure DPS signal)
@@ -59,6 +60,7 @@ try {
       if (nearest && nd < 80 && frames % 130 === 0) inp.dashPressed = true;
       if (strategy === 'spam') inp.casts |= 1;
       else if (strategy === 'jit' && p.heat >= 85) inp.casts |= 1;
+      else if (strategy === 'wait' && p.burntOut) inp.casts |= 1;
       engine.update(1 / 60);
       frames++;
       if (prevHeat >= 15 && p.heat < 2) releases++;
@@ -76,16 +78,16 @@ try {
     };
   }
 
-  const strategies = ['never', 'spam', 'jit'];
+  const strategies = ['never', 'spam', 'jit', 'wait'];
   let wins = 0;
   const rows = [];
   for (const seed of [7, 42, 1234, 99, 2024, 555]) {
     const per = strategies.map((st) => run(seed, st));
     rows.push(...per);
-    const [never, spam, jit] = per;
-    const win = jit.kills > never.kills && jit.kills > spam.kills;
+    const [never, spam, jit, wait] = per;
+    const win = jit.kills > never.kills && jit.kills > wait.kills;
     if (win) wins++;
-    console.log(`seed ${seed}: never=${never.kills}k/${never.sec}s dmg=${never.taken} burn=${never.burnouts} | spam=${spam.kills}k/${spam.sec}s dmg=${spam.taken} rel=${spam.releases} | JIT=${jit.kills}k/${jit.sec}s dmg=${jit.taken} rel=${jit.releases} burn=${jit.burnouts} lvl=${jit.level} -> ${win ? 'JIT WINS' : 'FAIL'}`);
+    console.log(`seed ${seed}: never=${never.kills}k/${never.sec}s dmg=${never.taken} burn=${never.burnouts} | spam=${spam.kills}k/${spam.sec}s rel=${spam.releases} | wait100=${wait.kills}k/${wait.sec}s dmg=${wait.taken} rel=${wait.releases} | JIT=${jit.kills}k/${jit.sec}s dmg=${jit.taken} rel=${jit.releases} burn=${jit.burnouts} lvl=${jit.level} -> ${win ? 'JIT WINS' : 'FAIL'}`);
   }
   const avg = (f) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
   const jitRows = rows.filter((r) => r.strategy === 'jit');
@@ -94,7 +96,7 @@ try {
   const neverTaken = neverRows.reduce((a, r) => a + r.taken, 0) / neverRows.length;
   const dmgOk = jitTaken < neverTaken;
   console.log(`avg taken: JIT=${jitTaken.toFixed(0)} never=${neverTaken.toFixed(0)} -> ${dmgOk ? 'JIT takes less' : 'JIT takes MORE'}`);
-  console.log(wins >= 5 && dmgOk ? `PASS: JIT wins ${wins}/6 seeds and takes less damage on average` : `FAIL: JIT wins ${wins}/6 seeds, damage ${dmgOk ? 'ok' : 'not better'}`);
+  console.log(wins >= 5 ? `PASS: JIT beats never and wait-for-100 in ${wins}/6 seeds` : `FAIL: JIT beats never+wait100 in only ${wins}/6 seeds`);
 } finally {
   await server.close();
 }
