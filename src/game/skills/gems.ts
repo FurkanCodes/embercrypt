@@ -90,6 +90,8 @@ export interface Boost {
   evolution?: SkillEvolutionId;
   /** This cast of Pyre Pillar was a Cinder Tide, so its further ones are too. */
   tide?: boolean;
+  /** Aura slow duration multiplier (Last Stand run ranks). */
+  slowMul?: number;
 }
 
 /** A cut stone, 9 pixels wide, drawn from its top-left corner. */

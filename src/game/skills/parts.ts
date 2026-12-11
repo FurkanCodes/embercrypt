@@ -128,7 +128,7 @@ export function pulseNear(host: EngineHost, covered: Covered[], { radius, damage
     const near = covered.find(({ hero, boost }) => Math.hypot(enemy.x - hero.x, enemy.y - hero.y) <= radius * boost.size + enemy.radius);
     if (!near) continue;
     const { wearer, boost } = near;
-    enemy.slowTimer = Math.max(enemy.slowTimer, boost.gems.includes('frost') ? 0.7 : slow);
+    enemy.slowTimer = Math.max(enemy.slowTimer, (boost.gems.includes('frost') ? 0.7 : slow) * (boost.slowMul ?? 1));
     damageEnemy(host, enemy, damage * boost.power * wearer.stats.cursedDamageMult, 0, 0, false, wearer, true, boost);
   }
 }

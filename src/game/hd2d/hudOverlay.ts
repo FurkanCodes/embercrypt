@@ -428,7 +428,11 @@ export class HudOverlay3D {
       if (p.relicOrder.length > 0) {
         const startX = 10;
         const startY = this.viewH - 18;
-        p.relicOrder.slice(0, 8).forEach((id, idx) => {
+        // Run skills have no relic icon (the skill bar shows them) — leave their chips out entirely.
+        p.relicOrder
+          .filter((id) => !id.startsWith('skill:'))
+          .slice(0, 8)
+          .forEach((id, idx) => {
           const def = getUpgradeById(id);
           const rx = startX + idx * 14;
           drawChamferPlate(ctx, rx, startY, 12, 12, 2, 'rgba(217,155,50,0.4)');

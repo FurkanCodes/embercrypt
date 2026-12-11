@@ -167,6 +167,7 @@ export function boostFor(p: Player, slot: number): Boost {
         if (!eff) continue;
         boost.power *= eff.power ?? 1;
         boost.size *= eff.size ?? 1;
+        if (eff.slowMul) boost.slowMul = (boost.slowMul ?? 1) * eff.slowMul;
         if (eff.gem && !gems.includes(eff.gem as GemId)) gems.push(eff.gem as GemId);
       }
     } else if (skill.kind === 'aura') {

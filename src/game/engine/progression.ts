@@ -47,11 +47,16 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   if (choice.id.startsWith('skill:')) {
     const sid = choice.id.slice('skill:'.length);
     const next = (p.relics[choice.id] ?? 0) + 1;
+    if (next === 1) return '';
     const eff = RUN_SKILL_RANKS[sid]?.[next];
     const skill = getSkill(sid);
     const describe = eff?.gem
       ? `adds ${getGem(eff.gem as never)?.name ?? eff.gem}`
-      : eff?.power
+      : eff?.power && sid === 'zeal_aura'
+        ? `attack speed ×${eff.power}`
+        : eff?.slowMul
+          ? `slow lasts ×${eff.slowMul} longer`
+          : eff?.power
         ? `power ×${eff.power}`
         : eff?.size
           ? `area ×${eff.size}`
@@ -86,8 +91,8 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
     const pa = boostFor(fake, slot).power;
     if (pa !== pb) parts.push(`Skill power ×${fmtNum(pb)}→×${fmtNum(pa)}`);
   }
-  // Twin Volley trades per-bolt damage for an extra bolt — the Damage line alone would lie.
-  if (after.damage !== before.damage && choice.id !== 'twin_volley') parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
+  // Twin Volley: rank 1 trades damage for a bolt, rank 3 only raises damage — show both numbers.
+  if (after.damage !== before.damage) parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
   if (after.cursedDamageMult !== before.cursedDamageMult) parts.push(`Damage ×${fmtNum(before.cursedDamageMult)}→×${fmtNum(after.cursedDamageMult)}`);
   if (after.dashCooldown !== before.dashCooldown) parts.push(`Dash ${fmtNum(before.dashCooldown)}s→${fmtNum(after.dashCooldown)}s`);
   if (after.overdriveMin !== before.overdriveMin) parts.push(`Overdrive ${before.overdriveMin}%→${after.overdriveMin}%`);
@@ -99,6 +104,11 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   if (after.moveSpeed !== before.moveSpeed) parts.push(`Speed ${fmtNum(before.moveSpeed)}→${fmtNum(after.moveSpeed)}`);
   if (after.heatCoolRate !== before.heatCoolRate) parts.push(`Cooling ${fmtNum(before.heatCoolRate)}→${fmtNum(after.heatCoolRate)}`);
   if (after.magnetRadius !== before.magnetRadius) parts.push(`Magnet +${Math.round(after.magnetRadius - before.magnetRadius)}`);
+  if (after.homingEveryN !== before.homingEveryN)
+    parts.push(before.homingEveryN === 0 ? `Wisps every ${after.homingEveryN} casts` : `Wisps every ${before.homingEveryN}→${after.homingEveryN} casts`);
+  if (after.flareRadius !== before.flareRadius) parts.push(`Release radius ×${fmtNum(before.flareRadius)}→×${fmtNum(after.flareRadius)}`);
+  if (after.vampiricThreshold !== before.vampiricThreshold)
+    parts.push(before.vampiricThreshold === 0 ? `Heal every ${after.vampiricThreshold} kills` : `Heal every ${before.vampiricThreshold}→${after.vampiricThreshold} kills`);
   if (fake.maxHp !== beforeMaxHp) parts.push(`Max HP ${beforeMaxHp}→${fake.maxHp}`);
   if (fake.armour !== beforeArmour) parts.push(`Armour +${fake.armour - beforeArmour}`);
   return parts.slice(0, 2).join(' · ');
@@ -203,7 +213,7 @@ export function checkLevelUp(host: EngineHost): void {
     }
     const power = MODES[host.room.mission?.kind ?? 'descent'].relicPower;
     const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
-    openRelicDraft(host, host.room.mission?.kind === 'survive' ? `LEVEL ${host.partyLevel} · LEVEL UP${note}` : `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
+    openRelicDraft(host, host.room.mission?.kind === 'survive' ? `LEVEL ${host.partyLevel}` : `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
 }
 

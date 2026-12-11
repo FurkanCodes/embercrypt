@@ -17,6 +17,8 @@ import { createEmberPanel } from '../components';
 import { clonePixelIcon } from '../pixelChrome';
 import { appendSectionHeader, createPixelIcon, createScreenButton, materialChip, ScreenContext } from './screenHelpers';
 import { createTipButton, createTipCard, type Tip, type TipCard, zoomToWindow } from './tipCard';
+import { getSkill } from '../../game/skills';
+import { skillIcon } from '../../game/skills/icons';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -87,7 +89,7 @@ export function renderMerchantScreen(ctx: ScreenContext): HTMLElement {
         id: `merchant-ware-${idx}`,
         name: item.name,
         price: `${item.cost}G`,
-        icon: sprites.relicIcons[item.icon],
+        icon: item.upgradeId?.startsWith('skill:') ? skillIcon(getSkill(item.upgradeId.slice('skill:'.length))!) : sprites.relicIcons[item.icon],
         tip: {
           title: item.name,
           meta: `${kind} · ${item.cost}G`,

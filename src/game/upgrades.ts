@@ -96,7 +96,8 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'vampiric_sigil',
     maxStacks: 2,
     apply: (p) => {
-      p.stats.vampiricThreshold = p.stats.vampiricThreshold === 0 ? 20 : 14;
+      const stacks = p.relics['vampiric_sigil'] ?? 0;
+      p.stats.vampiricThreshold = stacks === 0 ? 20 : stacks === 1 ? 14 : 10;
     },
   },
   {
@@ -168,7 +169,9 @@ export const UPGRADES: UpgradeDef[] = [
     maxStacks: 2,
     apply: (p) => {
       p.stats.flareFreeze = true;
-      p.stats.flareRadius *= 1.35;
+      // Survive: +35% then +15% twice (x1.35 cubed would stretch a full Release past the screen).
+      const stacks = p.relics['frost_vent'] ?? 0;
+      p.stats.flareRadius *= p.lawIgnored ? [1.35, 1.15, 1.15][Math.min(stacks, 2)] : 1.35;
     },
   },
   {
@@ -179,6 +182,11 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'furnace_heart',
     maxStacks: 2,
     apply: (p) => {
+      // Survive: every rank lowers Overdrive by 10 (60>50>40>30) and cooling is a penalty there, so none.
+      if (p.lawIgnored) {
+        p.stats.overdriveMin = Math.max(30, p.stats.overdriveMin - 10);
+        return;
+      }
       p.stats.overdriveMin = Math.max(30, p.stats.overdriveMin - 15);
       p.stats.heatCoolRate *= 1.3;
     },
@@ -298,6 +306,35 @@ export function getUpgradeById(id: string): UpgradeDef | undefined {
 
 const shuffle = <T>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5);
 
+/** Survive-true one-liners: static descs lie there (relicPower turns +1s into +2s, Furnace Heart's 45% moves). */
+function surviveDesc(def: UpgradeDef, p: Player): string {
+  const rank = p.relics[def.id] ?? 0;
+  switch (def.id) {
+    case 'twin_volley':
+      return rank >= 2 ? 'Bolts hit harder.' : '1 more bolt per attack.';
+    case 'homing_wisps': {
+      const every = rank === 0 ? 3 : rank === 1 ? 2 : 1;
+      return `A homing wisp every ${every} cast${every === 1 ? '' : 's'}.`;
+    }
+    case 'chain_spark':
+      return 'Lightning arcs to 2 extra enemies.';
+    case 'ember_pierce':
+      return 'Bolts pierce through 2 extra enemies.';
+    case 'furnace_heart':
+      return `Overdrive starts at ${Math.max(30, p.stats.overdriveMin - 10)}% Heat.`;
+    case 'frost_vent': {
+      const mult = [1.35, 1.15, 1.15][Math.min(rank, 2)];
+      return `Release chills enemies, grows ${Math.round((mult - 1) * 100)}% wider.`;
+    }
+    case 'vampiric_sigil': {
+      const after = rank === 0 ? 20 : rank === 1 ? 14 : 10;
+      return `Heal 8 HP every ${after} kills.`;
+    }
+    default:
+      return def.desc;
+  }
+}
+
 /** Survive relic-only offers (shrines): pool only, rank < 3, at most four different relics. */
 export function rollRunRelicChoices(p: Player, count: number): UpgradeDef[] {
   const distinct = RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length;
@@ -308,7 +345,8 @@ export function rollRunRelicChoices(p: Player, count: number): UpgradeDef[] {
   });
   return shuffle(cands)
     .slice(0, count)
-    .flatMap((id) => getUpgradeById(id) ?? []);
+    .flatMap((id) => getUpgradeById(id) ?? [])
+    .map((def) => ({ ...def, desc: surviveDesc(def, p) }));
 }
 
 /** Survive draft composition: skills until two are learned, then at least one skill while any remains. */
@@ -335,7 +373,7 @@ function rollRunChoices(p: Player, count: number): UpgradeDef[] {
   picks.push(...skillDefs.slice(0, Math.min(wantSkills, count)));
   picks.push(...relicCands);
   picks.push(...skillDefs.slice(picks.filter((c) => c.id.startsWith('skill:')).length));
-  return picks.slice(0, count);
+  return shuffle(picks.slice(0, count));
 }
 
 /** Of three choices, one is always about a skill the hero has on a key. */

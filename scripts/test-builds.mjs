@@ -1,6 +1,7 @@
 /**
- * Last Stand run-builds suite (Round 10): caps and draft composition over simulated runs,
- * hub loadout untouched by run gear, Release numbers unchanged, Space never casts slot 0.
+ * Last Stand run-builds suite (Round 10 + 10.1): caps and draft composition over simulated runs,
+ * no useless rank (skill 1-5 / relic 1-3 must each change something solo), hub loadout untouched
+ * by run gear (including after a real death), Release numbers unchanged, Space never casts slot 0.
  * Usage: npm run test:builds
  */
 import assert from 'node:assert/strict';
@@ -23,10 +24,10 @@ try {
   const { runGearFor } = await load('/src/game/gear.ts');
   const { gearFor } = await load('/src/game/stash.ts');
   const { rollUpgradeChoices, getUpgradeById, RUN_RELIC_POOL, RUN_SKILL_POOL_MAGE } = await load('/src/game/upgrades.ts');
-  const { grantRelic } = await load('/src/game/engine/progression.ts');
+  const { grantRelic, previewRelicGain } = await load('/src/game/engine/progression.ts');
   const { triggerFlareNova } = await load('/src/game/engine/combat.ts');
   const { createEnemy } = await load('/src/game/rooms.ts');
-  const { boostFor, getSkill } = await load('/src/game/skills/index.ts');
+  const { boostFor, getSkill, cooldownOf } = await load('/src/game/skills/index.ts');
 
   const silent = new Proxy({}, { get: () => () => undefined });
   const rng = (seed) => { let s = seed >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -87,6 +88,48 @@ try {
   }
   assert.equal(JSON.stringify(gearFor('wand')), hubBefore, 'hub loadout changed by a simulated run');
 
+  // No useless picks: every Mage skill rank 1-5 and relic rank 1-3 must change something in solo,
+  // and (relics; rank-2+ skills) the card must show a true before -> after number.
+  {
+    const skillSig = (p, id, slot) => {
+      const b = slot >= 0 ? boostFor(p, slot) : null;
+      return JSON.stringify({
+        learned: p.gear.skills.includes(id),
+        power: b?.power ?? 1,
+        size: b?.size ?? 1,
+        slowMul: b?.slowMul ?? 1,
+        gems: b ? [...b.gems].sort() : [],
+        cooldown: slot >= 0 ? cooldownOf(p, slot) : 0,
+        auraOn: slot >= 0 ? (p.aurasOn >> slot) & 1 : 0,
+      });
+    };
+    for (const id of RUN_SKILL_POOL_MAGE) {
+      const p = freshRunPlayer();
+      const def = getUpgradeById(`skill:${id}`);
+      let prev = skillSig(p, id, -1);
+      for (let rank = 1; rank <= 5; rank++) {
+        if (rank >= 2) assert.notEqual(previewRelicGain(p, def), '', `skill ${id} rank ${rank}: card shows no numbers`);
+        grantRelic(p, def);
+        const sig = skillSig(p, id, p.gear.skills.indexOf(id));
+        assert.notEqual(sig, prev, `skill ${id} rank ${rank} changes nothing in solo`);
+        prev = sig;
+      }
+    }
+    const statsSig = (p) => JSON.stringify({ ...p.stats, maxHp: p.maxHp, armour: p.armour, hp: p.hp });
+    for (const id of RUN_RELIC_POOL) {
+      const p = freshRunPlayer();
+      const def = getUpgradeById(id);
+      let prev = statsSig(p);
+      for (let rank = 1; rank <= 3; rank++) {
+        assert.notEqual(previewRelicGain(p, def), '', `relic ${id} rank ${rank}: card shows no numbers`);
+        grantRelic(p, def);
+        const sig = statsSig(p);
+        assert.notEqual(sig, prev, `relic ${id} rank ${rank} changes nothing in solo`);
+        prev = sig;
+      }
+    }
+  }
+
   // Caps corner states: full house offers only rank-ups; nothing-left offers nothing.
   {
     const p = freshRunPlayer();
@@ -99,7 +142,8 @@ try {
     assert.deepEqual(rollUpgradeChoices(p, 3, false), [], 'nothing left: no offers (heal fallback upstream)');
   }
 
-  // Release numbers are the pre-Round-10 numbers: full bar = 260 radius, 265 damage from starter stats.
+  // Release numbers are the pre-Round-10 numbers — pressed through Space with a rank-5 skill in
+  // slot 0 at full Heat: the slot's boosted power (1.69 + Split/Scorch) must not touch Release.
   {
     store.clear();
     const engine = new GameEngine(silent);
@@ -107,15 +151,21 @@ try {
     engine.startNewRun();
     const p = engine.player;
     assert.deepEqual(p.gear.skills, ['', '', '', ''], 'survive run starts with empty slots');
+    p.gear.skills[0] = 'fireball';
+    p.relics['skill:fireball'] = 5;
     const dummy = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
     dummy.state = 'chase';
     dummy.hp = dummy.maxHp = 10000;
     engine.enemies = [dummy];
     p.heat = 100;
+    p.releaseReadyAt = 0;
     const ringsBefore = engine.flareRings.length;
-    triggerFlareNova(engine, p, boostFor(p, 0));
+    engine.input.casts = 1; // Space / right-click
+    engine.hitStopTimer = 0;
+    engine.update(1 / 60);
     assert.equal(engine.flareRings[ringsBefore]?.maxRadius, 260, 'full-bar Release radius unchanged');
-    assert.equal(dummy.hp, 10000 - 265, 'full-bar Release damage unchanged from starter stats');
+    assert.equal(dummy.hp, 10000 - 265, 'full-bar Release damage unchanged from starter stats, rank-5 slot 0 or not');
+    assert.equal(p.heat, 0, 'Release spends all Heat');
   }
 
   // Space/RMB bit never casts slot 0 in Last Stand: empty, equipped, burnt out, or cooling.
@@ -140,6 +190,28 @@ try {
     engine.update(1 / 60);
     assert.equal(p.cooldowns[0], 0, 'Space during Burnout cools down, never casts slot 0');
     assert.ok(p.heat < 5, 'Burnout press cooled Heat to zero');
+  }
+
+  // Hub loadout after a REAL engine run that ends in death (not just simulated grants).
+  {
+    const before = JSON.stringify(gearFor('wand'));
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    assert.deepEqual(p.gear.skills, ['', '', '', ''], 'real survive run starts with empty slots');
+    grantRelic(p, getUpgradeById('skill:fireball'));
+    grantRelic(p, getUpgradeById('skill:zeal_aura'));
+    grantRelic(p, getUpgradeById('rapid_cast'));
+    p.runTime = 540;
+    for (let i = 0; i < 30; i++) {
+      engine.hitStopTimer = 0;
+      engine.update(1 / 60);
+    }
+    engine.saveRecords(false); // the wipe check saves records before game-over in the real loop
+    engine.setMode('gameover');
+    assert.equal(engine.mode, 'gameover');
+    assert.equal(JSON.stringify(gearFor('wand')), before, 'hub loadout changed by a run that ended in death');
   }
 
   console.log('All Last Stand run-build checks passed.');

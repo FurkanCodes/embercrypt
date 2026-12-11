@@ -175,7 +175,7 @@ export class SkillBar {
     const survive = engine.room.mission?.kind === 'survive';
     const keyLabels = p.viralAuto
       ? survive
-        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT/E']
+        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (!this.skills[slot] ? '' : this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT/E']
         : ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'RELEASE' : 'AUTO')), 'SPACE']
       : ['LMB', ...SLOT_KEYS.map((key, slot) => (boostFor(p, slot).gems.includes('reflex') ? 'DASH' : key)), 'SPACE'];
     keyLabels.forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
@@ -222,7 +222,7 @@ export class SkillBar {
     this.cell(0, weaponIcon, { rim: IRON[2] });
     this.skills.forEach((skill, slot) => {
       if (!skill) {
-        this.cell(slot + 1, null, { rim: IRON[1], dim: true });
+        this.cell(slot + 1, null, { rim: IRON[1], dim: true, plain: true });
         return;
       }
       const aura = skill.kind === 'aura';
@@ -286,7 +286,8 @@ export class SkillBar {
       pips,
       charges,
       gems = [],
-    }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number]; charges?: [number, number]; gems?: string[] }
+      plain = false,
+    }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number]; charges?: [number, number]; gems?: string[]; plain?: boolean }
   ): void {
     const x = SLOTS_X + index * STEP;
     const y = SLOTS_Y;
@@ -295,7 +296,7 @@ export class SkillBar {
     this.rect(x + 2, y + 2, SLOT - 4, SLOT - 4, INK);
     this.rect(x + 3, y + 3, SLOT - 6, SLOT - 6, back);
     if (icon) this.ctx.drawImage(icon, x + 3, y + 3, 18, 18);
-    else this.chevrons(x + 3, y + 2);
+    else if (!plain) this.chevrons(x + 3, y + 2);
     this.ctx.globalAlpha = 0.72;
     if (dim) this.rect(x + 2, y + 2, SLOT - 4, SLOT - 4, INK);
     const shade = Math.ceil((SLOT - 4) * Math.min(1, wait));
