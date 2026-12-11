@@ -101,7 +101,10 @@ export function updateEmberOrbs(host: EngineHost, dt: number): void {
     if (victim) {
       const ang = Math.atan2(orb.toY - orb.fromY, orb.toX - orb.fromX);
       const dmg = (orb.empowered ? EMPOWERED_DAMAGE : DAMAGE) * orb.boost.power * owner.stats.cursedDamageMult;
-      if (orb.boost.gems.includes('frost')) victim.slowTimer = Math.max(victim.slowTimer, 2);
+      if (orb.boost.gems.includes('frost')) {
+        victim.slowTimer = Math.max(victim.slowTimer, 2);
+        victim.slowFactor = 0.5;
+      }
       fuse(host, owner, victim);
       damageEnemy(host, victim, dmg, Math.cos(ang) * 35, Math.sin(ang) * 35, false, owner, false, orb.boost);
     }

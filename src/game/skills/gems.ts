@@ -90,8 +90,10 @@ export interface Boost {
   evolution?: SkillEvolutionId;
   /** This cast of Pyre Pillar was a Cinder Tide, so its further ones are too. */
   tide?: boolean;
-  /** Aura slow duration multiplier (Last Stand run ranks). */
-  slowMul?: number;
+  /** Enemy speed multiplier while this aura slows them (Last Stand run ranks; 0.5 is the usual slow). */
+  slowFactor?: number;
+  /** Extra attack skills each War Cry cast empowers (Last Stand run ranks). */
+  warCries?: number;
 }
 
 /** A cut stone, 9 pixels wide, drawn from its top-left corner. */

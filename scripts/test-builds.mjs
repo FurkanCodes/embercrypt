@@ -97,7 +97,8 @@ try {
         learned: p.gear.skills.includes(id),
         power: b?.power ?? 1,
         size: b?.size ?? 1,
-        slowMul: b?.slowMul ?? 1,
+        slowFactor: b?.slowFactor ?? 0.5,
+        warCries: b?.warCries ?? 0,
         gems: b ? [...b.gems].sort() : [],
         cooldown: slot >= 0 ? cooldownOf(p, slot) : 0,
         auraOn: slot >= 0 ? (p.aurasOn >> slot) & 1 : 0,
@@ -128,6 +129,77 @@ try {
         prev = sig;
       }
     }
+  }
+
+  // Real effects (10.2): War Cry ranks 2/4 empower one more attack each; Rime Aura ranks 2/4 make
+  // the slow itself stronger (enemy speed inside the aura drops), not merely longer.
+  {
+    // Card lines first (pure preview on fresh players at the previous rank).
+    const previewAt = (id, have) => {
+      const p = freshRunPlayer();
+      p.relics[`skill:${id}`] = have;
+      return previewRelicGain(p, getUpgradeById(`skill:${id}`));
+    };
+    assert.ok(previewAt('zeal_aura', 1).includes('Attack speed +25%→+33%'), `zeal rank 2 card: ${previewAt('zeal_aura', 1)}`);
+    assert.ok(previewAt('rime_aura', 1).includes('Slow 50%→60%'), `rime rank 2 card: ${previewAt('rime_aura', 1)}`);
+    assert.ok(previewAt('rime_aura', 3).includes('Slow 60%→70%'), `rime rank 4 card: ${previewAt('rime_aura', 3)}`);
+    assert.ok(previewAt('war_cry', 1).includes('empowers next 2 attacks'), `war cry rank 2 card: ${previewAt('war_cry', 1)}`);
+    assert.ok(previewAt('war_cry', 3).includes('empowers next 3 attacks'), `war cry rank 4 card: ${previewAt('war_cry', 3)}`);
+
+    store.clear();
+    const engine = new GameEngine(silent);
+    engine.selectedMission = { kind: 'survive', place: 1 };
+    engine.startNewRun();
+    const p = engine.player;
+    p.viralAuto = false; // no weapon auto-fire near the measuring dummy
+    const dummyAt = (dx) => {
+      const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + dx, y: p.y }, 0);
+      d.state = 'chase';
+      d.hp = d.maxHp = 100000;
+      d.vx = d.vy = 0;
+      engine.enemies = [d];
+      return d;
+    };
+    const tick = (n) => {
+      for (let i = 0; i < n; i++) {
+        p.hp = p.maxHp;
+        p.invulnTimer = 1;
+        engine.input.casts = 0;
+        engine.hitStopTimer = 0;
+        engine.update(1 / 60);
+      }
+    };
+
+    // War Cry: cast for real at each rank and count attacks empowered.
+    p.gear.skills[0] = 'war_cry';
+    dummyAt(40);
+    const empoweredAtRank = [1, 2, 2, 3, 3];
+    for (let rank = 1; rank <= 5; rank++) {
+      p.relics['skill:war_cry'] = rank;
+      p.warCries = 0;
+      getSkill('war_cry').cast({ host: engine, p, slot: 0, boost: boostFor(p, 0), empowered: false, extra: false });
+      assert.equal(p.warCries, empoweredAtRank[rank - 1], `war cry rank ${rank} must empower ${empoweredAtRank[rank - 1]} attack(s)`);
+      tick(2);
+    }
+
+    // Rime Aura: measure distance a chase enemy covers inside the aura, per rank.
+    p.gear.skills[0] = 'rime_aura';
+    p.aurasOn = 1;
+    delete p.relics['skill:war_cry'];
+    const moved = {};
+    const factorAtRank = { 1: 0.5, 2: 0.4, 3: 0.4, 4: 0.3, 5: 0.3 };
+    for (let rank = 1; rank <= 5; rank++) {
+      p.relics['skill:rime_aura'] = rank;
+      const d = dummyAt(44);
+      tick(35); // let the first pulse land
+      assert.ok(d.slowTimer > 0, `rime rank ${rank}: aura must be slowing the dummy`);
+      assert.equal(d.slowFactor, factorAtRank[rank], `rime rank ${rank}: slow factor`);
+      const [x0, y0] = [d.x, d.y];
+      tick(12);
+      moved[rank] = Math.hypot(d.x - x0, d.y - y0);
+    }
+    assert.ok(moved[2] < moved[1], `rime rank 2 enemy must move slower than rank 1 (${moved[2]} !< ${moved[1]})`);
+    assert.ok(moved[4] < moved[3], `rime rank 4 enemy must move slower than rank 3 (${moved[4]} !< ${moved[3]})`);
   }
 
   // Caps corner states: full house offers only rank-ups; nothing-left offers nothing.

@@ -50,13 +50,32 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
     if (next === 1) return '';
     const eff = RUN_SKILL_RANKS[sid]?.[next];
     const skill = getSkill(sid);
+    // Zeal's power multiplies its +25% bonus, so show the resulting attack-speed percentages.
+    const zealPct = (upto: number): number => {
+      let m = 1;
+      for (let r = 2; r <= upto; r++) m *= RUN_SKILL_RANKS.zeal_aura?.[r]?.power ?? 1;
+      return Math.round(25 * m);
+    };
+    // Rime's slowFactor is the enemy speed left while slowed (0.5 = 50% slow).
+    const slowPct = (upto: number): number => {
+      let f = 0.5;
+      for (let r = 2; r <= upto; r++) f = RUN_SKILL_RANKS.rime_aura?.[r]?.slowFactor ?? f;
+      return Math.round((1 - f) * 100);
+    };
+    const empowers = ((): number => {
+      let n = 1;
+      for (let r = 2; r <= next; r++) n += RUN_SKILL_RANKS.war_cry?.[r]?.empower ?? 0;
+      return n;
+    })();
     const describe = eff?.gem
       ? `adds ${getGem(eff.gem as never)?.name ?? eff.gem}`
       : eff?.power && sid === 'zeal_aura'
-        ? `attack speed ×${eff.power}`
-        : eff?.slowMul
-          ? `slow lasts ×${eff.slowMul} longer`
-          : eff?.power
+        ? `Attack speed +${zealPct(next - 1)}%→+${zealPct(next)}%`
+        : eff?.slowFactor !== undefined
+          ? `Slow ${slowPct(next - 1)}%→${slowPct(next)}%`
+          : eff?.empower
+            ? `empowers next ${empowers} attacks`
+            : eff?.power
         ? `power ×${eff.power}`
         : eff?.size
           ? `area ×${eff.size}`

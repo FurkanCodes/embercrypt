@@ -143,6 +143,7 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
       hit.push(enemy);
       if (p.stats.flareFreeze) {
         enemy.slowTimer = 3.0;
+        enemy.slowFactor = 0.5;
       }
       const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
       fuse(host, p, enemy);
@@ -901,7 +902,10 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           const spd = Math.max(1, Math.hypot(proj.vx, proj.vy));
           const kbX = (proj.vx / spd) * proj.knockback;
           const kbY = (proj.vy / spd) * proj.knockback;
-          if (proj.boost?.gems.includes('frost')) enemy.slowTimer = Math.max(enemy.slowTimer, 2);
+          if (proj.boost?.gems.includes('frost')) {
+            enemy.slowTimer = Math.max(enemy.slowTimer, 2);
+            enemy.slowFactor = 0.5;
+          }
           // Shots that fly on through do most of their harm by touch.
           if (proj.traits?.weave || proj.traits?.drag || (proj.boost && proj.traits?.returns)) fuse(host, owner, enemy);
           damageEnemy(host, enemy, proj.damage, kbX, kbY, proj.isCrit, owner, false, proj.boost);

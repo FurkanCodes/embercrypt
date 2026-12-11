@@ -4,7 +4,7 @@ import type { Enemy, EnemyKind, EnemyState, Pickup, Player, Projectile, Projecti
 import { enemyRadius } from '../rooms';
 import { ELEMENTS } from '../elements';
 import { markBroken } from '../scenery';
-import { getUpgradeById } from '../upgrades';
+import { getUpgradeById, surviveDesc } from '../upgrades';
 import { correctProjectile, glideTo } from './guestMotion';
 
 /**
@@ -113,6 +113,7 @@ function newMob(id: number, x: number, y: number): Enemy {
     bossPhase: 1,
     bossPatternIndex: 0,
     slowTimer: 0,
+    slowFactor: 0.5,
     blinkCooldown: 0,
     hazardCooldown: 0,
   };
@@ -376,7 +377,12 @@ export function unpackMember({ dashCooldown, lightRadiusMult, offer, ...rest }: 
   Object.assign(p, rest);
   p.stats.dashCooldown = dashCooldown;
   p.stats.lightRadiusMult = lightRadiusMult;
-  p.draftChoices = offer.flatMap((id) => getUpgradeById(id) ?? []);
+  // Guests rebuild offers from ids, so re-apply the host's survive-true descriptions here.
+  p.draftChoices = offer.flatMap((id) => {
+    const def = getUpgradeById(id);
+    if (!def) return [];
+    return [{ ...def, desc: p.lawIgnored ? surviveDesc(def, p) : def.desc }];
+  });
 }
 
 /** One digit for each prop the room began with: 0 gone, 1 standing, 2 lit or used. */

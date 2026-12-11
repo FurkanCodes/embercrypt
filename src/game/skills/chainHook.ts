@@ -51,6 +51,7 @@ export const chainHook: CastSkill = {
       if (Math.abs(dy * cos - dx * sin) > WIDTH * size + e.radius) continue;
       hit.push(e);
       e.slowTimer = Math.max(e.slowTimer, 1.2);
+      e.slowFactor = 0.5;
       damageEnemy(host, e, DAMAGE * (empowered ? 1.3 : 1) * boost.power * p.stats.cursedDamageMult, 0, 0, false, p, false, boost);
       pulled(host, p, e, boost);
       if (e.kind === 'boss') continue;

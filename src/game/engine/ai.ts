@@ -153,7 +153,7 @@ function holdPost(host: EngineHost, e: Enemy, dt: number): void {
   e.vx *= Math.pow(0.002, dt);
   e.vy *= Math.pow(0.002, dt);
   const dist = Math.hypot(x - e.x, y - e.y);
-  const walk = dist < 1 || Math.hypot(e.vx, e.vy) > 12 ? 0 : (Math.min(22, dist * 4) * (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1)) / dist;
+  const walk = dist < 1 || Math.hypot(e.vx, e.vy) > 12 ? 0 : (Math.min(22, dist * 4) * (e.slowTimer > 0 ? e.slowFactor : e.mark === 'ice' ? 0.5 : 1)) / dist;
   moveCircleWithCollisions(host.room, e, (e.vx + (x - e.x) * walk) * dt, (e.vy + (y - e.y) * walk) * dt, false, false);
 }
 
@@ -202,7 +202,7 @@ export function updateEnemies(host: EngineHost, dt: number): void {
     if (!e.roaming && e.kind !== 'boss' && MODES[host.room.mission?.kind ?? 'descent'].frenzy) e.awake = (e.awake ?? 0) + dt;
     const fury = frenzy(e);
     if (e.elite && fury > 0 && frenzy({ awake: (e.awake ?? 0) - dt, menace: e.menace }) === 0) host.spawnFloatingText(e.x, e.y - e.radius - 12, 'FRENZY', PALETTE.CRIMSON);
-    const slowMult = (e.slowTimer > 0 || e.mark === 'ice' ? 0.5 : 1) * (1 + fury * PRESSURE.speed);
+    const slowMult = (e.slowTimer > 0 ? e.slowFactor : e.mark === 'ice' ? 0.5 : 1) * (1 + fury * PRESSURE.speed);
     const dx = target.x - e.x;
     const dy = target.y - e.y;
     const dist = Math.max(0.001, Math.hypot(dx, dy));

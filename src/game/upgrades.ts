@@ -307,7 +307,7 @@ export function getUpgradeById(id: string): UpgradeDef | undefined {
 const shuffle = <T>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5);
 
 /** Survive-true one-liners: static descs lie there (relicPower turns +1s into +2s, Furnace Heart's 45% moves). */
-function surviveDesc(def: UpgradeDef, p: Player): string {
+export function surviveDesc(def: UpgradeDef, p: Player): string {
   const rank = p.relics[def.id] ?? 0;
   switch (def.id) {
     case 'twin_volley':
@@ -321,7 +321,8 @@ function surviveDesc(def: UpgradeDef, p: Player): string {
     case 'ember_pierce':
       return 'Bolts pierce through 2 extra enemies.';
     case 'furnace_heart':
-      return `Overdrive starts at ${Math.max(30, p.stats.overdriveMin - 10)}% Heat.`;
+      // Rank-based, not stat-based, so a guest rebuilding the card gets the host's number.
+      return `Overdrive starts at ${Math.max(30, 60 - 10 * (rank + 1))}% Heat.`;
     case 'frost_vent': {
       const mult = [1.35, 1.15, 1.15][Math.min(rank, 2)];
       return `Release chills enemies, grows ${Math.round((mult - 1) * 100)}% wider.`;

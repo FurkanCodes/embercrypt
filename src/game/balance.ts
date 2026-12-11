@@ -460,8 +460,10 @@ export interface RunSkillRankEffect {
   size?: number;
   cooldown?: number;
   gem?: string;
-  /** Aura slow duration multiplier (Rime Aura: its damage is 1, so power ranks would be invisible). */
-  slowMul?: number;
+  /** Enemy speed multiplier while Rime Aura slows them (0.5 is the usual 50% slow; lower is stronger). */
+  slowFactor?: number;
+  /** War Cry: each cast empowers this many extra attack skills. */
+  empower?: number;
 }
 
 export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRankEffect>>> = {
@@ -469,9 +471,9 @@ export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRank
   pyre_pillar: { 2: { power: 1.3 }, 3: { gem: 'echo' }, 4: { power: 1.3 }, 5: { gem: 'reserve' } },
   cinder_well: { 2: { power: 1.3 }, 3: { gem: 'widen' }, 4: { power: 1.3 }, 5: { gem: 'echo' } },
   cinder_aura: { 2: { power: 1.3 }, 3: { size: 1.25 }, 4: { power: 1.3 }, 5: { size: 1.25 } },
-  rime_aura: { 2: { slowMul: 1.5 }, 3: { size: 1.25 }, 4: { slowMul: 1.5 }, 5: { size: 1.25 } },
+  rime_aura: { 2: { slowFactor: 0.4 }, 3: { size: 1.25 }, 4: { slowFactor: 0.3 }, 5: { size: 1.25 } },
   zeal_aura: { 2: { power: 1.3 }, 3: { power: 1.3 }, 4: { power: 1.3 }, 5: { power: 1.3 } },
-  war_cry: { 2: { power: 1.3 }, 3: { cooldown: 0.8 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
+  war_cry: { 2: { empower: 1 }, 3: { cooldown: 0.8 }, 4: { empower: 1 }, 5: { size: 1.3 } },
   ash_skin: { 2: { power: 1.3 }, 3: { cooldown: 0.75 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
 };
 
