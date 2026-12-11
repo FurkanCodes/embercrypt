@@ -265,7 +265,7 @@ export class HudOverlay3D {
     // 2. Guildrun-style Overhead Health & Heat Bars on Fighters
     if (showHud) {
       for (const e of engine.enemies) {
-        if (e.state === 'spawning' || e.kind === 'boss' || e.asleep || !isNearView(engine, e.x, e.y)) continue;
+        if (e.state === 'spawning' || e.kind === 'boss' || e.miniBoss || e.asleep || !isNearView(engine, e.x, e.y)) continue;
         // In a horde only leaders and the wounded show a bar, or bars would hide the fight.
         const small = e.minor || e.soldier;
         const barless = (small || engine.room.roomType === 'hub') && e.hp >= e.maxHp;
@@ -495,8 +495,10 @@ export class HudOverlay3D {
       this.drawOutlinedText(ctx, `${purse.gold} GOLD`, right, mapBottom + 6, 5.4, PALETTE.GOLD, 'right');
       if (!inHub) this.drawOutlinedText(ctx, timeStr, right, mapBottom + 13, 5, '#b9b0d6', 'right');
 
-      // Top-of-screen Boss Health Plate + Exposure Break / Broken Stagger Bar
-      const boss = engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy);
+      // Top-of-screen Boss Health Plate + Exposure Break / Broken Stagger Bar.
+      // The Warden's bar wins over a mini-boss's when both are alive.
+      const boss =
+        engine.enemies.find((e) => e.kind === 'boss' && !e.isDecoy) ?? engine.enemies.find((e) => e.miniBoss && e.hp > 0);
       if (boss && !engine.bossIntro.active) {
         const bw = 200;
         const bx = (this.viewW - bw) / 2;

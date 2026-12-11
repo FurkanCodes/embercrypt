@@ -425,6 +425,8 @@ export interface Projectile {
   fromBoss?: boolean;
   /** Display name of the enemy or hazard that spawned it. */
   sourceName?: string;
+  /** The enemy who fired it (host only), so its hits can be capped by who they came from. */
+  sourceEnemyId?: number;
   /** Bursts on the first enemy it hits, this far. */
   blast?: number;
   /** Extra width, against enemies only. */

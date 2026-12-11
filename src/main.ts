@@ -460,6 +460,8 @@ window.addEventListener(
       if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive) && !wardenChoice)) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
+        const atSec = Number(new URLSearchParams(location.search).get('at'));
+        if (atSec > 0) engine.applyAtLink(atSec);
       }
       return;
     }
@@ -470,6 +472,8 @@ window.addEventListener(
       if (engine.mode === 'gameover' || (engine.mode === 'victory' && (engine.viralLastStand || autoSurvive) && !wardenChoice)) {
         if (engine.viralLastStand) engine.startViralLastStand();
         else engine.startNewRun();
+        const atSec = Number(new URLSearchParams(location.search).get('at'));
+        if (atSec > 0) engine.applyAtLink(atSec);
       } else if (canPickRelic()) {
         engine.rerollDraft();
       }

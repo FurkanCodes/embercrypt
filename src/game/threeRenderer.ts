@@ -41,7 +41,7 @@ import { coveredByAuras } from './engine/casting';
 import { BLUE_FIRE, PALETTE } from './palette';
 import { Element, ELEMENTS, elementColors, tinted } from './elements';
 import { perf } from './perf';
-import { CANVAS_H, CANVAS_W, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
+import { CANVAS_H, CANVAS_W, enemyDrawScale, TILE_SIZE, WORLD_H, WORLD_W } from './rooms';
 import { SCENERY } from './scenery';
 import { getSettings } from './settings';
 import { getSprites, SpriteBank } from './sprites';
@@ -86,10 +86,7 @@ const HERO_SHADOW_W = 23;
 /** Shadow width for each unit of an enemy's radius. Slimes are so round that they'd hide a smaller one. */
 const ENEMY_SHADOW_SCALE = 3.2;
 const SLIME_SHADOW_SCALE = 4.5;
-/** Pack leaders stand taller than the crowd. */
-const ELITE_SCALE = 1.35;
-const SOLDIER_SCALE = 1.16;
-const CHAMPION_SCALE = 1.9;
+/** Pack leaders stand taller than the crowd (scales themselves live in rooms.enemyDrawScale). */
 
 function isRunning(e: Enemy): boolean {
   if (e.asleep) return false;
@@ -1185,14 +1182,17 @@ export class ThreeHD2DRenderer {
           : e.kind;
       const rig = this.rigBank.getRig(rigId);
 
-      let pop = e.champion ? CHAMPION_SCALE : e.elite ? ELITE_SCALE : e.soldier ? SOLDIER_SCALE : 1;
+      let squash = 1;
       if (e.animTime < 0.18) {
         const t = e.animTime / 0.18;
-        pop *= t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
+        squash = t < 0.6 ? 0.65 + (t / 0.6) * 0.47 : 1.12 - ((t - 0.6) / 0.4) * 0.12;
       }
+      const pop = enemyDrawScale(e) * squash;
       const isSlime = e.kind === 'slime' || e.kind === 'mini_slime';
       const shadowScale = isSlime ? SLIME_SHADOW_SCALE : ENEMY_SHADOW_SCALE;
-      this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * pop * (e.isDecoy ? 0.7 : 1));
+      // A mini-boss's drawn scale already IS its radius ratio: scale its shadow once, by radius alone.
+      const shadowPop = e.miniBoss ? squash : pop;
+      this.drawShadow(engine, e.x, e.y, e.radius * shadowScale * shadowPop * (e.isDecoy ? 0.7 : 1));
       const moving = isRunning(e);
       const prey = e.kind === 'boss' ? engine.player : nearestHero(engine, e);
       // Sleepers look off to their own side, not at the hero.

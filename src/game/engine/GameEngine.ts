@@ -400,6 +400,10 @@ export class GameEngine implements EngineHost {
         const m = this.room?.mission;
         if (m?.kind === 'survive' && m.extinction && !m.extinctionSettled && !this.atLink) {
           m.extinctionSettled = true;
+          // Bank what Extinction picked up (gold + finds), then show only Extinction's earnings.
+          this.takeFinds();
+          this.bankRunLoot();
+          this.masteryGain = null;
           this.payMaterials('survive', true);
           this.settleTrials('survive', true, false);
         }
@@ -585,9 +589,7 @@ export class GameEngine implements EngineHost {
     this.logMission(result);
     if (this.playtest || this.atLink || this.areaSeed !== undefined || this.room.roomType === 'hub') return;
     const kind = this.isDescent() ? 'descent' : this.selectedMission.kind;
-    // In Extinction the Warden is already dead: reaching 12:00 alone never counted as a win.
-    const survivedExtinction = kind === 'survive' && result === 'died' && Boolean(this.room.mission?.extinction);
-    const effectiveWon = result === 'won' || survivedExtinction;
+    const effectiveWon = result === 'won';
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
     this.payMaterials(kind, result === 'won');
@@ -1045,6 +1047,7 @@ export class GameEngine implements EngineHost {
   }
 
   public startNewRun(): void {
+    this.atLink = false;
     this.claimFloorGems();
     this.sound.unlock();
     if (this.role === 'host' && this.lobbyMembers.length > 0 && this.net) {
@@ -1096,6 +1099,7 @@ export class GameEngine implements EngineHost {
 
   /** Enters the walkable Sanctuary Hub (solo or shared in co-op). */
   public enterHub(): void {
+    this.atLink = false;
     this.claimFloorGems();
     if (this.role === 'guest') return;
     this.sound.unlock();

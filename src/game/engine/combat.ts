@@ -939,6 +939,7 @@ export function updateProjectiles(host: EngineHost, dt: number): void {
           damagePlayer(host, pl, proj.damage, proj.x, proj.y, {
             category: proj.fromBoss ? 'boss' : 'projectile',
             name: proj.sourceName ?? (proj.fromBoss ? 'Boss Shot' : 'Enemy Shot'),
+            sourceEnemy: proj.sourceEnemyId === undefined ? undefined : host.enemies.find((e) => e.id === proj.sourceEnemyId),
           });
           host.spawnBurst(proj.x, proj.y, 6, PALETTE.CRIMSON, 65);
           host.projectiles.splice(i, 1);
@@ -1433,8 +1434,9 @@ export function damagePlayer(
   p.ward -= warded;
   if (warded > 0) onForgeWardAbsorbed(host, p);
   onForgeBastionHit(host, p, hadWard);
-  // No single Warden hit in Last Stand takes more than the cap share of a hero's max health.
-  const capShare = host.room.mission?.kind === 'survive' && source.category === 'boss' ? LAST_STAND.warden.hitCapShare : undefined;
+  // No single Warden or mini-boss hit in Last Stand takes more than the cap share of a hero's max health.
+  const cappedAttacker = source.sourceEnemy?.isWarden || source.sourceEnemy?.miniBoss;
+  const capShare = host.room.mission?.kind === 'survive' && cappedAttacker ? LAST_STAND.warden.hitCapShare : undefined;
   const lost = Math.min(Math.round(hit - warded), capShare === undefined ? Infinity : Math.round(p.maxHp * capShare));
   const hpLost = Math.min(p.hp, lost);
   const armourSaved = Math.max(0, Math.round(raw) - hit);

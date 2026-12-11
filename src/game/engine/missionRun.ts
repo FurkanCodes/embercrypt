@@ -184,8 +184,10 @@ function spawnSurge(host: EngineHost, count: number, onlyKinds?: readonly EnemyK
       ([c, r]) => host.room.tiles[r]?.[c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
     );
     const rest = [...spots, ...wide].sort(() => Math.random() - 0.5).filter(([c, r]) => !used.has(`${c},${r}`));
+    let tries = 0;
     for (const [col, row] of rest) {
-      if (raised >= left) break;
+      if (raised >= left || tries >= 12) break;
+      tries++;
       raised += raise(host, col, row, Math.min(4, left - raised), power, false, onlyKinds).length;
     }
   }
@@ -195,9 +197,10 @@ function spawnSurge(host: EngineHost, count: number, onlyKinds?: readonly EnemyK
 function spawnMiniBoss(host: EngineHost, which: 'king_slime' | 'crypt_brute'): boolean {
   const hero = host.players.find((p) => !p.downed) ?? host.players[0];
   if (!hero) return false;
-  const spots = unseenRing(host, hero);
-  if (!spots.length) return false;
-  const [c, r] = spots[Math.floor(Math.random() * spots.length)];
+  const spots = spaciousSpots(host, hero, LAST_STAND.miniBosses[which].radius);
+  const anySpots = spots.length ? spots : unseenRing(host, hero);
+  if (!anySpots.length) return false;
+  const [c, r] = anySpots[Math.floor(Math.random() * anySpots.length)];
   const stats = LAST_STAND.miniBosses[which];
   const kind: EnemyKind = which === 'king_slime' ? 'slime' : 'brute';
   const e = createEnemy(kind, 1, host.room.tiles, host.enemies, { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
@@ -228,9 +231,10 @@ function spawnWarden(host: EngineHost): boolean {
   if (mission.wardenSpawned) return true;
   const hero = host.players.find((p) => !p.downed) ?? host.players[0];
   if (!hero) return false;
-  const spots = unseenRing(host, hero);
-  if (!spots.length) return false;
-  const [c, r] = spots[Math.floor(Math.random() * spots.length)];
+  const spots = spaciousSpots(host, hero, LAST_STAND.warden.radius);
+  const anySpots = spots.length ? spots : unseenRing(host, hero);
+  if (!anySpots.length) return false;
+  const [c, r] = anySpots[Math.floor(Math.random() * anySpots.length)];
   const e = createEnemy('boss', 1, host.room.tiles, host.enemies, { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 }, hero.ascensionLevel, 1 + (host.players.length - 1) * 0.45);
   if (!e) return false;
   const env = surviveScalingAt(host.players[0].runTime, mission.extinctionStartAt);
@@ -253,13 +257,43 @@ function spawnWarden(host: EngineHost): boolean {
   return true;
 }
 
-/** Left behind: rises again on an unseen tile near the heroes, keeping its current health. */
-function teleportRise(host: EngineHost, e: Enemy): void {
-  const living = host.players.filter((p) => !p.downed && !p.extracted);
-  const hero = living.reduce<typeof living[number] | undefined>((best, p) => (!best || Math.hypot(p.x - e.x, p.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? p : best), undefined) ?? host.players[0];
-  if (!hero) return;
-  const spots = unseenRing(host, hero);
-  if (!spots.length) return;
+/** Spots with room for a whole big body: floor tiles all around, no prop inside the body. */
+function spaciousSpots(host: EngineHost, hero: Vec2, radius: number): Array<[number, number]> {
+  const reach = Math.ceil(radius / TILE_SIZE) + 1;
+  return unseenRing(host, hero).filter(([c, r]) => {
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        if (host.room.tiles[r + dy]?.[c + dx] !== 'floor') return false;
+      }
+    }
+    const cx = c * TILE_SIZE + TILE_SIZE / 2;
+    const cy = r * TILE_SIZE + TILE_SIZE / 2;
+    return !host.props.some((p) => Math.hypot(p.x - cx, p.y - cy) < radius + 6);
+  });
+}
+
+interface RiseState {
+  x: number;
+  y: number;
+  at: number;
+  riseAt: number;
+}
+const riseStates = new WeakMap<Enemy, RiseState>();
+
+/**
+ * Left behind or stuck: rises again on an unseen tile within 500 units straight-line of the
+ * hero, keeping current health. At least 4s between rises; never mid-pattern (callers gate),
+ * and no rise at all when no such tile exists.
+ */
+function teleportRise(host: EngineHost, e: Enemy, hero: Vec2): boolean {
+  const now = host.time;
+  const st = riseStates.get(e);
+  if (st && now < st.riseAt) return false;
+  const within500 = ([c, r]: [number, number]) =>
+    Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - hero.x, r * TILE_SIZE + TILE_SIZE / 2 - hero.y) <= 500;
+  const roomy = spaciousSpots(host, hero, e.radius).filter(within500);
+  const spots = roomy.length ? roomy : unseenRing(host, hero).filter(within500);
+  if (!spots.length) return false;
   const [c, r] = spots[Math.floor(Math.random() * spots.length)];
   e.x = c * TILE_SIZE + TILE_SIZE / 2;
   e.y = r * TILE_SIZE + TILE_SIZE / 2;
@@ -268,8 +302,10 @@ function teleportRise(host: EngineHost, e: Enemy): void {
   e.state = 'spawning';
   e.stateTimer = 0.35;
   e.spawnDuration = 0.35;
+  riseStates.set(e, { x: e.x, y: e.y, at: now, riseAt: now + 4 });
   host.emitSfx('bossRoar', e);
   host.spawnBurst(e.x, e.y, 16, PALETTE.CRIMSON, 90);
+  return true;
 }
 
 function updateHunt(host: EngineHost, before: number, marks: Vec2[]): void {
@@ -375,8 +411,10 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   const lost = (e: Enemy) => host.players.every((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) > LOST_DIST);
   // The timeline: every row fires exactly once per run, however several come due at once.
   if (mission.timelineIdx === undefined) {
-    const next = LAST_STAND.timeline.findIndex((row) => row.at > time);
-    mission.timelineIdx = next < 0 ? LAST_STAND.timeline.length : next;
+    let next = LAST_STAND.timeline.findIndex((row) => row.at > time);
+    // A run jumped to/past 12:00 (?at=720) still gets its Warden: leave his row to fire now.
+    if (next < 0) next = time >= LAST_STAND.timeline[LAST_STAND.timeline.length - 1].at ? LAST_STAND.timeline.length - 1 : LAST_STAND.timeline.length;
+    mission.timelineIdx = next;
   }
   while (mission.timelineIdx < LAST_STAND.timeline.length) {
     const row = LAST_STAND.timeline[mission.timelineIdx];
@@ -422,30 +460,38 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     if (pl && !pl.downed) host.spawnFloatingText(pl.x, pl.y - 22, pl.viralAuto ? COACH[coachIdx][2] : COACH[coachIdx][1], PALETTE.GOLD);
   }
 
-  // Mini-bosses and the Warden are never removed for distance: left behind (heroes are far
-  // faster than the Warden), they rise again nearer, keeping their current health.
+  // Mini-bosses and the Warden are never removed for distance. Left behind (or stuck on
+  // walls/pits while chasing), they rise again nearer, keeping current health — but never
+  // mid-pattern: not in windup/charge/recover, not in the Warden's exposure/broken, at most
+  // once every 4s, and only onto an unseen tile within 500 units. Stuck sampling counts
+  // chase time only.
   const livingHeroes = host.players.filter((pl) => !pl.downed && !pl.extracted);
-  const warden = host.enemies.find((e) => e.isWarden);
   for (const e of host.enemies) {
     if (!e.miniBoss && !e.isWarden) continue;
-    const limit = e.isWarden ? LAST_STAND.warden.rejoinDist : LOST_DIST;
-    const near = livingHeroes.some((pl) => Math.hypot(pl.x - e.x, pl.y - e.y) <= limit);
-    if (!near && livingHeroes.length > 0) teleportRise(host, e);
-  }
-  // The Warden must not get stuck on pits or walls in the open area: if he barely moved
-  // while the heroes are far, he rises again nearer instead.
-  if (warden && livingHeroes.length > 0) {
-    const heroDist = Math.min(...livingHeroes.map((pl) => Math.hypot(pl.x - warden.x, pl.y - warden.y)));
-    if (mission.wardenSampleAt === undefined || time - mission.wardenSampleAt >= 2) {
-      const moved =
-        mission.wardenSampleX === undefined || mission.wardenSampleY === undefined
-          ? Infinity
-          : Math.hypot(warden.x - mission.wardenSampleX, warden.y - mission.wardenSampleY);
-      if (moved < 30 && heroDist > 170) teleportRise(host, warden);
-      mission.wardenSampleAt = time;
-      mission.wardenSampleX = warden.x;
-      mission.wardenSampleY = warden.y;
+    if (e.state !== 'chase' && e.state !== 'spawning') {
+      riseStates.delete(e);
+      continue;
     }
+    if (e.isWarden && (e.bossCycleState === 'exposure' || e.bossCycleState === 'broken')) {
+      riseStates.delete(e);
+      continue;
+    }
+    if (!livingHeroes.length) continue;
+    const hero = livingHeroes.reduce((best, pl) => (Math.hypot(pl.x - e.x, pl.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? pl : best));
+    const heroDist = Math.hypot(hero.x - e.x, hero.y - e.y);
+    const limit = e.isWarden ? LAST_STAND.warden.rejoinDist : LOST_DIST;
+    let shouldRise = heroDist > limit;
+    let st = riseStates.get(e);
+    if (!st) {
+      st = { x: e.x, y: e.y, at: time, riseAt: 0 };
+      riseStates.set(e, st);
+    } else if (time - st.at >= 2) {
+      if (Math.hypot(e.x - st.x, e.y - st.y) < 30 && heroDist > 170) shouldRise = true;
+      st.at = time;
+      st.x = e.x;
+      st.y = e.y;
+    }
+    if (shouldRise) teleportRise(host, e, hero);
   }
 
   spawnTimer -= dt;
