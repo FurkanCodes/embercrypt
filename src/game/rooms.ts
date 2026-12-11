@@ -651,6 +651,7 @@ export function generateRoom(
         bossPhase: 1,
         bossPatternIndex: 0,
         slowTimer: 0,
+        slowFactor: 0.5,
         blinkCooldown: 2.5,
         hazardCooldown: 0,
       });
@@ -837,6 +838,7 @@ export function createEnemy(
     bossPhase: 1,
     bossPatternIndex: 0,
     slowTimer: 0,
+    slowFactor: 0.5,
     blinkCooldown: 0,
     hazardCooldown: 0,
   };

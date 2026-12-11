@@ -83,6 +83,11 @@ export interface Gear {
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armour', 'charm'];
 
+/** Fresh Last Stand run gear: nothing worn, socketed, forged or kept — four empty skill slots. Never saved. */
+export function runGearFor(): Gear {
+  return { skills: ['', '', '', ''], gems: [[], [], [], []], forms: ['', '', '', ''] };
+}
+
 export function starterWeaponKey(hero: WeaponId): string {
   return `starter_${hero}`;
 }

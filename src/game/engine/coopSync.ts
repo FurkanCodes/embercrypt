@@ -4,6 +4,7 @@ import { PALETTE } from '../palette';
 import { decodeTileRows, encodeTileRows, getSpawnPosForSlot, isPointWalkable } from '../rooms';
 import { Player, ScreenMode } from '../types';
 import { rollMerchantInventory } from '../upgrades';
+import { runGearFor } from '../gear';
 import {
   isNearPlayer,
   packBoss,
@@ -35,7 +36,14 @@ function addLatePlayer(host: EngineHost, member: LobbyMember): void {
   const team = [...host.players];
   const friend = team.find((pl) => !pl.downed) ?? team[0];
   const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
-  const p = createInitialPlayer(member.playerId, member.slot, member.name, member.weaponId, host.selectedAscension, member.gear);
+  const p = createInitialPlayer(
+    member.playerId,
+    member.slot,
+    member.name,
+    member.weaponId,
+    host.selectedAscension,
+    host.selectedMission.kind === 'survive' ? runGearFor() : member.gear
+  );
   if (host.selectedMission.kind === 'survive') { p.viralAuto = true; p.lawIgnored = true; }
   const spot = [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => ({ x: friend.x + Math.cos((i * Math.PI) / 4) * 20, y: friend.y + Math.sin((i * Math.PI) / 4) * 20 }))

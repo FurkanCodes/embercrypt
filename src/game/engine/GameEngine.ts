@@ -23,6 +23,7 @@ import { computeDescentHaul, getDescentFloor, pickSafePocketIndex } from '../des
 import { heatLimit } from '../skills';
 import { getSettings } from '../settings';
 import type { GearSlot } from '../gear';
+import { runGearFor } from '../gear';
 import { generateHubRoom, HUB_SPAWN } from '../hub';
 import { Mission, missionName, MissionKind, SEALS, SURVIVE_SEC } from '../missions';
 import { updateMission } from './missionRun';
@@ -471,6 +472,11 @@ export class GameEngine implements EngineHost {
   }
 
   /** Commits Safe Pocket + all unbanked Descent finds and Depth-Multiplied materials once. */
+  /** Form practice from run skills — Last Stand run builds are never saved, so they practise nothing. */
+  private practiseRunForms(won: boolean): string[] {
+    return this.selectedMission.kind === 'survive' ? [] : practiseSkills(this.player.gear.skills, missionShare(won, this.player.runTime));
+  }
+
   public settleDescentExtraction(floorsCleared: number): void {
     if (this.runSettled || this.playtest || this.areaSeed !== undefined || this.room?.roomType === 'hub') return;
     this.takeFinds();
@@ -500,7 +506,7 @@ export class GameEngine implements EngineHost {
     this.bankRunLoot();
     const xp = masteryXpFor('descent', true, this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
-    const forms = practiseSkills(this.player.gear.skills, missionShare(true, this.player.runTime));
+    const forms = this.practiseRunForms(true);
     this.masteryGain?.rewards.push(...forms);
     this.descentExtractedFloor = Math.max(this.descentExtractedFloor, floorsCleared);
     this.settleTrials('descent', true);
@@ -542,7 +548,7 @@ export class GameEngine implements EngineHost {
     this.bankRunLoot();
     const xp = masteryXpFor('descent', false, this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
-    const forms = practiseSkills(this.player.gear.skills, missionShare(false, this.player.runTime));
+    const forms = this.practiseRunForms(false);
     this.masteryGain?.rewards.push(...forms);
     this.logMission('died');
     this.findsAtRisk = false;
@@ -573,7 +579,7 @@ export class GameEngine implements EngineHost {
     const xp = masteryXpFor(kind, result === 'won', this.player.runTime);
     if (xp > 0) this.masteryGain = earnMastery(this.player.weaponId, xp);
     this.payMaterials(kind, result === 'won');
-    const forms = practiseSkills(this.player.gear.skills, missionShare(result === 'won', this.player.runTime));
+    const forms = this.practiseRunForms(result === 'won');
     this.masteryGain?.rewards.push(...forms);
     this.settleTrials(kind, effectiveWon);
   }
@@ -1042,7 +1048,14 @@ export class GameEngine implements EngineHost {
     this.localPlayerId = 'p1';
     this.forfeitFinds();
     this.players = [
-      createInitialPlayer('p1', 0, 'P1', this.selectedWeapon, this.selectedAscension, gearFor(this.selectedWeapon)),
+      createInitialPlayer(
+        'p1',
+        0,
+        'P1',
+        this.selectedWeapon,
+        this.selectedAscension,
+        this.selectedMission.kind === 'survive' ? runGearFor() : gearFor(this.selectedWeapon)
+      ),
     ];
     // Auto-combat snapshot: Last Stand is move/dash/Release only, always. Other modes follow the saved setting.
     // (Co-op parity is deferred — see release plan workstream V.)
@@ -1113,7 +1126,7 @@ export class GameEngine implements EngineHost {
     this.role = 'host';
     this.localPlayerId = 'p1';
     this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, this.selectedMission.kind === 'survive' ? runGearFor() : m.gear)
     );
     // Co-op Last Stand is move-only for every player, guests included (host simulates their auto-fire).
     if (this.selectedMission.kind === 'survive') for (const p of this.players) { p.viralAuto = true; p.lawIgnored = true; }
@@ -1131,7 +1144,7 @@ export class GameEngine implements EngineHost {
     this.viralLastStand = false;
     this.role = 'guest';
     this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, m.gear)
+      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, this.selectedMission.kind === 'survive' ? runGearFor() : m.gear)
     );
     if (this.selectedMission.kind === 'survive') for (const p of this.players) { p.viralAuto = true; p.lawIgnored = true; }
     this.resetRunState();

@@ -122,10 +122,12 @@ function sideButtons(ctx: ScreenContext, footer: HTMLElement): void {
 function buildBuildStrip(ctx: ScreenContext, body: HTMLElement): void {
   if (!ctx.engine.viralLastStand) return;
   const p = ctx.engine.player;
-  const skills = p.gear.skills.map((id) => getSkill(id)?.name ?? id);
-  const relics = p.relicOrder.map((id) => getUpgradeById(id)?.name ?? id);
+  const skills = p.gear.skills.filter(Boolean).map((id) => getSkill(id)?.name ?? id);
+  // Run skills already headline the strip; as relics they would blank/duplicate.
+  const relicIds = p.relicOrder.filter((id) => !id.startsWith('skill:'));
+  const relics = relicIds.map((id) => getUpgradeById(id)?.name ?? id);
   const byFamily = new Map<DraftFamily, string[]>();
-  p.relicOrder.forEach((id, i) => {
+  relicIds.forEach((id, i) => {
     const fam = upgradeFamily(getUpgradeById(id) ?? ({ id } as never));
     byFamily.set(fam, [...(byFamily.get(fam) ?? []), relics[i]]);
   });
@@ -292,6 +294,8 @@ function buildDiagnosis(ctx: ScreenContext, body: HTMLElement, report: CombatRep
     body.appendChild(box);
   }
 
+  // Last Stand run gear is never saved, so a Forge/Altar suggestion is meaningless there — keep only what happened.
+  if (local.lawIgnored) return;
   const callout = buildForgeCallout(report, local, getDiagnosticStash());
   const card = el('div', `forge-callout${callout.suggestion.affordable ? ' forge-callout--ready' : ''}`);
   const top = el('div', 'forge-callout__head');

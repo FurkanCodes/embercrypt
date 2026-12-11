@@ -1,17 +1,18 @@
-import { MODES } from '../balance';
+import { MODES, RUN_EVOLUTIONS, RUN_EVOLUTION_RANK, RUN_SKILL_RANKS } from '../balance';
 import { wears } from '../gear';
 import { isDropped, MATERIALS } from '../materials';
 import { giveMaterial } from './loot';
 import { ClientAction } from '../net';
 import { PALETTE } from '../palette';
 import { Player, ShrineOption, UpgradeDef } from '../types';
-import { getUpgradeById, rollUpgradeChoices } from '../upgrades';
+import { getUpgradeById, rollRunRelicChoices, rollUpgradeChoices } from '../upgrades';
 import { findNearestLivingPlayer } from './ai';
 import { revivePlayer } from './combat';
 import { TILE_SIZE } from '../rooms';
 import type { EngineHost } from './EngineContext';
 import { clamp, xpForLevel } from './helpers';
-import { boostFor } from '../skills';
+import { boostFor, getSkill } from '../skills';
+import { getGem } from '../skills/gems';
 
 export function syncLocalModalToScreenMode(host: EngineHost): void {
   const local = host.player;
@@ -42,6 +43,57 @@ const fmtNum = (v: number): string => (Math.abs(v) >= 10 ? String(Math.round(v))
  * Empty string when the relic changes nothing numeric a player can read.
  */
 export function previewRelicGain(p: Player, choice: UpgradeDef): string {
+  // Run skill picks: the rank line is the number that matters.
+  if (choice.id.startsWith('skill:')) {
+    const sid = choice.id.slice('skill:'.length);
+    const next = (p.relics[choice.id] ?? 0) + 1;
+    if (next === 1) return '';
+    const eff = RUN_SKILL_RANKS[sid]?.[next];
+    const skill = getSkill(sid);
+    // Zeal's power multiplies its +25% bonus, so show the resulting attack-speed percentages.
+    const zealPct = (upto: number): number => {
+      let m = 1;
+      for (let r = 2; r <= upto; r++) m *= RUN_SKILL_RANKS.zeal_aura?.[r]?.power ?? 1;
+      return Math.round(25 * m);
+    };
+    // Rime's slowFactor is the enemy speed left while slowed (0.5 = 50% slow).
+    const slowPct = (upto: number): number => {
+      let f = 0.5;
+      for (let r = 2; r <= upto; r++) f = RUN_SKILL_RANKS.rime_aura?.[r]?.slowFactor ?? f;
+      return Math.round((1 - f) * 100);
+    };
+    const empowers = ((): number => {
+      let n = 1;
+      for (let r = 2; r <= next; r++) n += RUN_SKILL_RANKS.war_cry?.[r]?.empower ?? 0;
+      return n;
+    })();
+    const describe = eff?.gem
+      ? `adds ${getGem(eff.gem as never)?.name ?? eff.gem}`
+      : eff?.power && sid === 'zeal_aura'
+        ? `Attack speed +${zealPct(next - 1)}%→+${zealPct(next)}%`
+        : eff?.slowFactor !== undefined
+          ? `Slow ${slowPct(next - 1)}%→${slowPct(next)}%`
+          : eff?.empower
+            ? `empowers next ${empowers} attacks`
+            : eff?.power
+        ? `power ×${eff.power}`
+        : eff?.size
+          ? `area ×${eff.size}`
+          : eff?.cooldown
+            ? `ready ${Math.round((1 - eff.cooldown) * 100)}% sooner`
+            : skill?.kind === 'aura'
+              ? next % 2 === 1
+                ? 'area ×1.25'
+                : 'power ×1.3'
+              : next % 2 === 0
+                ? 'power ×1.3'
+                : 'stronger';
+    // Reaching evolution rank with its relic in hand: say so alongside what the rank adds.
+    const pair = RUN_EVOLUTIONS[sid];
+    const readyToEvolve =
+      next === RUN_EVOLUTION_RANK && pair && (p.relics[pair.relic] ?? 0) > 0 && !p.relics[`evo:${pair.evolution}:${sid}`];
+    return `Rank ${next}: ${describe}` + (readyToEvolve ? ' · ready to evolve' : '');
+  }
   let fake: Player;
   try {
     fake = JSON.parse(JSON.stringify(p)) as Player;
@@ -57,13 +109,14 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   // Skill relics (power:/gem:/evo:) change a skill's boosted power, not raw stats — preview that directly.
   const skillId = ['power:', 'gem:', 'evo:'].some((pre) => choice.id.startsWith(pre)) ? choice.id.split(':').pop() : undefined;
   const slot = skillId ? p.gear.skills.indexOf(skillId) : -1;
-  if (slot >= 0) {
+  // Evolve cards in Last Stand skip the Skill power line (its sentence says what changes).
+  if (slot >= 0 && !(p.lawIgnored && choice.id.startsWith('evo:'))) {
     const pb = boostFor(p, slot).power;
     const pa = boostFor(fake, slot).power;
     if (pa !== pb) parts.push(`Skill power ×${fmtNum(pb)}→×${fmtNum(pa)}`);
   }
-  // Twin Volley trades per-bolt damage for an extra bolt — the Damage line alone would lie.
-  if (after.damage !== before.damage && choice.id !== 'twin_volley') parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
+  // Twin Volley: rank 1 trades damage for a bolt, rank 3 only raises damage — show both numbers.
+  if (after.damage !== before.damage) parts.push(`Damage ${fmtNum(before.damage)}→${fmtNum(after.damage)}`);
   if (after.cursedDamageMult !== before.cursedDamageMult) parts.push(`Damage ×${fmtNum(before.cursedDamageMult)}→×${fmtNum(after.cursedDamageMult)}`);
   if (after.dashCooldown !== before.dashCooldown) parts.push(`Dash ${fmtNum(before.dashCooldown)}s→${fmtNum(after.dashCooldown)}s`);
   if (after.overdriveMin !== before.overdriveMin) parts.push(`Overdrive ${before.overdriveMin}%→${after.overdriveMin}%`);
@@ -75,6 +128,11 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
   if (after.moveSpeed !== before.moveSpeed) parts.push(`Speed ${fmtNum(before.moveSpeed)}→${fmtNum(after.moveSpeed)}`);
   if (after.heatCoolRate !== before.heatCoolRate) parts.push(`Cooling ${fmtNum(before.heatCoolRate)}→${fmtNum(after.heatCoolRate)}`);
   if (after.magnetRadius !== before.magnetRadius) parts.push(`Magnet +${Math.round(after.magnetRadius - before.magnetRadius)}`);
+  if (after.homingEveryN !== before.homingEveryN)
+    parts.push(before.homingEveryN === 0 ? `Wisps every ${after.homingEveryN} casts` : `Wisps every ${before.homingEveryN}→${after.homingEveryN} casts`);
+  if (after.flareRadius !== before.flareRadius) parts.push(`Release radius ×${fmtNum(before.flareRadius)}→×${fmtNum(after.flareRadius)}`);
+  if (after.vampiricThreshold !== before.vampiricThreshold)
+    parts.push(before.vampiricThreshold === 0 ? `Heal every ${after.vampiricThreshold} kills` : `Heal every ${before.vampiricThreshold}→${after.vampiricThreshold} kills`);
   if (fake.maxHp !== beforeMaxHp) parts.push(`Max HP ${beforeMaxHp}→${fake.maxHp}`);
   if (fake.armour !== beforeArmour) parts.push(`Armour +${fake.armour - beforeArmour}`);
   return parts.slice(0, 2).join(' · ');
@@ -100,7 +158,7 @@ export function buildShrineOptionsFor(host: EngineHost, p: Player): ShrineOption
       apply: (pl) => {
         pl.hp = Math.max(1, pl.hp - 20);
         pl.rerolls += 1;
-        const picks = rollUpgradeChoices(pl, 1, true);
+        const picks = pl.lawIgnored ? rollRunRelicChoices(pl, 1) : rollUpgradeChoices(pl, 1, true);
         if (picks[0]) {
           grantRelic(pl, picks[0]);
           host.spawnFloatingText(pl.x, pl.y - 14, picks[0].name.toUpperCase(), PALETTE.EMBER_BRIGHT);
@@ -179,7 +237,7 @@ export function checkLevelUp(host: EngineHost): void {
     }
     const power = MODES[host.room.mission?.kind ?? 'descent'].relicPower;
     const note = power > 1 ? ` · RELICS ${power}× STRONGER` : '';
-    openRelicDraft(host, `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
+    openRelicDraft(host, host.room.mission?.kind === 'survive' ? `LEVEL ${host.partyLevel}` : `LEVEL ${host.partyLevel} · CHOOSE A RELIC${note}`, false);
   }
 }
 

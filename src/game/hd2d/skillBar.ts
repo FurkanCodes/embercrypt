@@ -3,7 +3,8 @@ import { PALETTE } from '../palette';
 import { isEmpowered, keeps } from '../laws';
 import { boostFor, chargesOf, cooldownOf, getSkill, heatLimit, heatNeeded, isAuraOn, SLOT_KEYS, SLOTS, waitFor } from '../skills';
 import { getGem } from '../skills/gems';
-import { skillIcon } from '../skills/icons';
+import { penIcon, skillIcon } from '../skills/icons';
+import { drawEvolutionBadge, evolutionForSkill, getEvolution } from '../skills/evolutions';
 import type { SkillDef } from '../skills/types';
 import type { Player } from '../types';
 import { OrbFire } from './orbFire';
@@ -175,7 +176,7 @@ export class SkillBar {
     const survive = engine.room.mission?.kind === 'survive';
     const keyLabels = p.viralAuto
       ? survive
-        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT/E']
+        ? ['AUTO', ...SLOT_KEYS.map((_, slot) => (!this.skills[slot] ? '' : this.skills[slot]?.kind === 'vent' ? 'SPACE' : 'AUTO')), 'SHIFT/E']
         : ['AUTO', ...SLOT_KEYS.map((_, slot) => (this.skills[slot]?.kind === 'vent' ? 'RELEASE' : 'AUTO')), 'SPACE']
       : ['LMB', ...SLOT_KEYS.map((key, slot) => (boostFor(p, slot).gems.includes('reflex') ? 'DASH' : key)), 'SPACE'];
     keyLabels.forEach((key, cell) => say(key, middle(cell), SLOTS_Y - 5, key.length > 3 ? 6.5 : 7.5, PALETTE.BONE_SHADE));
@@ -221,19 +222,30 @@ export class SkillBar {
 
     this.cell(0, weaponIcon, { rim: IRON[2] });
     this.skills.forEach((skill, slot) => {
-      if (!skill) return;
+      if (!skill) {
+        this.cell(slot + 1, null, { rim: IRON[1], dim: true, plain: true });
+        return;
+      }
       const aura = skill.kind === 'aura';
       const on = aura && isAuraOn(p, slot);
       const empowered = (skill.kind === 'attack' && p.warCries > 0) || (skill.kind !== 'vent' && isEmpowered(p, skill.kind));
       const whole = cooldownOf(p, slot);
       const charges = chargesOf(p, slot);
       const need = heatNeeded(p, slot);
-      this.cell(slot + 1, skillIcon(skill), {
+      // Evolved skills wear the evolution star on their slot (Last Stand run builds only).
+      const evo = survive ? evolutionForSkill(p, skill.id) : undefined;
+      const icon = evo
+        ? penIcon(`evo-slot:${skill.id}:${evo}`, (pen) => {
+            skill.icon(pen);
+            drawEvolutionBadge(pen, getEvolution(evo)?.color ?? '#ffffff');
+          })
+        : skillIcon(skill);
+      this.cell(slot + 1, icon, {
         rim: on ? PALETTE.GOLD : empowered ? PALETTE.EMBER : IRON[2],
         back: on ? '#3a1a12' : undefined,
         dim: aura ? !on : Boolean((skill.kind === 'vent' && p.burnoutTimer > 0) || (need > 0 && (p.burnoutTimer > 0 || p.heat < need)) || skill.blocked?.(p)),
         wait: whole > 0 ? waitFor(p, slot) / whole : 0,
-        pips: skill.kind === 'aura' ? undefined : skill.pips?.(p, p.gear.forms[slot]),
+        pips: (p.relics[`skill:${skill.id}`] ?? 0) > 0 ? [p.relics[`skill:${skill.id}`] ?? 0, 5] : skill.kind === 'aura' ? undefined : skill.pips?.(p, p.gear.forms[slot]),
         charges: charges > 1 ? [charges - Math.ceil((p.cooldowns[slot] - 0.05) / whole), charges] : undefined,
         gems: p.gear.gems[slot].map((id) => getGem(id)?.colors[1] ?? IRON[1]),
       });
@@ -283,7 +295,8 @@ export class SkillBar {
       pips,
       charges,
       gems = [],
-    }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number]; charges?: [number, number]; gems?: string[] }
+      plain = false,
+    }: { rim: string; back?: string; dim?: boolean; wait?: number; pips?: [number, number]; charges?: [number, number]; gems?: string[]; plain?: boolean }
   ): void {
     const x = SLOTS_X + index * STEP;
     const y = SLOTS_Y;
@@ -292,7 +305,7 @@ export class SkillBar {
     this.rect(x + 2, y + 2, SLOT - 4, SLOT - 4, INK);
     this.rect(x + 3, y + 3, SLOT - 6, SLOT - 6, back);
     if (icon) this.ctx.drawImage(icon, x + 3, y + 3, 18, 18);
-    else this.chevrons(x + 3, y + 2);
+    else if (!plain) this.chevrons(x + 3, y + 2);
     this.ctx.globalAlpha = 0.72;
     if (dim) this.rect(x + 2, y + 2, SLOT - 4, SLOT - 4, INK);
     const shade = Math.ceil((SLOT - 4) * Math.min(1, wait));

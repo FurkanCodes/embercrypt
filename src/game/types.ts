@@ -324,6 +324,8 @@ export interface Enemy {
   bossPhase: number;
   bossPatternIndex: number;
   slowTimer: number;
+  /** Speed multiplier while slowTimer > 0 (0.5 normally; Rime Aura run ranks in Last Stand go lower). */
+  slowFactor: number;
   /** Burn's damage a second, how near it is to freezing, and how long it stays frozen. */
   burn?: number;
   chill?: number;

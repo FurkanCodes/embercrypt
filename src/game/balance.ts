@@ -449,6 +449,58 @@ export const CRYPT_MASTERY = {
   },
 };
 
+/**
+ * Last Stand run-build ranks (Round 10): rank = picks taken. Multipliers are cumulative
+ * thresholds (rank 2 applies at rank >=2, etc.) and are NOT scaled by relicPower.
+ * Attacks: +30% power at 2 and 4, a gem effect at 3 and 5.
+ * Auras/buffs use power/size/cooldown — the fields their casts actually read.
+ */
+export interface RunSkillRankEffect {
+  power?: number;
+  size?: number;
+  cooldown?: number;
+  gem?: string;
+  /** Enemy speed multiplier while Rime Aura slows them (0.5 is the usual 50% slow; lower is stronger). */
+  slowFactor?: number;
+  /** War Cry: each cast empowers this many extra attack skills. */
+  empower?: number;
+}
+
+export const RUN_SKILL_RANKS: Record<string, Partial<Record<number, RunSkillRankEffect>>> = {
+  fireball: { 2: { power: 1.3 }, 3: { gem: 'split' }, 4: { power: 1.3 }, 5: { gem: 'scorch' } },
+  pyre_pillar: { 2: { power: 1.3 }, 3: { gem: 'echo' }, 4: { power: 1.3 }, 5: { gem: 'reserve' } },
+  cinder_well: { 2: { power: 1.3 }, 3: { gem: 'widen' }, 4: { power: 1.3 }, 5: { gem: 'echo' } },
+  cinder_aura: { 2: { power: 1.3 }, 3: { size: 1.25 }, 4: { power: 1.3 }, 5: { size: 1.25 } },
+  rime_aura: { 2: { slowFactor: 0.4 }, 3: { size: 1.25 }, 4: { slowFactor: 0.3 }, 5: { size: 1.25 } },
+  zeal_aura: { 2: { power: 1.3 }, 3: { power: 1.3 }, 4: { power: 1.3 }, 5: { power: 1.3 } },
+  war_cry: { 2: { empower: 1 }, 3: { cooldown: 0.8 }, 4: { empower: 1 }, 5: { size: 1.3 } },
+  ash_skin: { 2: { power: 1.3 }, 3: { cooldown: 0.75 }, 4: { power: 1.3 }, 5: { size: 1.3 } },
+};
+
+/**
+ * Last Stand evolutions (Round 11): a skill evolves at `RUN_EVOLUTION_RANK` while the hero
+ * owns its matching relic (any rank). One per skill; id travels as `evo:<evolution>:<skill>`.
+ * Rank 5 stays available, evolved or not, and still improves the skill.
+ */
+export const RUN_EVOLUTION_RANK = 4;
+export interface RunEvolutionPair {
+  relic: string;
+  evolution: string;
+  /** Card sentence, 12 words or fewer, saying what changes for that skill. */
+  desc: string;
+}
+
+export const RUN_EVOLUTIONS: Record<string, RunEvolutionPair> = {
+  fireball: { relic: 'heavy_cinder', evolution: 'cataclysm', desc: 'Explosions detonate again and ignite nearby monsters.' },
+  pyre_pillar: { relic: 'chain_spark', evolution: 'tempest', desc: 'Lightning arcs from hits; pillar returns sooner.' },
+  cinder_well: { relic: 'homing_wisps', evolution: 'singularity', desc: 'Pulls monsters in; kills recharge the well.' },
+  cinder_aura: { relic: 'crit_focus', evolution: 'cataclysm', desc: 'The burning aura ignites monsters standing in it.' },
+  rime_aura: { relic: 'frost_vent', evolution: 'glacier', desc: 'Aura chills monsters until they freeze and shatter.' },
+  zeal_aura: { relic: 'rapid_cast', evolution: 'tempest', desc: 'Lightning arcs between monsters near you.' },
+  war_cry: { relic: 'twin_volley', evolution: 'overclock', desc: 'The war cry echoes itself moments later.' },
+  ash_skin: { relic: 'vital_vessel', evolution: 'bastion', desc: 'Ash skin grants Ward whenever you cast it.' },
+};
+
 /** A relic waits in the corner of the screen and the game never stops. Alone, though, the world slows while one is offered. */
 export const RELIC_DRAFT = {
   /** How fast time runs (1 is normal) for a lone hero while a relic is waiting to be picked. */

@@ -70,7 +70,7 @@ All three are marked on the map.
 ## Builds
 
 - A run starts with only the main attack. Level-ups offer skills and relics, up to four of each. Repeat picks make them stronger.
-- A maxed skill plus its matching relic evolves.
+- A skill at rank 4 plus its matching relic evolves. Rank 5 still makes it stronger, evolved or not.
 - About 30 picks per run: one every 15 to 20 seconds for the first three minutes, then about every 30.
 - Solo: the game stops and shows three big centred cards, with a sound and look that clearly mean a reward. Co-op keeps the corner cards.
 

@@ -131,6 +131,7 @@ function triggerShadePhase2(host: EngineHost, boss: Enemy, target: Player): void
       bossPhase: 2,
       bossPatternIndex: 0,
       slowTimer: 0,
+      slowFactor: 0.5,
       blinkCooldown: 0,
       hazardCooldown: 0,
     });

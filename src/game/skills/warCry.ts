@@ -22,7 +22,7 @@ export const warCry: CastSkill = {
   },
   cast: (c) => {
     const { host, p } = c;
-    if (!c.extra) p.warCries = c.empowered ? 2 : 1;
+    if (!c.extra) p.warCries = (c.empowered ? 2 : 1) + (c.boost.warCries ?? 0);
     host.emitSfx('overdriveEnter', p);
     host.addShake(0.16, 2.4, p);
     slam({ ...c, empowered: false }, p, { vfx: 'war_cry', radius: 60, damage: 6, push: 260, joins: false });

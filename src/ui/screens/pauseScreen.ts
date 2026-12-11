@@ -70,7 +70,7 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
 
     // ---- What the hero carries. ----
     if (!inHub) {
-      const owned = local.relicOrder.filter((id) => getUpgradeById(id));
+      const owned = local.relicOrder.filter((id) => !id.startsWith('skill:') && getUpgradeById(id));
       title(`Relics · ${owned.length}`);
       if (owned.length === 0) {
         body.appendChild(el('p', 'altar-empty', 'None yet. You choose one at each level.'));

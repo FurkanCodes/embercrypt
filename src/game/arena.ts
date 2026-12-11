@@ -207,6 +207,10 @@ function waypoint(engine: GameEngine, p: Player, goal: { x: number; y: number })
 /** Circles the nearest enemy at arm's length, dashes out of trouble and casts what is ready. */
 function play(engine: GameEngine, p: Player, build: TestBuild, held: number[], goal?: { x: number; y: number }): void {
   const { input } = engine;
+  // Survive: cast bit 0 is Release (raising other bits would cast skills / waste Heat) and skills fire
+  // themselves — the bot sends ONLY bit 0, when a Release is worth it or Burnout needs cooling.
+  const surviveBot = p.lawIgnored;
+  if (surviveBot) input.casts = p.heat >= 85 || p.burntOut ? 1 : 0;
   // On a mission, only what is up and close is fought.
   const foes = engine.enemies.filter((e) => e.hp > 0 && e.state !== 'spawning' && (!goal || (!e.asleep && Math.hypot(e.x - p.x, e.y - p.y) < 210)));
   const near = [...foes].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
@@ -260,7 +264,7 @@ function play(engine: GameEngine, p: Player, build: TestBuild, held: number[], g
   if (hot) held[0] = 1;
   if (p.heat < 45) held[0] = 0;
   input.firing = !held[0];
-  if (build.clicks) return;
+  if (build.clicks || surviveBot) return;
   for (let slot = 0; slot < 4; slot++) {
     const skill = getSkill(p.gear.skills[slot]);
     if (!skill || skill.kind === 'aura' || waitFor(p, slot) > 0) continue;
@@ -390,7 +394,8 @@ export function runMission(o: { engine: () => GameEngine; seed: (n: number) => v
   engine.selectedMission = { kind: o.kind ?? 'hunt', place: 1 };
   engine.startNewRun();
   const gear = readGear({ ...build, forms: build.forms ?? ['', '', '', ''] }, hero);
-  const p = createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
+  // Survive bots play real run builds: keep the engine's fresh run-gear player (drafts fill it).
+  const p = o.kind === 'survive' ? engine.players[0] : createInitialPlayer('p1', 0, 'P1', hero, o.tier - 1, gear);
   if (o.viral) p.viralAuto = true;
   Object.assign(p, { x: engine.players[0].x, y: engine.players[0].y, lastSafeX: engine.players[0].x, lastSafeY: engine.players[0].y });
   engine.players = [p];

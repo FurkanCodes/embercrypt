@@ -41,7 +41,10 @@ export function landGems(host: EngineHost, p: Player, boost: Boost | undefined, 
   if (!boost) return;
   const has = (gem: Boost['gems'][number]) => boost.gems.includes(gem);
   if (has('frost') && hit.length > 0) {
-    for (const e of hit) e.slowTimer = Math.max(e.slowTimer, FROST_SEC);
+    for (const e of hit) {
+      e.slowTimer = Math.max(e.slowTimer, FROST_SEC);
+      e.slowFactor = 0.5;
+    }
     host.emitVfx('gem_frost', x, y, 0, radius / SCORCH_VFX);
   }
   if (has('vacuum')) {

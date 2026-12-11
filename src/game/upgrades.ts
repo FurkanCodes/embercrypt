@@ -1,4 +1,6 @@
 import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
+import { getSkill, skillsFor } from './skills';
+import { RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } from './balance';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -10,8 +12,11 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'twin_volley',
     maxStacks: 1,
     apply: (p) => {
-      p.stats.extraProjectiles += 1;
-      p.stats.damage *= 0.7;
+      // Survive ranks 2-3 (unreachable in other modes' one-stack cap): another bolt, then harder bolts.
+      const stacks = p.relics['twin_volley'] ?? 0;
+      if (stacks < 2) p.stats.extraProjectiles += 1;
+      if (stacks === 0) p.stats.damage *= 0.7;
+      else if (stacks === 2) p.stats.damage *= 1.15;
     },
   },
   {
@@ -67,7 +72,9 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'homing_wisps',
     maxStacks: 2,
     apply: (p) => {
-      p.stats.homingEveryN = p.stats.homingEveryN === 0 ? 3 : 2;
+      // Rank 3 (Last Stand only): every cast launches a wisp.
+      const stacks = p.relics['homing_wisps'] ?? 0;
+      p.stats.homingEveryN = stacks === 0 ? 3 : stacks === 1 ? 2 : 1;
     },
   },
   {
@@ -90,7 +97,8 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'vampiric_sigil',
     maxStacks: 2,
     apply: (p) => {
-      p.stats.vampiricThreshold = p.stats.vampiricThreshold === 0 ? 20 : 14;
+      const stacks = p.relics['vampiric_sigil'] ?? 0;
+      p.stats.vampiricThreshold = stacks === 0 ? 20 : stacks === 1 ? 14 : 10;
     },
   },
   {
@@ -162,7 +170,9 @@ export const UPGRADES: UpgradeDef[] = [
     maxStacks: 2,
     apply: (p) => {
       p.stats.flareFreeze = true;
-      p.stats.flareRadius *= 1.35;
+      // Survive: +35% then +15% twice (x1.35 cubed would stretch a full Release past the screen).
+      const stacks = p.relics['frost_vent'] ?? 0;
+      p.stats.flareRadius *= p.lawIgnored ? [1.35, 1.15, 1.15][Math.min(stacks, 2)] : 1.35;
     },
   },
   {
@@ -173,6 +183,11 @@ export const UPGRADES: UpgradeDef[] = [
     icon: 'furnace_heart',
     maxStacks: 2,
     apply: (p) => {
+      // Survive: every rank lowers Overdrive by 10 (60>50>40>30) and cooling is a penalty there, so none.
+      if (p.lawIgnored) {
+        p.stats.overdriveMin = Math.max(30, p.stats.overdriveMin - 10);
+        return;
+      }
       p.stats.overdriveMin = Math.max(30, p.stats.overdriveMin - 15);
       p.stats.heatCoolRate *= 1.3;
     },
@@ -235,8 +250,175 @@ export function upgradeFamily(u: UpgradeDef): DraftFamily {
   return 'power';
 }
 
+/** Last Stand run-build pools (Round 10). Mage gets the designed eight; other heroes their filtered lists. */
+export const RUN_SKILL_POOL_MAGE = ['fireball', 'pyre_pillar', 'cinder_well', 'cinder_aura', 'rime_aura', 'zeal_aura', 'war_cry', 'ash_skin'];
+const RUN_SKILL_EXCLUDED = new Set(['flare_nova', 'emberstep', 'blood_pact']);
+export const RUN_RELIC_POOL = [
+  'rapid_cast',
+  'heavy_cinder',
+  'homing_wisps',
+  'chain_spark',
+  'crit_focus',
+  'frost_vent',
+  'furnace_heart',
+  'swift_boots',
+  'vital_vessel',
+  'vampiric_sigil',
+  'ember_pierce',
+  'twin_volley',
+];
+const RUN_SHORT_DESCS: Record<string, string> = {
+  fireball: 'A slow fireball that explodes on impact.',
+  pyre_pillar: 'A flame spire launches seeking orbs.',
+  cinder_well: 'Pulls enemies together where you aim.',
+  cinder_aura: 'Burns enemies near you.',
+  rime_aura: 'Slows and chills nearby enemies.',
+  zeal_aura: 'You and nearby friends attack faster.',
+  war_cry: 'Throws enemies back; empowers next attack.',
+  ash_skin: 'Ash crust blocks the next two hits.',
+};
+
+/** Last Stand skill pick (`skill:<id>`): equips into the next empty slot (auras switch on), repeats raise rank. */
+export function runSkillPickDef(skillId: string): UpgradeDef | undefined {
+  const skill = getSkill(skillId);
+  if (!skill) return undefined;
+  const firstSentence = skill.desc.split('.')[0] + '.';
+  return {
+    id: `skill:${skill.id}`,
+    name: skill.name,
+    tag: 'Skill',
+    desc: RUN_SHORT_DESCS[skill.id] ?? (firstSentence.split(/\s+/).length <= 12 ? firstSentence : `${skill.name} joins your run.`),
+    icon: `skill:${skill.id}`,
+    maxStacks: 5,
+    apply: (p) => {
+      if (p.gear.skills.includes(skill.id)) return;
+      const empty = p.gear.skills.indexOf('');
+      if (empty < 0) return;
+      p.gear.skills[empty] = skill.id;
+      if (skill.kind === 'aura') p.aurasOn |= 1 << empty;
+    },
+  };
+}
+
 export function getUpgradeById(id: string): UpgradeDef | undefined {
+  if (id.startsWith('skill:')) return runSkillPickDef(id.slice('skill:'.length));
   return UPGRADES.find((u) => u.id === id) ?? getSkillRelic(id);
+}
+
+const shuffle = <T>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5);
+
+export interface ReadyEvolution {
+  skillId: string;
+  relicId: string;
+  evolutionId: string;
+}
+
+/** Last Stand evolutions ready to offer: skill at evolution rank, matching relic owned, not yet evolved. */
+export function runEvolutionReady(p: Player): ReadyEvolution[] {
+  return Object.entries(RUN_EVOLUTIONS)
+    .filter(
+      ([skillId, pair]) =>
+        (p.relics[`skill:${skillId}`] ?? 0) >= RUN_EVOLUTION_RANK &&
+        (p.relics[pair.relic] ?? 0) > 0 &&
+        !(p.relics[`evo:${pair.evolution}:${skillId}`] ?? 0)
+    )
+    .map(([skillId, pair]) => ({ skillId, relicId: pair.relic, evolutionId: pair.evolution }));
+}
+
+/** Survive-true one-liners: static descs lie there (relicPower turns +1s into +2s, Furnace Heart's 45% moves). */
+export function surviveDesc(def: UpgradeDef, p: Player): string {
+  if (def.id.startsWith('evo:')) {
+    const pair = RUN_EVOLUTIONS[def.id.split(':').pop() ?? ''];
+    return pair?.desc ?? def.desc;
+  }
+  const rank = p.relics[def.id] ?? 0;
+  switch (def.id) {
+    case 'twin_volley':
+      return rank >= 2 ? 'Bolts hit harder.' : '1 more bolt per attack.';
+    case 'homing_wisps': {
+      const every = rank === 0 ? 3 : rank === 1 ? 2 : 1;
+      return `A homing wisp every ${every} cast${every === 1 ? '' : 's'}.`;
+    }
+    case 'chain_spark':
+      return 'Lightning arcs to 2 extra enemies.';
+    case 'ember_pierce':
+      return 'Bolts pierce through 2 extra enemies.';
+    case 'furnace_heart':
+      // Rank-based, not stat-based, so a guest rebuilding the card gets the host's number.
+      return `Overdrive starts at ${Math.max(30, 60 - 10 * (rank + 1))}% Heat.`;
+    case 'frost_vent': {
+      const mult = [1.35, 1.15, 1.15][Math.min(rank, 2)];
+      return `Release chills enemies, grows ${Math.round((mult - 1) * 100)}% wider.`;
+    }
+    case 'vampiric_sigil': {
+      const after = rank === 0 ? 20 : rank === 1 ? 14 : 10;
+      return `Heal 8 HP every ${after} kills.`;
+    }
+    default:
+      return def.desc;
+  }
+}
+
+/** Survive relic-only offers (shrines): pool only, rank < 3, at most four different relics. Never evolutions. */
+export function rollRunRelicChoices(p: Player, count: number, weighted?: ReadonlySet<string>): UpgradeDef[] {
+  const distinct = RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length;
+  // At the four-relic cap only rank-ups of the owned four remain on offer.
+  const cands = RUN_RELIC_POOL.filter((id) => {
+    const rank = p.relics[id] ?? 0;
+    return rank < 3 && (distinct < 4 || rank > 0);
+  });
+  // Weighted ids enter the shuffle twice (the matching relic of a rank-3+ skill is twice as likely).
+  const pool = cands.flatMap((id) => (weighted?.has(id) ? [id, id] : [id]));
+  const seen = new Set<string>();
+  return shuffle(pool)
+    .filter((id) => !seen.has(id) && (seen.add(id), true))
+    .slice(0, count)
+    .flatMap((id) => getUpgradeById(id) ?? [])
+    .map((def) => ({ ...def, desc: surviveDesc(def, p) }));
+}
+
+/** Survive draft composition: skills until two are learned, then at least one skill while any remains. */
+function rollRunChoices(p: Player, count: number): UpgradeDef[] {
+  const learned = p.gear.skills.filter(Boolean);
+  const ranks = (id: string) => p.relics[`skill:${id}`] ?? 0;
+  const auraCount = learned.filter((id) => getSkill(id)?.kind === 'aura').length;
+  const pool =
+    p.weaponId === 'wand'
+      ? RUN_SKILL_POOL_MAGE
+      : skillsFor(p.weaponId)
+          .map((s) => s.id)
+          .filter((id) => !RUN_SKILL_EXCLUDED.has(id));
+  const skillCands = pool.filter((id) => {
+    const skill = getSkill(id);
+    if (!skill || ranks(id) >= 5) return false;
+    if (learned.includes(id)) return true;
+    return learned.length < 4 && !(skill.kind === 'aura' && auraCount >= 2);
+  });
+  // A ready evolution takes one slot in every draft until taken (one per draft); it costs no cap.
+  const ready = runEvolutionReady(p);
+  let evoDef: UpgradeDef | undefined;
+  if (ready.length > 0) {
+    const pick = ready[Math.floor(Math.random() * ready.length)];
+    const def = getUpgradeById(`evo:${pick.evolutionId}:${pick.skillId}`);
+    if (def) evoDef = { ...def, desc: surviveDesc(def, p) };
+  }
+  const slots = evoDef ? Math.max(0, count - 1) : count;
+  // The missing matching relic of a rank-3+ skill appears twice as often.
+  const weighted = new Set(
+    Object.entries(RUN_EVOLUTIONS)
+      .filter(([sid, pair]) => ranks(sid) >= 3 && !(p.relics[pair.relic] ?? 0))
+      .map(([, pair]) => pair.relic)
+  );
+  const relicCands = rollRunRelicChoices(p, RUN_RELIC_POOL.length, weighted);
+  const skillDefs = shuffle(skillCands).flatMap((id) => getUpgradeById(`skill:${id}`) ?? []);
+  const wantSkills = learned.length < 2 ? 2 : skillCands.length > 0 ? 1 : 0;
+  const picks: UpgradeDef[] = [];
+  picks.push(...skillDefs.slice(0, Math.min(wantSkills, slots)));
+  picks.push(...relicCands);
+  picks.push(...skillDefs.slice(picks.filter((c) => c.id.startsWith('skill:')).length));
+  const drafted = picks.slice(0, slots);
+  if (evoDef) drafted.push(evoDef);
+  return shuffle(drafted);
 }
 
 /** Of three choices, one is always about a skill the hero has on a key. */
@@ -245,6 +427,8 @@ export function rollUpgradeChoices(
   count = 3,
   includeCursed = false
 ): UpgradeDef[] {
+  // Last Stand run builds draft from the run pools plus ready evolutions only — caps enforced.
+  if (player.lawIgnored) return rollRunChoices(player, count);
   const available = UPGRADES.filter(
     (u) => (player.relics[u.id] ?? 0) < u.maxStacks && (includeCursed || !u.cursed)
   );
