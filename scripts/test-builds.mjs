@@ -183,24 +183,38 @@ try {
       tick(2);
     }
 
-    // Rime Aura: measure distance a chase enemy covers inside the aura, per rank.
+    // Rime Aura: measure a chase enemy's steady speed inside the aura, per rank.
+    // Stand the hero on a verified open patch first: the spawn pocket is prop-choked in some layouts.
+    outer: for (let r = 12; r < engine.room.rows - 12; r++) {
+      for (let c = 12; c < engine.room.cols - 12; c++) {
+        let open = true;
+        for (let dy = -6; dy <= 6 && open; dy++) for (let dx = -6; dx <= 6; dx++) if (engine.room.tiles[r + dy]?.[c + dx] !== 'floor') open = false;
+        if (open) {
+          p.x = c * 16 + 8;
+          p.y = r * 16 + 8;
+          break outer;
+        }
+      }
+    }
     p.gear.skills[0] = 'rime_aura';
     p.aurasOn = 1;
     delete p.relics['skill:war_cry'];
-    const moved = {};
+    const speeds = {};
     const factorAtRank = { 1: 0.5, 2: 0.4, 3: 0.4, 4: 0.3, 5: 0.3 };
     for (let rank = 1; rank <= 5; rank++) {
       p.relics['skill:rime_aura'] = rank;
       const d = dummyAt(44);
+      d.animTime = 0; // same hop phase every rank, or slime hopBoost swamps the slow ratio
       tick(35); // let the first pulse land
       assert.ok(d.slowTimer > 0, `rime rank ${rank}: aura must be slowing the dummy`);
       assert.equal(d.slowFactor, factorAtRank[rank], `rime rank ${rank}: slow factor`);
+      // One pulse so far (chill 0.5, not frozen): displacement over the next 12 frames reads speed.
       const [x0, y0] = [d.x, d.y];
       tick(12);
-      moved[rank] = Math.hypot(d.x - x0, d.y - y0);
+      speeds[rank] = Math.hypot(d.x - x0, d.y - y0) / 12;
     }
-    assert.ok(moved[2] < moved[1], `rime rank 2 enemy must move slower than rank 1 (${moved[2]} !< ${moved[1]})`);
-    assert.ok(moved[4] < moved[3], `rime rank 4 enemy must move slower than rank 3 (${moved[4]} !< ${moved[3]})`);
+    assert.ok(speeds[2] < speeds[1], `rime rank 2 enemy must move slower than rank 1 (${speeds[2]} !< ${speeds[1]})`);
+    assert.ok(speeds[4] < speeds[3], `rime rank 4 enemy must move slower than rank 3 (${speeds[4]} !< ${speeds[3]})`);
   }
 
   // Evolutions (Round 11): no card without both halves, guaranteed with them, once only, shrines never.

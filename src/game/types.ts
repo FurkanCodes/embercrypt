@@ -361,6 +361,8 @@ export interface Enemy {
   champion?: boolean;
   /** Last Stand Extinction Overtime Champion: drops bonus bounty materials & items on kill. */
   overtimeChampion?: boolean;
+  /** Last Stand timeline mini-boss: a giant of its kind, never removed for distance. */
+  miniBoss?: 'king_slime' | 'crypt_brute';
   /** Walking in from afar; fights once it gets close. */
   roaming?: boolean;
   /** Leads a pack. */

@@ -15,6 +15,7 @@
     "test:economy": "node scripts/test-economy.mjs",
     "test:heroes": "node scripts/test-heroes.mjs",
     "test:builds": "node scripts/test-builds.mjs",
+    "test:world": "node scripts/test-world.mjs",
     "test:phase3": "node scripts/test-phase3.mjs",
     "test:phase4": "node scripts/test-phase4.mjs",
     "test:phase5": "node scripts/test-phase5.mjs",

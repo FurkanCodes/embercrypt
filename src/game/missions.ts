@@ -31,6 +31,8 @@ export interface RoomMission {
   nextOvertimeAt?: number;
   /** Last Stand: enemy kinds already announced this run (arrival banners fire once per kind). */
   seenKinds?: EnemyKind[];
+  /** Last Stand: next timeline row (index into LAST_STAND.timeline) still to fire. */
+  timelineIdx?: number;
   /** Last Stand: next onboarding coach-mark index shown this run. */
   coach?: number;
 }

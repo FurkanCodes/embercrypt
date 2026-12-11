@@ -1,4 +1,4 @@
-import { BOSS_HUNT, CRYPT_MASTERY, DESCENT, DIFFICULTY, grownFor, menaceFor, ModeKind, MODES, RAMP, tierFor, TRAIT_RULES } from './balance';
+import { BOSS_HUNT, CRYPT_MASTERY, DESCENT, DIFFICULTY, grownFor, LAST_STAND, menaceFor, ModeKind, MODES, RAMP, tierFor, TRAIT_RULES } from './balance';
 import type { GateModifierId } from './cryptMastery';
 import type { AreaPlan } from './areas';
 import { createEnemy, TILE_SIZE } from './rooms';
@@ -92,6 +92,10 @@ interface PackPlan {
   pack: number;
   /** Pin the leader count (default: ~1 per 12 monsters, none in trickle packs). */
   leaders?: number;
+  /** Last Stand: kinds unlocked by the timeline at spawn time. No other kind may appear. */
+  allowedKinds?: readonly EnemyKind[];
+  /** Last Stand surge: restrict this pack to these kinds (a subset of the unlocked ones). */
+  onlyKinds?: readonly EnemyKind[];
   modifiers?: readonly GateModifierId[];
   rnd: () => number;
 }
@@ -112,10 +116,16 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   const { theme, stage, variety, power, ascension, kind: mode, players, pack, modifiers = [], rnd } = plan;
   const roster = HORDES[theme];
   const survive = mode === 'survive';
-  // Last Stand gates kinds by stage; Hunt/Descent are frozen and keep the original rosters exactly.
+  // Last Stand gates kinds by the timeline (allowedKinds, restricted further by onlyKinds for
+  // surges); Hunt/Descent are frozen and keep the original rosters exactly.
+  const gate = survive ? plan.onlyKinds ?? plan.allowedKinds : undefined;
   const allowed = (kinds: EnemyKind[]): EnemyKind[] => {
-    const kept = kinds.filter((k) => (KIND_STAGE[k] ?? 0) <= stage);
-    return kept.length > 0 ? kept : [kinds[0]];
+    if (!gate) return kinds;
+    const kept = kinds.filter((k) => gate.includes(k));
+    if (kept.length > 0) return kept;
+    // A roster with nothing unlocked yet (e.g. Sanctum leaders at 0:00) falls back to slimes, never early kinds.
+    const fallback = gate.includes('slime') ? 'slime' : gate[0];
+    return fallback ? [fallback as EnemyKind] : kinds.slice(0, 1);
   };
   const weak = survive ? allowed(roster.weak) : roster.weak;
   const leaders = survive ? allowed(roster.leaders) : roster.leaders;
@@ -130,8 +140,9 @@ export function buildPack(tiles: TileKind[][], places: Vec2[], plan: PackPlan): 
   // Hunt/Descent keep the original per-pack leader rule untouched. plan.leaders pins an explicit count.
   const leaderCount = plan.leaders ?? (survive ? places.filter(() => rnd() < 1 / 12).length : places.length >= (mode === 'hunt' ? 10 : TWO_LEADERS) ? 2 : 1);
   const soldierShare = mode === 'hunt' ? 0.55 : SOLDIER_SHARE;
+  const impUnlocked = !gate || gate.includes('imp');
   const casters = survive
-    ? stage < 2
+    ? !impUnlocked
       ? 0
       : 1 + (places.length >= TWO_LEADERS && rnd() < 0.5 ? 1 : 0)
     : power < 1.5 && stage < 2
@@ -236,7 +247,9 @@ export function layHordes(
     for (const [c, r] of places) taken.add(at(c, r));
     stages.set(i + 1, spot.stage);
     const spots = places.map(([c, r]) => ({ x: c * TILE_SIZE + 8, y: r * TILE_SIZE + 8 }));
-    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, modifiers, rnd }));
+    // Last Stand opens with the timeline's first roster everywhere; later kinds arrive by raise().
+    const allowedKinds = kind === 'survive' ? (LAST_STAND.timeline[0].kinds as readonly EnemyKind[]) : undefined;
+    enemies.push(...buildPack(tiles, spots, { theme, stage: spot.stage, variety: i, power: powerAt(spot.stage), ascension, kind, players, pack: i + 1, modifiers, rnd, allowedKinds }));
   });
   return { enemies, stages };
 }
