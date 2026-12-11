@@ -404,12 +404,15 @@ export function generateArea(
     }
     if (piece.merchant) props.push(makeProp('merchant', col + piece.merchant[0], row + piece.merchant[1]));
     if (piece.reward) {
-      const [kind, c, r] = piece.reward;
+      const [rk, c, r] = piece.reward;
       const x = (col + c + rewardWidth(piece) / 2) * TILE_SIZE;
-      rewards.push({ kind, x, y: (row + r) * TILE_SIZE + 8 });
-      if (kind === 'shrine') props.push({ ...makeProp('shrine', col + c, row + r), used: false });
+      // Last Stand has risky shrines of its own now: the old shrine prop and its map dot go there.
+      if (!(kind === 'survive' && rk === 'shrine')) {
+        rewards.push({ kind: rk, x, y: (row + r) * TILE_SIZE + 8 });
+        if (rk === 'shrine') props.push({ ...makeProp('shrine', col + c, row + r), used: false });
+      }
       const tomb = scenery.find((s) => s.x === x && Math.floor(s.y / TILE_SIZE) === row + r);
-      if (kind === 'tomb' && tomb) tomb.reward = true;
+      if (rk === 'tomb' && tomb) tomb.reward = true;
     }
   }
 

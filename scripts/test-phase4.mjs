@@ -176,6 +176,9 @@ try {
     const xpSum = () => engine.pickups.filter((i) => i.kind === 'xp').reduce((a, i) => a + i.value, 0);
     const blastDummy = () => {
       engine.enemies.length = 0;
+      // The Release also breaks furniture and scenery (barrels chain), whose XP drops xpSum would count.
+      engine.props = [];
+      if (engine.room.scenery) engine.room.scenery.length = 0;
       const d = createEnemy('mini_slime', 1, engine.room.tiles, [], { x: p.x + 30, y: p.y }, 0);
       d.hp = 1;
       d.state = 'chase';

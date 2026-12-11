@@ -1,4 +1,4 @@
-import { BOSS_HUNT, DESCENT, TRAIT_RULES } from '../balance';
+import { BOSS_HUNT, DESCENT, LAST_STAND, TRAIT_RULES } from '../balance';
 import { gateRewardMult } from '../cryptMastery';
 import { getDescentFloor } from '../descent';
 import { TRAITS } from '../traitLooks';
@@ -667,7 +667,7 @@ export class HudOverlay3D {
         if (inside || find.progress > 0 || dist < 160) this.drawOutlinedText(ctx, word, top.x, top.y - 8, find.progress > 0 ? 9 : 7, inside ? '#ffffff' : color);
       } else {
         this.drawOutlinedText(ctx, 'CURSE', top.x, top.y - (dist < 90 ? 9 : 0), 7, color);
-        if (dist < 90) this.drawOutlinedText(ctx, 'Survive 40s for a reward', top.x, top.y, 6, '#f4e8d1');
+        if (dist < 90) this.drawOutlinedText(ctx, `Survive ${LAST_STAND.finds.shrine.curseSec}s for a reward`, top.x, top.y, 6, '#f4e8d1');
       }
     }
     if (!nearest) return;

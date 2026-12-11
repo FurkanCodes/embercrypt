@@ -784,7 +784,293 @@ try {
     }
   }
 
-  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14 + 14.1) checks passed.');
+  // ---- Round 15: finds (chests, altars, risky shrines) ----
+  {
+    const { findSpot } = await load('/src/game/engine/missionRun.ts');
+    const { RUN_RELIC_POOL } = await load('/src/game/upgrades.ts');
+    const pushFind = (engine, kind, dx, cost) => {
+      const f = { id: 900 + Math.floor(Math.random() * 1e6), kind, x: engine.player.x + dx, y: engine.player.y, progress: 0, ...(cost !== undefined ? { cost } : {}) };
+      (engine.room.mission.finds ??= []).push(f);
+      return f;
+    };
+    // Move the hero to a real floor tile at least `dist` from a point (teleporting into a wall snaps back).
+    const moveHeroFar = (engine, from, dist) => {
+      const p = engine.player;
+      for (let r = 4; r < engine.room.rows - 4; r++) {
+        for (let c = 4; c < engine.room.cols - 4; c++) {
+          if (engine.room.tiles[r]?.[c] !== 'floor') continue;
+          const x = c * 16 + 8;
+          const y = r * 16 + 8;
+          if (Math.hypot(x - from.x, y - from.y) >= dist) {
+            p.x = x;
+            p.y = y;
+            return;
+          }
+        }
+      }
+    };
+    const relicStacks = (p) => Object.entries(p.relics).reduce((a, [, v]) => a + v, 0);
+
+    // Chest: charged only by a hero who can pay; pays exactly once; stepping off resets.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const chest = pushFind(engine, 'chest', 10, 30);
+      p.gold = 0;
+      tick(engine, 60);
+      assert.equal(chest.progress, 0, 'poor hero cannot charge a chest');
+      assert.ok(!chest.taken);
+      p.gold = 100;
+      tick(engine, 20);
+      assert.ok(chest.progress > 0, 'chest charges while a paying hero stands on it');
+      const bx = p.x, by = p.y;
+      moveHeroFar(engine, chest, 300);
+      tick(engine, 5);
+      assert.equal(chest.progress, 0, 'stepping off resets the chest');
+      p.x = bx; p.y = by;
+      const stacks0 = relicStacks(p);
+      tick(engine, 50);
+      assert.ok(chest.taken, 'chest opens after 0.6s of paying channel');
+      assert.equal(p.gold, 70, 'exact gold paid');
+      assert.equal(relicStacks(p), stacks0 + 1, 'one relic granted');
+      tick(engine, 60);
+      assert.equal(p.gold, 70, 'chest pays exactly once');
+      assert.equal(relicStacks(p), stacks0 + 1, 'relic granted exactly once');
+    }
+    // No relic left: free heal instead.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      for (const id of RUN_RELIC_POOL) p.relics[id] = 3;
+      p.hp = 10;
+      p.gold = 100;
+      const chest = pushFind(engine, 'chest', 10, 30);
+      for (let i = 0; i < 50; i++) { p.invulnTimer = 1; engine.update(1 / 60); }
+      assert.ok(chest.taken, 'chest opens when no relic remains');
+      assert.equal(p.hp, 40, 'heals 30 instead of a relic');
+      assert.equal(p.gold, 70);
+    }
+
+    // Altar: surges once at start and once at half, drains empty, pays once at full.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const altar = pushFind(engine, 'altar', 20);
+      let surgeAtStart = 0;
+      let surgeAtHalf = 0;
+      let prevN = engine.enemies.length;
+      let started = false;
+      let halved = false;
+      for (let i = 0; i < 60 * 14 && !altar.taken; i++) {
+        if (altar.progress > 0.95) {
+          p.hp = 10; // no tick() here: it would refill HP before the heal lands
+          p.invulnTimer = 1;
+          engine.update(1 / 60);
+        } else {
+          tick(engine, 1);
+        }
+        const n = engine.enemies.length;
+        if (!started && altar.progress > 0) { started = true; surgeAtStart = n - prevN; }
+        if (!halved && altar.progress >= 0.5) { halved = true; surgeAtHalf = n - prevN; }
+        prevN = n;
+      }
+      assert.ok(started, 'altar began charging');
+      assert.ok(surgeAtStart >= 5, `first surge spawns a ring (${surgeAtStart})`);
+      assert.ok(halved && surgeAtHalf >= 5, `half surge spawns a ring (${surgeAtHalf})`);
+      assert.ok(altar.taken, 'altar fills in 12s');
+      assert.ok(p.hp >= 40, `altar heals 40% (hp ${p.hp})`);
+      assert.ok(p.draftChoices.length > 0 || p.pickQueue.length > 0, 'altar grants a pick');
+      engine.pickUpgradeByIndex?.(0);
+      if (p.draftChoices.length) engine.pickUpgrade(0);
+      tick(engine, 90);
+      assert.equal(p.pickQueue.length, 0, 'altar reward paid exactly once');
+    }
+    // Altar drains at half speed when left.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const altar = pushFind(engine, 'altar', 20);
+      tick(engine, 360); // ~6s inside: halfway
+      const half = altar.progress;
+      assert.ok(half > 0.4 && half < 0.6, `altar half-charged (${half})`);
+      moveHeroFar(engine, altar, 400);
+      tick(engine, 120); // 2s empty: drains 2/24
+      assert.ok(altar.progress < half - 0.05, `altar drains when left (${half} -> ${altar.progress})`);
+    }
+
+    // Shrine: curse effects on, off at 40s, pays once; a dead run pays nothing; caps hold.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      const shrine = pushFind(engine, 'shrine', 10);
+      tick(engine, 100);
+      assert.ok(shrine.taken, 'shrine taken after 1.5s channel');
+      const { damagePlayer: dp } = await load('/src/game/engine/combat.ts');
+      const dummySrc = engine.enemies[0];
+      p.invulnTimer = 0;
+      const hp0 = p.hp;
+      dp(engine, p, 10, p.x, p.y, { category: 'melee', name: 'Test', sourceEnemy: dummySrc });
+      const lostCursed = hp0 - p.hp;
+      assert.ok(engine.room.mission.curseEndsAt !== undefined, 'curse running');
+      const left = engine.room.mission.curseEndsAt - p.runTime;
+      assert.ok(left > 37 && left <= 40, `curse lasts 40s (left ${left})`);
+      engine.room.mission.curseEndsAt = p.runTime - 1;
+      tick(engine, 2);
+      assert.equal(engine.room.mission.curseEndsAt, undefined, 'curse lifts at 40s');
+      assert.ok(p.draftChoices.length > 0 || p.pickQueue.length > 0, 'survived curse grants a pick');
+      if (p.draftChoices.length) engine.pickUpgrade(0);
+      tick(engine, 120);
+      assert.equal(p.pickQueue.length, 0, 'curse reward paid exactly once');
+      // Damage multiplier while cursed (same hit, before/after).
+      const e2 = newEngine();
+      const p2 = e2.player;
+      p2.viralAuto = false;
+      const src = engine.enemies[0];
+      p2.invulnTimer = 0;
+      const h0 = p2.hp;
+      dp(e2, p2, 20, p2.x, p2.y, { category: 'melee', name: 'Test', sourceEnemy: src });
+      const plain = h0 - p2.hp;
+      e2.room.mission.curseEndsAt = p2.runTime + 30;
+      p2.invulnTimer = 0;
+      p2.hp = p2.maxHp;
+      dp(e2, p2, 20, p2.x, p2.y, { category: 'melee', name: 'Test', sourceEnemy: src });
+      const cursed = p2.maxHp - p2.hp;
+      assert.ok(cursed >= plain * 1.15 && cursed <= plain * 1.4 + 1, `curse multiplies damage x1.25 (${plain} -> ${cursed})`);
+    }
+    {
+      // Dead run pays nothing.
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      engine.room.mission.curseEndsAt = p.runTime + 30;
+      p.selfRevives = 0;
+      p.invulnTimer = 0;
+      p.hp = 5;
+      const { damagePlayer: dp } = await load('/src/game/engine/combat.ts');
+      dp(engine, p, 9999, p.x, p.y, { category: 'melee', name: 'Test Blow' });
+      tick(engine, 30);
+      assert.equal(engine.mode, 'gameover');
+      assert.equal(p.pickQueue.length, 0, 'a dead run pays no curse reward');
+      assert.equal(p.draftChoices.length, 0);
+    }
+
+    // Schedules: chest cadence, no flood at ?at=600, 11:30 clears altars/shrines only.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      p.viralAuto = false;
+      p.runTime = 44;
+      tick(engine, 2);
+      assert.ok(!(engine.room.mission.finds ?? []).some((f) => f.kind === 'chest'), 'no chest before 0:45');
+      p.runTime = 45;
+      let chest = null;
+      for (let i = 0; i < 600 && !chest; i++) {
+        tick(engine, 1);
+        chest = (engine.room.mission.finds ?? []).find((f) => f.kind === 'chest');
+      }
+      assert.ok(chest, 'first chest spawns at 0:45');
+      // ?at=600 does not flood missed finds.
+      const late = newEngine();
+      late.applyAtLink(600);
+      tick(late, 120);
+      const lateFinds = late.room.mission.finds ?? [];
+      assert.ok(lateFinds.length <= 1, `at=600 must not flood missed finds (${lateFinds.length})`);
+      // 11:30: untaken altar/shrine vanish, chest stays, running curse pays.
+      const e3 = newEngine();
+      const p3 = e3.player;
+      p3.viralAuto = false;
+      e3.room.mission.finds = [
+        { id: 1, kind: 'altar', x: p3.x + 100, y: p3.y, progress: 0.3 },
+        { id: 2, kind: 'shrine', x: p3.x + 200, y: p3.y, progress: 0 },
+        { id: 3, kind: 'chest', x: p3.x + 300, y: p3.y, progress: 0, cost: 30 },
+      ];
+      e3.room.mission.curseEndsAt = p3.runTime + 30;
+      p3.runTime = 719;
+      tick(e3, 2);
+      p3.runTime = 720;
+      tick(e3, 10);
+      const kinds = (e3.room.mission.finds ?? []).map((f) => f.kind);
+      assert.ok(!kinds.includes('altar') && !kinds.includes('shrine'), '11:30 clears altars and shrines');
+      assert.ok(kinds.includes('chest'), 'chests stay at 11:30');
+      assert.equal(e3.room.mission.curseEndsAt, undefined, 'running curse finishes at 11:30');
+      assert.ok(p3.draftChoices.length > 0 || p3.pickQueue.length > 0, 'finished curse pays at 11:30');
+    }
+
+    // Placement quality over 200 random hero spots.
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      let placed = 0;
+      const floorTiles = [];
+      for (let r = 2; r < engine.room.rows - 2; r++) for (let c = 2; c < engine.room.cols - 2; c++) if (engine.room.tiles[r]?.[c] === 'floor') floorTiles.push([c, r]);
+      for (let i = 0; i < 200; i++) {
+        const [hc, hr] = floorTiles[Math.floor(Math.random() * floorTiles.length)];
+        p.x = hc * 16 + 8;
+        p.y = hr * 16 + 8;
+        engine.room.mission.finds = [{ id: 1, kind: 'chest', x: p.x + 300, y: p.y, progress: 0 }];
+        const spot = findSpot(engine);
+        if (!spot) continue;
+        placed++;
+        const d = Math.hypot(spot.x - p.x, spot.y - p.y);
+        assert.ok(d >= 250 && d <= 450, `find placement distance ${Math.round(d)}`);
+        assert.equal(engine.room.tiles[Math.floor(spot.y / 16)]?.[Math.floor(spot.x / 16)], 'floor');
+        assert.ok(Math.hypot(spot.x - (p.x + 300), spot.y - p.y) >= 150, 'finds never stack');
+      }
+      assert.ok(placed >= 150, `placement usually succeeds (${placed}/200)`);
+    }
+
+    // Hunt/Descent spawn none; a new run starts clean.
+    for (const kind of ['hunt', 'descent']) {
+      const engine = new GameEngine(silent);
+      engine.selectedMission = { kind, place: 1 };
+      engine.startNewRun();
+      engine.player.runTime = 700;
+      for (let i = 0; i < 120; i++) {
+        engine.player.hp = engine.player.maxHp;
+        engine.player.invulnTimer = 1;
+        engine.update(1 / 60);
+      }
+      assert.ok(!(engine.room.mission?.finds?.length > 0), `${kind} must spawn no finds`);
+    }
+    {
+      const engine = newEngine();
+      const p = engine.player;
+      engine.room.mission.finds = [{ id: 5, kind: 'chest', x: p.x, y: p.y, progress: 0 }];
+      engine.room.mission.curseEndsAt = p.runTime + 30;
+      engine.startNewRun();
+      assert.ok(!(engine.room.mission.finds?.length > 0), 'new run starts with no finds');
+      assert.equal(engine.room.mission.curseEndsAt, undefined, 'new run starts with no curse');
+    }
+
+    // Co-op round trip: finds and curse timer survive the snapshot.
+    {
+      const host = newEngine();
+      const p = host.player;
+      host.room.mission.finds = [
+        { id: 7, kind: 'chest', x: p.x + 100, y: p.y, progress: 0.5, cost: 45 },
+        { id: 8, kind: 'altar', x: p.x + 200, y: p.y, progress: 0.25 },
+        { id: 9, kind: 'shrine', x: p.x + 300, y: p.y, progress: 0, taken: true },
+      ];
+      host.room.mission.curseEndsAt = p.runTime + 23;
+      const { buildSnapshotFor } = await load('/src/game/engine/coopSync.ts');
+      const snap = buildSnapshotFor(host, p, null);
+      assert.deepEqual(snap.finds, host.room.mission.finds, 'snapshot carries every find field');
+      assert.equal(snap.curseEndsAt, host.room.mission.curseEndsAt);
+      const guest = newEngine();
+      guest.hostRoomVersion = snap.roomVersion;
+      const { applySnapshotToHost } = await load('/src/game/engine/coopSync.ts');
+      applySnapshotToHost(guest, snap);
+      assert.deepEqual(guest.room.mission.finds, host.room.mission.finds, 'guest rebuilds finds');
+      assert.equal(guest.room.mission.curseEndsAt, host.room.mission.curseEndsAt, 'guest rebuilds curse timer');
+    }
+  }
+
+  console.log('All Last Stand world (Part 1 + Part 2 + 13.1 + R14 + 14.1 + R15) checks passed.');
 } finally {
   await server.close();
 }

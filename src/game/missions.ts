@@ -56,6 +56,12 @@ export interface RoomMission {
   batNextAt?: number;
   /** Last Stand: the point the current bat warning is drawn through (host-set). */
   batWarnPoint?: { x: number; y: number };
+  /** Last Stand find schedules (host-set). */
+  chestNextAt?: number;
+  chestOpened?: number;
+  altarIdx?: number;
+  shrineIdx?: number;
+  findSeq?: number;
   /** Last Stand: the Warden has risen / is dead (killing him wins the run). */
   wardenSpawned?: boolean;
   wardenDead?: boolean;

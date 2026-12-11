@@ -1484,7 +1484,9 @@ export function damagePlayer(
   }
 
   // The harder the tier (and later Last Stand waves), the harder everything hits. Armour first, then Ward.
-  const surviveDmg = host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime, host.room.mission?.extinctionStartAt).dmgMult : 1;
+  const curseActive = host.room.mission?.kind === 'survive' && host.room.mission.curseEndsAt !== undefined && p.runTime < host.room.mission.curseEndsAt;
+  const surviveDmg =
+    (host.room.mission?.kind === 'survive' ? surviveScalingAt(p.runTime, host.room.mission?.extinctionStartAt).dmgMult : 1) * (curseActive ? LAST_STAND.finds.shrine.damageMult : 1);
   const raw = amount * tierFor(p.ascensionLevel).damage * MODES[host.room.mission?.kind ?? 'descent'].damage * surviveDmg;
   const hadWard = p.ward > 0;
   const effArmour =

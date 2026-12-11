@@ -254,6 +254,8 @@ export function buildSnapshotFor(host: EngineHost, viewer: Player, fx: FxBatch |
     wardenDead: host.room.mission?.wardenDead,
     extinction: host.room.mission?.extinction,
     extinctionStartAt: host.room.mission?.extinctionStartAt,
+    finds: host.room.mission?.finds,
+    curseEndsAt: host.room.mission?.curseEndsAt,
     descentFloorCleared: host.descentFloorsCleared || undefined,
     descentVotes:
       host.mode === 'extraction'
@@ -338,6 +340,8 @@ export function applySnapshotToHost(host: EngineHost, snap: WorldSnapshot): void
     host.room.mission.wardenDead = snap.wardenDead ?? false;
     host.room.mission.extinction = snap.extinction ?? false;
     host.room.mission.extinctionStartAt = snap.extinctionStartAt;
+    host.room.mission.finds = snap.finds ?? [];
+    host.room.mission.curseEndsAt = snap.curseEndsAt;
   }
   if (snap.bossIntro) host.bossIntro = snap.bossIntro;
   else host.bossIntro.active = false;

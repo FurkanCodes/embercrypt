@@ -278,7 +278,7 @@ export function updatePlayer(host: EngineHost, p: Player, dt: number): void {
     const canUse =
       prop.kind === 'merchant' ||
       isHubStation(prop.kind) ||
-      (prop.kind === 'shrine' && !p.shrineUsed && !prop.used);
+      (prop.kind === 'shrine' && host.room.mission?.kind !== 'survive' && !p.shrineUsed && !prop.used);
     const reach = isHubStation(prop.kind) ? 38 : 34;
     if (canUse && Math.hypot(prop.x - p.x, prop.y - p.y) < reach) {
       nearProp = prop;
