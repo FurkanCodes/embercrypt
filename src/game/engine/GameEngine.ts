@@ -821,10 +821,12 @@ export class GameEngine implements EngineHost {
     if (!p) return;
     const stats = ensureGoalStats(p);
     const already = new Set([...(p.lsDoneGoals ?? []), ...(p.goalsDoneThisRun ?? [])]);
-    const fresh = completedGoalIds(stats).filter((id) => !already.has(id));
+    const reached = completedGoalIds(stats).filter((id) => !already.has(id));
+    if (!reached.length) return;
+    p.goalsDoneThisRun = [...(p.goalsDoneThisRun ?? []), ...reached];
+    // Only goals the stash didn't already hold get a toast.
+    const fresh = recordGoalsCompleted(reached);
     if (!fresh.length) return;
-    p.goalsDoneThisRun = [...(p.goalsDoneThisRun ?? []), ...fresh];
-    recordGoalsCompleted(fresh);
     if (this.mode === 'playing') {
       for (const id of fresh) {
         const goal = goalById(id);

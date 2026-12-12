@@ -407,7 +407,8 @@ export function packMember(p: Player): PartyMember {
   };
 }
 
-export function unpackMember({ dashCooldown, lightRadiusMult, offer, ...rest }: PartyMember, p: Player): void {
+// `goalsDoneThisRun` is the guest's own: the host never records goals for guests, so its copy is always empty.
+export function unpackMember({ dashCooldown, lightRadiusMult, offer, goalsDoneThisRun: _hostGoals, ...rest }: PartyMember, p: Player): void {
   Object.assign(p, rest);
   p.stats.dashCooldown = dashCooldown;
   p.stats.lightRadiusMult = lightRadiusMult;
