@@ -1,4 +1,6 @@
-import { CRYPT_MASTERY, DEFENCE, LEVELS } from '../balance';
+import { CRYPT_MASTERY, DEFENCE, GOALS, LEVELS } from '../balance';
+import { applyLsBoosts, emptyGoalStats, LS_OPEN_ALL } from '../goals';
+import { getLsState } from '../stash';
 import type { GateModifierId } from '../cryptMastery';
 import { applyPassives } from '../passives';
 import { applyForged } from '../forge';
@@ -39,13 +41,23 @@ export function defaultInput(): InputState {
   };
 }
 
+export interface CreatePlayerOpts {
+  /** Last Stand applies this hero's boosts and goal unlocks; every other mission leaves them off. */
+  mission?: MissionKind;
+  /** Boost ranks to run with (a guest's own, sent to the host). Defaults to this machine's stash. */
+  lsBoosts?: Record<string, number>;
+  /** Goals done at run start. Defaults to this machine's stash. */
+  lsGoals?: string[];
+}
+
 export function createInitialPlayer(
   id: string,
   slot: number,
   name: string,
   weaponId: WeaponId,
   ascensionLevel: number,
-  gear: Gear = readGear(null, weaponId)
+  gear: Gear = readGear(null, weaponId),
+  opts?: CreatePlayerOpts
 ): Player {
   const w = { ...WEAPONS[weaponId], ...getItem(gear.weapon)?.stats };
   const p: Player = {
@@ -165,6 +177,7 @@ export function createInitialPlayer(
       heatPerShot: w.heatPerShot,
       heatGainMult: 1,
       heatCoolRate: 18,
+      xpMult: 1,
       overdriveMin: 60,
       flareRadius: 1,
       flareFreeze: false,
@@ -180,6 +193,10 @@ export function createInitialPlayer(
       weaponProjectiles: w.projectiles,
       weaponRange: w.range,
     },
+    goalStats: emptyGoalStats(),
+    lsDoneGoals: [],
+    goalsDoneThisRun: [],
+    lsBoosts: {},
     relics: {},
     relicOrder: [],
     afterimages: [],
@@ -189,6 +206,12 @@ export function createInitialPlayer(
   getItem(gear.charm)?.apply?.(p);
   applyForged(p);
   applyPassives(p);
+  if (opts?.mission === 'survive') {
+    // Last Stand only: hub gear/passives are already empty here (runGearFor), so nothing else leaks in.
+    const local = opts.lsBoosts === undefined && opts.lsGoals === undefined ? getLsState() : undefined;
+    p.lsDoneGoals = LS_OPEN_ALL ? GOALS.map((g) => g.id) : (opts.lsGoals ?? local?.goals ?? []);
+    applyLsBoosts(p, opts.lsBoosts ?? local?.lsBoosts);
+  }
   return p;
 }
 

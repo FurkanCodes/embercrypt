@@ -1,6 +1,7 @@
 import { getSkillRelic, rollEvolutionBranchChoices, rollSkillRelic } from './skills/relics';
 import { getSkill, skillsFor } from './skills';
 import { RUN_EVOLUTIONS, RUN_EVOLUTION_RANK } from './balance';
+import { lsRelicOpen, lsSkillOpen } from './goals';
 import { MerchantItem, Player, UpgradeDef } from './types';
 
 export const UPGRADES: UpgradeDef[] = [
@@ -313,11 +314,14 @@ export interface ReadyEvolution {
   evolutionId: string;
 }
 
-/** Last Stand evolutions ready to offer: skill at evolution rank, matching relic owned, not yet evolved. */
+/** Last Stand evolutions ready to offer: skill at evolution rank, matching relic owned, not yet evolved.
+ * A locked skill's evolution is never offered (its relic may still drop, and does nothing yet). */
 export function runEvolutionReady(p: Player): ReadyEvolution[] {
+  const done = p.lsDoneGoals ?? [];
   return Object.entries(RUN_EVOLUTIONS)
     .filter(
       ([skillId, pair]) =>
+        lsSkillOpen(skillId, done) &&
         (p.relics[`skill:${skillId}`] ?? 0) >= RUN_EVOLUTION_RANK &&
         (p.relics[pair.relic] ?? 0) > 0 &&
         !(p.relics[`evo:${pair.evolution}:${skillId}`] ?? 0)
@@ -361,9 +365,11 @@ export function surviveDesc(def: UpgradeDef, p: Player): string {
 
 /** Survive relic-only offers (shrines): pool only, rank < 3, at most four different relics. Never evolutions. */
 export function rollRunRelicChoices(p: Player, count: number, weighted?: ReadonlySet<string>): UpgradeDef[] {
-  const distinct = RUN_RELIC_POOL.filter((id) => (p.relics[id] ?? 0) > 0).length;
+  const done = p.lsDoneGoals ?? [];
+  const open = RUN_RELIC_POOL.filter((id) => lsRelicOpen(id, done));
+  const distinct = open.filter((id) => (p.relics[id] ?? 0) > 0).length;
   // At the four-relic cap only rank-ups of the owned four remain on offer.
-  const cands = RUN_RELIC_POOL.filter((id) => {
+  const cands = open.filter((id) => {
     const rank = p.relics[id] ?? 0;
     return rank < 3 && (distinct < 4 || rank > 0);
   });
@@ -382,12 +388,14 @@ function rollRunChoices(p: Player, count: number): UpgradeDef[] {
   const learned = p.gear.skills.filter(Boolean);
   const ranks = (id: string) => p.relics[`skill:${id}`] ?? 0;
   const auraCount = learned.filter((id) => getSkill(id)?.kind === 'aura').length;
-  const pool =
+  const done = p.lsDoneGoals ?? [];
+  const pool = (
     p.weaponId === 'wand'
       ? RUN_SKILL_POOL_MAGE
       : skillsFor(p.weaponId)
           .map((s) => s.id)
-          .filter((id) => !RUN_SKILL_EXCLUDED.has(id));
+          .filter((id) => !RUN_SKILL_EXCLUDED.has(id))
+  ).filter((id) => lsSkillOpen(id, done));
   const skillCands = pool.filter((id) => {
     const skill = getSkill(id);
     if (!skill || ranks(id) >= 5) return false;
@@ -403,10 +411,10 @@ function rollRunChoices(p: Player, count: number): UpgradeDef[] {
     if (def) evoDef = { ...def, desc: surviveDesc(def, p) };
   }
   const slots = evoDef ? Math.max(0, count - 1) : count;
-  // The missing matching relic of a rank-3+ skill appears twice as often.
+  // The missing matching relic of a rank-3+ skill appears twice as often (never for a locked skill).
   const weighted = new Set(
     Object.entries(RUN_EVOLUTIONS)
-      .filter(([sid, pair]) => ranks(sid) >= 3 && !(p.relics[pair.relic] ?? 0))
+      .filter(([sid, pair]) => lsSkillOpen(sid, done) && ranks(sid) >= 3 && !(p.relics[pair.relic] ?? 0))
       .map(([, pair]) => pair.relic)
   );
   const relicCands = rollRunRelicChoices(p, RUN_RELIC_POOL.length, weighted);

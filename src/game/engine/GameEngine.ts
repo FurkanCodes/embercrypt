@@ -86,6 +86,8 @@ import {
   completeTrials,
   equipCosmetic,
   getCryptMasteryState,
+  getLsState,
+  recordGoalsCompleted,
   practiseSkills,
   equipSkill,
   bankLoot,
@@ -104,6 +106,7 @@ import {
   wear,
 } from '../stash';
 import { rollMerchantInventory, rollUpgradeChoices } from '../upgrades';
+import { completedGoalIds, ensureGoalStats, goalById, goalToastText, lsHeroOpen } from '../goals';
 import { updateEnemies } from './ai';
 import { getBossSubtitle, updateSolarBeams } from './bosses';
 import { extractShadowOccluders } from './collision';
@@ -297,6 +300,8 @@ export class GameEngine implements EngineHost {
   /** Guards against double-settling XP, Gold, and Materials for the same run. */
   private runSettled = false;
   public lastBanked = { gold: 0 };
+  /** Best survival time before this run, so the death screen can mark a new record. */
+  public bestSurviveAtStart = 0;
   /** While the Ember Altar is open the hero aims here, not at the mouse. */
   public practiceAim: { x: number; y: number } | null = null;
   /** The gem this mission gave, once it is won. */
@@ -802,6 +807,34 @@ export class GameEngine implements EngineHost {
       this.shareHero();
       this.onModeChange?.(this.mode);
     }
+    this.recordRunGoals();
+  }
+
+  /**
+   * Last Stand goals for the local hero: stats are host-counted (and arrive by snapshot for guests),
+   * but each player's own game saves its own goals — the same way finds bank here. Writes only on a
+   * new completion, never per kill; the toast is a banner plus a short sound, and play goes on.
+   */
+  private recordRunGoals(): void {
+    if (this.selectedMission.kind !== 'survive' || this.playtest || this.atLink || this.areaSeed !== undefined) return;
+    const p = this.player;
+    if (!p) return;
+    const stats = ensureGoalStats(p);
+    const already = new Set([...(p.lsDoneGoals ?? []), ...(p.goalsDoneThisRun ?? [])]);
+    const reached = completedGoalIds(stats).filter((id) => !already.has(id));
+    if (!reached.length) return;
+    p.goalsDoneThisRun = [...(p.goalsDoneThisRun ?? []), ...reached];
+    // Only goals the stash didn't already hold get a toast.
+    const fresh = recordGoalsCompleted(reached);
+    if (!fresh.length) return;
+    if (this.mode === 'playing') {
+      for (const id of fresh) {
+        const goal = goalById(id);
+        if (goal) this.showBanner(goalToastText(goal), 2.6);
+      }
+      this.emitSfx('goalDone', p);
+    }
+    if (this.role === 'host') this.pushSnapshotNow();
   }
 
   private showFind(find: Find | GemFind): void {
@@ -916,10 +949,16 @@ export class GameEngine implements EngineHost {
     this.pushSnapshotNow();
   }
 
+  /** This machine's Last Stand state, in the shape the lobby messages carry. */
+  private lsForNet(): { lsBoosts: Record<string, number>; lsGoals: string[] } {
+    const s = getLsState();
+    return { lsBoosts: s.lsBoosts, lsGoals: s.goals };
+  }
+
   /** Tells the party about our hero and gear. */
   private shareHero(): void {
     if (this.role === 'solo') return;
-    this.net?.updateLobbyConfig(this.selectedWeapon, gearFor(this.selectedWeapon), this.role === 'host' ? this.selectedAscension : undefined);
+    this.net?.updateLobbyConfig(this.selectedWeapon, gearFor(this.selectedWeapon), this.role === 'host' ? this.selectedAscension : undefined, this.lsForNet());
   }
 
   public setSelectedWeapon(weaponId: WeaponId): void {
@@ -1000,7 +1039,7 @@ export class GameEngine implements EngineHost {
   public async hostLobby(): Promise<void> {
     const { net } = this;
     if (!net) return;
-    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, gearFor(this.selectedWeapon), this.selectedAscension, this.selectedMission));
+    await this.connectLobby('hosting', () => net.hostRoom(this.selectedWeapon, gearFor(this.selectedWeapon), this.selectedAscension, this.selectedMission, this.lsForNet()));
   }
 
   private async connectLobby(busy: 'hosting' | 'joining', connect: () => Promise<void>): Promise<void> {
@@ -1028,7 +1067,7 @@ export class GameEngine implements EngineHost {
       this.onModeChange?.(this.mode);
       return;
     }
-    await this.connectLobby('joining', () => net.joinRoom(cleaned, this.selectedWeapon, gearFor(this.selectedWeapon)));
+    await this.connectLobby('joining', () => net.joinRoom(cleaned, this.selectedWeapon, gearFor(this.selectedWeapon), this.lsForNet()));
   }
 
   public startLobbyRun(): void {
@@ -1043,6 +1082,8 @@ export class GameEngine implements EngineHost {
     if (this.role === 'host' && this.lobbyMembers.length > 0) return;
     this.viralLastStand = true;
     this.selectedMission = { kind: 'survive', place: 1 };
+    // A hero still locked in Last Stand never fronts the game; the Mage opens instead.
+    if (!lsHeroOpen(this.selectedWeapon, getLsState().goals)) this.selectedWeapon = 'wand';
     this.startNewRun();
   }
 
@@ -1070,7 +1111,8 @@ export class GameEngine implements EngineHost {
         'P1',
         this.selectedWeapon,
         this.selectedAscension,
-        this.selectedMission.kind === 'survive' ? runGearFor() : gearFor(this.selectedWeapon)
+        this.selectedMission.kind === 'survive' ? runGearFor() : gearFor(this.selectedWeapon),
+        this.selectedMission.kind === 'survive' ? { mission: 'survive' } : undefined
       ),
     ];
     // Auto-combat snapshot: Last Stand is move/dash/Release only, always. Other modes follow the saved setting.
@@ -1142,9 +1184,19 @@ export class GameEngine implements EngineHost {
     this.viralLastStand = false;
     this.role = 'host';
     this.localPlayerId = 'p1';
-    this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, this.selectedMission.kind === 'survive' ? runGearFor() : m.gear)
-    );
+    const survive = this.selectedMission.kind === 'survive';
+    this.players = members.map((m) => {
+      const weaponId = survive && !lsHeroOpen(m.weaponId, m.lsGoals ?? []) ? 'wand' : m.weaponId;
+      return createInitialPlayer(
+        m.playerId,
+        m.slot,
+        m.name,
+        weaponId,
+        ascension,
+        survive ? runGearFor() : m.gear,
+        survive ? { mission: 'survive', lsBoosts: m.lsBoosts, lsGoals: m.lsGoals } : undefined
+      );
+    });
     // Co-op Last Stand is move-only for every player, guests included (host simulates their auto-fire).
     if (this.selectedMission.kind === 'survive') for (const p of this.players) { p.viralAuto = true; p.lawIgnored = true; }
     this.resetRunState();
@@ -1160,10 +1212,20 @@ export class GameEngine implements EngineHost {
   public initGuestRun(members: LobbyMember[], ascension: number): void {
     this.viralLastStand = false;
     this.role = 'guest';
-    this.players = members.map((m) =>
-      createInitialPlayer(m.playerId, m.slot, m.name, m.weaponId, ascension, this.selectedMission.kind === 'survive' ? runGearFor() : m.gear)
-    );
-    if (this.selectedMission.kind === 'survive') for (const p of this.players) { p.viralAuto = true; p.lawIgnored = true; }
+    const survive = this.selectedMission.kind === 'survive';
+    this.players = members.map((m) => {
+      const weaponId = survive && !lsHeroOpen(m.weaponId, m.lsGoals ?? []) ? 'wand' : m.weaponId;
+      return createInitialPlayer(
+        m.playerId,
+        m.slot,
+        m.name,
+        weaponId,
+        ascension,
+        survive ? runGearFor() : m.gear,
+        survive ? { mission: 'survive', lsBoosts: m.lsBoosts, lsGoals: m.lsGoals } : undefined
+      );
+    });
+    if (survive) for (const p of this.players) { p.viralAuto = true; p.lawIgnored = true; }
     this.resetRunState();
     this.activeModifiers = readModifiers(this.selectedMission.modifiers);
     for (const p of this.players) applyGateModifiersToPlayer(p, this.activeModifiers);
@@ -1186,6 +1248,7 @@ export class GameEngine implements EngineHost {
   }
 
   private resetRunState(): void {
+    this.bestSurviveAtStart = this.records.bestSurviveSec ?? 0;
     this.forfeitFinds();
     this.startFinds();
     this.findsTaken = 0;

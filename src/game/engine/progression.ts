@@ -141,6 +141,7 @@ export function previewRelicGain(p: Player, choice: UpgradeDef): string {
 export function grantRelic(p: Player, choice: UpgradeDef): void {
   applyRelic(p, choice);
   p.relics[choice.id] = (p.relics[choice.id] ?? 0) + 1;
+  if (choice.id.startsWith('evo:') && p.goalStats) p.goalStats.evolutions += 1;
   if (!p.relicOrder.includes(choice.id)) {
     p.relicOrder.push(choice.id);
   }
@@ -414,7 +415,7 @@ export function updatePickups(host: EngineHost, dt: number): void {
       host.pickups.splice(i, 1);
       if (item.kind === 'xp') {
         host.emitSfx('pickupXp', picker);
-        host.partyXp += item.value;
+        host.partyXp += item.value * (picker.stats.xpMult ?? 1);
         for (const pl of host.players) {
           if (pl.extracted) continue;
           pl.xp = host.partyXp;

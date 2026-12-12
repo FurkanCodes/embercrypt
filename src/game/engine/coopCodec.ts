@@ -400,10 +400,15 @@ export function packMember(p: Player): PartyMember {
     shrineUsed: p.shrineUsed,
     relics: p.relics,
     relicOrder: p.relicOrder,
+    goalStats: { ...(p.goalStats ?? { time: 0, bestReleaseKills: 0, miniBossKills: 0, chestsOpened: 0, evolutions: 0, cursesSurvived: 0, wardenKills: 0 }) },
+    lsDoneGoals: [...(p.lsDoneGoals ?? [])],
+    lsBoosts: { ...(p.lsBoosts ?? {}) },
+    goalsDoneThisRun: [...(p.goalsDoneThisRun ?? [])],
   };
 }
 
-export function unpackMember({ dashCooldown, lightRadiusMult, offer, ...rest }: PartyMember, p: Player): void {
+// `goalsDoneThisRun` is the guest's own: the host never records goals for guests, so its copy is always empty.
+export function unpackMember({ dashCooldown, lightRadiusMult, offer, goalsDoneThisRun: _hostGoals, ...rest }: PartyMember, p: Player): void {
   Object.assign(p, rest);
   p.stats.dashCooldown = dashCooldown;
   p.stats.lightRadiusMult = lightRadiusMult;

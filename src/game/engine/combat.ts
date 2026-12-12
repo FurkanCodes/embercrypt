@@ -44,6 +44,7 @@ import { coolOff, keeps, payDebt, reachesOverdrive } from '../laws';
 import { ELEMENT_COLORS, elementFit, tinted } from '../elements';
 import { detonateRollingKeg } from './skills';
 import { completeCurse, surviveScalingAt } from './missionRun';
+import { bumpGoal, ensureGoalStats } from '../goals';
 
 export function revivePlayer(host: EngineHost, p: Player): void {
   p.downed = false;
@@ -152,6 +153,13 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
     }
   }
   landGems(host, p, boost, p, radius, hit);
+
+  // Last Stand goal: the most monsters this one Release killed.
+  if (survive) {
+    const kills = hit.filter((e) => e.hp <= 0).length;
+    const stats = ensureGoalStats(p);
+    if (kills > stats.bestReleaseKills) stats.bestReleaseKills = kills;
+  }
 
   // Lesson resolution: any Release ends the showing; only a blast that hits a monster teaches it for good.
   if (survive && host.releaseLessonActive) {
@@ -1160,6 +1168,7 @@ export function onEnemyKilled(
     // The Warden's death wins the Last Stand run, saved in full at once (see GameEngine.winRun).
     // A curse still running pays out at that moment, once.
     if (enemy.isWarden && host.room.mission?.kind === 'survive' && !host.room.mission.wardenDead) {
+      bumpGoal(killer, 'wardenKills');
       if (host.room.mission.curseEndsAt !== undefined) completeCurse(host);
       host.room.mission.wardenDead = true;
       host.winRun();
@@ -1167,6 +1176,7 @@ export function onEnemyKilled(
   } else if (enemy.champion) {
     dropFinds(host, DROPS.items.champion);
     if (enemy.miniBoss) {
+      if (host.room.mission?.kind === 'survive') bumpGoal(killer, 'miniBossKills');
       // A mini-boss kill hands every hero a free pick, on top of the champion drops above.
       for (const pl of host.players) if (!pl.extracted) owePick(pl, false);
     }

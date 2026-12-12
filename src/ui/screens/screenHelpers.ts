@@ -14,6 +14,8 @@ export interface ScreenContext {
   readonly rerender: (mode: ScreenMode) => void;
   readonly openSettings: () => void;
   readonly openGear: () => void;
+  /** Opens the Last Stand Ember boosts layer over the current screen, if the shell supports it. */
+  readonly openLsBoosts?: () => void;
   readonly returnToHubStation?: (station: 'blacksmith' | 'chest' | 'ember_altar') => void;
   readonly onHeroPreview?: () => void;
   readonly onCleanup: (fn: () => void) => void;

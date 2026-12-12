@@ -60,6 +60,7 @@ export const SFX_NAMES = [
   'altarLit',
   'curseTaken',
   'curseLifted',
+  'goalDone',
 ] as const satisfies readonly (keyof SoundEngine)[];
 
 export type SfxName = (typeof SFX_NAMES)[number];
@@ -938,6 +939,12 @@ export class SoundEngine {
   public buyItem(): void {
     this.bell(660, 0.14, 0.04, 0, 0.22);
     this.bell(990, 0.16, 0.032, 0.06, 0.22);
+  }
+
+  /** A Last Stand goal completed: two soft struck notes, not the level-up flourish. */
+  public goalDone(): void {
+    this.bell(587, 0.3, 0.045, 0, 0.3);
+    this.bell(880, 0.4, 0.04, 0.09, 0.3);
   }
 
   public uiHover(): void {

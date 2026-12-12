@@ -27,6 +27,7 @@ import { applyFxBatch } from './coopFx';
 import type { EngineHost } from './EngineContext';
 import { correctOrb, correctTide } from './guestMotion';
 import { clamp, createInitialPlayer, refreshHubPlayer } from './helpers';
+import { lsHeroOpen } from '../goals';
 import { owePick } from './progression';
 
 const HAZARD_STATES = ['idle', 'telegraph', 'active'] as const;
@@ -36,13 +37,16 @@ function addLatePlayer(host: EngineHost, member: LobbyMember): void {
   const team = [...host.players];
   const friend = team.find((pl) => !pl.downed) ?? team[0];
   const average = (of: (pl: Player) => number) => Math.round(team.reduce((sum, pl) => sum + of(pl), 0) / team.length);
+  const survive = host.selectedMission.kind === 'survive';
+  const weaponId = survive && !lsHeroOpen(member.weaponId, member.lsGoals ?? []) ? 'wand' : member.weaponId;
   const p = createInitialPlayer(
     member.playerId,
     member.slot,
     member.name,
-    member.weaponId,
+    weaponId,
     host.selectedAscension,
-    host.selectedMission.kind === 'survive' ? runGearFor() : member.gear
+    survive ? runGearFor() : member.gear,
+    survive ? { mission: 'survive', lsBoosts: member.lsBoosts, lsGoals: member.lsGoals } : undefined
   );
   if (host.selectedMission.kind === 'survive') { p.viralAuto = true; p.lawIgnored = true; }
   const spot = [0, 1, 2, 3, 4, 5, 6, 7]
