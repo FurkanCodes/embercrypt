@@ -5,6 +5,8 @@ export interface GameSettings {
   autoFire: boolean;
   /** The one-time "SPACE: RELEASE" lesson has been seen and dismissed. */
   releaseLessonSeen: boolean;
+  /** Camera shake from Releases and big hits. Off keeps every other cue. */
+  screenShake: boolean;
 
   /** Vertical camera field of view, in degrees. */
   fov: number;
@@ -37,11 +39,12 @@ function loadSettings(): GameSettings {
       performanceBoost: parsed.performanceBoost === true,
       autoFire: parsed.autoFire !== false,
       releaseLessonSeen: parsed.releaseLessonSeen === true,
+      screenShake: parsed.screenShake !== false,
       fov: normalizeFov(parsed.fov),
       frameLimit: normalizeFrameLimit(parsed.frameLimit),
     };
   } catch {
-    return { performanceBoost: false, autoFire: true, releaseLessonSeen: false, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
+    return { performanceBoost: false, autoFire: true, releaseLessonSeen: false, screenShake: true, fov: FOV_DEFAULT, frameLimit: FRAME_LIMIT_DEFAULT };
   }
 }
 

@@ -393,9 +393,6 @@ export class HudOverlay3D {
     // 4. Native-HD Guildrun HUD Panels (Top Header, Bottom Party Bar, Minimap, Crosshair)
     if (showHud) {
       const p = engine.player;
-      const mins = Math.floor(p.runTime / 60);
-      const secs = Math.floor(p.runTime % 60);
-      const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
       const inHub = engine.room.roomType === 'hub';
       const place = engine.room.area ? engine.room.templateName.toUpperCase() : `F${engine.room.floor}-${engine.room.roomIndex + 1}/4`;
       const goal = inHub ? 'SANCTUARY HUB' : (describeGoal(engine) ?? place);
@@ -425,7 +422,7 @@ export class HudOverlay3D {
         this.drawOutlinedText(ctx, 'SECOND WIND READY', this.viewW / 2, this.viewH - barH - 1, 5, PALETTE.CYAN);
       }
       const findUp = engine.mode === 'playing' && engine.findCards.length > 0;
-      if (findUp) this.drawFindCard(engine, sprites);
+      if (findUp && p.draftChoices.length === 0) this.drawFindCard(engine, sprites);
       this.drawReleasePrompt(engine, findUp ? this.viewH - 92 : this.viewH - barH - 17);
 
       // Bottom-left Relic Chips
@@ -495,8 +492,8 @@ export class HudOverlay3D {
       }
       const purse = inHub ? getWallet() : p;
       const right = this.viewW - 8;
+      // The clock lives once, top-centre; the corner under the map carries gold only.
       this.drawOutlinedText(ctx, `${purse.gold} GOLD`, right, mapBottom + 6, 5.4, PALETTE.GOLD, 'right');
-      if (!inHub) this.drawOutlinedText(ctx, timeStr, right, mapBottom + 13, 5, '#b9b0d6', 'right');
 
       // Top-of-screen Boss Health Plate + Exposure Break / Broken Stagger Bar.
       // The Warden's bar wins over a mini-boss's when both are alive.
@@ -698,7 +695,13 @@ export class HudOverlay3D {
   private drawReleasePrompt(engine: GameEngine, y: number): void {
     const p = engine.player;
     const ready =
-      engine.room.mission?.kind === 'survive' && engine.mode === 'playing' && p.inOverdrive && !p.burntOut && !p.downed && !p.extracted;
+      engine.room.mission?.kind === 'survive' &&
+      engine.mode === 'playing' &&
+      p.inOverdrive &&
+      !p.burntOut &&
+      !p.downed &&
+      !p.extracted &&
+      p.draftChoices.length === 0;
     if (!ready) {
       this.releaseUpAt = 0;
       return;
@@ -716,7 +719,7 @@ export class HudOverlay3D {
     const scale = 1 + arrive * 0.5 + (big ? Math.sin(now * 9) * 0.04 : 0);
     const size = big ? 17 : 13;
     const keySize = size * 0.55;
-    const word = big ? 'RELEASE!' : 'RELEASE';
+    const word = big ? 'PERFECT RELEASE!' : 'RELEASE';
 
     const ctx = this.uctx;
     ctx.save();

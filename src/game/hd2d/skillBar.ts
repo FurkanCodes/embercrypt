@@ -194,10 +194,12 @@ export class SkillBar {
     else if (keeps(p, 'thermal_debt')) say('DEBT', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.CRIMSON);
     else if (keeps(p, 'inversion')) say(`CHARGE ${Math.floor(p.charge)}`, HEAT_X, ORB_Y - ORB_R - 8, 8, isEmpowered(p, 'attack') ? PALETTE.CYAN : PALETTE.BONE_SHADE);
     else if (survive && p.heat >= 85) {
-      // The big word is the HUD's Release prompt, above the bar.
+      // The big word is the HUD's Release prompt, above the bar; the orb names the window.
       say('SPACE', HEAT_X, ORB_Y + 2, 9, SHINE);
+      say(`PERFECT ${Math.floor(p.heat)}% · 2× XP`, HEAT_X, ORB_Y - ORB_R - 8, 8, '#ffd166');
     }
-    else if (p.inOverdrive) say('OVERDRIVE', HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
+    else if (p.inOverdrive) say(`OVERDRIVE ${Math.floor(p.heat)}%`, HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
+    else if (survive && p.heat >= 1) say(`HEAT ${Math.floor(p.heat)}%`, HEAT_X, ORB_Y - ORB_R - 8, 8, PALETTE.EMBER_BRIGHT);
     return H * px;
   }
 

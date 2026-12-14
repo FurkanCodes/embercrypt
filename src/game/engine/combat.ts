@@ -78,8 +78,10 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
   p.castDuration = 0.38;
   p.castTimer = 0.38;
   host.emitSfx('flareNova', p);
-  host.hitStopTimer = 0.04;
-  host.addShake(0.22, 3.2, p);
+  // Hit-stop and shake grow with the Heat spent: a trickle barely pauses, a perfect blast lands.
+  host.hitStopTimer = survive ? 0.02 + heatRatio * heatRatio * heatRatio * 0.05 : 0.04;
+  if (survive && heatAtRelease >= 85) host.addShake(0.3, 4.4, p);
+  else host.addShake(0.22, 3.2, p);
   const flareColor = boost.tint ? ELEMENT_COLORS[boost.tint].colorOuter : p.stats.flareFreeze ? PALETTE.CYAN : PALETTE.EMBER_BRIGHT;
   host.emitShockwave(p.x, p.y, radius * 1.25, 0.055, 0.42, flareColor);
   const novaId =
@@ -158,7 +160,16 @@ export function triggerFlareNova(host: EngineHost, p: Player, boost: Boost): voi
   if (survive) {
     const kills = hit.filter((e) => e.hp <= 0).length;
     const stats = ensureGoalStats(p);
-    if (kills > stats.bestReleaseKills) stats.bestReleaseKills = kills;
+    const prevBest = stats.bestReleaseKills;
+    if (kills > prevBest) stats.bestReleaseKills = kills;
+    // Only exceptional Releases announce themselves; ordinary ones stay quiet under the blast.
+    const perfect = heatAtRelease >= 85;
+    if (kills >= 12 || (perfect && kills >= 8)) {
+      const parts = [`${kills} KILLS`];
+      if (perfect) parts.push('PERFECT RELEASE · 2× XP');
+      if (kills > prevBest && prevBest >= 8) parts.push('NEW RELEASE RECORD');
+      host.spawnFloatingText(p.x, p.y - 30, parts.join(' · '), PALETTE.GOLD);
+    }
   }
 
   // Lesson resolution: any Release ends the showing; only a blast that hits a monster teaches it for good.
@@ -595,7 +606,10 @@ function erupt(host: EngineHost, p: Player): void {
 /** Heats a hero up, into Burnout if it is too much. */
 export function addHeat(host: EngineHost, p: Player, amount: number): void {
   if (p.burnoutTimer > 0 || p.burntOut) return;
+  const beforeHeat = p.heat;
   p.heat += amount;
+  // Crossing into the perfect window (85+) gets its own short cue, distinct from level-up.
+  if (host.room.mission?.kind === 'survive' && beforeHeat < 85 && p.heat >= 85) host.emitSfx('heatReady', p);
   p.heatCoolDelay = keeps(p, 'inversion') ? LAW_RULES.inversion.delay : 0.3;
   // Burnout always means a full bar in Last Stand — auras cannot lower the threshold there.
   const limit = host.room.mission?.kind === 'survive' ? 100 : heatLimit(p);
@@ -1143,15 +1157,17 @@ export function onEnemyKilled(
   killer.score += enemy.scoreValue;
   // Last Stand Heat economy: kills feed Heat (and hold the drain off briefly); stop killing and it cools.
   if (host.room.mission?.kind === 'survive') {
-    const killHeat = enemy.kind === 'boss' ? 20 : enemy.champion ? 14 : enemy.elite ? 7 : enemy.soldier ? 2.5 : 1.2;
-    // Cap the climb per quarter-second: one AoE frame must not dump a whole Burnout on the player.
-    if (killer.heatWindowAt === undefined || host.time - killer.heatWindowAt > 0.25) {
+    const heatSpec = LAST_STAND.heat;
+    const killHeat =
+      enemy.kind === 'boss' ? heatSpec.boss : enemy.champion ? heatSpec.champion : enemy.elite ? heatSpec.elite : enemy.soldier ? heatSpec.soldier : heatSpec.minor;
+    // Cap the climb per window: one AoE frame must not dump a whole Burnout on the player.
+    if (killer.heatWindowAt === undefined || host.time - killer.heatWindowAt > heatSpec.windowSec) {
       killer.heatWindowAt = host.time;
       killer.heatWindowGain = 0;
     }
     // Elites, champions and bosses always pay in full — they can push Heat past the window cap.
     const uncapped = enemy.elite || enemy.champion || enemy.kind === 'boss';
-    const gain = uncapped ? killHeat : Math.min(killHeat, Math.max(0, 14 - (killer.heatWindowGain ?? 0)));
+    const gain = uncapped ? killHeat : Math.min(killHeat, Math.max(0, heatSpec.windowCap - (killer.heatWindowGain ?? 0)));
     if (gain > 0) {
       addHeat(host, killer, gain);
       killer.heatWindowGain = (killer.heatWindowGain ?? 0) + gain;

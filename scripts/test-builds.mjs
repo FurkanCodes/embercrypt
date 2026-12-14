@@ -523,6 +523,7 @@ try {
     // War Cry / Overclock: the cry echoes itself, and carries an extra charge.
     {
       const run = (evolved) => {
+        rng(24680); // same damage rolls for both runs: the comparison must not ride the RNG stream
         rank5('war_cry', evolved);
         p.viralAuto = true;
         const d = dummyAt(p.x + 35, p.y);

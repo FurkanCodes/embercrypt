@@ -211,6 +211,9 @@ export function createInitialPlayer(
     const local = opts.lsBoosts === undefined && opts.lsGoals === undefined ? getLsState() : undefined;
     p.lsDoneGoals = LS_OPEN_ALL ? GOALS.map((g) => g.id) : (opts.lsGoals ?? local?.goals ?? []);
     applyLsBoosts(p, opts.lsBoosts ?? local?.lsBoosts);
+    // The starter wand's full knockback holds a stationary bubble against the opening stream;
+    // in Last Stand only, bolts shove less so closing packs actually arrive.
+    if (p.weaponId === 'wand') p.stats.knockback = Math.round(p.stats.knockback * 0.6);
   }
   return p;
 }

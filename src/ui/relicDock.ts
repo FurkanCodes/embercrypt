@@ -94,7 +94,7 @@ export function createRelicDock(parent: HTMLElement, engine: GameEngine, sprites
         icon.appendChild(createPixelIcon(pickSkill ? skillIcon(pickSkill) : sprites.relicIcons[choice.icon], 'relic-canvas'));
         const words = el('span', 'relic-dock__words');
         const top = el('span', 'relic-dock__top');
-        const badge = kind === 'evolution' ? 'Evolve' : owned > 0 ? `Stronger · have ${owned}` : 'New';
+        const badge = kind === 'evolution' ? 'EVOLVE' : owned > 0 ? `UPGRADE · ${owned}→${owned + 1}` : 'NEW';
         top.append(
           el('span', 'relic-dock__name', choice.name),
           el('span', `relic-tag relic-tag--${kind} relic-family fam-${family}--label`, badge)

@@ -98,7 +98,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
 
   const sub = document.createElement('p');
   sub.className = 'brand-sub';
-  sub.textContent = 'Move only. Release your Heat before it burns you out.';
+  sub.textContent = 'Your wand fires automatically. Move to dodge. Build Heat. Release it before you burn out.';
 
   const menu = document.createElement('div');
   menu.className = 'menu-stack';
@@ -201,7 +201,7 @@ export function renderTitleScreen(ctx: ScreenContext): HTMLElement {
   controls.className = 'controls-line';
   controls.innerHTML = `
     <span><kbd>WASD</kbd>Move only</span>
-    <span><kbd>Auto</kbd>Wand + Skills</span>
+    <span><kbd>Auto</kbd>Wand fires itself</span>
     <span><kbd>Space</kbd>Release</span>
     <span><kbd>Shift/E</kbd>Dash</span>
     <span><kbd>1-3</kbd>Relic</span>

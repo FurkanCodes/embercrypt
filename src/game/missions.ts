@@ -52,6 +52,8 @@ export interface RoomMission {
   seenKinds?: EnemyKind[];
   /** Last Stand: next timeline row (index into LAST_STAND.timeline) still to fire. */
   timelineIdx?: number;
+  /** Last Stand: next opening-surge (index into LAST_STAND.opening.surgeTimes) still to fire. */
+  openingSurgeIdx?: number;
   /** Last Stand: run time of the next bat swarm. */
   batNextAt?: number;
   /** Last Stand: the point the current bat warning is drawn through (host-set). */

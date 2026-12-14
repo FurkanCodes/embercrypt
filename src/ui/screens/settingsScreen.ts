@@ -80,6 +80,24 @@ export function renderSettingsScreen(
     syncAutoFire();
   });
 
+  const shake = document.createElement('button');
+  shake.type = 'button';
+  shake.id = 'setting-shake';
+  shake.className = 'setting-switch';
+  shake.setAttribute('role', 'switch');
+  shake.setAttribute('aria-describedby', 'setting-shake-desc');
+  const syncShake = (): void => {
+    const on = getSettings().screenShake;
+    shake.setAttribute('aria-checked', String(on));
+    shake.textContent = on ? 'On' : 'Off';
+  };
+  syncShake();
+  wireMenuSound(sound, shake);
+  shake.addEventListener('click', () => {
+    apply({ screenShake: !getSettings().screenShake });
+    syncShake();
+  });
+
 
   const frameLimit = document.createElement('select');
   frameLimit.id = 'setting-frame-limit';
@@ -128,6 +146,12 @@ export function renderSettingsScreen(
       'Auto-fire',
       'Your wand and skills aim and fire themselves at the nearest monster. You only move and dash. Applies on the next run.',
       autoFire
+    ),
+    createSettingRow(
+      shake.id,
+      'Screen Shake',
+      'Camera shake from Releases and heavy hits. Turning it off keeps flashes, hit-stop and sounds.',
+      shake
     ),
     createSettingRow(
       frameLimit.id,

@@ -575,6 +575,17 @@ function surviveGameOverPanel(ctx: ScreenContext, totalKills: number): HTMLEleme
     body: (body, tips) => {
       buildOpenedThisRun(ctx, body, tips);
       buildNearestGoal(ctx, body);
+      const notes: string[] = [];
+      const bestRelease = ensureGoalStats(local).bestReleaseKills;
+      if (bestRelease > 0) notes.push(`Best Release ${bestRelease} kills`);
+      const report = engine.getCombatReport();
+      if (report && report.burnouts > 0) notes.push(`Burnouts ${report.burnouts}`);
+      if (isRecord && engine.bestSurviveAtStart > 0) notes.push(`+${secs - engine.bestSurviveAtStart}s on your previous best`);
+      if (notes.length) {
+        const strip = el('div', 'altar-stats is-left');
+        for (const note of notes) strip.appendChild(el('span', 'altar-stat', note));
+        body.appendChild(strip);
+      }
       body.appendChild(el('h3', 'gear-slot-title', 'Materials earned'));
       const kept: Materials = {};
       for (const { id } of MATERIALS) {

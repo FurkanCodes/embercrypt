@@ -27,7 +27,11 @@ export function renderPausedScreen(ctx: ScreenContext): HTMLElement {
     panel.querySelectorAll(':scope > :not(.ec-panel__corners)').forEach((child) => child.remove());
     tips.hide();
 
-    const where = inHub ? 'Sanctuary Hub' : `Floor ${engine.room.floor} · ${engine.room.biomeName} · Chamber ${engine.room.roomIndex + 1}/4`;
+    const where = inHub
+      ? 'Sanctuary Hub'
+      : engine.selectedMission.kind === 'survive'
+        ? `Last Stand · ${formatTime(local.runTime)} · ${local.kills} slain`
+        : `Floor ${engine.room.floor} · ${engine.room.biomeName} · Chamber ${engine.room.roomIndex + 1}/4`;
     appendSectionHeader(panel, 'Paused', {
       kicker: `${hero.heroName} · ${weaponName(local.weaponId, local.gear)}`,
       sub: engine.roomCode ? `${where} · Room ${engine.roomCode}` : where,

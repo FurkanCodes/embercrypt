@@ -2141,7 +2141,7 @@ img {
   left: 50%;
   bottom: auto;
   top: 46%;
-  width: min(560px, 92vw);
+  width: min(880px, 94vw);
   transform: translate(-50%, -50%);
 }
 
@@ -2149,8 +2149,49 @@ img {
   transform: translate(-50%, -50%);
 }
 
+.relic-dock.is-centered .relic-dock__list {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
 .relic-dock.is-centered .relic-dock__card {
-  padding: 12px 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  text-align: center;
+}
+
+.relic-dock.is-centered .relic-dock__icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto;
+}
+
+.relic-dock.is-centered .relic-dock__icon .relic-canvas {
+  width: 40px;
+  height: 40px;
+}
+
+.relic-dock.is-centered .relic-dock__top {
+  justify-content: center;
+}
+
+.relic-dock.is-centered .relic-dock__head {
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .relic-dock.is-centered .relic-dock__list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-unlock-tile,
+  .relic-dock__card {
+    animation: none;
+  }
 }
 
 .relic-dock.is-centered .relic-dock__title {

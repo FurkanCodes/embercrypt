@@ -27,7 +27,6 @@ const PHASE_CURVE = [
 const CROWD_PER_FRIEND = 0.3;
 /** Most monsters in a last stand at once, whatever the party. */
 const CROWD_MAX = 170;
-const CALM_SEC = 2;
 const SPAWN_EVERY = 0.25;
 /** They rise this many walking steps away. */
 const SPAWN_NEAR = 24;
@@ -910,8 +909,9 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   }
 
   spawnTimer -= dt;
-  if (spawnTimer > 0 || time < CALM_SEC) return;
-  spawnTimer = SPAWN_EVERY;
+  const opening = LAST_STAND.opening;
+  if (spawnTimer > 0 || time < opening.calmSec) return;
+  spawnTimer = time < opening.earlyUntilSec ? opening.pulseSec : SPAWN_EVERY;
   const keepable = (e: Enemy) => (e.kind === 'bat' ? !e.batGone : e.champion || e.miniBoss || e.isWarden || !lost(e));
   if (host.enemies.some((e) => !keepable(e))) host.enemies = host.enemies.filter(keepable);
 
@@ -920,7 +920,39 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
   // While the Warden lives, spawns drop to a trickle so Heat can still be built.
   const wardenAlive = Boolean(mission.wardenSpawned && !mission.wardenDead);
   const curseActive = mission.curseEndsAt !== undefined && time < mission.curseEndsAt;
-  const crowd = wardenAlive ? LAST_STAND.warden.trickleCrowd : denser * env.crowd * (curseActive ? LAST_STAND.finds.shrine.crowdMult : 1);
+  const crowd = wardenAlive
+    ? LAST_STAND.warden.trickleCrowd
+    : denser * (env.crowd + (time < opening.crowdBoostUntilSec ? opening.crowdBoostEarly : 0)) * (curseActive ? LAST_STAND.finds.shrine.crowdMult : 1);
+
+  // Timed opening surges: one close ring from several bearings at once, so a stationary
+  // firing lane gets flanked instead of fed one stream at a time.
+  if (mission.openingSurgeIdx === undefined) mission.openingSurgeIdx = opening.surgeTimes.filter((t) => t <= time).length;
+  while (mission.openingSurgeIdx < opening.surgeTimes.length && time >= opening.surgeTimes[mission.openingSurgeIdx]) {
+    const anchor = host.players.find((pl) => !pl.downed) ?? host.players[0];
+    if (!anchor) break;
+    const ring = tilesBySteps(host.room, anchor.x, anchor.y, 12, 30).filter(([c, r]) => {
+      if (host.room.tiles[r][c] !== 'floor' || !isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)) return false;
+      const d = Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - anchor.x, r * TILE_SIZE + TILE_SIZE / 2 - anchor.y);
+      return d >= opening.ringMinDist && d <= opening.ringMaxDist;
+    });
+    const bearings: Array<[number, number]> = [];
+    for (const [c, r] of [...ring].sort(() => Math.random() - 0.5)) {
+      const ang = Math.atan2(r * TILE_SIZE - anchor.y, c * TILE_SIZE - anchor.x);
+      const tooClose = bearings.some(([pc, pr]) => {
+        let d = Math.abs(ang - Math.atan2(pr * TILE_SIZE - anchor.y, pc * TILE_SIZE - anchor.x));
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        return d < 1.2;
+      });
+      if (!tooClose) bearings.push([c, r]);
+      if (bearings.length >= 4) break;
+    }
+    if (!bearings.length) break;
+    const per = Math.max(2, Math.ceil(opening.surgeSize / bearings.length));
+    let spawned = 0;
+    for (const [c, r] of bearings) spawned += raise(host, c, r, per, power, false).length;
+    if (!spawned) break;
+    mission.openingSurgeIdx++;
+  }
   const heroes = host.players.filter((pl) => !pl.downed);
   for (const pl of heroes) {
     if (host.enemies.length >= CROWD_MAX) return;
@@ -929,9 +961,22 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
     const missing = crowd * (1 + (company - 1) * CROWD_PER_FRIEND) - up;
     const owed = mission.owed ?? 0;
     if (missing < 3 && !owed) continue;
-    const spots = tilesBySteps(host.room, pl.x, pl.y, SPAWN_NEAR, SPAWN_FAR).filter(
-      ([c, r]) => host.room.tiles[r][c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE)
-    );
+    // Opening minute: rise just out of sight, so the first groups are on screen within a second or two.
+    // Straight-line distance, not walking steps: a close ring a stationary hero cannot outrange.
+    // If it has no unseen floor here (tight pockets), fall back through the wider rings.
+    const inOpening = time < 60;
+    const unseenFloor = ([c, r]: [number, number]) => host.room.tiles[r][c] === 'floor' && isUnseen(host, c * TILE_SIZE, r * TILE_SIZE);
+    let spots: Array<[number, number]> = [];
+    if (inOpening) {
+      spots = tilesBySteps(host.room, pl.x, pl.y, 12, 30).filter(
+        ([c, r]) =>
+          unseenFloor([c, r]) &&
+          Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - pl.x, r * TILE_SIZE + TILE_SIZE / 2 - pl.y) >= opening.ringMinDist &&
+          Math.hypot(c * TILE_SIZE + TILE_SIZE / 2 - pl.x, r * TILE_SIZE + TILE_SIZE / 2 - pl.y) <= opening.ringMaxDist
+      );
+    }
+    if (!spots.length && inOpening) spots = tilesBySteps(host.room, pl.x, pl.y, opening.nearSteps, opening.farSteps).filter(unseenFloor);
+    if (!spots.length) spots = tilesBySteps(host.room, pl.x, pl.y, SPAWN_NEAR, SPAWN_FAR).filter(unseenFloor);
     if (!spots.length) continue;
     // Spawn from up to three wide-apart bearings at once: pressure should arrive from everywhere,
     // in a trickle sized by how far below the crowd target we are.
@@ -949,7 +994,8 @@ function updateLastStand(host: EngineHost, dt: number, last: number): void {
       if (picked.length >= 3) break;
     }
     if (!picked.length) continue;
-    const total = owed ? 6 : Math.max(3, Math.min(12, Math.ceil(missing * 0.25)));
+    const trickleCap = time < opening.earlyUntilSec ? opening.trickleMaxEarly : time < opening.midUntilSec ? opening.trickleMaxMid : 12;
+    const total = owed ? 6 : Math.max(3, Math.min(trickleCap, Math.ceil(missing * 0.25)));
     const per = Math.max(2, Math.ceil(total / picked.length));
     const risenAll: Enemy[] = [];
     for (const [col, row] of picked) risenAll.push(...raise(host, col, row, per, power, false));

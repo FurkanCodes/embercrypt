@@ -455,6 +455,43 @@ export const LAST_STAND = {
     trickleCrowd: 15,
     rejoinDist: 650,
   },
+  /**
+   * The opening minute (Gameplay Overhaul): spawns rise just out of sight sooner and arrive in
+   * readable pulses from several bearings, so standing still gets dangerous within seconds
+   * while the first kills stay visible. Steps are walking tiles from the hero.
+   */
+  opening: {
+    calmSec: 1,
+    nearSteps: 22,
+    farSteps: 36,
+    /** Straight-line spawn ring for the first minute, just outside the unseen box. */
+    ringMinDist: 230,
+    ringMaxDist: 380,
+    /** Opening packs arrive in synchronized pulses from several bearings, then a short lull. */
+    pulseSec: 0.45,
+    /** Most monsters one spawn tick may add while the opening beds in. */
+    trickleMaxEarly: 4,
+    trickleMaxMid: 7,
+    earlyUntilSec: 15,
+    midUntilSec: 45,
+    /** Timed encirclement packs in the first minute: the stationary bubble gets tested. */
+    surgeTimes: [8, 20, 35, 50],
+    surgeSize: 12,
+    /** Extra crowd target while the opening beds in. */
+    crowdBoostEarly: 8,
+    crowdBoostUntilSec: 30,
+  },
+  /** Kill-fed Heat (Gameplay Overhaul): slower climb so Overdrive/perfect windows are decisions, not reflexes. */
+  heat: {
+    minor: 0.9,
+    soldier: 2,
+    elite: 5,
+    champion: 10,
+    boss: 15,
+    /** Most Heat ordinary kills may add per window; elites and above always pay in full. */
+    windowCap: 9,
+    windowSec: 0.25,
+  },
   /** Things to find (Round 15, Last Stand only). The altar radius is ALTAR_RADIUS in missions.ts. */
   finds: {
     chest: {

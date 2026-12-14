@@ -2102,6 +2102,7 @@ export class GameEngine implements EngineHost {
 
   public addShake(duration: number, intensity: number, at?: Vec2): void {
     if (this.role === 'host') this.fxOutbox.shake(duration, intensity, at);
+    if (!getSettings().screenShake) return;
     if (at && !isNearView(this, at.x, at.y)) return;
     this.shakeTimer = Math.max(this.shakeTimer, duration);
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);

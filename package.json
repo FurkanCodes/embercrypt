@@ -22,6 +22,7 @@
     "test:phase6": "node scripts/test-phase6.mjs",
     "test:phase7": "node scripts/test-phase7.mjs",
     "test:goals": "node scripts/test-goals.mjs",
+    "test:opening": "node scripts/test-opening.mjs",
     "preview": "vite preview"
   },
   "devDependencies": {
